@@ -12,7 +12,7 @@ ENV VITE_API_URL=${VITE_API_URL}
 RUN bun run build
 
 # Serve stage uses nginx.
-FROM nginx:1.30.7-alpine@sha256:bef154735288bc38d99fac41ae63730684bcc661503673a04a0f9bc526ba8598 AS runtime
+FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 AS runtime
 
 # Every release takes Alpine's current patches: the base tag is rebuilt
 # later than fixes land (libexpat, then pcre2), and the release builds this
