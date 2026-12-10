@@ -1,5 +1,4 @@
-// Package assetproxy shares asset routes.
-// Every slice mounts the same presigned asset handlers.
+// Package assetproxy shares presigned asset handlers.
 package assetproxy
 
 import (
@@ -16,19 +15,13 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 )
 
-// ErrNotFound signals missing owners.
-var ErrNotFound = errors.New("assetproxy: not found")
-
-// Asset is key plus name.
-// FileName reaches the download response only when the descriptor sets
-// NamedFile; purchase orders use it to return the original file name.
+// Asset is an object key and name.
 type Asset struct {
 	Key      string
 	FileName *string
 }
 
-// PresignUpload is a presigned PUT.
-// Fields stay alphabetical, the order the old map encoded.
+// PresignUpload is a presigned PUT, fields alphabetical.
 type PresignUpload struct {
 	ExpiresAt int64  `json:"expiresAt"`
 	ObjectKey string `json:"objectKey"`
@@ -46,8 +39,7 @@ type KeyRequest struct {
 	ObjectKey string `json:"objectKey"`
 }
 
-// PresignFileDownload adds the name.
-// FileName is null when the record never stored one.
+// PresignFileDownload adds the name, null if unknown.
 type PresignFileDownload struct {
 	PresignDownload
 	FileName *string `json:"fileName"`
@@ -56,30 +48,26 @@ type PresignFileDownload struct {
 // Descriptor configures one route set.
 type Descriptor struct {
 	Storage *storage.Client
-	// Objects confirms uploads exist.
-	// Nil when storage is not configured.
+	// Objects confirms uploads exist, nil without storage.
 	Objects   deps.ObjectStore
 	Bucket    string
 	KeyPrefix string
-	// KeySub names a sub-folder.
-	// It sits under KeyPrefix/<id>/, so two assets of one record never share
-	// a folder and one cannot be attached as the other.
+	// KeySub gives each asset its folder.
 	KeySub string
 	// NamedFile adds fileName to downloads.
 	NamedFile   bool
 	NotFoundMsg string
-	NoAssetMsg  string
-	UploadTTL   time.Duration
-	DownloadTTL time.Duration
+	// OwnerNotFound marks a missing owner.
+	OwnerNotFound error
+	NoAssetMsg    string
+	UploadTTL     time.Duration
+	DownloadTTL   time.Duration
 
-	// Exists checks the owner row.
-	// A missing row returns ErrNotFound.
+	// Exists returns OwnerNotFound when missing.
 	Exists func(ctx context.Context, id int64) error
-	// CurrentAsset returns the attachment.
-	// The Key is empty when none is attached.
+	// CurrentAsset returns the attachment, maybe empty.
 	CurrentAsset func(ctx context.Context, id int64) (Asset, error)
-	// SetKey persists the object key.
-	// It is stored against the owner row.
+	// SetKey persists the key on the owner.
 	SetKey func(ctx context.Context, id int64, key string, actor int64) error
 }
 
@@ -100,7 +88,7 @@ func Upload(d Descriptor) http.HandlerFunc {
 			return
 		}
 		if err := d.Exists(r.Context(), id); err != nil {
-			renderOwnerErr(r.Context(), w, err, d.NotFoundMsg)
+			renderOwnerErr(r.Context(), w, err, d)
 			return
 		}
 		fileName := strings.TrimSpace(r.URL.Query().Get("fileName"))
@@ -134,7 +122,7 @@ func Download(d Descriptor) http.HandlerFunc {
 		}
 		asset, err := d.CurrentAsset(r.Context(), id)
 		if err != nil {
-			renderOwnerErr(r.Context(), w, err, d.NotFoundMsg)
+			renderOwnerErr(r.Context(), w, err, d)
 			return
 		}
 		if asset.Key == "" {
@@ -169,15 +157,12 @@ func UpdateKey(d Descriptor) http.HandlerFunc {
 			httperr.Render(w, httperr.Unprocessable(map[string]string{"objectKey": "required"}))
 			return
 		}
-		// Owner first, so a key aimed at a record that does not exist still
-		// reads as 404 rather than as a malformed key.
+		// Owner first: a missing record is 404.
 		if err := d.Exists(r.Context(), id); err != nil {
-			renderOwnerErr(r.Context(), w, err, d.NotFoundMsg)
+			renderOwnerErr(r.Context(), w, err, d)
 			return
 		}
-		// The key arrives from the client, so it has to prove it addresses an
-		// upload made for this record: otherwise a caller could attach any
-		// object in the bucket, or a traversal path outside it.
+		// Client key must address this record's folder.
 		if err := storage.ValidateFolderKey(d.Bucket, d.folder(id), objectKey); err != nil {
 			httperr.Render(w, httperr.Unprocessable(map[string]string{
 				"objectKey": "Berkas tidak dikenali. Unggah ulang berkasnya lalu simpan kembali.",
@@ -189,16 +174,14 @@ func UpdateKey(d Descriptor) http.HandlerFunc {
 		}
 		actor := deps.CurrentUserID(r.Context())
 		if err := d.SetKey(r.Context(), id, objectKey, actor); err != nil {
-			renderOwnerErr(r.Context(), w, err, d.NotFoundMsg)
+			renderOwnerErr(r.Context(), w, err, d)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-// uploaded confirms the upload arrived.
-// A valid key only says where an upload would land; the stored key must
-// never point at a file that never arrived.
+// uploaded confirms the object actually exists.
 func (d Descriptor) uploaded(w http.ResponseWriter, r *http.Request, key string) bool {
 	if d.Objects == nil {
 		httperr.Render(w, httperr.ServiceUnavailable("storage not configured"))
@@ -218,9 +201,9 @@ func (d Descriptor) uploaded(w http.ResponseWriter, r *http.Request, key string)
 	return true
 }
 
-func renderOwnerErr(ctx context.Context, w http.ResponseWriter, err error, notFoundMsg string) {
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound(notFoundMsg))
+func renderOwnerErr(ctx context.Context, w http.ResponseWriter, err error, d Descriptor) {
+	if errors.Is(err, d.OwnerNotFound) {
+		httperr.Render(w, httperr.NotFound(d.NotFoundMsg))
 		return
 	}
 	httperr.RenderDBErrCtx(ctx, w, err)

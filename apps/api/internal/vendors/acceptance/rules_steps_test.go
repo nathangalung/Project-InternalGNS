@@ -11,6 +11,7 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
@@ -27,12 +28,12 @@ func (s *scenarioState) vendorPath(rest string) string {
 }
 
 func (s *scenarioState) createVendorBlank(kind string) error {
-	return s.sendRequest(http.MethodPost, "/vendors/", vendors.CreateVendorRequest{Name: blanks[kind]})
+	return s.sendRequest(http.MethodPost, "/vendors/", vendors.CreateVendorRequest{StoreURL: storeLink, Name: blanks[kind]})
 }
 
 func (s *scenarioState) renameVendorBlank(kind string) error {
 	return s.sendRequest(http.MethodPut, s.vendorPath(""),
-		vendors.UpdateVendorRequest{Name: blanks[kind], IsActive: true})
+		vendors.UpdateVendorRequest{StoreURL: storeLink, Name: blanks[kind], IsActive: true})
 }
 
 // Decoy matches unescaped wildcards.
@@ -51,7 +52,7 @@ func (s *scenarioState) seedWildcardPair(wildcard string) error {
 }
 
 func (s *scenarioState) seedVendorNamed(name string) error {
-	if err := s.sendRequest(http.MethodPost, "/vendors/", vendors.CreateVendorRequest{Name: name}); err != nil {
+	if err := s.sendRequest(http.MethodPost, "/vendors/", vendors.CreateVendorRequest{StoreURL: storeLink, Name: name}); err != nil {
 		return err
 	}
 	if s.last.StatusCode != http.StatusCreated {
@@ -82,7 +83,7 @@ func (s *scenarioState) sendGet(path string) error {
 // Logo key of another vendor.
 func (s *scenarioState) attachForeignLogo() error {
 	key := fmt.Sprintf("vendors/%d/logo.png", s.vendorID+1)
-	return s.sendRequest(http.MethodPatch, s.vendorPath("/logo"), vendors.UpdateLogoRequest{ObjectKey: key})
+	return s.sendRequest(http.MethodPatch, s.vendorPath("/logo"), assetproxy.KeyRequest{ObjectKey: key})
 }
 
 // seedVendorOffering links n items.
@@ -134,26 +135,30 @@ func (s *scenarioState) pageHolds(rows, total int) error {
 	return nil
 }
 
-// Contact info steps.
-// createVendor seeds an email and no phone.
+// createVendor seeds an email, no phone.
 var seededContact = map[string]string{"email": "atdd@vendor.com", "phone": ""}
 
-func contactWith(field, value string) *vendors.ContactInfo {
+// contactWith splits one field value.
+func contactWith(field, value string) (phone, email string) {
 	if field == "phone" {
-		return &vendors.ContactInfo{Phone: value}
+		return value, ""
 	}
-	return &vendors.ContactInfo{Email: value}
+	return "", value
 }
 
 func (s *scenarioState) createVendorWithContact(field, value string) error {
+	phone, email := contactWith(field, value)
 	return s.sendRequest(http.MethodPost, "/vendors/", vendors.CreateVendorRequest{
-		Name: s.uniqueName("ATDD KONTAK"), ContactInfo: contactWith(field, value),
+		StoreURL: storeLink,
+		Name:     s.uniqueName("ATDD KONTAK"), Phone: phone, Email: email,
 	})
 }
 
 func (s *scenarioState) setVendorContact(field, value string) error {
+	phone, email := contactWith(field, value)
 	return s.sendRequest(http.MethodPut, s.vendorPath(""), vendors.UpdateVendorRequest{
-		Name: s.name, ContactInfo: contactWith(field, value), IsActive: true,
+		StoreURL: storeLink,
+		Name:     s.name, Phone: phone, Email: email, IsActive: true,
 	})
 }
 
@@ -175,12 +180,9 @@ func (s *scenarioState) vendorContactUnchanged(field string) error {
 	if err := json.Unmarshal(s.body, &v); err != nil {
 		return err
 	}
-	got := ""
-	if v.ContactInfo != nil {
-		got = map[string]string{"email": v.ContactInfo.Email, "phone": v.ContactInfo.Phone}[field]
-	}
-	if got != seededContact[field] {
-		return fmt.Errorf("contact %s: want %q got %q", field, seededContact[field], got)
+	got := map[string]*string{"email": v.Email, "phone": v.Phone}[field]
+	if want := seededContact[field]; (got == nil) != (want == "") || (got != nil && *got != want) {
+		return fmt.Errorf("contact %s: want %q got %v", field, want, got)
 	}
 	return nil
 }
@@ -188,7 +190,7 @@ func (s *scenarioState) vendorContactUnchanged(field string) error {
 func registerRuleSteps(sc *godog.ScenarioContext, state *scenarioState) {
 	sc.Step(`^the user creates a vendor with contact (phone|email) "([^"]*)"$`, state.createVendorWithContact)
 	sc.Step(`^the user sets the vendor contact (phone|email) to "([^"]*)"$`, state.setVendorContact)
-	sc.Step(`^the (contactInfo\.phone|contactInfo\.email) field error reads "([^"]+)"$`, state.fieldErrorReads)
+	sc.Step(`^the (phone|email) field error reads "([^"]+)"$`, state.fieldErrorReads)
 	sc.Step(`^the vendor contact (phone|email) is unchanged$`, state.vendorContactUnchanged)
 	sc.Step(`^the user (creates a vendor|updates the vendor) with contact email wrapped in (spaces|a tab|newlines)$`, state.sendPaddedContactEmail)
 	sc.Step(`^the vendor contact email is the bare address$`, state.contactEmailIsBare)
@@ -207,14 +209,15 @@ func registerRuleSteps(sc *godog.ScenarioContext, state *scenarioState) {
 // Padded contact email steps.
 func (s *scenarioState) sendPaddedContactEmail(action, padding string) error {
 	s.email = fmt.Sprintf("atdd.pad.%d@vendor.com", time.Now().UnixNano())
-	ci := &vendors.ContactInfo{Email: blanks[padding] + s.email + blanks[padding]}
+	padded := blanks[padding] + s.email + blanks[padding]
 	if action == "updates the vendor" {
 		return s.sendRequest(http.MethodPut, s.vendorPath(""), vendors.UpdateVendorRequest{
-			Name: s.name, ContactInfo: ci, IsActive: true,
+			StoreURL: storeLink,
+			Name:     s.name, Email: padded, IsActive: true,
 		})
 	}
 	s.name = s.uniqueName("ATDD KONTAK PAD")
-	if err := s.sendRequest(http.MethodPost, "/vendors/", vendors.CreateVendorRequest{Name: s.name, ContactInfo: ci}); err != nil {
+	if err := s.sendRequest(http.MethodPost, "/vendors/", vendors.CreateVendorRequest{StoreURL: storeLink, Name: s.name, Email: padded}); err != nil {
 		return err
 	}
 	if s.last.StatusCode == http.StatusCreated {
@@ -228,7 +231,7 @@ func (s *scenarioState) contactEmailIsBare() error {
 	if err := json.Unmarshal(s.body, &v); err != nil {
 		return err
 	}
-	if v.ContactInfo == nil || v.ContactInfo.Email != s.email {
+	if v.Email == nil || *v.Email != s.email {
 		return fmt.Errorf("want contact email %q body=%s", s.email, s.body)
 	}
 	return nil

@@ -20,14 +20,14 @@ func TestHandler_List(t *testing.T) {
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	assert.Equal(t, "application/json", res.Header.Get("Content-Type"))
-	// A list endpoint reports its size like every other list.
+	// Lists report their size.
 	total := res.Header.Get("X-Total-Count")
 
 	var got []map[string]any
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&got))
 	assert.Equal(t, strconv.Itoa(len(got)), total)
 	assert.GreaterOrEqual(t, len(got), 33)
-	// Every unit carries its aliases, an empty list included.
+	// Every unit carries aliases, maybe empty.
 	for _, u := range got {
 		aliases, ok := u["aliases"].([]any)
 		require.True(t, ok, "unit %v has an aliases list", u["code"])

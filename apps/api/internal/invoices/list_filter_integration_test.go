@@ -26,8 +26,7 @@ type listFixture struct {
 	pastDueDraft, sent, paid invoices.Invoice
 }
 
-// seedListFixture builds on empty domain.
-// The truncate runs inside tx, so the rollback restores every other row.
+// seedListFixture truncates inside tx, rollback restores rows.
 func seedListFixture(t *testing.T, ctx context.Context, tx pgx.Tx) listFixture {
 	t.Helper()
 	require.NoError(t, testutil.ResetCommercialDomain(ctx, tx))
@@ -42,13 +41,13 @@ func seedListFixture(t *testing.T, ctx context.Context, tx pgx.Tx) listFixture {
 				RequestedName: "List Filter Product", Qty: qty, UnitID: seedUnitID, SellingPrice: "100000",
 			}},
 		})
-		inv := mustDate(t, invDate)
-		due := mustDate(t, dueDate)
-		_, err := repo.UpdateDates(ctx, id, invoices.UpdateDatesRequest{InvoiceDate: &inv, DueDate: &due}, seedUserID, nil)
-		require.NoError(t, err)
 		for _, s := range path {
 			require.NoError(t, repo.ChangeStatus(ctx, id, move(s), seedUserID))
 		}
+		// Dates after the moves, paid ones too.
+		_, err := tx.Exec(ctx, `UPDATE invoices SET invoice_date = $2, due_date = $3 WHERE id = $1`,
+			id, mustDate(t, invDate), mustDate(t, dueDate))
+		require.NoError(t, err)
 		got, err := repo.GetByID(ctx, id)
 		require.NoError(t, err)
 		return got
@@ -83,8 +82,8 @@ func TestHandler_List_Filters(t *testing.T) {
 		{name: "no filter, newest first", query: "", want: []int64{c, b, a}},
 		{name: "stored status", query: "status=draft", want: []int64{a}},
 		{name: "several stored statuses, blanks ignored", query: "status=sent,%20,paid", want: []int64{c, b}},
-		{name: "effective Terlambat is the past-due draft", query: "effectiveStatus=%20overdue,%20", want: []int64{a}},
-		{name: "effective draft leaves out the past-due draft", query: "effectiveStatus=draft", want: []int64{}},
+		{name: "effective Terlambat leaves out the past-due draft", query: "effectiveStatus=%20overdue,%20", want: []int64{}},
+		{name: "effective draft keeps the past-due draft", query: "effectiveStatus=draft", want: []int64{a}},
 		{name: "unknown effective values are ignored", query: "effectiveStatus=bogus", want: []int64{c, b, a}},
 		{name: "effective cancelled leaves out live invoices", query: "effectiveStatus=cancelled,bogus", want: []int64{}},
 		{name: "invoice date from", query: "dateFrom=2099-01-01", want: []int64{c, b}},

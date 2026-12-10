@@ -19,11 +19,7 @@ const PHOTO_ACCEPT = ".png,.jpg,.jpeg,.webp,.gif"
 
 const smallOutline = `${ui.btnOutline} px-3 py-1.5 text-xs`
 
-// Product cover with the add action.
-//
-// The cover (Foto Utama) is the product's avatar; anyone can open it full
-// size. A catalog writer adds photos to the gallery below, several at once,
-// up to its maximum; picks past the maximum are left out with a notice.
+// Cover with add action, writers only.
 export default function ProductPhoto({ product, canWrite, children }: ProductPhotoProps) {
   const photo = useItemImage(product.id, product.imageObjectKey)
   const { data: gallery } = useItemGallery(canWrite ? product.id : undefined)

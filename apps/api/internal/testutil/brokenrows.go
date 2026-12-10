@@ -8,11 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// BrokenStreamExec breaks a result stream.
-// The first Skip Query calls reach Inner; later ones return rows that fail
-// the way a dropped connection does: after RowsBefore rows whose Scan
-// fails, or at the end through Err when RowsBefore is 0. QueryRow and
-// Exec always reach Inner.
+// BrokenStreamExec fails rows like a dropped connection.
 type BrokenStreamExec struct {
 	Inner interface {
 		Query(context.Context, string, ...any) (pgx.Rows, error)

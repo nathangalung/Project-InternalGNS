@@ -22,8 +22,7 @@ import (
 
 const ownPassword = "Right-pw1!"
 
-// mkOwnSession logs in a user.
-// The fresh user has refresh enabled.
+// mkOwnSession logs in a user with refresh.
 func mkOwnSession(t *testing.T) (context.Context, pgx.Tx, *auth.Service, users.User, auth.Session) {
 	t.Helper()
 	ctx, tx := testutil.BeginTx(t)
@@ -40,8 +39,7 @@ func mkOwnSession(t *testing.T) (context.Context, pgx.Tx, *auth.Service, users.U
 	return ctx, tx, svc, u, resp
 }
 
-// Own password change ends sessions.
-// D27: any role can change its own password, which ends every session.
+// D27: own password change ends every session.
 func TestService_ChangeOwnPassword_EndsEverySession(t *testing.T) {
 	ctx, _, svc, u, sess := mkOwnSession(t)
 
@@ -60,9 +58,7 @@ func TestService_ChangeOwnPassword_EndsEverySession(t *testing.T) {
 	require.NoError(t, err, "the re-login right after the change must hold")
 }
 
-// Wrong current password counts.
-// It changes nothing and counts as a failed guess, so a stolen access token
-// cannot grind it without the login backoff.
+// Wrong current password counts as failed guess.
 func TestService_ChangeOwnPassword_WrongCurrentIsRefusedAndCounted(t *testing.T) {
 	ctx, tx, svc, u, sess := mkOwnSession(t)
 
@@ -81,8 +77,7 @@ func TestService_ChangeOwnPassword_WrongCurrentIsRefusedAndCounted(t *testing.T)
 	require.NoError(t, err, "the password must be unchanged")
 }
 
-// mkPasswordServer mounts auth as u.
-// The caller is fixed to u.
+// mkPasswordServer mounts auth as user u.
 func mkPasswordServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	_, _, svc, u, _ := mkOwnSession(t)

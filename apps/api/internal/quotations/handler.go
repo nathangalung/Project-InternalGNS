@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
@@ -78,8 +76,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, res.Rows)
 }
 
-// Export streams the filtered list.
-// The list goes out as an XLSX table.
+// Export streams the filtered list as XLSX.
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	f := parseListFilter(r)
 	f.Limit, f.Offset = listq.Unbounded, 0
@@ -90,7 +87,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WarnIfTruncated(r.Context(), "quotations.export", res.Total, len(res.Rows))
-	// The money columns follow the PDF breakdown, from the stored totals.
+	// Money columns follow the PDF breakdown.
 	headers := []string{
 		"No. Quotation", "Tanggal", "Klien", "Status", "Total Produk", "Diskon",
 		"Pengiriman", "Sub Total", "PPN", "Nilai PPN", "Grand Total",
@@ -98,7 +95,10 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	rows := make([][]string, 0, len(res.Rows))
 	for _, q := range res.Rows {
 		ppn := "Tanpa PPN"
-		if q.PPNEnabled {
+		switch {
+		case q.PPNEnabled && !q.ShippingPPN && isPriced(q.ShippingTotal):
+			ppn = "12% (Ongkir Tanpa PPN)"
+		case q.PPNEnabled:
 			ppn = "12%"
 		}
 		rows = append(rows, []string{
@@ -133,9 +133,8 @@ func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -153,9 +152,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Revisions(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -171,10 +169,6 @@ func (h *Handler) Revisions(w http.ResponseWriter, r *http.Request) {
 }
 
 // validateCreateStatus keeps create at draft.
-//
-// Every later state is reached through fn_change_quotation_status, which owns
-// the transition table, the unpriced guard and PO creation. Returns nil when
-// the payload is acceptable.
 func validateCreateStatus(status *Status) map[string]string {
 	if status == nil {
 		return nil
@@ -187,12 +181,7 @@ func validateCreateStatus(status *Status) map[string]string {
 	}
 }
 
-// validateLines checks line numbers.
-// Quantity is above zero and both prices are finite and not negative; a
-// blank harga beli is an unfinished draft line, left to the send rule. A
-// requested IMPA code is rewritten in place to its six digits, or nil
-// for none, and a product link is trimmed in place. Every failure is keyed
-// items[<i>].<field>.
+// validateLines checks line numbers and normalises codes.
 func validateLines(items []CreateItem) map[string]string {
 	f := validate.Fields{}
 	for i, it := range items {
@@ -208,9 +197,7 @@ func validateLines(items []CreateItem) map[string]string {
 	return f.Result()
 }
 
-// validateTerms checks header numbers.
-// A validity below one day would let the expiry job end a sent quotation at
-// once. Absent values keep their defaults.
+// validateTerms checks header day counts and cost.
 func validateTerms(validityDays, shippingDays *int, shippingCost *string) map[string]string {
 	f := validate.Fields{}
 	if validityDays != nil {
@@ -225,14 +212,11 @@ func validateTerms(validityDays, shippingDays *int, shippingCost *string) map[st
 	return f.Result()
 }
 
-// validateDiscountPct bounds the header discount.
-// NaN and infinities fail the range test, and so does an empty value.
-func validateDiscountPct(raw string) map[string]string {
-	v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
-	if err == nil && v >= 0 && v <= 100 {
-		return nil
-	}
-	return map[string]string{"discountPct": "Diskon harus berupa angka antara 0 dan 100."}
+// resolveDiscount checks and normalises it.
+func resolveDiscount(pct *string, steps *[]validate.DiscountStep) map[string]string {
+	p, s, fields := validate.Discount(*pct, *steps)
+	*pct, *steps = p, s
+	return fields
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +226,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if !roles.SetsPrices(deps.CurrentUserRole(r.Context())) {
 		unpriced(req.Items)
-		req.DiscountPct, req.ShippingCost, req.PPNEnabled = "0", nil, nil
+		req.DiscountPct, req.ShippingCost, req.PPNEnabled, req.ShippingPPN = "0", nil, nil, nil
+		req.DiscountSteps = nil
 	}
 	// DB function does rest.
 	if req.CompanyClientID == 0 {
@@ -257,7 +242,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
-	if fields := validateDiscountPct(req.DiscountPct); fields != nil {
+	if fields := resolveDiscount(&req.DiscountPct, &req.DiscountSteps); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
@@ -280,19 +265,13 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest(err.Error()))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := requireIfMatch(w, r)
+	if !ok {
 		return
 	}
 
@@ -304,7 +283,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"items": "at least 1 required"}))
 		return
 	}
-	if fields := validateDiscountPct(req.DiscountPct); fields != nil {
+	if fields := resolveDiscount(&req.DiscountPct, &req.DiscountSteps); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
@@ -320,7 +299,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	userID := deps.CurrentUserID(r.Context())
 	newVersion, err := h.repo.Update(r.Context(), id, req, userID, ifMatch)
 	if err != nil {
-		// 409 per round3_plan optimistic-lock contract (not RFC 7232 412).
+		// Stale version is a 409.
 		if errors.Is(err, ErrVersionMismatch) {
 			httperr.Render(w, httperr.VersionConflict())
 			return
@@ -336,12 +315,15 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
+	ifMatch, ok := requireIfMatch(w, r)
+	if !ok {
+		return
+	}
 	var req ChangeStatusRequest
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
@@ -352,15 +334,17 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userID := deps.CurrentUserID(r.Context())
-	if err := h.repo.ChangeStatus(r.Context(), id, req.Status, req.Note, userID); err != nil {
+	err := h.repo.AtVersion(r.Context(), id, ifMatch, func(tx *Repo) error {
+		return tx.ChangeStatus(r.Context(), id, req.Status, req.Note, userID)
+	})
+	if err != nil {
 		renderStatusErr(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// validateChangeStatus checks the body shape.
-// The transition itself is judged by the database under its row lock.
+// validateChangeStatus checks only the body shape.
 func validateChangeStatus(req ChangeStatusRequest) map[string]string {
 	if strings.TrimSpace(string(req.Status)) == "" {
 		return map[string]string{"status": "Status wajib diisi."}
@@ -373,9 +357,30 @@ func validateChangeStatus(req ChangeStatusRequest) map[string]string {
 	return nil
 }
 
-// renderStatusErr maps the unpriced guard.
-// That guard is a 422; anything else is a DB error.
+// requireIfMatch reads the version the user saw.
+func requireIfMatch(w http.ResponseWriter, r *http.Request) (int32, bool) {
+	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
+	if err != nil {
+		httperr.Render(w, httperr.BadRequest(err.Error()))
+		return 0, false
+	}
+	if ifMatch == nil {
+		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+		return 0, false
+	}
+	return *ifMatch, true
+}
+
+// renderStatusErr maps the move guards.
 func renderStatusErr(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, ErrVersionMismatch):
+		httperr.Render(w, httperr.VersionConflict())
+		return
+	case errors.Is(err, ErrNotFound):
+		httperr.Render(w, httperr.NotFound(MsgNotFound))
+		return
+	}
 	if errors.Is(err, ErrUnpricedProducts) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{
 			"items": "Semua baris produk harus memiliki harga jual sebelum quotation dikirim atau disetujui.",
@@ -386,11 +391,13 @@ func renderStatusErr(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // Revise clones a sent quotation.
-// Answers 201 with the new draft id; the original moves to revision.
 func (h *Handler) Revise(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
+		return
+	}
+	ifMatch, ok := requireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	var req ReviseRequest
@@ -398,18 +405,21 @@ func (h *Handler) Revise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := deps.CurrentUserID(r.Context())
-	newID, err := h.repo.Revise(r.Context(), id, req.Note, userID)
+	var newID int64
+	err := h.repo.AtVersion(r.Context(), id, ifMatch, func(tx *Repo) (err error) {
+		newID, err = tx.Revise(r.Context(), id, req.Note, userID)
+		return err
+	})
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		renderStatusErr(w, r, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, CreatedResponse{ID: newID})
 }
 
 func (h *Handler) ChangeContact(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -423,7 +433,12 @@ func (h *Handler) ChangeContact(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userID := deps.CurrentUserID(r.Context())
-	if err := h.repo.UpdateContact(r.Context(), id, req.ContactID, userID); err != nil {
+	managesPOs := roles.ManagesPOs(deps.CurrentUserRole(r.Context()))
+	if err := h.repo.UpdateContactAs(r.Context(), id, req.ContactID, userID, managesPOs); err != nil {
+		if errors.Is(err, ErrContactRole) {
+			httperr.Render(w, httperr.Forbidden(MsgContactRole))
+			return
+		}
 		if errors.Is(err, ErrNotFound) {
 			httperr.Render(w, httperr.NotFound("quotation not found"))
 			return
@@ -445,13 +460,10 @@ func (h *Handler) ChangeContact(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ChangeClient moves a draft.
-// Past draft the PDF already reached the client, so Buat Revisi clones a
-// draft that can move instead.
+// ChangeClient moves a draft to another client.
 func (h *Handler) ChangeClient(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	var req ChangeClientRequest
@@ -470,11 +482,13 @@ func (h *Handler) ChangeClient(w http.ResponseWriter, r *http.Request) {
 }
 
 // Send moves status to sent.
-// An optional note rides along.
 func (h *Handler) Send(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
+		return
+	}
+	ifMatch, ok := requireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	note := "Quotation dikirim ke klien"
@@ -486,7 +500,10 @@ func (h *Handler) Send(w http.ResponseWriter, r *http.Request) {
 		note = *body.Note
 	}
 	userID := deps.CurrentUserID(r.Context())
-	if err := h.repo.ChangeStatus(r.Context(), id, "sent", &note, userID); err != nil {
+	err := h.repo.AtVersion(r.Context(), id, ifMatch, func(tx *Repo) error {
+		return tx.ChangeStatus(r.Context(), id, StatusSent, &note, userID)
+	})
+	if err != nil {
 		renderStatusErr(w, r, err)
 		return
 	}

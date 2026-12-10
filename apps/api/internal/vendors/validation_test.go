@@ -31,8 +31,7 @@ func TestHandler_QueryParamTextIsValidated(t *testing.T) {
 	}
 }
 
-// Missing parents answer 404.
-// That holds for every vendor sub-collection.
+// Missing parent vendors answer 404.
 func TestHandler_ListItems_MissingParentIsNotFound(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodGet, "/vendors/"+missingVendorID+"/items", nil)
@@ -47,8 +46,8 @@ func TestHandler_Name_WhitespaceOnlyRejected(t *testing.T) {
 		name string
 		body vendors.CreateVendorRequest
 	}{
-		{"spaces", vendors.CreateVendorRequest{Name: "   "}},
-		{"tab and newline", vendors.CreateVendorRequest{Name: "\t\n "}},
+		{"spaces", vendors.CreateVendorRequest{StoreURL: storeLink, Name: "   "}},
+		{"tab and newline", vendors.CreateVendorRequest{StoreURL: storeLink, Name: "\t\n "}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

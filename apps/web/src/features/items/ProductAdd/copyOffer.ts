@@ -2,8 +2,7 @@ import { normalizeImpa } from "@/lib/impa"
 import type { MatchedItemWithVendor, MatchRowInput } from "@/types/generated"
 import type { CatalogItem } from "./helpers"
 
-// Request fields as match row.
-// A request with a code is matched by that code only; one without by name.
+// Coded requests match by code only.
 export function copyRow(kode: string, nama: string, qty: string, unit: string): MatchRowInput {
   const n = Number(qty)
   return {
@@ -22,9 +21,7 @@ export function matchedCatalog(m: MatchedItemWithVendor): CatalogItem {
 // Match sources that name the same item.
 const EXACT_SOURCES = new Set(["IMPA_EXACT", "LEARNED_EXACT"])
 
-// What the copy did.
-// A look-alike match is the Excel import's own rule, so the user is asked
-// to check it before saving.
+// Look-alike matches ask the user to check.
 export function copyNote(source: string): string {
   if (source === "CREATED") return "Produk baru ditambahkan ke katalog."
   if (EXACT_SOURCES.has(source)) return "Memakai produk katalog yang sama."

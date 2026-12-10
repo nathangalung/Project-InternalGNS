@@ -36,9 +36,7 @@ func (r *Repo) ReminderContacts(ctx context.Context, ids []int64) (map[int64]Rem
 	return out, nil
 }
 
-// daysPastDue counts days late.
-// A Terlambat invoice is due before today (WIB), so its first late day is
-// the day after the due date; anything else is not late and returns "".
+// daysPastDue counts WIB days past due.
 func daysPastDue(inv Invoice, now time.Time) string {
 	if inv.EffectiveStatus != StatusOverdue || inv.DueDate == nil {
 		return ""
@@ -48,11 +46,4 @@ func daysPastDue(inv Invoice, now time.Time) string {
 		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 	}
 	return fmt.Sprintf("%d", int(day(now).Sub(day(*inv.DueDate)).Hours()/24))
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }

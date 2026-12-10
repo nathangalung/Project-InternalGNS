@@ -6,14 +6,10 @@ import re
 from functools import cache
 from pathlib import Path
 
-# The app's vocabulary: units and their aliases (migrations 00109 and
-# 00111), read from the master seed so the import and the app resolve every
-# spelling to the same unit.
+# Units and aliases from the master seed.
 MASTER_SEED = Path(__file__).resolve().parent.parent / "seeds" / "01_master.sql"
 
-# Reviewed spellings with no unit of their own, checked before the seed.
-# Each is OTH on purpose: the old files use "amp" for an ampoule, never the
-# Ampere code, and the rest name containers the catalog has no unit for.
+# Reviewed spellings forced to OTH first.
 IMPORT_OVERRIDES: dict[str, str] = {
     "AMP": "OTH",
     "BAG": "OTH",
@@ -59,7 +55,7 @@ def map_unit(raw: str | None) -> tuple[str | None, bool]:
     if raw is None:
         return None, False
     key = normalize(str(raw))
-    # A count typed with the unit ("1 PCS") names the unit all the same.
+    # "1 PCS" still names the unit.
     key = re.sub(r"^\d+(?:[.,]\d+)?\s+", "", key)
     if not key:
         return None, False

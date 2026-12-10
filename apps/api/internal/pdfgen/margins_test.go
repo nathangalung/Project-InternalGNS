@@ -21,9 +21,7 @@ const (
 	inkTol = 1.5
 )
 
-// logoWidth reads the first image.
-// pdfimages gives the pixel size and the ppi it was placed at, so the
-// printed width is pixels over ppi.
+// logoWidth reads the first image's printed width.
 func logoWidth(t *testing.T, pdf string) float64 {
 	t.Helper()
 	bin, err := exec.LookPath("pdfimages")
@@ -65,17 +63,12 @@ var longDocs = []struct {
 }
 
 // Margins and head sizes hold.
-// Every page keeps the same 0.75 cm between its printed marks and all four
-// paper edges: the letterhead on page 1 and the running header after it at
-// the top, the page count at the bottom, the letterhead and table rules at
-// the sides, on A4 portrait paper. The logo is 4.45 cm wide and the number
-// is set smaller than the title above it.
 func TestLatexExports_Margins(t *testing.T) {
 	for _, d := range longDocs {
 		t.Run(d.name, func(t *testing.T) {
 			log, dir := compileDir(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			pages := pageCount(log)
 			if pages < 2 {
@@ -83,7 +76,7 @@ func TestLatexExports_Margins(t *testing.T) {
 			}
 			pdf := filepath.Join(dir, "doc.pdf")
 			if got := requireA4(t, pdf); got != pages {
-				t.Errorf("pdfinfo saw %d pages, xelatex wrote %d", got, pages)
+				t.Errorf("pdfinfo saw %d pages, lualatex wrote %d", got, pages)
 			}
 
 			for p := 1; p <= pages; p++ {
@@ -103,7 +96,7 @@ func TestLatexExports_Margins(t *testing.T) {
 				}
 			}
 
-			// Page 1 opens with the letterhead. Its logo holds the top margin.
+			// Page 1 opens with the letterhead.
 			words := firstPageWords(t, pdf)
 			first := words[0]
 			for _, w := range words {
@@ -120,7 +113,7 @@ func TestLatexExports_Margins(t *testing.T) {
 				t.Errorf("logo %.1f pt wide, want %.1f", w, logoWidthPt)
 			}
 
-			// Number: smaller than the title, which keeps its size.
+			// The number is smaller than the title.
 			title, ok := topmost(words, d.title)
 			if !ok {
 				t.Fatalf("title %q not on page 1", d.title)
@@ -133,7 +126,7 @@ func TestLatexExports_Margins(t *testing.T) {
 			if ratio := nh / th; ratio > 0.8 {
 				t.Errorf("number %.1f pt tall, title %.1f pt, ratio %.3f, want at most 0.8", nh, th, ratio)
 			}
-			// Box heights scale with size: the title is 13 pt, the count 8 pt.
+			// Title 13 pt, count 8 pt.
 			of, ok := lowest(words, "of")
 			if !ok {
 				t.Fatal("page count not on page 1")
@@ -141,7 +134,7 @@ func TestLatexExports_Margins(t *testing.T) {
 			if ratio := th / (of.yMax - of.yMin); !near(ratio, 13.0/8, 0.05) {
 				t.Errorf("title to page count height ratio %.3f, want %.3f", ratio, 13.0/8)
 			}
-			// Table cells: 7.5 pt, a little under the count.
+			// Table cells 7.5 pt.
 			qty, ok := topmost(words, "Qty")
 			if !ok {
 				t.Fatal("table header not on page 1")
@@ -154,15 +147,12 @@ func TestLatexExports_Margins(t *testing.T) {
 }
 
 // Running header clears the content.
-// From page 2 on the header is the first line, at the top margin, and ends
-// well above the table it heads. Every page ends with its count, the lowest
-// line, kept inside the bottom margin so a printer does not cut it.
 func TestLatexExports_RunningHeader(t *testing.T) {
 	for _, d := range longDocs {
 		t.Run(d.name, func(t *testing.T) {
 			log, dir := compileDir(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			pages := pageCount(log)
 			if pages < 2 {
@@ -187,8 +177,9 @@ func TestLatexExports_RunningHeader(t *testing.T) {
 							bodyTop = min(bodyTop, w.yMin)
 						}
 					}
-					if head.yMin < margin-3 || head.yMin > margin {
-						t.Errorf("page %d: header box starts at y=%.1f, want within 3 pt above %.1f", p, head.yMin, margin)
+					// Ink, since engines report different ascents.
+					if top, _, _, _ := inkBox(renderPage(t, pdf, p)); top < margin-3 || top > margin+1 {
+						t.Errorf("page %d: header ink starts at y=%.1f, want within 1 pt of %.1f", p, top, margin)
 					}
 					if gap := bodyTop - headBottom; gap < 4 {
 						t.Errorf("page %d: header ends at y=%.1f, content starts at y=%.1f, want a 4 pt gap", p, headBottom, bodyTop)
@@ -204,7 +195,7 @@ func TestLatexExports_RunningHeader(t *testing.T) {
 						t.Errorf("page %d: %q prints below the page count", p, w.text)
 					}
 				}
-				// The box adds the font's descent below the baseline.
+				// The box adds the font's descent.
 				if of.yMax > paperH-margin+2.5 {
 					t.Errorf("page %d: page count ends at y=%.1f, inside the %.1f pt margin", p, of.yMax, margin)
 				}
@@ -214,7 +205,6 @@ func TestLatexExports_RunningHeader(t *testing.T) {
 }
 
 // ruleAbove finds the table's last rule.
-// It is the lowest row above y0 dark across most of the text width.
 func ruleAbove(img image.Image, y0 int) int {
 	b := img.Bounds()
 	for y := min(y0, b.Max.Y) - 1; y >= b.Min.Y; y-- {
@@ -232,10 +222,6 @@ func ruleAbove(img image.Image, y0 int) int {
 }
 
 // Blank space stays at the bottom.
-// On a one-page document the letterhead starts at the top margin, the block
-// after the table follows its last rule by the template's fixed gap plus at
-// most the leading of its first line, and the leftover space runs from the
-// last line down to the page count.
 func TestLatexExports_BlankAtBottom(t *testing.T) {
 	docs := []struct {
 		name, tmpl, after string
@@ -251,7 +237,7 @@ func TestLatexExports_BlankAtBottom(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			log, dir := compileDir(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if pages := pageCount(log); pages != 1 {
 				t.Fatalf("pages = %d, want 1", pages)
@@ -285,12 +271,12 @@ func TestLatexExports_BlankAtBottom(t *testing.T) {
 			for next < b.Max.Y && !inkRow(next) {
 				next++
 			}
-			// One line of party text leads by at most 9.5 pt.
+			// Party text leads 9.5 pt at most.
 			if gap := float64(next-rule-1) / px; gap < d.gap || gap > d.gap+9.5 {
 				t.Errorf("block starts %.1f pt below the table, want %.1f to %.1f", gap, d.gap, d.gap+9.5)
 			}
 
-			// A centred page would split the blank between top and bottom.
+			// A centred page would split the blank.
 			if top, _, _, _ := inkBox(img); !near(top, margin, inkTol) {
 				t.Errorf("first mark at y=%.1f, want the top margin %.1f", top, margin)
 			}

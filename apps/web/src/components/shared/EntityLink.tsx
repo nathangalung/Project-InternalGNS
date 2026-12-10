@@ -30,12 +30,7 @@ function stopEnter(e: KeyboardEvent) {
   if (e.key === "Enter") e.stopPropagation()
 }
 
-// Detail link, or plain text.
-//
-// Renders a real anchor, so ctrl-click, middle-click and hover preload work.
-// The link carries the navigation trail, so the target can lead back here.
-// Falls back to a span with the same typography when the id is missing or the
-// viewer's role cannot open the target route.
+// Real anchor, plain text when unreachable.
 export default function EntityLink(props: EntityLinkProps) {
   const { children, tone = "doc", className = "", title } = props
   const { data: me } = useMe()

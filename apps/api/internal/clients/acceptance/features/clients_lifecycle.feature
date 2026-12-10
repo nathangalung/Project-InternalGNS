@@ -226,16 +226,16 @@ Feature: Client lifecycle
 
     Examples:
       | field | value         | message                               |
-      | phone | 8123456789012 | Nomor telepon harus 9 sampai 12 digit angka. |
-      | phone | 81234567      | Nomor telepon harus 9 sampai 12 digit angka. |
+      | phone | 8123456789012345 | Nomor telepon harus 9 sampai 15 digit angka. |
+      | phone | 81234567      | Nomor telepon harus 9 sampai 15 digit angka. |
       | email | budi@kantor   | Format email tidak valid.             |
 
-  Scenario: Editing a contact to a 13 digit phone gets a field error
+  Scenario: Editing a contact to a 16 digit phone gets a field error
     Given an existing client
     And the client has a contact with an email and a title
-    When the user sets the contact phone to "8123456789012"
+    When the user sets the contact phone to "8123456789012345"
     Then the response status is 422
-    And the phone field error reads "Nomor telepon harus 9 sampai 12 digit angka."
+    And the phone field error reads "Nomor telepon harus 9 sampai 15 digit angka."
     When the user sets the contact phone to "812345678901"
     Then the response status is 200
 

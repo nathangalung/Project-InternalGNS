@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -82,20 +80,6 @@ func (r *Repo) ListItemRequests(ctx context.Context, quotationID int64) ([]ItemR
 	return out, err
 }
 
-// GetItemRequest by id.
-func (r *Repo) GetItemRequest(ctx context.Context, id int64) (ItemRequestRow, error) {
-	var row ItemRequestRow
-	rows, err := r.db.Query(ctx, r.store.Get("quotations.qir_get"), id)
-	if err != nil {
-		return row, err
-	}
-	row, err = pgx.CollectOneRow(rows, pgx.RowToStructByName[ItemRequestRow])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return row, ErrNotFound
-	}
-	return row, err
-}
-
 // CreateItemRequest inserts new row.
 func (r *Repo) CreateItemRequest(ctx context.Context, quotationID int64, req ItemRequestCreate, userID int64) (ItemRequestRow, error) {
 	var row ItemRequestRow
@@ -111,10 +95,7 @@ func (r *Repo) CreateItemRequest(ctx context.Context, quotationID int64, req Ite
 	return pgx.CollectOneRow(rows, pgx.RowToStructByName[ItemRequestRow])
 }
 
-// UpdateItemRequest replaces and bumps version.
-// Sets reviewed_by/at on first pending→non-pending only. A request that
-// belongs to another quotation is ErrNotFound; one saved since ifMatch is
-// ErrVersionMismatch.
+// UpdateItemRequest replaces a request, checking ifMatch.
 func (r *Repo) UpdateItemRequest(
 	ctx context.Context, quotationID, id int64, ifMatch int32, req ItemRequestUpdate, userID int64,
 ) (ItemRequestRow, error) {
@@ -132,9 +113,7 @@ func (r *Repo) UpdateItemRequest(
 	return row, requestErr(err)
 }
 
-// DeleteItemRequest removes row.
-// A request that belongs to another quotation is ErrNotFound; a line linked
-// to it that another user holds refuses the delete (P0015).
+// DeleteItemRequest removes a request, respecting line claims.
 func (r *Repo) DeleteItemRequest(ctx context.Context, quotationID, id, userID int64) error {
 	_, err := r.db.Exec(ctx, r.store.Get("quotations.qir_delete"), quotationID, id, userID)
 	return requestErr(err)
@@ -155,9 +134,8 @@ func requestErr(err error) error {
 }
 
 func (h *Handler) ListItemRequests(w http.ResponseWriter, r *http.Request) {
-	qid, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	qid, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	out, err := h.repo.ListItemRequests(r.Context(), qid)
@@ -169,9 +147,8 @@ func (h *Handler) ListItemRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CreateItemRequest(w http.ResponseWriter, r *http.Request) {
-	qid, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	qid, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	var req ItemRequestCreate
@@ -192,14 +169,12 @@ func (h *Handler) CreateItemRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UpdateItemRequest(w http.ResponseWriter, r *http.Request) {
-	qid, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	qid, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
-	rid, err := strconv.ParseInt(chi.URLParam(r, "rid"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid rid"))
+	rid, ok := httpx.PathID(w, r, "rid", "invalid rid")
+	if !ok {
 		return
 	}
 	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
@@ -237,17 +212,15 @@ func (h *Handler) UpdateItemRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeleteItemRequest(w http.ResponseWriter, r *http.Request) {
-	qid, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	qid, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
-	rid, err := strconv.ParseInt(chi.URLParam(r, "rid"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid rid"))
+	rid, ok := httpx.PathID(w, r, "rid", "invalid rid")
+	if !ok {
 		return
 	}
-	err = h.repo.DeleteItemRequest(r.Context(), qid, rid, deps.CurrentUserID(r.Context()))
+	err := h.repo.DeleteItemRequest(r.Context(), qid, rid, deps.CurrentUserID(r.Context()))
 	if errors.Is(err, ErrNotFound) {
 		httperr.Render(w, httperr.NotFound("request not found"))
 		return
@@ -260,7 +233,6 @@ func (h *Handler) DeleteItemRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 // validateCreateQIR checks a new request.
-// Its IMPA code is rewritten in place to six digits, or nil for none.
 func validateCreateQIR(req *ItemRequestCreate) map[string]string {
 	errs := map[string]string{}
 	if msg := validate.OptionalIMPA(&req.RequestImpa); msg != "" {
@@ -276,7 +248,6 @@ func validateCreateQIR(req *ItemRequestCreate) map[string]string {
 }
 
 // validateUpdateQIR checks a request edit.
-// Its IMPA code is rewritten in place to six digits, or nil for none.
 func validateUpdateQIR(req *ItemRequestUpdate) map[string]string {
 	errs := map[string]string{}
 	if msg := validate.OptionalIMPA(&req.RequestImpa); msg != "" {

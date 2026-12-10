@@ -15,9 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// txFaults fails inside the move.
-// Begin opens a savepoint on the test transaction whose statements fail
-// after failAfter calls; statements outside the move run untouched.
+// txFaults fails after failAfter calls.
 type txFaults struct {
 	pgx.Tx
 	failAfter int
@@ -56,8 +54,6 @@ type beginFails struct {
 }
 
 // Move failures are generic 500s.
-// The lock, the gate read and the move itself each fail inside the one
-// transaction, and the PO stays where it was.
 func TestHandler_ChangeStatus_MoveFaults(t *testing.T) {
 	tests := []struct {
 		name      string

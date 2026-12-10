@@ -7,12 +7,11 @@ import (
 )
 
 // cleanupPlan orders FK-safe deletes.
-// There is one step per tracked table.
 var cleanupPlan = []struct {
 	key   string
 	stmts []string
 }{
-	// First, since these rows reference clients, items and users.
+	// First, since these reference clients and items.
 	{"quotations", []string{
 		`DELETE FROM invoices WHERE quotation_id = ANY($1)
 		   OR po_id IN (SELECT id FROM purchase_orders WHERE quotation_id = ANY($1))`,
@@ -37,23 +36,13 @@ var cleanupPlan = []struct {
 	}},
 }
 
-// Cleaner deletes rows suites created.
-//
-// Acceptance suites drive the real HTTP server against the shared dev
-// database, so every scenario leaves master data behind. Rows are tracked
-// by the id the API returns instead of by name prefix: contacts are named
-// by the feature file ("Budi"), so only the parent client id can reach
-// them, and an id captured from a POST can never match a developer row.
+// Cleaner deletes rows suites created, by id.
 type Cleaner struct {
 	mu  sync.Mutex
 	ids map[string][]int64
 }
 
-// NewCleaner registers suite teardown.
-//
-// Call once per suite, before any server is built, so the LIFO t.Cleanup
-// order closes the test servers first and deletes afterwards. Teardown
-// runs even when a scenario fails.
+// NewCleaner registers teardown, call before servers.
 func NewCleaner(t testing.TB) *Cleaner {
 	t.Helper()
 	c := &Cleaner{ids: make(map[string][]int64)}
@@ -70,11 +59,7 @@ func (c *Cleaner) Item(id int64) { c.add("items", id) }
 // Vendor tracks a vendors row.
 func (c *Cleaner) Vendor(id int64) { c.add("vendors", id) }
 
-// Quotation tracks a quotation tree.
-// Its PO and invoices are deleted with it; items and history cascade. A
-// revision references its parent with RESTRICT, and one DELETE removes the
-// whole chain only when every revision id is in it, so a suite that revises
-// must track each revision too.
+// Quotation tracks a quotation, revisions tracked separately.
 func (c *Cleaner) Quotation(id int64) { c.add("quotations", id) }
 
 // User tracks a users row.
@@ -90,11 +75,10 @@ func (c *Cleaner) add(key string, id int64) {
 }
 
 // run deletes tracked rows.
-// Failures are never masked.
 func (c *Cleaner) run(t testing.TB) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	// Nil when the suite skipped because postgres was unreachable.
+	// Nil when postgres was unreachable.
 	if sharedPool == nil {
 		return
 	}
@@ -113,8 +97,7 @@ func (c *Cleaner) run(t testing.TB) {
 	}
 }
 
-// reportCleanupErr logs or fails.
-// It only logs once the test already failed.
+// reportCleanupErr only logs after a failure.
 func reportCleanupErr(t testing.TB, format string, args ...any) {
 	if t.Failed() {
 		t.Logf(format, args...)

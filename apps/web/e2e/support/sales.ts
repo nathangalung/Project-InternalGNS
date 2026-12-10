@@ -5,11 +5,7 @@ import type { InvoiceDetail, PurchaseOrderRow, QuotationDetail } from "../../src
 import type { Tokens } from "./api"
 import { apiURL, authFile } from "./env"
 
-// Sales seeding through the API.
-//
-// Seeded as the superadmin. Every name carries the run prefix, so a spec
-// finds its rows by searching for it and parallel workers never see each
-// other's data.
+// Run prefix keeps workers apart.
 
 export type ApiError = Error & { status: number; body: unknown }
 
@@ -21,7 +17,9 @@ export type SeedClient = {
   contactEmail?: string
 }
 export type SeedVendor = { id: number; name: string }
-// cost is the vendor link's harga beli, when linked.
+// Seeded vendors carry Link Toko.
+export const SEED_STORE_URL = "https://toko.example/vendor"
+// Link's harga beli, when linked.
 export type SeedItem = {
   id: number
   name: string
@@ -34,9 +32,9 @@ export type SeedLine = ({ item: SeedItem; requested?: string } | { freeText: str
   qty: number
   price: number
   cost?: number
-  // Tidak Ditawarkan: sent unpriced, left out of the PO
+  // Unpriced and left out of the PO.
   noOffer?: boolean
-  // Where the line goes, the shipping address when absent
+  // Defaults to the shipping address.
   dest?: string
 }
 export type SeedQuotation = Pick<QuotationDetail, "id" | "quotationNo" | "version" | "status">
@@ -57,11 +55,7 @@ export function uniquePrefix(): string {
   return `E2E${randomBytes(4).toString("hex").toUpperCase()}`
 }
 
-// Free IMPA code for tests.
-//
-// A code is six digits and an active one is unique. Real IMPA sections end
-// below 90, so the 9xxxxx block never meets the master data; a code an
-// earlier run left active is skipped.
+// 9xxxxx never meets real IMPA codes.
 export async function uniqueImpa(): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const code = String(900000 + randomInt(100000))
@@ -72,6 +66,12 @@ export async function uniqueImpa(): Promise<string> {
     if (!rows.some((r) => r.impaCode === code)) return code
   }
   throw new Error("no free IMPA code in the test block")
+}
+
+// Import creates no catalog product.
+export async function expectNotInCatalog(name: string): Promise<void> {
+  const rows = await api<{ name: string }[]>("GET", `/items?q=${encodeURIComponent(name)}`)
+  if (rows.some((r) => r.name === name)) throw new Error(`item ${name} was created`)
 }
 
 export async function api<T>(
@@ -123,10 +123,7 @@ type QuotationOpts = {
   clientRefNo?: string
 }
 
-// Create and update body.
-//
-// A catalog line goes out sendable: its link's harga beli, or, for an item
-// with no vendor link, fallbackVendor, which the server links on save.
+// Unlinked items use fallbackVendor.
 async function quotationBody(
   opts: QuotationOpts,
   fallbackVendor?: number,
@@ -145,7 +142,7 @@ async function quotationBody(
     items: opts.lines.map((l) => ({
       ...("item" in l
         ? {
-            // A different request names text, not the catalog item.
+            // Different request names text only.
             requestedItemId: l.requested ? undefined : l.item.id,
             requestedImpa: l.requested ? undefined : l.item.impaCode,
             requestedName: l.requested ?? l.item.name,
@@ -181,9 +178,16 @@ export class SalesSeed {
     return `${this.prefix} ${label} ${this.seq}`
   }
 
-  // Client, complete by default.
-  //
-  // A complete client passes the PO completeness gate.
+  // Letters only, so nothing matches by number.
+  unknownName(word: string): string {
+    const tag = this.prefix
+      .slice(3)
+      .toLowerCase()
+      .replace(/\d/g, (d) => "qrstuvwxyz"[Number(d)])
+    return `Qzvx ${tag} ${word}`
+  }
+
+  // Complete by default, passes the gate.
   async client(
     opts: { complete?: boolean; label?: string; name?: string } = {},
   ): Promise<SeedClient> {
@@ -221,8 +225,10 @@ export class SalesSeed {
     const name = this.name(opts.label ?? "Vendor")
     const created = await api<{ id: number }>("POST", "/vendors", {
       name,
+      storeUrl: SEED_STORE_URL,
       location: complete ? "Surabaya" : null,
-      contactInfo: complete ? { email: "vendor@example.com", phone: "81298765432" } : {},
+      email: complete ? "vendor@example.com" : null,
+      phone: complete ? "81298765432" : null,
     })
     this.vendors.push(created.id)
     return { id: created.id, name }
@@ -276,14 +282,10 @@ export class SalesSeed {
     })
   }
 
-  // Draft quotation, priced lines.
-  //
-  // The shipping address stores a line even at a zero charge, and each line
-  // carries the address too, so the ON_PROGRESS gate passes either way.
+  // Lines carry the address for the gate.
   private fallbackVendor?: SeedVendor
 
-  // Vendor for unlinked catalog lines.
-  // Created once per test, and only when a line needs it.
+  // Created once, only when needed.
   private async fallbackVendorFor(opts: QuotationOpts): Promise<number | undefined> {
     const needed = opts.lines.some((l) => "item" in l && l.item.vendorProductId === undefined)
     if (!needed) return undefined
@@ -301,9 +303,7 @@ export class SalesSeed {
     return this.getQuotation(created.id)
   }
 
-  // Save as another user would.
-  //
-  // Bumps rowVersion, so an editor opened earlier holds a stale version.
+  // Bumps rowVersion, leaving editors stale.
   async updateQuotation(q: QuotationDetail, opts: QuotationOpts): Promise<void> {
     await api(
       "PUT",
@@ -319,18 +319,20 @@ export class SalesSeed {
     return api<QuotationDetail>("GET", `/quotations/${id}`)
   }
 
+  // Moves send the version just read.
+  async seen(id: number): Promise<Record<string, string>> {
+    return { "If-Match": String((await this.getQuotation(id)).rowVersion) }
+  }
+
   async send(id: number): Promise<void> {
-    await api("POST", `/quotations/${id}/send`)
+    await api("POST", `/quotations/${id}/send`, undefined, await this.seen(id))
   }
 
   async setQuotationStatus(id: number, status: string, note?: string): Promise<void> {
-    await api("PATCH", `/quotations/${id}/status`, { status, note })
+    await api("PATCH", `/quotations/${id}/status`, { status, note }, await this.seen(id))
   }
 
-  // Send, accept, return PO.
-  //
-  // The client's PO number is entered as it arrives with the order, since
-  // Dalam Progres requires it; poNumber null leaves the PO without one.
+  // Null poNumber leaves the PO without one.
   async accept(id: number, opts: { poNumber?: string | null } = {}): Promise<PurchaseOrder> {
     await this.send(id)
     await this.setQuotationStatus(id, "accepted")
@@ -340,9 +342,7 @@ export class SalesSeed {
     return this.poByQuotation(id)
   }
 
-  // Enter the client's PO number.
-  //
-  // The write needs the version po was read at.
+  // Needs the version po was read at.
   async setPoNumber(po: PurchaseOrder, poNumber: string): Promise<void> {
     await api(
       "PATCH",
@@ -353,7 +353,12 @@ export class SalesSeed {
   }
 
   async revise(id: number, note?: string): Promise<number> {
-    const { id: draft } = await api<{ id: number }>("POST", `/quotations/${id}/revise`, { note })
+    const { id: draft } = await api<{ id: number }>(
+      "POST",
+      `/quotations/${id}/revise`,
+      { note },
+      await this.seen(id),
+    )
     this.quotations.push(draft)
     return draft
   }
@@ -370,9 +375,7 @@ export class SalesSeed {
     return uploadPoFile(adminToken(), po.id, fileName, content)
   }
 
-  // Deliver a PO fully.
-  //
-  // File, work, delivery; the server files a draft invoice.
+  // File, work, deliver, invoice follows.
   async deliver(po: PurchaseOrder): Promise<InvoiceDetail> {
     await this.attachPoFile(po)
     await this.setPoStatus(po.id, "ON_PROGRESS")
@@ -394,9 +397,7 @@ export class SalesSeed {
     await api("PATCH", `/purchase-orders/${poId}/status`, { status, note })
   }
 
-  // Undo what the test created.
-  //
-  // Cancels what is still open, then deactivates the master rows.
+  // Cancel open documents, deactivate master rows.
   async cleanup(): Promise<void> {
     const note = "Pembersihan data e2e"
     for (const id of [...this.quotations].reverse()) {
@@ -407,7 +408,7 @@ export class SalesSeed {
         if (po?.allowedTransitions.some((t) => t.to === "CANCELLED")) {
           await this.setPoStatus(po.id, "CANCELLED", note)
         } else if (po?.status === "DELIVERED") {
-          // Delivery filed an invoice; void it while it is open.
+          // Void the open invoice.
           const inv = await api<{ id: number; status: string }>(
             "GET",
             `/invoices/by-quotation/${id}`,
@@ -425,11 +426,7 @@ export class SalesSeed {
     for (const id of this.clients) await deactivate("client", id)
   }
 
-  // Track a UI-created row.
-  //
-  // Found through the list search by its exact name.
-  // Newest quotation a page made.
-  // Tracked so it is cleaned up like a seeded one.
+  // Tracked for cleanup like seeded ones.
   async adoptNewestQuotation(client: SeedClient): Promise<number> {
     const rows = await api<{ id: number; companyName: string }[]>(
       "GET",
@@ -494,11 +491,7 @@ export type PoFileContent = { body: string | Uint8Array<ArrayBuffer>; type: stri
 
 const pdfContent: PoFileContent = { body: pdfText, type: "application/pdf" }
 
-// Attach a file to PO.
-//
-// The app's own path: presign, PUT through the storage proxy, then attach.
-// PENDING becomes UPLOADED. The server refuses a key with no upload behind
-// it, so the object must really exist. A PDF unless content says otherwise.
+// Upload must really exist before attach.
 export async function uploadPoFile(
   token: string,
   poId: number,
@@ -542,12 +535,7 @@ export async function uploadPoFile(
   )
 }
 
-// Give a quotation an old number.
-//
-// Only an import writes legacy_no and the API never accepts it, so the
-// test sets it through psql on the database the API runs on (DATABASE_URL,
-// which make e2e, make e2e-csp and CI all export). Values go in as psql
-// variables, never spliced into the SQL.
+// Only psql writes legacy_no.
 export function setQuotationLegacyNo(id: number, legacyNo: string): void {
   const dsn = process.env.DATABASE_URL
   if (!dsn) throw new Error("DATABASE_URL must name the database the API under test uses")
@@ -558,15 +546,21 @@ export function setQuotationLegacyNo(id: number, legacyNo: string): void {
   )
 }
 
+// Clears Link Toko via psql.
+export function clearVendorStoreUrl(id: number): void {
+  const dsn = process.env.DATABASE_URL
+  if (!dsn) throw new Error("DATABASE_URL must name the database the API under test uses")
+  execFileSync("psql", [dsn, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-v", `id=${id}`], {
+    input: "UPDATE vendors SET store_url = NULL WHERE id = :id;\n",
+  })
+}
+
 // PDF payload for file inputs.
 export function pdfFile(name: string): { name: string; mimeType: string; buffer: Buffer } {
   return { name, mimeType: "application/pdf", buffer: Buffer.from(pdfText) }
 }
 
-// Deactivate a master row.
-//
-// A used row cannot be deleted, so deactivation is the undo. A row a test
-// already deleted for good is left as is.
+// Deactivation is the undo.
 export async function deactivate(kind: "client" | "vendor" | "item", id: number): Promise<void> {
   const path = `${{ client: "/clients", vendor: "/vendors", item: "/items" }[kind]}/${id}`
   const row = await api<Record<string, unknown>>("GET", path).catch((err: ApiError) => {
@@ -576,10 +570,7 @@ export async function deactivate(kind: "client" | "vendor" | "item", id: number)
   if (row) await api("PUT", path, { ...row, isActive: false })
 }
 
-// Imported contact with no channel.
-//
-// The API refuses a contact without an email or phone, but imported rows
-// may lack both, so the row goes in straight through psql.
+// Imported rows may lack both channels.
 export function insertUnreachableContact(clientId: number, name: string): number {
   const dsn = process.env.DATABASE_URL
   if (!dsn) throw new Error("DATABASE_URL must name the database the API under test uses")
@@ -606,10 +597,7 @@ export function insertUnreachableContact(clientId: number, name: string): number
   return Number(String(out).trim())
 }
 
-// PO lines without a unit.
-//
-// Every write path asks for a unit, but stored lines may lack one, so the
-// unit is cleared through psql.
+// Clear units through psql.
 export function clearPoLineUnits(poId: number): void {
   const dsn = process.env.DATABASE_URL
   if (!dsn) throw new Error("DATABASE_URL must name the database the API under test uses")

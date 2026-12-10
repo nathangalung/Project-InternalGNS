@@ -11,9 +11,7 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-// Workbook reads back intact.
-// The header row is bold, the records follow in order, and a blank name
-// falls back to Sheet1 instead of leaving an unnamed tab.
+// Workbook reads back intact, blank name Sheet1.
 func TestWrite(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -57,8 +55,7 @@ func TestWrite(t *testing.T) {
 	}
 }
 
-// Text stays text.
-// Leading zeros and formula-looking values must survive as typed strings.
+// Leading zeros and formulas stay text.
 func TestWrite_KeepsCellsAsText(t *testing.T) {
 	raw, err := Write("Data", []string{"NPWP", "Catatan"}, [][]string{{"0012345678901234", "=SUM(A1:A2)"}})
 	require.NoError(t, err)
@@ -88,18 +85,14 @@ type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errSink }
 
-// Sink failure surfaces wrapped.
-// A writer that refuses the bytes must fail the export, not return a
-// truncated workbook.
+// A refusing writer fails the export.
 func TestWrite_SinkFailure(t *testing.T) {
 	err := write(failingWriter{}, "Data", []string{"a"}, [][]string{{"1"}})
 	require.ErrorIs(t, err, errSink)
 	assert.Contains(t, err.Error(), "write xlsx")
 }
 
-// Money columns are numbers.
-// Excel sums and sorts them only as numbers; a blank or unparsable value
-// stays as it is, and the other columns stay text.
+// Money columns are numbers, others text.
 func TestWrite_MoneyColumnsAreNumbers(t *testing.T) {
 	rows := [][]string{{"Q-1", "1234567.89"}, {"Q-2", ""}, {"Q-3", "n/a"}}
 	raw, err := Write("Data", []string{"No", "Total"}, rows, 1)
@@ -134,9 +127,7 @@ func TestWrite_MoneyColumnsAreNumbers(t *testing.T) {
 		"other columns stay text")
 }
 
-// Cells centre vertically.
-// A wrapped cell grows its row, so every header and record cell sits on
-// the row's middle; the bold header and the money format stay.
+// Every cell centres vertically.
 func TestWrite_CellsCentredVertically(t *testing.T) {
 	raw, err := Write("Data", []string{"No", "Total"}, [][]string{{"Q-1", "1234567.89"}, {"Q-2", "n/a"}}, 1)
 	require.NoError(t, err)

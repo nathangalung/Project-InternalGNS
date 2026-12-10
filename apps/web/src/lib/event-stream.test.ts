@@ -190,7 +190,7 @@ describe("followEventStream", () => {
       },
     })
     expect(seen).toEqual(["ready", "ready", "line"])
-    // Failure backs off from 1s; each ready starts over.
+    // Failure backs off from 1s, ready resets.
     expect(delays).toEqual([1000, 1000, 1000])
   })
 

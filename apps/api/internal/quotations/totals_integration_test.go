@@ -9,13 +9,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/quotations"
 )
 
-// Quotation totals match the PO.
-// 3 x 1000.55 at 10% lands on a half cent (300.165): a header that sums the
-// per-line discount rounds it to 300.17, while the PO and the invoice net
-// each line (2701.485 -> 2701.49), so the client was quoted one cent less
-// than it was billed. A pct past column scale is stored rounded on the
-// lines, so the header must use that pct too. The grand totals agree here
-// only because the PO's per-line PPN happens to round to the header's.
+// Quotation totals match the PO exactly.
 func TestRepo_HeaderDiscount_QuotationMatchesPO(t *testing.T) {
 	build := func(pct, qty, price string) quotations.CreateRequest {
 		req := sampleCreate()
@@ -62,7 +56,7 @@ func TestRepo_HeaderDiscount_QuotationMatchesPO(t *testing.T) {
 					ShippingDays:    want.ShippingDays,
 					ShippingCost:    want.ShippingCost,
 					Items:           want.Items,
-				}, seedUserID, nil)
+				}, seedUserID, version(t, ctx, repo, id))
 				require.NoError(t, err)
 			}
 

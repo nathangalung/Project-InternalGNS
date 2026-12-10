@@ -32,8 +32,7 @@ func TestHandler_QueryParamTextIsValidated(t *testing.T) {
 	}
 }
 
-// Missing parents answer 404.
-// That holds for every client sub-collection.
+// Missing parent clients answer 404.
 func TestHandler_ListContacts_MissingParentIsNotFound(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodGet, "/clients/"+missingClientID+"/contacts", nil)
@@ -42,7 +41,6 @@ func TestHandler_ListContacts_MissingParentIsNotFound(t *testing.T) {
 }
 
 // Whitespace-only names are rejected.
-// That holds for clients and contacts.
 func TestHandler_Name_WhitespaceOnlyRejected(t *testing.T) {
 	srv := newSrv(t)
 	tests := []struct {

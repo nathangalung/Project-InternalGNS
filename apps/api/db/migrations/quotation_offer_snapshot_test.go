@@ -22,10 +22,6 @@ type offerLine struct {
 }
 
 // Filed quotations keep their offer.
-// Down then Up freezes every line of a quotation past draft at the name and
-// IMPA code its product carries now, without bumping the line's version,
-// and leaves a draft's lines live. A PO line with no name or code takes
-// what it printed before, the product's.
 func TestMigration00112_FreezesFiledOffers(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	// 00113 checks the code columns 00112 adds.

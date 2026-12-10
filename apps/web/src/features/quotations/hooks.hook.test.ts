@@ -26,6 +26,7 @@ import {
   useUpdateQuotationContact,
   useUpsertQuotationRequest,
 } from "./hooks"
+import { STALE_QUOTATION } from "./status"
 
 vi.mock("./api")
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
@@ -114,8 +115,8 @@ describe("quotation writes", () => {
     m.revise.mockResolvedValue({ id: 6 })
     const { qc, result } = renderQueryHook(() => useReviseQuotation())
     seed(qc, deps)
-    await settle(() => result.current.mutateAsync({ id: 5, note: "Ubah qty" }))
-    expect(m.revise).toHaveBeenCalledWith(5, "Ubah qty")
+    await settle(() => result.current.mutateAsync({ id: 5, rowVersion: 3, note: "Ubah qty" }))
+    expect(m.revise).toHaveBeenCalledWith(5, 3, "Ubah qty")
     expect(invalidated(qc, deps)).toEqual(deps)
   })
 
@@ -186,8 +187,10 @@ describe("useChangeQuotationStatus", () => {
   it("sends through the send endpoint, which numbers and dates the quotation", async () => {
     m.send.mockResolvedValue(undefined)
     const { result } = renderQueryHook(() => useChangeQuotationStatus())
-    await settle(() => result.current.mutateAsync({ id: 5, status: "sent", note: "Kirim" }))
-    expect(m.send).toHaveBeenCalledWith(5, "Kirim")
+    await settle(() =>
+      result.current.mutateAsync({ id: 5, status: "sent", rowVersion: 3, note: "Kirim" }),
+    )
+    expect(m.send).toHaveBeenCalledWith(5, 3, "Kirim")
     expect(m.changeStatus).not.toHaveBeenCalled()
   })
 
@@ -196,8 +199,8 @@ describe("useChangeQuotationStatus", () => {
     m.changeStatus.mockResolvedValue(undefined)
     const { qc, result } = renderQueryHook(() => useChangeQuotationStatus())
     seed(qc, [...deps, poList, invoices])
-    await settle(() => result.current.mutateAsync({ id: 5, status: "accepted" }))
-    expect(m.changeStatus).toHaveBeenCalledWith(5, "accepted", undefined)
+    await settle(() => result.current.mutateAsync({ id: 5, status: "accepted", rowVersion: 3 }))
+    expect(m.changeStatus).toHaveBeenCalledWith(5, "accepted", 3, undefined)
     expect(invalidated(qc, [...deps, poList, invoices])).toEqual([...deps, poList])
   })
 
@@ -210,15 +213,39 @@ describe("useChangeQuotationStatus", () => {
       ),
     )
     const { result } = renderQueryHook(() => useChangeQuotationStatus())
-    await settle(() => result.current.mutateAsync({ id: 5, status: "rejected" }))
+    await settle(() => result.current.mutateAsync({ id: 5, status: "rejected", rowVersion: 3 }))
     expect(toast.error).not.toHaveBeenCalled()
   })
 
   it("toasts any other failure", async () => {
     m.changeStatus.mockRejectedValue(new ApiError(409, null, "Status sudah berubah."))
     const { result } = renderQueryHook(() => useChangeQuotationStatus())
-    await settle(() => result.current.mutateAsync({ id: 5, status: "cancelled" }))
+    await settle(() => result.current.mutateAsync({ id: 5, status: "cancelled", rowVersion: 3 }))
     expect(toast.error).toHaveBeenCalledWith("Status sudah berubah.")
+  })
+
+  it("reloads and says so when another user changed it", async () => {
+    m.changeStatus.mockRejectedValue(
+      new ApiError(409, problem(409, { code: "version_conflict" }), "Data sudah berubah."),
+    )
+    const { qc, result } = renderQueryHook(() => useChangeQuotationStatus())
+    seed(qc, deps)
+    await settle(() => result.current.mutateAsync({ id: 5, status: "cancelled", rowVersion: 3 }))
+    expect(toast.error).toHaveBeenCalledWith(STALE_QUOTATION)
+    expect(invalidated(qc, deps)).toEqual(deps)
+  })
+})
+
+describe("useReviseQuotation conflict", () => {
+  it("reloads and says so when another user changed it", async () => {
+    m.revise.mockRejectedValue(
+      new ApiError(409, problem(409, { code: "version_conflict" }), "Data sudah berubah."),
+    )
+    const { qc, result } = renderQueryHook(() => useReviseQuotation())
+    seed(qc, deps)
+    await settle(() => result.current.mutateAsync({ id: 5, rowVersion: 3 }))
+    expect(toast.error).toHaveBeenCalledWith(STALE_QUOTATION)
+    expect(invalidated(qc, deps)).toEqual(deps)
   })
 })
 
@@ -315,7 +342,7 @@ describe("downloads", () => {
 })
 
 describe("useQuotationLive", () => {
-  // Stream body that ends after the given frames.
+  // Body ends after the given frames.
   const stream = (text: string) => new Response(text)
 
   it("reloads the quotation and its requests on every notice and stops on leave", async () => {
@@ -377,7 +404,7 @@ describe("useEditLocks", () => {
       await result.current.acquire("header")
     })
 
-    // A renewal the server refuses drops the part.
+    // A refused renewal drops the part.
     m.lockPart.mockImplementation((_id, part) =>
       part === "header"
         ? Promise.reject(
@@ -410,10 +437,7 @@ describe("useEditLocks", () => {
     vi.useRealTimers()
   })
 
-  // A failed request is not a refusal.
-  //
-  // The claim stays held, so the next heartbeat renews it and leaving still
-  // frees it.
+  // A failed request keeps the claim.
   it.each([
     ["network failure", new TypeError("Failed to fetch")],
     ["server fault", new ApiError(503, null, "Permintaan gagal (503).")],
@@ -509,10 +533,7 @@ describe("useEditLocks", () => {
 })
 
 describe("useLiveChange", () => {
-  // Totals, counts and vendor links.
-  //
-  // A line save moves the list total and product count, and a line naming a
-  // new vendor links it to the product. The client page stays put.
+  // Line save moves totals and vendor links.
   it("runs the change and reloads what a line save moves", async () => {
     const { qc, result } = renderQueryHook(() => useLiveChange(5))
     const itemVendors = queryKeys.items.vendors(9)
@@ -526,9 +547,6 @@ describe("useLiveChange", () => {
   })
 
   // One reload per own save.
-  //
-  // The save's own notice also reloads the draft; cancelling that refetch
-  // would fetch the draft twice.
   it("lets a reload already in flight finish", async () => {
     const { qc, result } = renderQueryHook(() => useLiveChange(5))
     const spy = vi.spyOn(qc, "invalidateQueries")

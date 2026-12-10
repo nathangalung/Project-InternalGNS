@@ -1,5 +1,11 @@
 import { apiList, apiRequest, buildQuery, downloadXlsx, type PaginatedList } from "@/lib/api-client"
-import type { CashDirection, CashEntryInput, CashEntryRow, CashSummary } from "@/types/api"
+import type {
+  CashDirection,
+  CashEntryInput,
+  CashEntryRow,
+  CashHistoryEntry,
+  CashSummary,
+} from "@/types/api"
 
 export type CashEntryParams = {
   q?: string
@@ -64,4 +70,17 @@ export async function remove(id: number): Promise<void> {
 export function exportXlsx(params: CashEntryParams = {}): Promise<void> {
   const { limit: _l, offset: _o, ...filter } = params
   return downloadXlsx(`/cash-entries/export.xlsx${query(filter)}`, "kas-lain.xlsx")
+}
+
+// One entry's changes, oldest first.
+export async function history(id: number): Promise<CashHistoryEntry[]> {
+  return apiRequest<CashHistoryEntry[]>({ path: `/cash-entries/${id}/history` })
+}
+
+// Deleted entries, newest delete first.
+export async function deleted(
+  params: { limit?: number; offset?: number } = {},
+): Promise<PaginatedList<CashHistoryEntry>> {
+  const qs = buildQuery({ limit: params.limit, offset: params.offset })
+  return apiList<CashHistoryEntry>({ path: `/cash-entries/deleted${qs ? `?${qs}` : ""}` })
 }

@@ -5,6 +5,7 @@ import {
   dayLabels,
   daysInMonth,
   monthRange,
+  niceTicks,
   yearRange,
 } from "./chart"
 
@@ -99,5 +100,18 @@ describe("buildDailySeries edges", () => {
 
   it("reads a non-numeric value as zero", () => {
     expect(buildDailySeries([{ month: "2026-04-02", value: "abc" }], 2026, 3)[1]).toBe(0)
+  })
+})
+
+describe("niceTicks", () => {
+  it.each([
+    [[9_250_000], 1_000_000, [0, 2, 4, 6, 8, 10].map((n) => n * 1_000_000)],
+    [[0, 11_000_000], 1_000_000, [0, 5, 10, 15].map((n) => n * 1_000_000)],
+    [[300_000], 1_000_000, [0, 1_000_000]],
+    [[], 1_000_000, [0, 1, 2, 3, 4].map((n) => n * 1_000_000)],
+    [[3], 1, [0, 1, 2, 3]],
+    [[-5, 47], 1, [0, 10, 20, 30, 40, 50]],
+  ])("ticks %j by %i", (values, minStep, want) => {
+    expect(niceTicks(values, minStep)).toEqual(want)
   })
 })

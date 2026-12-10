@@ -29,10 +29,6 @@ var (
 )
 
 // rfqFixtures pins every testdata workbook.
-//
-// The expectations are the ones the browser parser was pinned to in 504e434,
-// except the two bugs the move fixed: the merged DECK STORES category row is
-// skipped, and a numeric IMPA code keeps the zeros its format displays.
 var rfqFixtures = []struct {
 	file string
 	want []rfqRow
@@ -51,7 +47,7 @@ var rfqFixtures = []struct {
 	{file: "offset-table.xlsx", want: []rfqRow{
 		{IMPACode: "", Name: "Baut", Qty: 2, Unit: ""},
 	}},
-	// "Tidak ada produk" reads as a name header with nothing under it.
+	// A name header with nothing under it.
 	{file: "no-products.xlsx", err: errRFQNoRows},
 	{file: "merged-cells.xlsx", want: []rfqRow{rfqRadio, rfqRope}},
 	{file: "empty-rows.xlsx", want: []rfqRow{rfqRadio, rfqRope}},
@@ -417,7 +413,7 @@ func TestParseRFQ_XLSXExpansion(t *testing.T) {
 		{name: "an unnumbered row holding a far cell", data: extraRows(fmt.Sprintf(`<row><c r="A%d" s="1"/></row>`, rfqMaxRows+1))},
 		{name: "unnumbered rows past the row cap", data: extraRows(strings.Repeat("<row/>", rfqMaxRows))},
 		{name: "styled empty rows past the row cap", data: extraRows(sheetRows(5, rfqMaxRows, `<row r="{r}"><c r="A{r}" s="1"/></row>`))},
-		// encoding/xml keeps the last duplicate attribute, prefix or not.
+		// encoding/xml keeps the last duplicate attribute.
 		{name: "a duplicate cell r", data: extraRows(sheetRows(5, rfqMaxUnits/excelize.MaxColumns+1, `<row r="{r}"><c r="A{r}" r="XFD{r}" s="1"/></row>`))},
 		{name: "a namespaced cell r", data: extraRows(sheetRows(5, rfqMaxUnits/excelize.MaxColumns+1, `<row r="{r}"><c r="A{r}" x:r="XFD{r}" xmlns:x="u" s="1"/></row>`))},
 		{name: "a duplicate row r", data: extraRows(`<row r="5" r="1048000"><c s="1"/></row>`)},
@@ -465,13 +461,13 @@ func TestParseRFQ_XLSXCells(t *testing.T) {
 		require.NoError(t, err)
 		setRows(t, f, "A1",
 			[]any{"Nama", "Jumlah", "Satuan", "Catatan"},
-			// A thousands format must not read as an id-ID decimal.
+			// A thousands format is no decimal.
 			[]any{"Cat", 1500, "KG"},
-			// A boolean quantity reads as zero, as text would.
+			// A boolean quantity reads as zero.
 			[]any{"Kuas", true, "PCS"},
-			// A far column is cut off without failing the row.
+			// A far column is cut off.
 			[]any{"Lampu", 3, "SET"},
-			// Merged product cells keep the row when the name stays apart.
+			// Merged cells keep a separate name row.
 			[]any{"Tali", 4, "MTR", "gulung"},
 		)
 		require.NoError(t, f.SetCellStyle("Sheet1", "B2", "B2", style))
@@ -711,7 +707,7 @@ func TestParseRFQ_TextExpansion(t *testing.T) {
 			}
 		}
 	}
-	// spare puts the string outside every mapped column.
+	// spare puts the string outside mapped columns.
 	spare := func(cols int) func(f *excelize.File) {
 		return func(f *excelize.File) {
 			setRows(t, f, "A1", []any{"Nama"}, append([]any{"Mur"}, slices.Repeat([]any{"Baut"}, cols)...))
@@ -722,13 +718,13 @@ func TestParseRFQ_TextExpansion(t *testing.T) {
 	extraRow := func(c string) []byte {
 		return patchPart(t, base, "xl/worksheets/sheet1.xml", `</sheetData>`, `<row r="5">`+c+`</row></sheetData>`)
 	}
-	// Every column past the name reads string 2, "Baut".
+	// Columns past the name read "Baut".
 	fullRow := func(data []byte) []byte {
 		return patchPart(t, data, "xl/worksheets/sheet1.xml", `</sheetData>`,
 			`<row r="3"><c r="B3" t="s"><v>2</v></c>`+strings.Repeat(`<c t="s"><v>2</v></c>`, excelize.MaxColumns-2)+`</row></sheetData>`)
 	}
 	wide := fullRow(shared("<t>"+cell+"</t>", spare(1)))
-	// excelize folds part-name case, and the later table wins.
+	// excelize folds part-name case, later wins.
 	twoTables := zipParts(t, fullRow(buildXLSX(t, spare(1))))
 	twoTables["xl/sharedstrings.xml"] = strings.Replace(twoTables["xl/sharedStrings.xml"], `<t>Baut</t>`, `<t>`+cell+`</t>`, 1)
 	// formatted styles one long string.
@@ -783,7 +779,7 @@ func TestParseRFQ_LongTextThatFits(t *testing.T) {
 		require.NoError(t, f.AddComment("Sheet1", excelize.Comment{Cell: "A2", Author: "a", Text: "komentar"}))
 	})
 	data = patchPart(t, data, "xl/sharedStrings.xml", `<t>catatan</t>`, `<t>`+cell+`</t>`)
-	// Comments are not cell values, so their text has no cell limit.
+	// Comment text has no cell limit.
 	data = patchPart(t, data, "xl/comments1.xml", `<t>komentar</t>`, strings.Repeat(`<t>`+cell+`</t>`, 3))
 	got, err := ParseRFQ("rfq.xlsx", data)
 	require.NoError(t, err)
@@ -802,7 +798,7 @@ func TestProducts_TextLimits(t *testing.T) {
 	}{
 		{name: "fields at the limit", rows: [][]string{header, {long, long, long}}},
 		{name: "a name past the limit", rows: [][]string{header, {"", long + "x", ""}}, err: errRFQTooBig},
-		// A long code cell is no IMPA code, so it is dropped, not kept.
+		// A long code cell is dropped.
 		{name: "a code past the limit", rows: [][]string{header, {long + "x", "Baut", ""}}},
 		{name: "a unit past the limit", rows: [][]string{header, {"", "Baut", long + "x"}}, err: errRFQTooBig},
 		{name: "kept text past the budget", rows: append([][]string{header}, slices.Repeat([][]string{{"", wide, ""}}, rfqMaxUnzip/len(wide)+1)...), err: errRFQTooBig},
@@ -820,7 +816,6 @@ func TestProducts_TextLimits(t *testing.T) {
 }
 
 // partsSorted rewrites parts by name.
-// Shared strings then precede the sheet, the reverse of excelize's order.
 func partsSorted(t *testing.T, data []byte) []byte {
 	t.Helper()
 	return zipOf(t, zipParts(t, data))
@@ -903,9 +898,6 @@ func TestParseRFQ_TextThatFits(t *testing.T) {
 }
 
 // A product merged down is one product.
-// Formatted RFQ forms often give each product two sheet rows by merging
-// its cells downward; the merge fills every row, which must not read as a
-// second request.
 func TestParseRFQ_ProductMergedDown(t *testing.T) {
 	cases := []struct {
 		name   string

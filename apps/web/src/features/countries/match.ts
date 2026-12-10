@@ -1,9 +1,6 @@
 import type { CountryRow } from "@/types/api"
 
-// Countries matching a typed query.
-//
-// Name or code, case-insensitive, first five; a blank query keeps the head
-// of the list for the pickers that open before anything is typed.
+// Name or code, blank keeps the head.
 export function matchCountries(
   countries: readonly CountryRow[],
   query: string,

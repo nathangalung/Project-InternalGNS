@@ -5,10 +5,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
 import type { DashboardMetric } from "@/types/api"
 
-// Dashboard figures.
-//
-// The dashboards show their own SummaryError banner, so a failure stays off
-// the route error boundary and one bad metric never blanks the page.
+// Errors stay off the route boundary.
 export function useDashboardSummary() {
   return useQuery({
     queryKey: queryKeys.dashboard.summary(),
@@ -32,10 +29,7 @@ export function useDashboardTimeseries(
   })
 }
 
-// XLSX export with error toast.
-//
-// The download error carries English status text, so the toast uses fixed
-// Indonesian copy. A cancelled save picker resolves quietly and never toasts.
+// Fixed Indonesian error toast, cancel stays quiet.
 export function useDashboardExport() {
   const [exporting, setExporting] = useState(false)
   const exportXlsx = async (year: number) => {

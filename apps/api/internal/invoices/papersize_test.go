@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"text/template"
+
+	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
 )
 
 func makeInvItem(n int) exportItem {
@@ -56,7 +58,7 @@ func renderInvTexWithLog(t *testing.T, root string, data exportData) (pdf []byte
 	}
 
 	for i := 0; i < 2; i++ {
-		cmd := exec.CommandContext(context.Background(), "xelatex",
+		cmd := exec.CommandContext(context.Background(), "lualatex",
 			"-interaction=nonstopmode", "-halt-on-error",
 			"-output-directory="+dir, texPath)
 		cmd.Dir = dir
@@ -64,7 +66,7 @@ func renderInvTexWithLog(t *testing.T, root string, data exportData) (pdf []byte
 		cmd.Stdout = &out
 		cmd.Stderr = &out
 		if err := cmd.Run(); err != nil {
-			t.Fatalf("xelatex pass %d failed: %v\nlog:\n%s", i+1, err, out.String())
+			t.Fatalf("lualatex pass %d failed: %v\nlog:\n%s", i+1, err, out.String())
 		}
 		if i == 1 {
 			latexLog = out.String()
@@ -78,9 +80,7 @@ func renderInvTexWithLog(t *testing.T, root string, data exportData) (pdf []byte
 	return pdf, latexLog
 }
 
-// Diskon branch uses live fields.
-// It may reference only fields exportData still has.
-// TestExport_PDF_HappyPath tolerates a 500, so it cannot catch this.
+// Diskon branch references only live exportData fields.
 func TestInvoiceTemplateDiscountRow(t *testing.T) {
 	root, _ := filepath.Abs("../../templates/documents")
 	tmpl, err := template.New("Invoice.tex.tmpl").
@@ -92,12 +92,10 @@ func TestInvoiceTemplateDiscountRow(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	data := exportData{
-		Items:       []exportItem{makeInvItem(1)},
-		Total:       "Rp 350.000,00",
-		HasDiscount: true,
-		DiscountPct: "10",
-		Diskon:      "Rp 30.000,00",
-		Subtotal:    "Rp 320.000,00",
+		Items:     []exportItem{makeInvItem(1)},
+		Total:     "Rp 350.000,00",
+		Discounts: []pdfgen.DiscountRow{{Pct: "10", Amount: "Rp 30.000,00"}},
+		Subtotal:  "Rp 320.000,00",
 	}
 	if err := tmpl.ExecuteTemplate(&buf, "Invoice.tex.tmpl", data); err != nil {
 		t.Fatalf("execute with discount: %v", err)
@@ -111,8 +109,8 @@ func TestInvoiceTemplateDiscountRow(t *testing.T) {
 }
 
 func TestInvoicePaperSize(t *testing.T) {
-	if _, err := exec.LookPath("xelatex"); err != nil {
-		t.Skip("xelatex not in PATH")
+	if _, err := exec.LookPath("lualatex"); err != nil {
+		t.Skip("lualatex not in PATH")
 	}
 	if _, err := exec.LookPath("pdfinfo"); err != nil {
 		t.Skip("pdfinfo not in PATH")
@@ -188,8 +186,7 @@ func TestInvoicePaperSize(t *testing.T) {
 	}
 }
 
-// Tax rows follow PPN.
-// An invoice without PPN prints no DPP Nilai Lain or PPN row.
+// Without PPN, no DPP or PPN rows.
 func TestInvoiceTemplate_TaxRowsFollowPPN(t *testing.T) {
 	root, _ := filepath.Abs("../../templates/documents")
 	tmpl, err := template.New("Invoice.tex.tmpl").

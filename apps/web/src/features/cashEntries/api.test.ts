@@ -65,8 +65,18 @@ describe("cash entries api", () => {
       { path: "/cash-entries/3", method: "PUT", body: input, headers: { "If-Match": "2" } },
     ],
     ["remove", () => api.remove(3), { path: "/cash-entries/3", method: "DELETE" }],
+    ["history", () => api.history(3), { path: "/cash-entries/3/history" }],
   ])("%s", async (_name, call, req) => {
     await call()
     expect(apiRequest).toHaveBeenCalledWith(req)
+  })
+})
+
+describe("deleted entries", () => {
+  it("pages when asked", async () => {
+    await api.deleted()
+    expect(apiList).toHaveBeenLastCalledWith({ path: "/cash-entries/deleted" })
+    await api.deleted({ limit: 10, offset: 10 })
+    expect(apiList).toHaveBeenLastCalledWith({ path: "/cash-entries/deleted?limit=10&offset=10" })
   })
 })

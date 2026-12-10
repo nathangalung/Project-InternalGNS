@@ -10,9 +10,6 @@ import (
 var skipDirFS embed.FS
 
 // Directories are skipped, not read.
-// The root of this FS holds only the testdata directory, so Load must
-// step over it and fail on the missing required blocks. A broken skip
-// would instead try to read the directory as a file.
 func TestLoad_SkipsDirectories(t *testing.T) {
 	saved := FS
 	t.Cleanup(func() { FS = saved })

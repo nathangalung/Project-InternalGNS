@@ -2,11 +2,7 @@ import type { Page } from "@playwright/test"
 import type { SalesSeed } from "./support/sales"
 import { expect, test } from "./support/seed"
 
-// Navigation trail.
-//
-// A link into a detail page carries where the reader came from, the page
-// shows it as a breadcrumb, and Kembali goes back along it. A page opened
-// without a trail falls back to its list.
+// Breadcrumb trail and Kembali along it.
 
 function crumbs(page: Page) {
   return page.getByRole("navigation", { name: "Breadcrumb" })
@@ -43,7 +39,7 @@ test("quotation to product and Kembali returns to the quotation", async ({ page,
   await expect(page).toHaveURL(new RegExp(`/products/${item.id}$`))
   await expectTrail(page, ["Daftar Quotation", `Quotation ${q.quotationNo}`], `Produk ${item.name}`)
 
-  // A reload keeps the trail, which lives on the history entry.
+  // The trail lives on the history entry.
   await page.reload()
   await expectTrail(page, ["Daftar Quotation", `Quotation ${q.quotationNo}`], `Produk ${item.name}`)
 
@@ -74,7 +70,7 @@ test("quotation to product to vendor goes back one page at a time", async ({ pag
   await page.getByRole("button", { name: `Kembali ke Quotation ${q.quotationNo}` }).click()
   await expect(page).toHaveURL(new RegExp(`/quotations/${q.id}$`))
 
-  // Back and forth by links adds no crumb twice.
+  // Back and forth adds no duplicate crumb.
   await productTable(page).getByRole("link", { name: item.name, exact: true }).click()
   await crumbs(page)
     .getByRole("link", { name: `Quotation ${q.quotationNo}` })
@@ -115,7 +111,7 @@ test("saving an editor reached from another page returns along the trail", async
   await page.getByRole("button", { name: `Kembali ke Quotation ${q.quotationNo}` }).click()
   await expect(page).toHaveURL(new RegExp(`/quotations/${q.id}$`))
 
-  // The quotation editor saves back to the detail it was opened from.
+  // Editor saves back to its detail.
   await page.getByRole("button", { name: "Ubah", exact: true }).click()
   await expectTrail(
     page,
@@ -142,7 +138,7 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(new RegExp(`/products/${item.id}$`))
     const current = crumbs(page).locator('[aria-current="page"]')
     await expect(current).toHaveText(`Produk ${item.name}`)
-    // The long name is cut with an ellipsis, its full text kept as the title.
+    // Long name truncates, full text in title.
     expect(await current.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
     await expect(current).toHaveAttribute("title", `Produk ${item.name}`)
     const main = page.locator("main")

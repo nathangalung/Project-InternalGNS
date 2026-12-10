@@ -24,7 +24,7 @@ import { useUnits } from "@/features/units/hooks"
 import { resolveUnit } from "@/features/units/match"
 import { useNavTrail } from "@/hooks/useNavTrail"
 import { errorMessage } from "@/lib/errors"
-import { formatNumber as formatRp } from "@/lib/format"
+import { formatRupiah as formatRp, type StepValue } from "@/lib/format"
 import { listCrumb, pageCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog, setsPrices } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
@@ -57,16 +57,10 @@ const headerNotice =
 
 const ignore = () => undefined
 
-// Live edit of a saved draft.
-//
-// Every change is saved as it is made, so several users can work on one
-// draft: a line or the header is claimed before it is edited, and a part
-// another user holds is shown read-only with their name. The page follows
-// the stored draft through the change stream; Simpan saves the header and
-// the contact, then returns to the detail page.
+// Live multi-user edit of a draft.
 export default function QuotationEdit({ quotationId, startStep, startLine }: QuotationEditProps) {
   const { data: unitsData } = useUnits()
-  // A role that sets no harga jual sees and sends none
+  // Non-pricing roles see no harga jual.
   const pricing = setsPrices(useMe().data?.role)
   const {
     step,
@@ -85,8 +79,12 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     setShowDiscountModal,
     discountPct,
     setDiscountPct,
+    discountSteps,
+    setDiscountSteps,
     ppnEnabled,
     setPpnEnabled,
+    shippingPpn,
+    setShippingPpn,
     products,
     prodPageSize,
     setProdPageSize,
@@ -120,7 +118,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   const qid = hasNumericQuotationId ? numericQuotationId : undefined
   const { data: detail, isPending: isDetailPending } = useQuotation(qid)
   const quotationNo = detail?.quotationNo
-  // Opened without a trail: the list, then this quotation.
+  // Fallback without a trail.
   const trailFallback = useMemo(
     () => [
       listCrumb("/quotations"),
@@ -139,19 +137,15 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   useQuotationLive(editable ? qid : undefined, detail?.locks, me?.id)
   const owners = useMemo(() => lockOwners(detail?.locks ?? [], me?.id), [detail?.locks, me?.id])
   const holdsHeader = locks.holds(HEADER_PART)
-  // Fetch contacts by quotation's own company, not selected client.
+  // Contacts of the quotation's own client.
   const { data: contacts = [] } = useClientContacts(detail?.companyClientId)
   const { data: clientRow } = useClient(detail?.companyClientId)
 
-  // The stored client.
-  //
-  // Step 1 shows the quotation's own client only, and Ganti Klien saves a
-  // new one at once; the summary reads its live data and the contact picked
-  // in step 1.
+  // Ganti Klien saves at once.
   const lockedClient: Client | undefined = useMemo(() => {
     if (!detail) return undefined
     const contactId = selectedContactId ?? detail.contactId
-    // The stored contact reads its server channels, a new pick its row.
+    // Stored contact reads server channels.
     const stored = contactId === detail.contactId
     const info = clientCardInfo(
       { narahubung: stored ? detail.contactName : undefined },
@@ -186,11 +180,6 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   )
 
   // Seed once, then follow the server.
-  //
-  // The first load fills every step. Each later load (a change by anyone)
-  // replaces the lines, and the header fields unless this user is editing
-  // them; read through a ref so that releasing the header does not resync
-  // from a load older than the save.
   const hydrated = useRef(false)
   const [seeded, setSeeded] = useState(false)
   const holdsHeaderRef = useRef(holdsHeader)
@@ -206,13 +195,10 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     syncFromServer(toSeed(detail), !holdsHeaderRef.current)
   }, [detail, unitsData, seed, syncFromServer, toSeed])
 
-  // The header steps claim the header.
-  //
-  // Quietly: when another user holds it the steps show their name instead,
-  // and the claim is tried again once their hold ends.
+  // Quietly, retried when their hold ends.
   const onHeaderStep = step >= 3
   const { acquire, release } = locks
-  // Set by Simpan, so the header freed on the way out is not claimed again.
+  // Keeps Simpan from reclaiming the header.
   const leaving = useRef(false)
   useEffect(() => {
     if (!editable || !onHeaderStep || holdsHeader || owners.header || leaving.current) return
@@ -221,7 +207,9 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
 
   const headerFields = {
     discountPct,
+    discountSteps,
     ppnEnabled,
+    shippingPpn,
     shippingAddress,
     shippingTime,
     shippingCost,
@@ -231,10 +219,10 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   }
 
   const {
-    totalProdukQty: summaryTotalProdukQty,
     totalHargaBeli: summaryTotalHargaBeli,
     total: summaryTotal,
-    nominalDiskon,
+    discounts,
+    productGross,
     subTotal: summarySubTotal,
     dpp: summaryDpp,
     ppn: summaryPpn,
@@ -242,12 +230,12 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     profit: summaryProfit,
   } = summary
 
-  // Back along the trail when it came from the detail.
+  // Back along the trail when possible.
   function goToDetail() {
     nav.leaveTo(trailFallback[1])
   }
 
-  // One live change; refusals toast in the hook.
+  // Refusals toast in the hook.
   function change(run: () => Promise<unknown>): Promise<void> {
     return live.mutateAsync(run).then(ignore, ignore)
   }
@@ -274,7 +262,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     if (line) void openLine(line)
   })
 
-  // The line being saved keeps its claim until the save lands.
+  // Saving line keeps its claim.
   const savingLine = useRef<number | null>(null)
 
   function saveLine(data: ProductAddFormData) {
@@ -300,20 +288,14 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     setProductAddOpen(open)
   }
 
-  // A contact pick claims the header.
-  //
-  // The contact is a header part, so an unclaimed pick could later replace
-  // a contact another editor saved meanwhile. Simpan or leaving frees it.
+  // Claimed so no saved contact is overwritten.
   async function pickContact(id: number | undefined) {
     if (id === selectedContactId) return
     if (!holdsHeader && !(await acquire(HEADER_PART))) return
     setSelectedContactId(id)
   }
 
-  // Ganti Klien claims the header for itself.
-  //
-  // The client is a header part, saved at once; the new client and contact
-  // reach this page and the other editors through the change stream.
+  // Ganti Klien claims the header itself.
   const [changingClient, setChangingClient] = useState(false)
   const clientClaim = useRef(false)
   const changeClient = useChangeQuotationClient()
@@ -345,7 +327,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     return null
   }
 
-  // A discount opened from the product step claims the header for itself.
+  // Discount from product step claims header.
   const discountClaim = useRef(false)
 
   async function openDiscount() {
@@ -363,19 +345,24 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     void release(HEADER_PART)
   }
 
-  function saveDiscount(val: number) {
+  function saveDiscount(val: number, steps: StepValue[] | null) {
     const own = discountClaim.current
     discountClaim.current = false
     setShowDiscountModal(false)
     if (!detail || qid === undefined) return
     setDiscountPct(val)
-    const input = headerInput(detail, { ...headerFields, discountPct: val })
+    setDiscountSteps(steps)
+    const input = headerInput(detail, {
+      ...headerFields,
+      discountPct: val,
+      discountSteps: steps,
+    })
     void change(() => quotationsApi.updateHeader(qid, input)).finally(() => {
       if (own) void release(HEADER_PART)
     })
   }
 
-  // A PPN switch saves the header at once.
+  // PPN switch saves the header at once.
   async function savePpn(on: boolean) {
     if (!detail || qid === undefined) return
     const own = !holdsHeader
@@ -393,9 +380,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     void change(() => quotationsApi.setLineOffer(qid, id, Boolean(p.noOffer)))
   }
 
-  // Saved at once, so it asks first.
-  //
-  // A dialog, not confirm(), which would block the lock heartbeat.
+  // A dialog, since confirm() blocks heartbeat.
   function deleteLine(id: number) {
     if (qid !== undefined) setPendingDelete(id)
   }
@@ -412,7 +397,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     void change(() => quotationsApi.addLines(qid, lines.map(lineInput)))
   }
 
-  // The header needs a valid address and both terms before it is saved.
+  // Header needs address and both terms.
   const headerReady = isAlamatOk && isTenggatWaktuFilled
   const saving = live.isPending || updateContactMutation.isPending
 
@@ -429,7 +414,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     })
     if (!saved) return
     leaving.current = true
-    // Leaving releases it too; this only frees it sooner.
+    // Frees it sooner than leaving would.
     void release(HEADER_PART)
     goToDetail()
   }
@@ -472,7 +457,9 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
           <div className={qe.headerLeft}>
             <NavTrail current={`Ubah Quotation ${detail.quotationNo}`} fallback={trailFallback} />
             <div className={qe.titleRow}>
-              <h1 className={qe.title}>Ubah Quotation {detail.quotationNo}</h1>
+              <h1 className={qe.title}>
+                Ubah Quotation <span className="inline-block">{detail.quotationNo}</span>
+              </h1>
             </div>
           </div>
 
@@ -593,15 +580,19 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             setIsRowDropdownOpen={setIsRowDropdownOpen}
             setShowDiscountModal={(show) => (show ? void openDiscount() : closeDiscount(false))}
             discountPct={discountPct}
+            discountSteps={discountSteps}
             formatRp={formatRp}
             summaryTotalHargaBeli={summaryTotalHargaBeli}
             summaryTotal={summaryTotal}
-            nominalDiskon={nominalDiskon}
+            discounts={discounts}
+            summaryProfit={summaryProfit}
             summarySubTotal={summarySubTotal}
             summaryDpp={summaryDpp}
             summaryPpn={summaryPpn}
             summaryGrandTotal={summaryGrandTotal}
             withPPN={ppnEnabled}
+            shippingPpn={shippingPpn}
+            shippingCost={shippingCost}
             setWithPPN={pricing ? (on) => void savePpn(on) : undefined}
             onImportProducts={importLines}
             quotationId={numericQuotationId}
@@ -619,6 +610,9 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             isAlamatOk={isAlamatOk}
             isWaktuFilled={isWaktuFilled}
             formatRp={formatRp}
+            withPPN={ppnEnabled}
+            shippingPpn={shippingPpn}
+            setShippingPpn={pricing ? setShippingPpn : undefined}
             readOnly={!holdsHeader}
           />
         )}
@@ -638,16 +632,15 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             shippingTime={shippingTime}
             shippingCost={shippingCost}
             products={products}
-            discountPct={discountPct}
             formatRp={formatRp}
-            summaryTotalProdukQty={summaryTotalProdukQty}
             summaryTotalHargaBeli={summaryTotalHargaBeli}
             summaryTotal={summaryTotal}
-            nominalDiskon={nominalDiskon}
+            discounts={discounts}
             summarySubTotal={summarySubTotal}
             summaryDpp={summaryDpp}
             summaryPpn={summaryPpn}
             withPPN={ppnEnabled}
+            shippingPpn={shippingPpn}
             summaryProfit={summaryProfit}
             summaryGrandTotal={summaryGrandTotal}
             linesToFix={fixLines}
@@ -663,6 +656,8 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
         open={showDiscountModal}
         onOpenChange={closeDiscount}
         initialDiscount={discountPct}
+        initialSteps={discountSteps}
+        productTotal={productGross}
         onSuccess={saveDiscount}
       />
       <ProductAdd

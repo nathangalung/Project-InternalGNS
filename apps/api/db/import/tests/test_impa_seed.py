@@ -42,9 +42,9 @@ def test_products_requests_and_po_lines_keep_their_code_once() -> None:
 
     products = {p.pid: (p.name, p.impa) for p in model.products}
     assert products["P0001"] == ("Kunci Ring", "611234")
-    # A marked code fills an empty one when no other product holds it.
+    # A marked code fills an empty one.
     assert products["P0002"] == ("SARUNG TANGAN KATUN", "191234")
-    # Another product holds 211234, so it stays where it was written.
+    # 211234 is taken, so it stays.
     assert products["P0003"] == ("TALI - IMPA 211234", None)
     assert products["P0004"] == ("Tali Tambat", "211234")
 
@@ -53,7 +53,7 @@ def test_products_requests_and_po_lines_keep_their_code_once() -> None:
     assert requests == [
         ("Kunci Ring", "611234"),
         ("SARUNG TANGAN KATUN", "191234"),
-        # A request has no unique code, so its marked code always moves.
+        # A request's marked code always moves.
         ("TALI", "211234"),
         ("Tali Tambat", "211234"),
     ]
@@ -65,7 +65,7 @@ def test_products_requests_and_po_lines_keep_their_code_once() -> None:
 
 
 def test_an_invoice_line_keeps_what_was_filed() -> None:
-    # Invoice lines match what went to DJP, so their text is never cleaned.
+    # Invoice lines went to DJP, never cleaned.
     rec = staged("b.xlsx#S", "Q-2/GNS/I/2026", "2026-01-05", [line(1, 1000, impa="591234")])
     po = po_doc(
         rec,

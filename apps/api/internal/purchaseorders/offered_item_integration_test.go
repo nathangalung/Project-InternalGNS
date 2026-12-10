@@ -16,7 +16,6 @@ import (
 )
 
 // Quote one line, optionally matched.
-// The match is to a catalog item.
 func acceptedQuotationWithOffer(t *testing.T, tx pgx.Tx, requested string, offered *int64) int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -44,9 +43,6 @@ func acceptedQuotationWithOffer(t *testing.T, tx pgx.Tx, requested string, offer
 }
 
 // PO documents describe supplied goods.
-// Documents naming the request text told nobody what was delivered. The
-// code travels with the name, so a catalog item without an IMPA code never
-// borrows the customer's requested code.
 func TestPurchaseOrder_SnapshotsLineIdentity(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -78,7 +74,7 @@ func TestPurchaseOrder_SnapshotsLineIdentity(t *testing.T) {
 			require.NotEmpty(t, items)
 			assert.Equal(t, tc.wantName(t, tx, offered), items[0].ItemName)
 			assert.Equal(t, tc.wantCode(t, tx, offered), items[0].ItemCode)
-			// The detail links the line to this product.
+			// The detail links this product.
 			assert.Equal(t, offered, items[0].OfferedItemID)
 		})
 	}
@@ -114,7 +110,6 @@ func insertUncodedItem(t *testing.T, tx pgx.Tx) *int64 {
 }
 
 // Wizard-edited line names survive.
-// The catalog does not overwrite a name typed in the edit wizard.
 func TestPurchaseOrder_EditedLineNameSurvives(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	offered := seedItemID
@@ -130,7 +125,7 @@ func TestPurchaseOrder_EditedLineNameSurvives(t *testing.T) {
 			UnitID:        int16Ptr(seedUnitID),
 			SellingPrice:  "100000",
 		}},
-	}, seedUserID, nil)
+	}, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
 
 	items, err := repo.ListItems(ctx, poID)
@@ -139,9 +134,7 @@ func TestPurchaseOrder_EditedLineNameSurvives(t *testing.T) {
 	assert.Equal(t, "Nama hasil kesepakatan", items[0].ItemName)
 }
 
-// Ubah PO keeps every line named.
-// A PO line prints only its own snapshot, so a product line saved without
-// a name is refused instead of printing blank.
+// A nameless product line is refused.
 func TestPurchaseOrder_BlankLineNameRefused(t *testing.T) {
 	for _, name := range []string{"", "   "} {
 		t.Run("name "+strconv.Quote(name), func(t *testing.T) {
@@ -154,7 +147,7 @@ func TestPurchaseOrder_BlankLineNameRefused(t *testing.T) {
 					OfferedItemID: &offered, ItemName: name, Qty: "1",
 					UnitID: int16Ptr(seedUnitID), SellingPrice: "100000",
 				}},
-			}, seedUserID, nil)
+			}, seedUserID, poVersion(t, ctx, purchaseorders.NewRepo(tx, testutil.Store(t)), poID))
 			var pgErr *pgconn.PgError
 			require.ErrorAs(t, err, &pgErr)
 			assert.Equal(t, "P0014", pgErr.Code)
@@ -164,8 +157,6 @@ func TestPurchaseOrder_BlankLineNameRefused(t *testing.T) {
 }
 
 // PO lines never read the catalog.
-// Renaming a product, or giving a code to one that had none, leaves the
-// PO line as the PO stored it.
 func TestPurchaseOrder_LineIgnoresCatalogEdits(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	offered := insertUncodedItem(t, tx)

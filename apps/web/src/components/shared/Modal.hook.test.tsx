@@ -112,7 +112,7 @@ describe("Modal", () => {
     expect(inner).toHaveBeenCalledTimes(1)
     expect(outer).not.toHaveBeenCalled()
 
-    // Inner closed by its owner: the outer one owns Escape again.
+    // Inner closed, outer owns Escape again.
     await render(
       <Modal title="Luar" onClose={outer}>
         <p>Luar</p>

@@ -94,9 +94,7 @@ func assertRefused(t *testing.T, srv *httptest.Server, calls []writeCall, field,
 	}
 }
 
-// Line numbers refuse bad values.
-// Every write path is checked before the database, which sorts NaN above
-// every number and so lets it through a >= 0 CHECK.
+// Line numbers refuse NaN and negatives.
 func TestHandler_LineNumbersRefused(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	id, lines := liveDraftOver(t, srv)
@@ -123,7 +121,6 @@ func TestHandler_LineNumbersRefused(t *testing.T) {
 }
 
 // Header numbers stay in range.
-// A negative validity would let the hourly job expire a sent quotation at once.
 func TestHandler_TermNumbersRefused(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	id, _ := liveDraftOver(t, srv)
@@ -148,8 +145,7 @@ func TestHandler_TermNumbersRefused(t *testing.T) {
 	}
 }
 
-// Blank cost prices stay allowed.
-// A draft may keep a line without harga beli; the send rule asks for it.
+// Blank cost prices stay allowed in drafts.
 func TestHandler_BlankCostPriceAllowed(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	id, _ := liveDraftOver(t, srv)

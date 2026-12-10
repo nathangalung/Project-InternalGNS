@@ -27,11 +27,10 @@ import (
 // userHeader picks the acting user.
 const userHeader = "X-Test-User"
 
-// roleHeader picks the acting role, superadmin by default.
+// roleHeader picks the role, superadmin by default.
 const roleHeader = "X-Test-Role"
 
 // liveServer mounts quotations with a hub.
-// The acting user comes from userHeader, so one server serves two editors.
 func liveServer(t *testing.T, hub *live.Hub) *httptest.Server {
 	t.Helper()
 	pool := testutil.Pool(t)
@@ -132,7 +131,7 @@ func TestHandler_LiveLineFlow(t *testing.T) {
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 
-	// The web escapes the part, as encodeURIComponent does.
+	// Escape the part like encodeURIComponent.
 	res = doJSON(t, srv, http.MethodDelete, base+"/locks/"+url.QueryEscape(line0), nil)
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
@@ -235,7 +234,6 @@ type streamReader struct {
 }
 
 // next returns the next event name.
-// Comment lines (pings) count as event "ping".
 func (s *streamReader) next(t *testing.T) (string, string) {
 	t.Helper()
 	event, data := "", ""
@@ -279,7 +277,7 @@ func TestHandler_EventsStream(t *testing.T) {
 	ev, _ := stream.next(t)
 	require.Equal(t, "ready", ev)
 
-	// LISTEN starts asynchronously; lock until an event arrives.
+	// LISTEN starts asynchronously, wait for an event.
 	got := make(chan [2]string, 1)
 	go func() {
 		e, d := stream.next(t)
@@ -306,8 +304,7 @@ func TestHandler_EventsStream(t *testing.T) {
 	}
 }
 
-// Request changes reach editors.
-// Adding, saving and deleting a Permintaan each send a requests notice.
+// Request changes reach the open editors.
 func TestHandler_EventsStream_ItemRequests(t *testing.T) {
 	restore := quotations.SetStreamTiming(time.Minute, time.Hour)
 	t.Cleanup(restore)
@@ -353,7 +350,7 @@ func TestHandler_EventsStream_ItemRequests(t *testing.T) {
 		}
 	}
 
-	// LISTEN starts asynchronously; add requests until one is heard.
+	// LISTEN starts asynchronously, add until heard.
 	var created quotations.ItemRequestRow
 	deadline := time.After(5 * time.Second)
 	for heard, line := false, int32(1); !heard; line++ {
@@ -370,7 +367,7 @@ func TestHandler_EventsStream_ItemRequests(t *testing.T) {
 			t.Fatal("no event on the stream")
 		}
 	}
-	// Late notices from the probe loop are drained.
+	// Drain late notices from the probe loop.
 	for drained := false; !drained; {
 		select {
 		case <-events:
@@ -410,7 +407,7 @@ func TestHandler_EventsStreamPingsAndEnds(t *testing.T) {
 	for ev != "" {
 		ev, _ = stream.next(t)
 	}
-	// The server closed the stream; the client reconnects.
+	// Server closed the stream, client reconnects.
 }
 
 // A closing hub ends streams.
@@ -457,8 +454,6 @@ func TestHandler_EventsRefusals(t *testing.T) {
 }
 
 // Contact changes are header changes.
-// Another editor's header claim refuses it with edit_locked; a saved change
-// is announced to the open editors.
 func TestHandler_ContactChangeIsLive(t *testing.T) {
 	pool := testutil.Pool(t)
 	hub := live.NewHub()
@@ -483,7 +478,7 @@ func TestHandler_ContactChangeIsLive(t *testing.T) {
 	res = doJSONWithHeaders(t, srv, http.MethodDelete, base+"/locks/header", nil, as(budi))
 	res.Body.Close()
 
-	// LISTEN starts asynchronously; probe until it delivers.
+	// LISTEN starts asynchronously, probe until delivered.
 	events, stop := hub.Subscribe(id)
 	defer stop()
 	probe := `{"quotationId": ` + strconv.FormatInt(id, 10) + `, "kind": "probe", "userId": 0}`
@@ -510,7 +505,7 @@ probing:
 	res = doRaw(t, http.MethodPatch, srv.URL+base+"/contact", body, nil)
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
-	// Late probes may still be queued; skip them.
+	// Skip late probes still queued.
 	notice := time.After(5 * time.Second)
 	for {
 		select {

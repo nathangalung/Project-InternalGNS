@@ -1,10 +1,6 @@
 import type { InvoiceBackendRow, InvoiceBackendStatus, QuotationStatus } from "@/types/api"
 
-// Quotation status labels.
-//
-// Mirrors quotations.Statuses on the server, in its canonical order. The
-// server also sends labels on stats and transitions; this map covers the
-// fields that carry only the status key.
+// Mirrors quotations.Statuses, in server order.
 export const QUOTATION_STATUSES = [
   "draft",
   "sent",
@@ -43,11 +39,7 @@ export function quotationStatusFromLabel(label: QuotationStatusLabel): Quotation
   return STATUS_BY_LABEL[label]
 }
 
-// Badge colours per label.
-//
-// Badge text is 11px bold, so every text colour clears 4.5:1 on its fill.
-// Draf and Revisi were darkened from #DA6900 (2.71) and #9333EA (3.28) to
-// 5.48 and 5.31. Dibatalkan uses gray-700 on gray-100 (9.2:1).
+// Every text colour clears 4.5:1 contrast.
 export const quotationBadge: Record<QuotationStatusLabel, { bg: string; color: string }> = {
   Draf: { bg: "var(--status-draf-bg)", color: "#92400E" },
   Dikirim: { bg: "var(--status-dikirim-bg)", color: "var(--status-dikirim-color)" },
@@ -70,10 +62,7 @@ const INVOICE_DISPLAY: Record<Exclude<InvoiceBackendStatus, "cancelled">, Invoic
   overdue: "TERLAMBAT",
 }
 
-// Display status from the server.
-//
-// Terlambat is the API's effectiveStatus (fn_invoice_effective_status on the
-// WIB-pinned session); the web never recomputes it from the due date.
+// Terlambat comes from the API, never recomputed.
 export function deriveInvoiceStatus(
   inv: InvoiceBackendRow | null | undefined,
   opts: { cancelledAsNull: true },

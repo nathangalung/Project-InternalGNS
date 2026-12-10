@@ -14,9 +14,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/users"
 )
 
-// mkSuperadmin creates a superadmin.
-// When sole is true it leaves it the only active one inside the caller's
-// transaction.
+// mkSuperadmin creates a superadmin, optionally the sole.
 func mkSuperadmin(t *testing.T, ctx context.Context, tx pgx.Tx, repo *users.Repo, email string, sole bool) users.User {
 	t.Helper()
 	u, err := repo.Create(ctx, users.CreateUserRequest{
@@ -142,7 +140,6 @@ func TestRepo_Update_RevokesOnRoleChangeAndDeactivation(t *testing.T) {
 }
 
 // Renames keep sessions alive.
-// A rename is not security-relevant.
 func TestRepo_Update_KeepsTokensOnNameChange(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, testutil.Store(t))
@@ -179,8 +176,7 @@ func TestRepo_EmailNormalizedOnWrite(t *testing.T) {
 	assert.Equal(t, "other@example.local", updated.Email)
 }
 
-// Case-variant duplicate emails fail.
-// The case-folded unique index must reject them.
+// Case-variant duplicate emails are rejected.
 func TestRepo_Create_RejectsCaseDuplicateEmail(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, testutil.Store(t))
@@ -192,7 +188,7 @@ func TestRepo_Create_RejectsCaseDuplicateEmail(t *testing.T) {
 	_, err := repo.Create(ctx, req, seedUserID)
 	require.NoError(t, err)
 
-	// Raw insert: normalization would hide the index behind UNIQUE(email).
+	// Raw insert, normalizing would hide the index.
 	_, err = tx.Exec(ctx,
 		`INSERT INTO users (email, name, password_hash, role, is_active, created_by, updated_by)
 		 VALUES ('DUP-CASE@Example.Local', 'Dup', 'x', 'operational', TRUE, $1, $1)`, seedUserID)
@@ -200,9 +196,7 @@ func TestRepo_Create_RejectsCaseDuplicateEmail(t *testing.T) {
 	assert.Contains(t, err.Error(), "users_email_lower_idx")
 }
 
-// Which changes bump the version.
-// Only security-relevant changes end sessions; a rename or a reactivation
-// must leave the version where it is.
+// Only security-relevant changes bump the version.
 func TestRepo_SessionVersionBumps(t *testing.T) {
 	tests := []struct {
 		name   string

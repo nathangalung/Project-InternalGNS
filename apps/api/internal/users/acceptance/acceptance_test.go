@@ -297,7 +297,6 @@ func (s *scenarioState) staffActiveIs(want bool) error {
 }
 
 // storeLegacyEmail mimics a net/mail-era row.
-// The older rule took a one-letter top-level label; the shared rule does not.
 func (s *scenarioState) storeLegacyEmail() error {
 	s.email = fmt.Sprintf("legacy-%d@x.c", s.userID)
 	_, err := testutil.Pool(s.t).Exec(context.Background(),
@@ -312,9 +311,7 @@ func (s *scenarioState) updateStaffToRefusedEmail() error {
 	return s.sendRequest(http.MethodPut, "/users/"+strconv.FormatInt(s.userID, 10), body)
 }
 
-// soleSuperadmin leaves one active superadmin.
-// It parks every active superadmin, then creates the only one.
-// restoreParked undoes the parking after the scenario.
+// soleSuperadmin parks others, creates the only one.
 func (s *scenarioState) soleSuperadmin() error {
 	ctx := context.Background()
 	pool := testutil.Pool(s.t)

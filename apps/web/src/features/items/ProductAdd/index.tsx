@@ -16,7 +16,7 @@ import * as vendorsApi from "@/features/vendors/api"
 import { useCreateVendor } from "@/features/vendors/hooks"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
 import { errorMessage } from "@/lib/errors"
-import { toNum } from "@/lib/format"
+import { formatPercent, toNum } from "@/lib/format"
 import { impaCodeError, normalizeImpa } from "@/lib/impa"
 import { lookupFailure } from "@/lib/lookup"
 import { moneyFromStored } from "@/lib/money-input"
@@ -35,6 +35,7 @@ import { copyNote, copyRow, matchedCatalog } from "./copyOffer"
 import {
   type CatalogItem,
   type DropdownKey,
+  EMPTY_VENDOR_FORM,
   type HistorisOption,
   INITIAL_FORM,
   type NewVendorForm,
@@ -47,8 +48,6 @@ import PriceConfirmModal from "./PriceConfirmModal"
 import VendorAddModal from "./VendorAddModal"
 import VendorPriceCard from "./VendorPriceCard"
 
-export type { ProductAddFormData } from "./helpers"
-
 type ProductAddProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -60,11 +59,11 @@ type ProductAddProps = {
   allowIncomplete?: boolean
   // Document the line belongs to
   docKind?: "quotation" | "po"
-  // False for a role that sets no harga jual: the field and its history hide
+  // False hides harga jual and history
   pricing?: boolean
-  // Only harga beli and vendor change: the product and qty are the client's
+  // Only harga beli and vendor change
   purchaseOnly?: boolean
-  // The role writes the catalog, so it may set the vendor's store link
+  // Catalog writers may set the store link
   storeLinks?: boolean
 }
 
@@ -73,11 +72,7 @@ const DIALOG_TITLE = {
   po: { add: "Tambah Produk ke PO", edit: "Ubah Produk PO" },
 }
 
-// Product creation orchestrator.
-//
-// The edit pages keep it mounted, so the dialog renders only while open:
-// closing unmounts it, which stops its queries and starts the next open
-// fresh.
+// Renders only while open, fresh each time.
 export default function ProductAdd({ open, ...props }: ProductAddProps) {
   if (!open) return null
   return <ProductAddDialog {...props} />
@@ -103,9 +98,7 @@ function formFrom(initialData: ProductAddInitialData): ProductAddFormData {
   }
 }
 
-// The saved line's vendor.
-//
-// It stays pickable before the vendor lists load.
+// Pickable before the vendor lists load.
 function savedVendors(initialData: ProductAddInitialData | null | undefined): VendorOption[] {
   if (!initialData?.vendor || initialData.vendorId === undefined) return []
   return [
@@ -143,29 +136,29 @@ function ProductAddDialog({
   const [pickedItemId, setPickedItemId] = useState<number | null>(initialData?.itemId ?? null)
   // Item whose defaults are still to apply
   const [autofillFor, setAutofillFor] = useState<number | null>(null)
-  // Vendor and prices as they were at the pick
+  // Vendor and prices at the pick
   const autofillBase = useRef<AutofillBase>({ namaVendor: "", hargaBeli: "", hargaJual: "" })
   // Catalog item picked as the request
   const [requestedItem, setRequestedItem] = useState<CatalogItem | null>(null)
   const [extraVendors, setExtraVendors] = useState<VendorOption[]>(() => savedVendors(initialData))
   const [showProductNew, setShowProductNew] = useState(false)
   const [showVendorNew, setShowVendorNew] = useState(false)
-  const [newVendorForm, setNewVendorForm] = useState<NewVendorForm>({ nama: "", harga: "" })
+  const [newVendorForm, setNewVendorForm] = useState<NewVendorForm>(EMPTY_VENDOR_FORM)
   const [newVendorError, setNewVendorError] = useState<string | null>(null)
   const [newVendorSaving, setNewVendorSaving] = useState(false)
-  // Salin ke Offer in flight, and what it did
+  // Salin ke Offer status and result
   const [copying, setCopying] = useState(false)
   const [copyMessage, setCopyMessage] = useState<{ text: string; ok: boolean } | null>(null)
 
   const { data: units } = useUnits()
   const satuanOptions = useMemo(() => unitChoices(units, form.satuan), [units, form.satuan])
 
-  // One box searches by name or code; the request may be a code alone.
+  // One box searches name or code.
   const productQueryRaw = form.nama.trim()
   const requestQueryRaw = form.requestedNama.trim() || normalizeImpa(form.requestedKodeImpa)
   const productQueryDebounced = useDebouncedValue(productQueryRaw, 250)
   const requestQueryDebounced = useDebouncedValue(requestQueryRaw, 250)
-  // A deactivated product must not be offered for a new line.
+  // Never offer a deactivated product.
   const productSearch = useItemSearchAdvanced(
     productQueryDebounced,
     { limit: 10, isActive: true },
@@ -216,7 +209,7 @@ function ProductAddDialog({
 
   const itemVendors = useItemVendors(pickedItemId ?? undefined)
   const vendorRows = itemVendors.data
-  // Every active vendor is searchable, not only the item's own.
+  // Every active vendor is searchable.
   const vendorQueryDebounced = useDebouncedValue(form.namaVendor.trim(), 250)
   const vendorSearchQuery = useActiveVendorOptions(vendorQueryDebounced)
   const vendorSearch = vendorSearchQuery.data
@@ -235,7 +228,7 @@ function ProductAddDialog({
     )
   }, [vendorRows, extraVendors, vendorSearch, pickedItemId, initialData])
 
-  // A picked product starts from its recommendation, once.
+  // Apply the recommendation once per pick.
   const recommendationQuery = useLineRecommendation(autofillFor ?? undefined, clientId)
   const recommendation = recommendationQuery.data
   useEffect(() => {
@@ -271,23 +264,22 @@ function ProductAddDialog({
 
   const hargaBeliVal = toNum(form.hargaBeli)
   const profit = toNum(form.hargaJual) - hargaBeliVal
-  const profitPct = hargaBeliVal > 0 ? ((profit / hargaBeliVal) * 100).toFixed(2) : "0.00"
+  const profitPct = formatPercent(hargaBeliVal > 0 ? (profit / hargaBeliVal) * 100 : 0)
 
   const isRequestFilled = form.requestedNama.trim().length > 0
   const requestImpaError = impaCodeError(form.requestedKodeImpa)
-  const isProductFilled = form.nama.trim().length > 0
+  // Drafts open unit and qty on request.
+  const isProductFilled = form.nama.trim().length > 0 || (allowIncomplete && isRequestFilled)
   const isSatuanFilled = isProductFilled && form.satuan.trim().length > 0
-  // A purchase-only edit keeps the product, unit and qty as stored, even a
-  // stored line with no unit, so the vendor and price never wait on them.
+  // Purchase-only edit never waits on product.
   const isJumlahFilled = purchaseOnly || (isSatuanFilled && form.jumlahProduk.trim().length > 0)
   const exactVendor = vendorOptions.find((v) => v.nama === form.namaVendor)
   const isVendorFilled = isJumlahFilled && exactVendor !== undefined
   const isHargaJualValid = !pricing || toNum(form.hargaJual) > 0
-  // The link shown is the typed one, else the vendor's stored one.
+  // Typed link, else the stored one.
   const linkUrl = form.productUrl ?? exactVendor?.storeUrl ?? ""
   const linkValid = !storeLinks || !exactVendor || productUrlError(linkUrl) === null
-  // A draft line may lack its vendor and prices, but a typed vendor must be
-  // one of the options.
+  // A typed vendor must be an option.
   const vendorTyped = form.namaVendor.trim().length > 0
   const isLineIncomplete = !exactVendor || !isHargaJualValid
   const canSubmit =
@@ -299,18 +291,18 @@ function ProductAddDialog({
   const pricesUnlocked = allowIncomplete ? isJumlahFilled : isVendorFilled
 
   function handleChange(field: keyof ProductAddFormData, value: string) {
-    // A typed request is no longer the catalog pick.
+    // Typed request drops the catalog pick.
     if (field === "requestedNama" || field === "requestedKodeImpa") {
       setForm((prev) => ({ ...prev, [field]: value, requestedItemId: undefined }))
       setCopyMessage(null)
       return
     }
-    // A typed offer is no longer the picked product's code.
+    // Typed offer drops the picked code.
     if (field === "nama") {
       setForm((prev) => ({ ...prev, nama: value, kodeImpa: "" }))
       return
     }
-    // A link typed for one vendor is not another's.
+    // A typed link belongs to one vendor.
     if (field === "namaVendor") {
       setForm((prev) => ({ ...prev, namaVendor: value, productUrl: undefined }))
       return
@@ -340,8 +332,7 @@ function ProductAddDialog({
   }
 
   function executeSubmit() {
-    // The ids follow the vendor the name matches, not an earlier pick.
-    // Only a changed link travels; an absent one keeps the stored link.
+    // Only a changed link is sent.
     const typed = form.productUrl?.trim()
     const productUrl =
       storeLinks && exactVendor && typed !== undefined && typed !== (exactVendor.storeUrl ?? "")
@@ -419,7 +410,14 @@ function ProductAddDialog({
     try {
       const existing = await vendorsApi.list({ q: name, isActive: true, limit: 20 })
       const vendor =
-        findVendorByName(existing.rows, name) ?? (await createVendor.mutateAsync({ name }))
+        findVendorByName(existing.rows, name) ??
+        (await createVendor.mutateAsync({
+          name,
+          contactName: newVendorForm.narahubung.trim() || undefined,
+          phone: newVendorForm.telepon.trim() || undefined,
+          email: newVendorForm.email.trim() || undefined,
+          storeUrl: newVendorForm.link.trim() || undefined,
+        }))
       const newVendor: VendorOption = { nama: vendor.name, harga, vendorId: vendor.id }
       setExtraVendors((prev) =>
         prev.some((v) => v.vendorId === newVendor.vendorId) ? prev : [...prev, newVendor],
@@ -441,12 +439,11 @@ function ProductAddDialog({
     }
   }
 
-  // A pick fills the offer's code and name.
+  // A pick fills offer code and name.
   function pickProduct(item: CatalogItem) {
     setPickedItemId(item.id ?? null)
     setAutofillFor(item.id ?? null)
-    // The pick clears the vendor; prices stay until the user or the
-    // recommendation changes them.
+    // Pick clears the vendor, prices stay.
     autofillBase.current = { namaVendor: "", hargaBeli: form.hargaBeli, hargaJual: form.hargaJual }
     const unit =
       item.defaultUnitId && units ? units.find((u) => u.id === item.defaultUnitId) : undefined
@@ -463,11 +460,7 @@ function ProductAddDialog({
     }))
   }
 
-  // Request as the offer, from the catalog.
-  // A catalog request copies as that item; typed text is matched like an
-  // Excel row (only its exact IMPA code when it has one, else the closest
-  // name) or added to the catalog.
-  // Picking it then applies the line recommendation, vendor and prices.
+  // Request as offer, matched like Excel rows.
   async function copyRequestToOffer() {
     setCopyMessage(null)
     if (requestedItem && requestedItem.id === form.requestedItemId) {
@@ -478,7 +471,7 @@ function ProductAddDialog({
     try {
       const res = await itemsApi.matchRows(
         [copyRow(form.requestedKodeImpa, form.requestedNama, form.jumlahProduk, form.satuan)],
-        // Same matcher and threshold as the Excel import.
+        // Same matcher as the Excel import.
         { autoCreate: true },
       )
       const row = res.rows[0]
@@ -599,7 +592,7 @@ function ProductAddDialog({
             recommendationFailure={recommendationFailure}
             onAddVendorNew={() => {
               setOpenDropdown(null)
-              setNewVendorForm({ nama: "", harga: "" })
+              setNewVendorForm(EMPTY_VENDOR_FORM)
               setNewVendorError(null)
               setShowVendorNew(true)
             }}
@@ -621,7 +614,7 @@ function ProductAddDialog({
           setShowProductNew(false)
         }}
         onPickExisting={(item) => {
-          // The product holding the typed code, as a search pick.
+          // Typed code's holder, as a pick.
           pickProduct(item)
           setShowProductNew(false)
         }}

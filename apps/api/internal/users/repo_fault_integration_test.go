@@ -21,9 +21,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/users"
 )
 
-// Two failure shapes per statement.
-// A prepare-time error (42703) comes back from Query itself; an
-// execution-time error (22012) only when the rows are read.
+// Prepare-time and execution-time failure per statement.
 const (
 	prepareFault = "42703"
 	execFault    = "22012"
@@ -88,9 +86,7 @@ func faultTarget(t *testing.T) (context.Context, pgx.Tx, users.User) {
 	return ctx, tx, u
 }
 
-// Repo storage failures surface wrapped.
-// The wrap names the step, and a failure inside Update or UpdatePassword
-// rolls the whole unit back.
+// Storage failures surface wrapped and roll back.
 func TestRepo_StorageFailuresSurface(t *testing.T) {
 	promote := func(u users.User) users.UpdateUserRequest {
 		return users.UpdateUserRequest{Email: u.Email, Name: "Renamed", Role: users.RoleFinance, IsActive: true}
@@ -100,9 +96,7 @@ func TestRepo_StorageFailuresSurface(t *testing.T) {
 		key    string
 		prefix string
 		call   func(ctx context.Context, r *users.Repo, u users.User) error
-		// inTx marks savepoint calls.
-		// They run in their own savepoint, so the test transaction survives and
-		// the rollback can be checked.
+		// inTx calls run in their own savepoint.
 		inTx bool
 	}{
 		{prepareFault, "users.get_by_id_admin", "read user", func(ctx context.Context, r *users.Repo, u users.User) error {
@@ -183,8 +177,7 @@ func TestRepo_StorageFailuresSurface(t *testing.T) {
 	}
 }
 
-// Failed list reads surface.
-// A failed page read still returns an empty, non-nil slice.
+// Failed page read returns an empty slice.
 func TestRepo_List_StorageFailures(t *testing.T) {
 	for _, key := range []string{"users.list_count_base", "users.list_base"} {
 		t.Run(key, func(t *testing.T) {
@@ -201,8 +194,7 @@ func TestRepo_List_StorageFailures(t *testing.T) {
 	}
 }
 
-// A lost page read surfaces.
-// The count succeeds and the page read itself fails.
+// Page read fails after the count succeeds.
 func TestRepo_List_PageReadFailureSurfaces(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -228,8 +220,7 @@ func TestRepo_Update_BeginFailureSurfaces(t *testing.T) {
 	assert.ErrorContains(t, err, "begin user tx")
 }
 
-// Deactivated accounts lack lock rows.
-// Login treats that as the neutral verdict, so the repo must say not found.
+// Deactivated accounts have no lock status row.
 func TestRepo_LockStatus_InactiveAccountIsNotFound(t *testing.T) {
 	ctx, tx, u := faultTarget(t)
 	repo := users.NewRepo(tx, testutil.Store(t))
@@ -259,9 +250,7 @@ func usersServerOn(t *testing.T, tx pgx.Tx, store queries.Store) *httptest.Serve
 	return srv
 }
 
-// Index and guard catch races.
-// The email pre-check cannot see a concurrent insert, and the row can go
-// between the precheck and the write; both keep their typed answers.
+// Unique index and guard catch concurrent races.
 func TestHandler_Update_RacesKeepTheirAnswers(t *testing.T) {
 	tests := []struct {
 		name       string

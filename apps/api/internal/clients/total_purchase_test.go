@@ -12,9 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Cancelled PO leaves the total.
-// The quotation stays accepted, so every read path, the minTotal filter
-// included, must drop the deal once its PO is cancelled.
+// A cancelled PO drops the deal.
 func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
@@ -85,8 +83,6 @@ func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 }
 
 // The total follows the PO's client.
-// A PO moved to a company of the same holding is that company's purchase;
-// the quotation it came from stays with the first client.
 func TestRepo_TotalPurchase_FollowsPOClient(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
@@ -147,9 +143,6 @@ func TestRepo_TotalPurchase_FollowsPOClient(t *testing.T) {
 }
 
 // The total follows the PO lines.
-// A PO edited after acceptance is what is delivered and invoiced, so the
-// total, the minTotal filter and the totalPurchase sort read its lines; an
-// accepted deal with no PO yet still counts at its quotation total.
 func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
@@ -186,7 +179,7 @@ func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 	_, err := tx.Exec(ctx, `SELECT fn_change_quotation_status($1, 'accepted', $2)`, quotationID, seedUserID)
 	require.NoError(t, err)
 
-	// Accepted before POs existed: no PO, so the quotation counts.
+	// No PO, so quotation total counts.
 	noPO := newClient(prefix+" B", numbers[1])
 	quotation(noPO, prefix+" B", "accepted", "7000")
 

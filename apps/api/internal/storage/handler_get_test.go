@@ -37,9 +37,7 @@ func (c *closeProbe) Close() error {
 	return nil
 }
 
-// Downloads are typed attachments.
-// The type comes from the allow-listed extension, never from the type the
-// uploader stored, so a document cannot run as HTML on the API origin.
+// Download type comes from extension, never stored.
 func TestHandler_Get(t *testing.T) {
 	cases := []struct {
 		name            string

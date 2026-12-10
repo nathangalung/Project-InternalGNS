@@ -23,19 +23,14 @@ type Config struct {
 	JWTExpiry          time.Duration `env:"JWT_EXPIRY"           envDefault:"24h"`
 	RefreshTokenExpiry time.Duration `env:"REFRESH_TOKEN_EXPIRY" envDefault:"720h"`
 
-	// CORSAllowedOrigins lists credentialed origins.
-	// Each one receives credentialed CORS and may call the cookie-authenticated
-	// auth routes, so validate refuses a wildcard or an empty list.
+	// CORSAllowedOrigins lists credentialed origins, never wildcard.
 	CORSAllowedOrigins []string `env:"CORS_ALLOWED_ORIGINS" envDefault:"http://localhost:5174" envSeparator:","`
 
 	SuperadminEmail    string `env:"SUPERADMIN_EMAIL"    envDefault:"admin@globalsakti.com"`
 	SuperadminName     string `env:"SUPERADMIN_NAME"     envDefault:"Administrator"`
 	SuperadminPassword string `env:"SUPERADMIN_PASSWORD"`
 
-	// Optional second superadmin.
-	// Seeded on boot only if EMAIL + PASSWORD are both non-empty; otherwise
-	// skipped silently. SeedSuperadmin is idempotent — re-running with the
-	// same email is a no-op.
+	// Optional second superadmin, seeded when both set.
 	Superadmin2Email    string `env:"SUPERADMIN2_EMAIL"`
 	Superadmin2Name     string `env:"SUPERADMIN2_NAME"     envDefault:"Administrator 2"`
 	Superadmin2Password string `env:"SUPERADMIN2_PASSWORD"`
@@ -57,10 +52,7 @@ type Config struct {
 	PdfBankAccountNm       string `env:"PDF_BANK_ACCOUNT_NM" envDefault:"PT GLOBAL NIAGA SAKTI"`
 	PdfPaymentTerms        string `env:"PDF_PAYMENT_TERMS"   envDefault:"Net 30 days"`
 
-	// Coretax (DJP) seller fields.
-	// E-faktur export: seller-side static fields. SellerTIN is the company
-	// NPWP (16 digits, no separators); SellerIDTKU appends the branch suffix
-	// ("000000" for headquarters).
+	// Coretax seller fields, TIN is 16 digits.
 	CoretaxSellerTIN   string `env:"CORETAX_SELLER_TIN"   envDefault:""`
 	CoretaxSellerIDTKU string `env:"CORETAX_SELLER_IDTKU" envDefault:""`
 }
@@ -81,33 +73,25 @@ func LoadConfig() (Config, error) {
 
 // validate rejects fail-open configuration.
 func (c Config) validate() error {
-	// Every production check below keys on this value, so a near miss
-	// ("prod", "Production") would skip them all. Refuse it instead.
+	// A near miss would skip production checks.
 	switch c.Env {
 	case "development", "test", "production":
 	default:
 		return fmt.Errorf("ENV is %q; it must be development, test or production", c.Env)
 	}
-	// A short HMAC key is trivially brute-forced; reject empty or weak keys.
+	// A short HMAC key is brute-forceable.
 	if len(c.JWTSecret) < 32 {
 		return errors.New("JWT_SECRET must be at least 32 bytes")
 	}
-	// Length alone does not make a secret. The value shipped in
-	// .env.prod.example is 33 characters, so it clears the check above while
-	// being published in the repository: anyone could sign a token for any user
-	// and role. Reject it everywhere, not just in production, because a staging
-	// box reachable from the internet is just as forgeable.
+	// The published placeholder is forgeable everywhere.
 	if isPlaceholder(c.JWTSecret) {
-		return errors.New("JWT_SECRET is still the placeholder from .env.prod.example; generate one with openssl rand -hex 32")
+		return errors.New("JWT_SECRET is still a placeholder; generate one with openssl rand -hex 32")
 	}
 	if err := validateOrigins(c.CORSAllowedOrigins); err != nil {
 		return err
 	}
 	if c.Env == "production" {
-		// compose.dev.yml is committed, so every secret it sets is public.
-		// They are well-formed and clear every check above, which is exactly
-		// why they have to be named: a production box running one of them is
-		// forgeable by anyone with the repository.
+		// Committed dev secrets are public, refuse them.
 		if isCommittedDevSecret(c.JWTSecret) {
 			return errors.New("JWT_SECRET is the dev value published in compose.dev.yml; generate one with openssl rand -hex 32")
 		}
@@ -120,18 +104,14 @@ func (c Config) validate() error {
 		if isCommittedDevSecret(c.SuperadminPassword) || isCommittedDevSecret(c.Superadmin2Password) {
 			return errors.New("SUPERADMIN_PASSWORD/SUPERADMIN2_PASSWORD is the dev value published in compose.dev.yml")
 		}
-		// Fail closed on shipped placeholder / vendor-default credentials.
-		// Empty is left alone: it is the deliberate "storage disabled" signal
-		// (server.go boots with a nil storage client), not a weak secret.
+		// Empty means storage disabled, not weak.
 		if isWeakCred(c.MinioAccessKey) || isWeakCred(c.MinioSecretKey) {
 			return errors.New("MINIO_ACCESS_KEY/MINIO_SECRET_KEY must not be a placeholder or vendor default in production")
 		}
 		if isPlaceholder(c.DatabaseURL) {
 			return errors.New("DATABASE_URL still contains a placeholder password in production")
 		}
-		// These print on invoices and quotations sent to clients. The account
-		// number is where a client transfers money, so shipping the "-" default
-		// or an unreplaced placeholder is worse than refusing to start.
+		// Clients transfer money to this account.
 		if c.PdfBankAccountNo == "-" || isPlaceholder(c.PdfBankAccountNo) {
 			return errors.New("PDF_BANK_ACCOUNT_NO must be a real account number in production")
 		}
@@ -145,9 +125,7 @@ func (c Config) validate() error {
 	return nil
 }
 
-// isWeakCred flags weak secrets.
-// That means vendor defaults or unreplaced placeholders. Empty is NOT weak:
-// it is the supported "storage disabled" signal.
+// isWeakCred flags defaults and placeholders, not empty.
 func isWeakCred(v string) bool {
 	if strings.EqualFold(strings.TrimSpace(v), "minioadmin") {
 		return true
@@ -155,17 +133,13 @@ func isWeakCred(v string) bool {
 	return isPlaceholder(v)
 }
 
-// committedDevSecrets are publicly known secrets.
-// They are committed to the repository for local work.
-// Kept working outside production, where compose.dev.yml needs them to boot.
+// committedDevSecrets are published in compose.dev.yml.
 var committedDevSecrets = []string{
 	"local_dev_only_jwt_signing_key_0123456789abcdef",
 	"AdminGNS123!",
 }
 
 // isCommittedDevSecret flags repository-published values.
-// Empty is not one: an empty optional secret is the "disabled" signal, as
-// elsewhere.
 func isCommittedDevSecret(v string) bool {
 	s := strings.TrimSpace(v)
 	if s == "" {
@@ -186,10 +160,6 @@ var placeholderMarkers = []string{
 }
 
 // isPlaceholder flags unreplaced template values.
-// Matching on markers rather than a fixed list keeps it working when the
-// template text changes; a real random secret contains none of them. Empty
-// is not a placeholder, since some settings treat it as a deliberate
-// "disabled" signal.
 func isPlaceholder(v string) bool {
 	s := strings.ToLower(strings.TrimSpace(v))
 	if s == "" {
@@ -203,8 +173,7 @@ func isPlaceholder(v string) bool {
 	return false
 }
 
-// SlogLevel maps LOG_LEVEL to slog.
-// Anything unrecognised defaults to Info.
+// SlogLevel maps LOG_LEVEL, defaulting to Info.
 func (c Config) SlogLevel() slog.Level {
 	switch strings.ToLower(strings.TrimSpace(c.LogLevel)) {
 	case "debug":
@@ -218,9 +187,7 @@ func (c Config) SlogLevel() slog.Level {
 	}
 }
 
-// validateOrigins refuses open CORS.
-// go-chi/cors reads an empty list or a "*" entry as "any origin", which with
-// credentials would hand every site the refresh cookie's routes.
+// validateOrigins refuses empty, wildcard or malformed origins.
 func validateOrigins(origins []string) error {
 	if len(origins) == 0 {
 		return errors.New("CORS_ALLOWED_ORIGINS must list at least one origin, such as http://localhost:5174")

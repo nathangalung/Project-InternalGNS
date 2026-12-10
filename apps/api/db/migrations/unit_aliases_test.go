@@ -30,8 +30,7 @@ const newUnitsMigration = "00118_units_vol_sachet_strip.sql"
 // CAN apart from TIN, OTH retired.
 const canMigration = "00122_units_can_retire_oth.sql"
 
-// What 00122 does to the alias list.
-// CAN, CANS and KALENG leave TIN, and CANS names the new CAN.
+// withCan applies 00122 to the aliases.
 func withCan(pairs []string) []string {
 	out := slices.DeleteFunc(pairs, func(p string) bool {
 		return p == "CAN=TIN" || p == "CANS=TIN" || p == "KALENG=TIN"
@@ -40,7 +39,6 @@ func withCan(pairs []string) []string {
 }
 
 // beforeCan undoes 00122.
-// A test that reruns an older alias migration needs CAN back as an alias.
 func beforeCan(ctx context.Context, t *testing.T, tx pgx.Tx) {
 	t.Helper()
 	_, err := tx.Exec(ctx, downSQL(t, canMigration))
@@ -56,8 +54,6 @@ func unitID(ctx context.Context, t *testing.T, tx pgx.Tx, code string) int16 {
 }
 
 // PACK folds into PKT.
-// Every reference moves to PKT before PACK goes, and the invoice keeps the
-// code it printed.
 func TestMigration00109_FoldsPackIntoPKT(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	beforeCan(ctx, t, tx)
@@ -74,7 +70,7 @@ func TestMigration00109_FoldsPackIntoPKT(t *testing.T) {
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "sent", nil, 1))
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "accepted", nil, 1))
 
-	// The state before the fold: PACK is a unit and is used everywhere.
+	// PACK is still a used unit.
 	_, err = tx.Exec(ctx, `DELETE FROM unit_aliases WHERE alias = 'PACK'`)
 	require.NoError(t, err)
 	var pack int16
@@ -179,8 +175,6 @@ func TestMigration00109_NamesAndNewUnits(t *testing.T) {
 }
 
 // One text, one unit.
-// An alias is stored normalised and never equals a code, and a code never
-// equals an alias.
 func TestMigration00109_AliasGuards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	pcs := unitID(ctx, t, tx, "PCS")
@@ -221,7 +215,6 @@ func TestMigration00109_AliasGuards(t *testing.T) {
 }
 
 // aliasPairs reads the alias block.
-// The block starts at its marker comment and ends at ON CONFLICT.
 func aliasPairs(t *testing.T, sql string) []string {
 	t.Helper()
 	_, block, found := strings.Cut(sql, "-- Unit aliases")
@@ -239,8 +232,6 @@ func aliasPairs(t *testing.T, sql string) []string {
 }
 
 // Seed and migration agree.
-// The master seed and the test seed carry the migrations' aliases, so a
-// fresh database resolves what production resolves.
 func TestMigration00109_SeedsCarryAliases(t *testing.T) {
 	want := append(aliasPairs(t, upSQL(t, unitAliasesMigration)), aliasPairs(t, upSQL(t, importAliasesMigration))...)
 	want = append(want, aliasPairs(t, upSQL(t, newUnitsMigration))...)
@@ -263,8 +254,6 @@ func TestMigration00109_SeedsCarryAliases(t *testing.T) {
 }
 
 // Import spellings resolve.
-// Down removes the ten and Up brings each back on its unit, normalised by
-// the guard, so the import and the app agree on C/T, DZN, C/L and M.
 func TestMigration00111_ImportAliases(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	want := map[string]string{
@@ -296,8 +285,6 @@ func TestMigration00111_ImportAliases(t *testing.T) {
 }
 
 // Volume, Sachet and Strip exist.
-// Down removes the three units and their spellings, Up brings each back
-// under UM.0033 with its aliases.
 func TestMigration00118_NewUnits(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	read := func() map[string]string {

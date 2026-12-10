@@ -56,8 +56,7 @@ func TestConditionsPlaceholderNumbering(t *testing.T) {
 	}
 }
 
-// Dual rendering stays stable.
-// Rendering twice must not mutate or alias the shared arg set.
+// Rendering twice never aliases the arg set.
 func TestConditionsDualRenderIsStable(t *testing.T) {
 	c := New()
 	c.And("cc.name ILIKE " + c.Arg("%acme%"))
@@ -78,7 +77,7 @@ func TestConditionsDualRenderIsStable(t *testing.T) {
 	if len(dataArgs) != 3 {
 		t.Fatalf("data args = %d, want 3", len(dataArgs))
 	}
-	// Writing through the data slice must not reach the count slice.
+	// Data writes must not reach count args.
 	dataArgs[0] = "clobbered"
 	if firstArgs[0] != "%acme%" {
 		t.Errorf("data render aliases count args: %v", firstArgs)
@@ -113,7 +112,6 @@ func TestOrderByWhitelist(t *testing.T) {
 }
 
 // Caller text never reaches SQL.
-// No caller-supplied text may reach the rendered clause.
 func TestOrderByNeverInterpolatesCallerInput(t *testing.T) {
 	poison := []string{
 		"cc.name; DROP TABLE company_client",
@@ -130,8 +128,7 @@ func TestOrderByNeverInterpolatesCallerInput(t *testing.T) {
 	}
 }
 
-// Redundant tiebreaks are suppressed.
-// A tiebreak identical to the primary column must not be repeated.
+// A tiebreak equal to primary is dropped.
 func TestOrderBySuppressesRedundantTiebreak(t *testing.T) {
 	w := Whitelist{
 		Default: "id",
@@ -177,8 +174,7 @@ func TestPageClamp(t *testing.T) {
 	}
 }
 
-// Empty conditions render validly.
-// They still render a valid pair.
+// Empty conditions still render valid SQL.
 func TestNoConditions(t *testing.T) {
 	c := New()
 	countSQL, countArgs := c.Count("SELECT COUNT(*) FROM t WHERE 1=1")
@@ -195,10 +191,7 @@ func TestNoConditions(t *testing.T) {
 	}
 }
 
-// Unbounded skips the clamp.
-// Exports opt out of pagination: the clamp must not silently cap them, which
-// is how every XLSX export (including the DJP coretax workbook) was truncated
-// to 200 rows while X-Total-Count kept reporting the true total.
+// Exports must not be clamped to 200.
 func TestPage_UnboundedSkipsClampAndLimitClause(t *testing.T) {
 	p := Page(Unbounded, 0)
 	if p.Limit != 0 {
@@ -233,15 +226,6 @@ func TestContains(t *testing.T) {
 		if got := Contains(tc.in); got != tc.want {
 			t.Errorf("Contains(%q) = %q, want %q", tc.in, got, tc.want)
 		}
-	}
-}
-
-// Month-year queries become anchored patterns.
-// Number keys lead by year.
-func TestDocNoOrder(t *testing.T) {
-	want := `COALESCE(substring(q.quotation_no FROM '/([0-9]{4})(?: Rev\.[0-9]+)?$'), '') || q.quotation_no`
-	if got := DocNoOrder("q.quotation_no"); got != want {
-		t.Errorf("DocNoOrder = %q, want %q", got, want)
 	}
 }
 

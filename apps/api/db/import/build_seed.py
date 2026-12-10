@@ -38,7 +38,7 @@ from vendors import review_pairs, write_review
 REPORT_FILE = OUT_DIR / "seed_report.md"
 VENDOR_REVIEW_FILE = OUT_DIR / "review_vendors.csv"
 SOURCE_DIRS = ("Quotation", "PO", "Invoice")
-# Hand-made decisions the pipeline reads, kept only on the operator's machine.
+# Hand-made decisions, only on the operator's machine.
 LOCAL_INPUTS = (MANIFEST_FILE, OVERRIDES_FILE, VENDOR_OVERRIDES_FILE, ENRICHMENT_FILE)
 BUILD_INPUTS = (STAGED_FILE, PRODUCTS_FILE, POS_FILE, INVOICES_FILE)
 STATUSES = ("draft", "sent", "accepted", "revision", "cancelled")

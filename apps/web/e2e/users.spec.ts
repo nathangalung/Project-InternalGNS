@@ -4,11 +4,7 @@ import { call, findUser, generatePassword, ownIp } from "./support/api"
 import { createUser, type SeedUser, setUser, uniqueTag } from "./support/finance"
 import { signedInContext, submitLogin } from "./support/session"
 
-// User management as superadmin.
-//
-// Plus the self-service password change every role has. Every account a test
-// touches is a throwaway one: ending its sessions must never sign out the
-// users the other specs share.
+// Throwaway accounts never sign out shared users.
 
 type Role = "superadmin" | "operational" | "operational_input" | "finance" | "finance_input"
 type Reader = { user: SeedUser; page: Page }
@@ -64,7 +60,7 @@ async function save(page: Page) {
   const button = page.getByRole("button", { name: "Simpan Perubahan" })
   await button.click()
   expect((await saved).status()).toBe(200)
-  // Settled, including a password step after the PUT.
+  // Settled, including the password step.
   await expect(button).toBeDisabled()
 }
 
@@ -203,12 +199,11 @@ test("a role change ends the open session and the next sign-in carries it (AU-2)
   await save(page)
   await expect(page.getByRole("combobox", { name: /^Peran/ })).toContainText("Input Data Keuangan")
 
-  // The change bumps the session version, so the open access token and its
-  // refresh token both stop working at once.
+  // Version bump kills both tokens.
   await expectSignedOut(victim.page)
   const relogin = await submitLogin(victim.page, victim.user.email, victim.user.password)
   expect(relogin.status()).toBe(200)
-  await expect(nav.getByRole("link", { name: "Invoices", exact: true })).toBeVisible()
+  await expect(nav.getByRole("link", { name: "Invoice", exact: true })).toBeVisible()
   await expect(nav.getByRole("link", { name: "Quotation", exact: true })).toHaveCount(0)
 })
 
@@ -277,6 +272,6 @@ test("a superadmin's own edit reaches the shell at once (AU-10)", async ({ signI
   await openUser(page, user.id)
   await page.getByLabel("Nama Lengkap").fill(renamed)
   await save(page)
-  // The sidebar reads the cached me query; no reload.
+  // Sidebar reads the cached me query.
   await expect(page.locator("aside").getByText(renamed, { exact: true })).toBeVisible()
 })

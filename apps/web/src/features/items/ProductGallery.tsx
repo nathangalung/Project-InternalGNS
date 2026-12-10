@@ -18,12 +18,7 @@ function reducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
 }
 
-// Product photo slider.
-//
-// A swipeable strip of the product's photos, cover first: touch swipe,
-// arrow buttons, dots and the arrow keys all move it. Photos load as they
-// come near, and stay once loaded. A catalog writer makes the shown photo
-// the cover or removes it; removal asks first. Hidden while there are none.
+// Swipeable photo slider, cover first.
 export default function ProductGallery({ product, canWrite }: ProductGalleryProps) {
   const { data } = useItemGallery(product.id)
   const images = data?.images ?? []
@@ -39,14 +34,13 @@ export default function ProductGallery({ product, canWrite }: ProductGalleryProp
   const shown = clampSlide(current, count)
   const image = images[shown]
 
-  // Photos near the shown one load, and stay loaded.
+  // Nearby photos load and stay loaded.
   useEffect(() => {
     const near = [...nearSlides(shown, count)].flatMap((i) => (images[i] ? [images[i].id] : []))
     setSeen((prev) => (near.every((id) => prev.has(id)) ? prev : new Set([...prev, ...near])))
   }, [shown, count, images])
 
-  // A removal can leave the strip past its end.
-  // Only on a count change, so it never fights a swipe in progress.
+  // Clamp on count change, not mid-swipe.
   const lastCount = useRef(count)
   useEffect(() => {
     if (lastCount.current === count) return
@@ -94,7 +88,7 @@ export default function ProductGallery({ product, canWrite }: ProductGalleryProp
         </span>
       </div>
 
-      {/* Arrow keys work from any focused control inside. */}
+      {/* Arrow keys work from any inner control. */}
       <section
         aria-roledescription="carousel"
         aria-label={`Foto ${product.name}`}
@@ -238,8 +232,7 @@ type SlideProps = {
   onOpen: (url: string) => void
 }
 
-// One photo of the strip.
-// Its height is fixed, so nothing shifts while the photo loads.
+// Fixed height, so loading never shifts.
 function Slide({ image, load, label, name, onOpen }: SlideProps) {
   const url = useObjectUrl(load ? image.downloadUrl : undefined)
   return (

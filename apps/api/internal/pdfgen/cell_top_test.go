@@ -8,8 +8,6 @@ import (
 )
 
 // wrappedItem is one tall row.
-// Its long text wraps to three lines or more; every other cell holds one
-// token found nowhere else below the table header.
 func wrappedItem(long string) map[string]any {
 	return map[string]any{
 		"No": 1, "Qty": "37", "Unit": "DRUM", "HasOffer": true,
@@ -19,8 +17,6 @@ func wrappedItem(long string) map[string]any {
 }
 
 // Table cells align at the top.
-// When one text cell wraps, every one-line cell of the row prints on the
-// wrapped block's first line, so the rows read evenly.
 func TestLatexExports_TableCellsTop(t *testing.T) {
 	const short = "Lifebuoy ring SOLAS approved with self igniting light and smoke signal complete with bracket"
 	const long = short + " and retro reflective tape, orange, 720 mm, packed with its own spare light"
@@ -42,7 +38,7 @@ func TestLatexExports_TableCellsTop(t *testing.T) {
 			data["Items"] = []map[string]any{wrappedItem(d.long)}
 			log, dir := compileDir(t, d.tmpl, data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 				t.Errorf("overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)

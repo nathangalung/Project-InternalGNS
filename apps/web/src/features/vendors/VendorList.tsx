@@ -70,8 +70,7 @@ export default function VendorList({ onViewDetail }: VendorListProps) {
     list.setSort({ key: k, dir })
   }
 
-  // A total filter or sort is refused for a role that cannot see totals,
-  // so a shared URL carrying one is read without it.
+  // Drop total filters the role cannot see.
   const sortKey = sort && (sort.key !== "totalPembelian" || showTotal) ? sort.key : null
   const queryParams = useMemo(
     () => ({

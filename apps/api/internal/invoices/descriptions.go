@@ -8,25 +8,19 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// maxDescription caps one line's text.
-// It matches invoice_items.description.
+// maxDescription matches invoice_items.description.
 const maxDescription = 500
 
-// UpdateDescriptions saves line descriptions.
-// If-Match is required. A paid or cancelled invoice is a 409, a line of
-// another invoice a 422.
+// UpdateDescriptions saves line texts, If-Match required.
 func (h *Handler) UpdateDescriptions(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	var req UpdateDescriptionsRequest
@@ -61,8 +55,7 @@ func (h *Handler) UpdateDescriptions(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, DescriptionsUpdatedResponse{RowVersion: v})
 }
 
-// validateDescriptions checks and trims lines.
-// Each line appears once; an empty description is kept as a cleared one.
+// validateDescriptions checks and trims, empty clears.
 func validateDescriptions(lines []LineDescription) map[string]string {
 	if len(lines) == 0 {
 		return map[string]string{"lines": "Isi deskripsi untuk minimal satu baris."}

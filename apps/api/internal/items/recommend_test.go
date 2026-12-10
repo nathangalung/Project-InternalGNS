@@ -47,9 +47,7 @@ func insertClient(t *testing.T, ctx context.Context, tx pgx.Tx, name string) int
 	return id
 }
 
-// quote stores one priced line.
-// The status and creation time are forced, so the test controls which deal
-// is the newest.
+// quote stores a line with forced status.
 func quote(t *testing.T, ctx context.Context, tx pgx.Tx, client, item, link int64,
 	sell, status string, at time.Time) {
 	t.Helper()
@@ -229,15 +227,13 @@ func TestHandler_Recommendations(t *testing.T) {
 }
 
 // Unpriced links lose to priced ones.
-// A link saved before its harga beli was known sits at cost 0; it must not
-// beat a priced vendor, for the cheapest pick or as the client's own.
 func TestRepo_Recommend_PrefersPricedLinks(t *testing.T) {
 	ctx, f := newRecFixture(t)
 	free := insertVendor(t, ctx, f.tx, uniqueItemName("REC FREE VENDOR"))
 	zero := "0"
 	link, err := f.repo.AddVendor(ctx, f.item, items.AddVendorToItemRequest{VendorID: free, CostPrice: &zero}, seedUserID)
 	require.NoError(t, err)
-	// The client's newest deal used the unpriced link.
+	// Client's newest deal used unpriced link.
 	quote(t, ctx, f.tx, f.clientA, f.item, link.VendorProductID, "160000", "sent",
 		time.Date(2026, 9, 1, 9, 0, 0, 0, time.UTC))
 

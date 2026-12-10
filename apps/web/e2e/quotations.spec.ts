@@ -3,6 +3,7 @@ import { wibDay } from "./support/finance"
 import {
   api,
   deactivate,
+  expectNotInCatalog,
   idFrom,
   insertUnreachableContact,
   rupiah,
@@ -14,9 +15,6 @@ import { expect, test } from "./support/seed"
 import { xlsx } from "./support/xlsx"
 
 // Quotation flows through the UI.
-//
-// The wizard, the server-driven status machine, Buat Revisi and the PO an
-// acceptance creates.
 
 type Request = { requestText: string; matchStatus: string }
 
@@ -99,14 +97,14 @@ test.describe("quotation wizard", () => {
     await expect(create).toBeDisabled()
     await page.getByLabel("JATUH TEMPO PEMBAYARAN (HARI) *").fill("30")
     await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
-    // The client's own RFQ number, never our client number.
+    // Client RFQ number, not our client number.
     const ref = `RFQ-${seed.prefix}`
     await page.getByLabel("No. Referensi Klien").fill(ref)
     const summary = (await page.locator("main").textContent()) ?? ""
-    // 4 x 150.000 less 10%, minus 4 x 100.000 cost.
+    // 4 x 150.000 less 10%, minus cost.
     expect(figure(summary, "Total Estimasi Profit")).toBe(140_000)
     const wizardTotal = figure(summary, "Grand Total")
-    // The wizard prints the PDF rows too: Sub Total holds the shipping.
+    // Sub Total includes the shipping.
     expect(summary).toContain("Diskon Produk 10%")
     expect(figure(summary, "Sub Total")).toBe(790_000)
     await create.click()
@@ -124,12 +122,12 @@ test.describe("quotation wizard", () => {
     await expect(page.getByText(ref, { exact: true })).toBeVisible()
     const breakdown = costBreakdown(page)
     await expect(amountAfter(breakdown, "Grand Total")).toHaveText(rupiah(wizardTotal))
-    // The PDF rows: Total has the 250.000 shipping, the discount names Produk.
+    // Total includes 250.000 shipping.
     await expect(amountAfter(breakdown, "Total")).toHaveText(rupiah(850_000))
     await expect(amountAfter(breakdown, "Diskon Produk 10%")).toHaveText(`- ${rupiah(60_000)}`)
     await expect(amountAfter(breakdown, "Sub Total")).toHaveText(rupiah(790_000))
     await expect(breakdown.getByText("Biaya Pengiriman", { exact: true })).toHaveCount(0)
-    // Q-10: the detail profit is taken after the discount, like the wizard.
+    // Q-10: profit is after discount.
     await expect(amountAfter(breakdown, "Total Estimasi Profit")).toHaveText(rupiah(140_000))
   })
 
@@ -144,7 +142,7 @@ test.describe("quotation wizard", () => {
     await modal.getByLabel("Nama Perusahaan *").fill(name)
     await modal.getByLabel("Alamat (Opsional)").fill("Jl. Gatot Subroto Kav. 10, Jakarta Selatan")
     await modal.getByLabel("Nama Narahubung *").fill(`${seed.prefix} Narahubung`)
-    // One of phone or email is required, despite both reading Opsional.
+    // Phone or email required despite Opsional.
     await modal
       .getByLabel("Email (Opsional)")
       .fill(`${seed.prefix.toLowerCase()}.wizard@example.com`)
@@ -152,7 +150,7 @@ test.describe("quotation wizard", () => {
     await expect(modal).toBeHidden()
     await seed.adopt("client", name)
 
-    // Q-6: the wizard moves on with the new client, not an empty choice.
+    // Q-6: wizard keeps the new client.
     await expect(page.getByRole("heading", { name: "Pilih Produk & Harga" })).toBeVisible()
     await page.getByRole("button", { name: "Kembali" }).click()
     await expect(page.getByRole("button", { name: new RegExp(name) })).toHaveAttribute(
@@ -163,14 +161,12 @@ test.describe("quotation wizard", () => {
   })
 
   test("the unsearched client picker offers only active clients", async ({ page, seed }) => {
-    // Sorts before every letter, so it lands on the picker's first page
-    // whenever it is among the first 50 clients.
+    // Sorts first, lands on picker page one.
     const dropped = await seed.client({ name: `000 ${seed.prefix} Nonaktif` })
     await deactivate("client", dropped.id)
-    // Its own active client, so the page never depends on another test's rows.
+    // Own client, independent of other tests.
     const kept = await seed.client({ name: `000 ${seed.prefix} Aktif` })
-    // Read before the page loads, so a client another test deactivates
-    // later is not blamed on the picker.
+    // Read before load, so later deactivations ignored.
     const clients = await api<{ name: string; isActive: boolean }[]>("GET", "/clients?limit=200")
     const inactive = clients.filter((c) => !c.isActive).map((c) => c.name)
     const listed = page.waitForResponse(
@@ -202,8 +198,7 @@ test.describe("quotation wizard", () => {
     await product.getByRole("button", { name: "Salin ke Offer" }).click()
     await expect(product.getByLabel("Nama Produk Offer *")).toHaveValue(item.name)
     await expect(product.getByLabel("Kode IMPA Offer")).toHaveValue(item.impaCode)
-    // The copied offer is the same catalog item, so its linked vendor and
-    // default unit apply exactly as when the offer is picked directly.
+    // Copied offer is the same catalog item.
     await expect(product.getByRole("combobox", { name: "Satuan *" })).toHaveText(/PCS/)
     await product.getByLabel("Jumlah Produk *").fill("2")
     await product.getByLabel("Nama Vendor *").click()
@@ -226,8 +221,7 @@ test.describe("quotation wizard", () => {
     await page.getByRole("button", { name: "Tambah Produk" }).click()
 
     const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
-    // Typed as the client wrote it, not picked from the list: the code
-    // finds the item whatever the name says.
+    // Typed code finds the item regardless.
     await product.getByLabel("Kode IMPA Request").fill(`IMPA ${item.impaCode}`)
     const request = product.getByLabel("Nama Produk Request *")
     await request.fill("nama dari klien")
@@ -236,7 +230,7 @@ test.describe("quotation wizard", () => {
     await expect(product.getByText("Memakai produk katalog yang sama.")).toBeVisible()
     await expect(product.getByLabel("Nama Produk Offer *")).toHaveValue(item.name)
     await expect(product.getByLabel("Kode IMPA Offer")).toHaveValue(item.impaCode)
-    // Like an Excel row: the recommendation fills the vendor and harga beli.
+    // Recommendation fills vendor and harga beli.
     await expect(product.getByLabel("Nama Vendor *")).toHaveValue(vendor.name)
     await expect(product.getByLabel("Harga Beli Satuan *")).toHaveValue("82.000")
   })
@@ -262,11 +256,7 @@ test.describe("quotation wizard", () => {
   })
 
   test.describe("a code an imported product holds", () => {
-    // Salin ke Offer adds the request as typed.
-    //
-    // The client's abbreviation becomes a catalog product holding the code,
-    // as an Excel import does, and Tambah Produk Baru with the right name
-    // and that code is then refused with the holder named.
+    // Salin ke Offer creates the code holder.
     async function refusedByHolder(page: Page, seed: SalesSeed) {
       const client = await seed.client()
       const impa = await uniqueImpa()
@@ -320,7 +310,7 @@ test.describe("quotation wizard", () => {
       expect(rows.map((r) => r.id)).toEqual([holder])
     })
 
-    // A sent quotation keeps the name it was sent with.
+    // A sent quotation keeps its name.
     test("renaming a holder leaves its sent quotation as sent", async ({ page, seed }) => {
       const { create, offer, offerCode, impa, wrong, right, holder } = await refusedByHolder(
         page,
@@ -370,7 +360,7 @@ test.describe("quotation wizard", () => {
     const plain = table.getByRole("row", { name: new RegExp(same.name) })
     const marked = table.getByRole("row", { name: new RegExp(asked) })
     await expect(marked).toContainText(other.name)
-    // Only the different offer cell carries the orange fill.
+    // Only the differing offer is orange.
     await expect(marked.locator("td").nth(1)).toHaveClass(/245,158,11/)
     await expect(plain.locator("td").nth(1)).not.toHaveClass(/245,158,11/)
   })
@@ -410,7 +400,7 @@ test.describe("quotation wizard", () => {
     await page.unroute("**/api/v1/items/search-advanced**")
     await page.getByRole("button", { name: "Coba Lagi" }).click()
     await expect(page.getByText("Gagal memuat katalog produk.")).toHaveCount(0)
-    // Escape closes the open suggestions, not the dialog.
+    // Escape closes suggestions, not the dialog.
     await product.getByLabel("Nama Produk Request *").press("Escape")
     await expect(product).toBeVisible()
     await product.getByRole("button", { name: "Batal" }).click()
@@ -462,15 +452,18 @@ test.describe("quotation wizard", () => {
 })
 
 test.describe("quotation wizard import and requests", () => {
-  test("an Excel/CSV import matches the catalog and creates the rest", async ({ page, seed }) => {
+  test("an Excel/CSV import matches the catalog and keeps the rest as asked", async ({
+    page,
+    seed,
+  }) => {
     const client = await seed.client()
     const cheap = await seed.vendor({ label: "Vendor Murah" })
     const active = await seed.vendor({ label: "Vendor Aktif" })
     const item = await seed.item({ vendor: active, cost: 90_000 })
     await seed.linkVendor(item, cheap, 50_000)
     await deactivate("vendor", cheap.id)
-    // No shared words, so fuzzy matching cannot tie it to a seeded item.
-    const fresh = `Qzvx ${seed.prefix.slice(3).toLowerCase()} wkjh`
+    // No shared words, no fuzzy match.
+    const fresh = seed.unknownName("wkjh")
     const csv = [
       "No,Kode IMPA,Nama Produk,Jumlah,Satuan",
       `1,${item.impaCode},${item.name},3,PCS`,
@@ -488,26 +481,24 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor (1 cocok dengan katalog, 1 produk baru). 0 terisi otomatis. 2 perlu vendor dan harga sebelum dikirim.",
+        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, 1 belum dikenali. " +
+          "0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
+          "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
       ),
     ).toBeVisible()
-    await seed.adopt("item", fresh)
+    await expectNotInCatalog(fresh)
 
     const main = page.locator("main")
-    // The offer shows its code apart from the name.
+    // Offer shows code apart from name.
     await expect(main.getByText(`IMPA ${item.impaCode}`, { exact: true }).first()).toBeVisible()
     await expect(main).toContainText(fresh)
-    // MD-01: the deactivated cheaper vendor never supplies the price.
+    // MD-01: inactive cheaper vendor never prices.
     await expect(main).toContainText(active.name)
     await expect(main).not.toContainText(cheap.name)
-    await expect(main).toContainText("Rp 90.000")
+    await expect(main).toContainText("Rp90.000")
   })
 
-  // Coded rows match by code.
-  // A code the catalog holds finds its product whatever the row names; a
-  // code it does not hold becomes a new product under that code, even when
-  // the row names an existing product; a row without a code is matched by
-  // name, and shows "-" for its code.
+  // Coded rows match by exact code only.
   test("an import matches a coded row by its exact code only", async ({ page, seed }) => {
     const client = await seed.client()
     const item = await seed.item()
@@ -530,30 +521,28 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "3 produk diimpor (2 cocok dengan katalog, 1 produk baru). 0 terisi otomatis. 3 perlu vendor dan harga sebelum dikirim.",
+        "3 produk diimpor: 0 dari quotation sebelumnya, 2 cocok dengan katalog, 0 perlu dicek, 1 belum dikenali. " +
+          "0 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
+          "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
       ),
     ).toBeVisible()
-    const created = await api<{ id: number; name: string; impaCode?: string }[]>(
-      "GET",
-      `/items?q=${newCode}`,
-    )
-    expect(created.map((r) => [r.name, r.impaCode])).toEqual([[item.name, newCode]])
-    seed.track("item", created[0].id)
+    const created = await api<{ id: number }[]>("GET", `/items?q=${newCode}`)
+    expect(created).toEqual([])
 
     const main = page.locator("main")
     await expect(main.getByText(`IMPA ${item.impaCode}`, { exact: true })).toHaveCount(3)
-    await expect(main.getByText(`IMPA ${newCode}`, { exact: true })).toHaveCount(2)
+    // Unknown code stays on request, no offer.
+    await expect(main.getByText(`IMPA ${newCode}`, { exact: true })).toHaveCount(1)
     await expect(main.getByText("nama lain dari klien", { exact: true })).toBeVisible()
-    // The third row asked by name only.
-    await expect(main.getByText("IMPA -", { exact: true })).toHaveCount(1)
+    // Second offer and third request lack codes.
+    await expect(main.getByText("IMPA -", { exact: true })).toHaveCount(2)
   })
 
-  // The API parses the workbook: the merged banner and DECK STORES rows
-  // are not products, and the two-row header still maps every column.
+  // API skips merged banner rows.
   test("an Excel RFQ with merged rows imports only its products", async ({ page, seed }) => {
     const client = await seed.client()
     const item = await seed.item()
-    const fresh = `Qzvx ${seed.prefix.slice(3).toLowerCase()} xlsq`
+    const fresh = seed.unknownName("xlsq")
     const file = xlsx({
       rows: [
         ["PERMINTAAN KAPAL MV SINAR BAHARI"],
@@ -578,17 +567,19 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor (1 cocok dengan katalog, 1 produk baru). 0 terisi otomatis. 2 perlu vendor dan harga sebelum dikirim.",
+        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, 1 belum dikenali. " +
+          "0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
+          "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
       ),
     ).toBeVisible()
-    await seed.adopt("item", fresh)
+    await expectNotInCatalog(fresh)
     const main = page.locator("main")
-    // The offer shows its code apart from the name.
+    // Offer shows code apart from name.
     await expect(main.getByText(`IMPA ${item.impaCode}`, { exact: true }).first()).toBeVisible()
     await expect(main).toContainText(fresh)
     await expect(main).not.toContainText("DECK STORES")
 
-    // A file the API cannot read shows its Indonesian reason.
+    // Unreadable file shows Indonesian reason.
     await input.setInputFiles({
       name: "rusak.xlsx",
       mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -596,7 +587,7 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(page.getByText(/Gagal membaca berkas: Format berkas tidak didukung/)).toBeVisible()
 
-    // More products than one match call takes is refused before matching.
+    // Too many products refused before matching.
     await input.setInputFiles({
       name: "besar.csv",
       mimeType: "text/csv",
@@ -609,11 +600,7 @@ test.describe("quotation wizard import and requests", () => {
     ).toBeVisible()
   })
 
-  // Import fills lines; drafts save unfinished.
-  // A matched line starts from this client's last deal: its vendor at the
-  // vendor's current harga beli, and the harga jual that was sent. A new
-  // product starts empty, and the draft still saves; it only has to be
-  // complete, or marked Tidak Ditawarkan, before it is sent.
+  // Lines start from the last deal.
   test("an Excel RFQ fills lines from the last deal and sends once complete", async ({
     page,
     seed,
@@ -623,7 +610,7 @@ test.describe("quotation wizard import and requests", () => {
     const item = await seed.item({ vendor, cost: 100_000 })
     const deal = await seed.quotation({ client, lines: [{ item, qty: 1, price: 150_000 }] })
     await seed.send(deal.id)
-    const fresh = `Qzvx ${seed.prefix.slice(3).toLowerCase()} baru`
+    const fresh = seed.unknownName("baru")
     const file = xlsx({
       rows: [
         ["No", "Kode IMPA", "Nama", "Jumlah", "Satuan"],
@@ -643,21 +630,23 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor (1 cocok dengan katalog, 1 produk baru). 1 terisi otomatis. 1 perlu vendor dan harga sebelum dikirim. 1 produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah.",
+        "2 produk diimpor: 1 dari quotation sebelumnya, 0 cocok dengan katalog, 0 perlu dicek, 1 belum dikenali. " +
+          "1 terisi otomatis. 1 perlu dilengkapi sebelum dikirim. 1 produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah. " +
+          "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
       ),
     ).toBeVisible()
-    await seed.adopt("item", fresh)
+    await expectNotInCatalog(fresh)
 
     const main = page.locator("main")
     await expect(main).toContainText(vendor.name)
-    await expect(main).toContainText("Rp 100.000")
-    await expect(main).toContainText("Rp 150.000")
-    await expect(main).toContainText("Belum lengkap: vendor, harga beli, harga jual")
+    await expect(main).toContainText("Rp100.000")
+    await expect(main).toContainText("Rp150.000")
+    await expect(main).toContainText("Belum lengkap: produk, vendor, harga beli, harga jual")
     await expect(
       page.getByRole("alert").filter({ hasText: 'Satuan "GLN" tidak dikenal.' }),
     ).toBeVisible()
 
-    // A known unit is the one thing a draft cannot do without.
+    // A draft needs a known unit.
     await page.getByRole("button", { name: "Ubah produk 2" }).click()
     const product = page.getByRole("dialog", { name: "Ubah Produk Quotation" })
     await product.getByRole("combobox", { name: "Satuan *" }).click()
@@ -723,7 +712,7 @@ test.describe("quotation wizard import and requests", () => {
       .getByRole("button", { name: "Batal" })
       .click()
     await expectStatus(page, "Draf")
-    // The page names the line and opens its editor.
+    // Page names the line and opens editor.
     const notice = page.getByRole("status").filter({ hasText: "1 produk belum lengkap." })
     await expect(notice).toBeVisible()
     await expect(notice).toContainText(/Produk 1 \(.+\): produk, .*vendor, harga beli, harga jual/)
@@ -733,8 +722,7 @@ test.describe("quotation wizard import and requests", () => {
     await expect(page.getByRole("dialog", { name: "Ubah Produk Quotation" })).toBeVisible()
   })
 
-  // Picking a product fills it in.
-  // Any active vendor is searchable, not only the product's own.
+  // Any active vendor is searchable.
   test("a product picked by hand starts from its recommendation", async ({ page, seed }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
@@ -816,7 +804,7 @@ test.describe("quotation status", () => {
     await page.goto(`/quotations/${q.id}`)
     await expectStatus(page, "Draf")
     await expect(page.getByText("Kirim quotation ke klien sebelum")).toBeVisible()
-    // PO-11 on the quotation: the card reads the client, not "Belum diisi".
+    // PO-11: quotation card reads the client.
     const card = page.getByRole("heading", { name: "Ringkasan Klien" }).locator("xpath=..")
     await expect(card.getByRole("link", { name: client.name })).toHaveAttribute(
       "href",
@@ -829,18 +817,18 @@ test.describe("quotation status", () => {
     for (let step = 0; step < 3; step++) {
       await page.getByRole("button", { name: "Lanjut" }).click()
     }
-    // The editor summary reads the client too, not "Belum diisi".
+    // Editor summary reads the client too.
     const summary = page.getByRole("heading", { name: "Ringkasan Klien" }).locator("xpath=..")
     await expect(summary).toContainText("0123456789012345")
     await expect(summary).toContainText("Jl. Pelabuhan Raya No. 12, Tanjung Priok, Jakarta Utara")
     await expect(summary).toContainText(client.contactEmail ?? "")
-    // The stored client reference is the header's to correct.
+    // Header owns the client reference.
     const ref = page.getByLabel("No. Referensi Klien")
     await expect(ref).toHaveValue("RFQ-LAMA")
     await ref.fill("RFQ-BARU")
     await page.getByRole("button", { name: "Simpan" }).click()
     await expect(page).toHaveURL(new RegExp(`/quotations/${q.id}$`))
-    // Q-11: saving the editor keeps the fields it does not show.
+    // Q-11: save keeps hidden fields.
     await expect
       .poll(async () => {
         const saved = await seed.getQuotation(q.id)
@@ -856,7 +844,7 @@ test.describe("quotation status", () => {
     await expect(dialog).toBeHidden()
 
     await expectStatus(page, "Dikirim")
-    // Q-9: a sent quotation offers no Ubah; revising is the way to change it.
+    // Q-9: sent quotations are revised, not edited.
     await expect(page.getByRole("button", { name: "Ubah", exact: true })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Buat Revisi" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Batalkan", exact: true })).toBeVisible()
@@ -886,7 +874,7 @@ test.describe("quotation status", () => {
 
     await page.goto("/quotations/add")
     await page.getByLabel("Cari klien").fill(seed.prefix)
-    // The row names the client only, never its first contact.
+    // Row names the client, not contact.
     const row = page.getByRole("button", { name: new RegExp(client.name) })
     await expect(row).not.toContainText("Narahubung")
     await row.click()
@@ -1065,7 +1053,7 @@ test.describe("quotation status", () => {
 
     // Keyboard pick, then Escape
     await page.keyboard.press("ArrowDown")
-    // Enter only once the open menu highlights its first move.
+    // Wait for focus before Enter.
     await expect(page.getByRole("menuitem", { name: "Disetujui" })).toBeFocused()
     await page.keyboard.press("Enter")
     await expect(page.getByRole("dialog", { name: "Ubah Status ke Disetujui" })).toBeVisible()
@@ -1121,7 +1109,7 @@ test.describe("quotation status", () => {
     await expect(page.getByRole("button", { name: "Ubah", exact: true })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Batalkan", exact: true })).toHaveCount(0)
 
-    // A cancelled row once crashed the list on a missing badge.
+    // Cancelled rows once crashed the list.
     await page.getByRole("navigation").getByRole("link", { name: "Quotation", exact: true }).click()
     await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(seed.prefix)
     await expect(page.getByRole("row", { name: new RegExp(q.quotationNo) })).toContainText(
@@ -1172,7 +1160,7 @@ test.describe("quotation status", () => {
   test.describe("as the operational head", () => {
     test.use({ session: "operational" })
 
-    // The owner moves a quotation; the head's last step is the PDF.
+    // Only superadmin moves quotations.
     test("a sent quotation downloads but offers no move", async ({ page, seed }) => {
       const client = await seed.client()
       const item = await seed.item()
@@ -1194,7 +1182,7 @@ test.describe("quotation status", () => {
       const nav = page.getByRole("navigation")
       const poSearch = page.getByPlaceholder("Cari purchase order, klien, atau nomor...")
 
-      // Cache the PO list for this client while it is still empty.
+      // Cache the PO list while empty.
       await page.goto("/purchase-orders")
       const searched = page.waitForResponse(
         (r) => r.url().includes("/purchase-orders?") && r.url().includes(seed.prefix),
@@ -1216,7 +1204,7 @@ test.describe("quotation status", () => {
       ).toBeDisabled()
       await expect(page.getByText("PO sudah dibuat")).toBeVisible()
 
-      // Q-8: the accepted quotation's PO is there on the next visit.
+      // Q-8: PO shows on next visit.
       await nav.getByRole("link", { name: "Purchase Order", exact: true }).click()
       await poSearch.fill(seed.prefix)
       const row = page.getByRole("row", { name: new RegExp(client.name) })
@@ -1261,8 +1249,7 @@ test.describe("quotation list", () => {
     await page
       .getByPlaceholder("Cari penawaran, klien, atau nomor...")
       .fill(` ${day.slice(5, 7)}/${year} `)
-    // Parallel workers fill this month past one page, so the server answers
-    // whether the period search holds this quotation; the page shows its rows.
+    // Server checks the period search, list paginates.
     const hits = await api<{ id: number }[]>(
       "GET",
       `/quotations?q=${encodeURIComponent(`${day.slice(5, 7)}/${year}`)}&limit=200`,
@@ -1307,7 +1294,7 @@ test.describe("quotation list", () => {
     await expect(rows).toContainText(dropped.quotationNo)
     await expect(rows).toContainText("Dibatalkan")
 
-    // Removing the chip keeps the search in place.
+    // Removing the chip keeps the search.
     await page.getByRole("button", { name: "Hapus filter Status: Dibatalkan" }).click()
     await expect(rows).toHaveCount(2)
     await expect(page.getByRole("link", { name: open.quotationNo })).toBeVisible()
@@ -1381,7 +1368,7 @@ test.describe("quotation product dialog", () => {
     await expect(field).toHaveValue(text)
   }
 
-  // Dots group thousands: 200.000 is two hundred thousand, not 200.
+  // Dots group thousands.
   test("a second line saves typed 200.000 as Rp200.000", async ({ page, seed }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
@@ -1409,12 +1396,10 @@ test.describe("quotation product dialog", () => {
           .map((l) => [l.costPrice, l.sellingPrice]),
       )
       .toEqual([["200000.00", "200000.00"]])
-    await expect(page.locator("main")).toContainText("Rp 200.000")
+    await expect(page.locator("main")).toContainText("Rp200.000")
   })
 
-  // One dialog, no save and reopen.
-  // The link goes beside a vendor the product had no link to yet, and the
-  // save links that vendor with it.
+  // Product link saves in the same dialog.
   test("a new line takes its product link in the same dialog", async ({ page, seed }) => {
     const link = "https://www.example.com/tali-baja"
     const client = await seed.client()
@@ -1470,7 +1455,7 @@ test.describe("quotation product dialog", () => {
     await expect.poll(async () => (await vendorLink(item.id, vendor.id))?.productUrl).toBe(link)
     expect((await vendorLink(item.id, vendor.id))?.costPrice).toBe("75000.00")
 
-    // Opened again, the field holds the stored link.
+    // Reopened field holds the stored link.
     await page.getByRole("button", { name: "Ubah produk 1" }).click()
     await expect(product.getByLabel("Link Produk")).toHaveValue(link)
     await expect(
@@ -1478,16 +1463,13 @@ test.describe("quotation product dialog", () => {
     ).toHaveAttribute("href", link)
   })
 
-  // Input changes harga beli only.
-  // The line carries the vendor link and harga beli a head priced it with,
-  // as a recommendation fills it. A low harga beli against a high harga jual
-  // makes a profit past 1000 percent, which once failed the save.
+  // Profit past 1000 percent once failed.
   test.describe("as operational input", () => {
     test.use({ session: "operational_input" })
 
     for (const [price, typed, stored, shown] of [
-      [900_000, "400.000", "400000.00", "Rp 400.000"],
-      [1_100_000, "1.000", "1000.00", "Rp 1.000"],
+      [900_000, "400.000", "400000.00", "Rp400.000"],
+      [1_100_000, "1.000", "1000.00", "Rp1.000"],
     ] as const) {
       test(`a priced line saves harga beli typed ${typed}`, async ({ page, seed }) => {
         const client = await seed.client()
@@ -1528,7 +1510,7 @@ test.describe("quotation product dialog", () => {
 })
 
 test.describe("quotation discount", () => {
-  // A comma starts the decimals, as the PDF prints the percent.
+  // Comma starts the percent decimals.
   test("a discount typed as 2,5 is 2.5 percent everywhere", async ({ page, seed }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
@@ -1557,11 +1539,51 @@ test.describe("quotation discount", () => {
     await page.getByRole("button", { name: "Lanjut" }).click()
     await expect(page.locator("main")).toContainText("Diskon Produk 2,5%")
 
-    // 2 x 100.000 less 2,5% is a 5.000 discount.
+    // 2 x 100.000 less 2,5% is 5.000.
     await page.goto(`/quotations/${q.id}`)
     await expect(amountAfter(costBreakdown(page), "Diskon Produk 2,5%")).toHaveText(
       `- ${rupiah(5_000)}`,
     )
+  })
+
+  // Steps compound on product gross.
+  test("three stacked steps show one row each", async ({ page, seed }) => {
+    const client = await seed.client()
+    const vendor = await seed.vendor()
+    const item = await seed.item({ vendor, cost: 60_000 })
+    const q = await seed.quotation({
+      client,
+      lines: [{ item, qty: 2, price: 100_000, cost: 60_000 }],
+    })
+
+    await page.goto(`/quotations/${q.id}/edit`)
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByRole("button", { name: "Tambah Diskon" }).click()
+    const dialog = page.getByRole("dialog", { name: "Tambah Diskon Pembayaran" })
+    const steps = dialog.getByTestId("discount-step")
+    await steps.nth(0).getByLabel("Persentase Diskon *").fill("10")
+    await dialog.getByRole("button", { name: "Tambah Diskon" }).click()
+    await steps.nth(1).getByText("Nominal (Rp)").click()
+    await steps.nth(1).getByLabel("Nominal Diskon *").pressSequentially("20000")
+    await dialog.getByRole("button", { name: "Tambah Diskon" }).click()
+    await steps.nth(2).getByLabel("Persentase Diskon *").fill("5")
+    // 200.000 less 20.000, 20.000, 8.000.
+    await expect(dialog.getByTestId("discount-total")).toHaveText(
+      `Total diskon ${rupiah(48_000)} dari total produk ${rupiah(200_000)}.`,
+    )
+    await dialog.getByRole("button", { name: "Simpan Data" }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole("button", { name: "Diskon (3 Tahap)" })).toBeVisible()
+    await expect
+      .poll(async () => (await seed.getQuotation(q.id)).discountSteps?.map((s) => s.amount))
+      .toEqual(["20000.00", "20000.00", "8000.00"])
+
+    await page.goto(`/quotations/${q.id}`)
+    const breakdown = costBreakdown(page)
+    await expect(amountAfter(breakdown, "Diskon Produk 10%")).toHaveText(`- ${rupiah(20_000)}`)
+    await expect(amountAfter(breakdown, "Diskon Produk")).toHaveText(`- ${rupiah(20_000)}`)
+    await expect(amountAfter(breakdown, "Diskon Produk 5%")).toHaveText(`- ${rupiah(8_000)}`)
+    await expect(amountAfter(breakdown, "Sub Total")).toHaveText(rupiah(152_000))
   })
 })
 
@@ -1596,4 +1618,26 @@ test.describe("quotation PPN", () => {
     await expect(costs.getByText("PPN 12%", { exact: true })).toHaveCount(0)
     await expect(amountAfter(costs, "Grand Total")).toHaveText(rupiah(10_000))
   })
+})
+
+test("a second offer search after a pick reopens the list", async ({ page, seed }) => {
+  const client = await seed.client()
+  const item = await seed.item()
+  await page.goto("/quotations/add")
+  await page.getByLabel("Cari klien").fill(seed.prefix)
+  await page.getByRole("button", { name: new RegExp(client.name) }).click()
+  await page.getByRole("button", { name: "Lanjut" }).click()
+  await page.getByRole("button", { name: "Tambah Produk" }).click()
+
+  const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
+  const offer = product.getByLabel("Nama Produk Offer *")
+  await offer.fill(item.name)
+  await page.getByRole("option", { name: item.name }).click()
+  await expect(offer).toHaveValue(item.name)
+
+  // Focus stays, typing reopens the list.
+  await expect(offer).toBeFocused()
+  await page.keyboard.type(" zz")
+  await page.getByRole("button", { name: "Tambah Produk Baru" }).click()
+  await expect(page.getByRole("dialog", { name: "Tambah Produk Baru" })).toBeVisible()
 })

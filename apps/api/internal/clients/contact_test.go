@@ -16,8 +16,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 )
 
-// seedContact posts a titled contact.
-// The contact has an email and a title.
+// seedContact posts a contact with email, title.
 func seedContact(t *testing.T, clientID int64) clients.Contact {
 	t.Helper()
 	srv := newSrv(t)
@@ -40,8 +39,7 @@ func contactPath(clientID, contactID int64) string {
 	return "/clients/" + strconv.FormatInt(clientID, 10) + "/contacts/" + strconv.FormatInt(contactID, 10)
 }
 
-// PATCH clears null, keeps absent.
-// A null or blank field is cleared; an absent one is kept (MD-06).
+// PATCH clears null, keeps absent (MD-06).
 func TestHandler_UpdateContact_ClearsEmailAndTitle(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -60,7 +58,7 @@ func TestHandler_UpdateContact_ClearsEmailAndTitle(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			clientID := newClient(t)
 			seeded := seedContact(t, clientID)
-			// The phone keeps the contact reachable once the email goes.
+			// Phone keeps the contact reachable.
 			body := map[string]any{"name": "Kontak Uji", "phone": "81234567890"}
 			for k, v := range c.patch {
 				body[k] = v
@@ -86,8 +84,7 @@ func TestHandler_UpdateContact_ClearsEmailAndTitle(t *testing.T) {
 	}
 }
 
-// Deleted contacts reject edits.
-// A soft-deleted contact is gone for edits (MD-07).
+// Deleted contacts reject edits (MD-07).
 func TestHandler_UpdateContact_DeletedIsNotFound(t *testing.T) {
 	srv := newSrv(t)
 	clientID := newClient(t)
@@ -103,8 +100,7 @@ func TestHandler_UpdateContact_DeletedIsNotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 }
 
-// Deleted contacts free their email.
-// It covers MD-08.
+// Deleted contacts free their email (MD-08).
 func TestHandler_CreateContact_ReusesDeletedEmail(t *testing.T) {
 	srv := newSrv(t)
 	clientID := newClient(t)
@@ -120,10 +116,7 @@ func TestHandler_CreateContact_ReusesDeletedEmail(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, res.StatusCode)
 }
 
-// Emails are unique per client.
-// One person may be the contact of two clients of the same group, so another
-// client's active contact never blocks the email. Within one client an
-// active contact still owns it, in any case.
+// Contact emails are unique per client.
 func TestHandler_ContactEmail_UniquePerClient(t *testing.T) {
 	srv := newSrv(t)
 	firstClient := newClient(t)

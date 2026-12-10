@@ -13,8 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Search wildcards match literally.
-// A % or _ in the search box is text, not a LIKE wildcard.
+// Search % and _ match literally.
 func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)
@@ -46,9 +45,7 @@ func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 	ids(`\`)
 }
 
-// Month-year search finds numbers.
-// Only the invoice number carries the period; its quotation is found by
-// typed text alone. 1999 keeps every other row out.
+// Month-year search matches only invoice numbers.
 func TestRepo_List_PeriodSearch(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	tag := strconv.FormatInt(time.Now().UnixNano(), 36)

@@ -19,9 +19,7 @@ export default function ToastViewport() {
   const [items, setItems] = useState<ToastItem[]>([])
   useEffect(() => subscribe(setItems), [])
 
-  // The live region stays mounted while empty. A region inserted together
-  // with its first toast is often not announced, and an open modal keeps
-  // only the live regions that exist when it opens out of aria-hidden.
+  // Live region stays mounted for announcements.
   return (
     <div
       className="pointer-events-none fixed right-6 bottom-6 z-[10000] flex flex-col gap-2.5"

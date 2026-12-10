@@ -22,38 +22,23 @@ type ListResult struct {
 
 // Vendor mirrors vendors table.
 type Vendor struct {
-	ID            int64        `db:"id"             json:"id"`
-	Name          string       `db:"name"           json:"name"`
-	Location      *string      `db:"location"       json:"location,omitempty"`
-	ContactInfo   *ContactInfo `db:"contact_info"   json:"contactInfo,omitempty"` // JSONB
-	IsActive      bool         `db:"is_active"      json:"isActive"`
-	CreatedAt     time.Time    `db:"created_at"     json:"createdAt"`
-	UpdatedAt     time.Time    `db:"updated_at"     json:"updatedAt"`
-	ProductCount  int64        `db:"product_count"  json:"productCount"`
-	TotalPurchase string       `db:"total_purchase" json:"totalPurchase,omitempty"`
-	LogoObjectKey *string      `db:"logo_object_key" json:"logoObjectKey,omitempty"`
+	ID            int64     `db:"id"             json:"id"`
+	Name          string    `db:"name"           json:"name"`
+	Location      *string   `db:"location"       json:"location,omitempty"`
+	ContactName   *string   `db:"contact_name"   json:"contactName,omitempty"`
+	Phone         *string   `db:"phone"          json:"phone,omitempty"`
+	Email         *string   `db:"email"          json:"email,omitempty"`
+	IsActive      bool      `db:"is_active"      json:"isActive"`
+	CreatedAt     time.Time `db:"created_at"     json:"createdAt"`
+	UpdatedAt     time.Time `db:"updated_at"     json:"updatedAt"`
+	ProductCount  int64     `db:"product_count"  json:"productCount"`
+	TotalPurchase string    `db:"total_purchase" json:"totalPurchase,omitempty"`
+	LogoObjectKey *string   `db:"logo_object_key" json:"logoObjectKey,omitempty"`
 	// The vendor's own shop (Link Toko)
 	StoreURL *string `db:"store_url" json:"storeUrl,omitempty"`
 }
 
-// ContactInfo is vendors.contact_info.
-// The JSONB column holds these keys only; any other key is dropped on read
-// and, since a write replaces the object, on write too. A blank field is
-// left out of the stored object.
-type ContactInfo struct {
-	Email string `json:"email,omitempty"`
-	Phone string `json:"phone,omitempty"`
-	SKU   string `json:"sku,omitempty"`
-}
-
-// UpdateLogoRequest carries a logo key.
-// It persists the MinIO object key of a vendor logo.
-type UpdateLogoRequest struct {
-	ObjectKey string `json:"objectKey"`
-}
-
-// ItemByVendor is a vendor's item.
-// It joins vendor_products with items.
+// ItemByVendor is a vendor's linked item.
 type ItemByVendor struct {
 	ItemID       int64   `db:"item_id"        json:"itemId"`
 	ItemName     string  `db:"item_name"      json:"itemName"`
@@ -70,27 +55,32 @@ type ItemListResult struct {
 	Total int64
 }
 
+// Blank text stores NULL.
 type CreateVendorRequest struct {
-	Name        string       `json:"name"`
-	Location    *string      `json:"location"`
-	ContactInfo *ContactInfo `json:"contactInfo"`        // nil stores NULL
-	IsActive    *bool        `json:"isActive"`           // nil defaults to true
-	StoreURL    *string      `json:"storeUrl,omitempty"` // blank stores NULL
+	Name        string  `json:"name"`
+	ContactName string  `json:"contactName,omitempty"`
+	Phone       string  `json:"phone,omitempty"`
+	Email       string  `json:"email,omitempty"`
+	StoreURL    string  `json:"storeUrl,omitempty"`
+	Location    *string `json:"location,omitempty"`
+	IsActive    *bool   `json:"isActive,omitempty"` // nil defaults to true
 }
 
+// PUT replaces, absent clears.
 type UpdateVendorRequest struct {
-	Name        string       `json:"name"`
-	Location    *string      `json:"location"`
-	ContactInfo *ContactInfo `json:"contactInfo"`
-	IsActive    bool         `json:"isActive"`
-	StoreURL    *string      `json:"storeUrl,omitempty"` // absent or blank clears it
+	Name        string  `json:"name"`
+	ContactName string  `json:"contactName,omitempty"`
+	Phone       string  `json:"phone,omitempty"`
+	Email       string  `json:"email,omitempty"`
+	StoreURL    string  `json:"storeUrl,omitempty"`
+	Location    *string `json:"location,omitempty"`
+	IsActive    bool    `json:"isActive"`
 }
 
 // RecentQuotationCount caps the vendor's quotation list.
 const RecentQuotationCount = 5
 
-// VendorQuotation is one quotation line supplied by the vendor.
-// Status is the quotation's status key; the web labels it.
+// VendorQuotation is a quotation line via vendor.
 type VendorQuotation struct {
 	LineID        int64     `db:"line_id"        json:"lineId"`
 	QuotationID   int64     `db:"quotation_id"   json:"quotationId"`

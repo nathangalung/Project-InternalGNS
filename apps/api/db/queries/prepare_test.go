@@ -9,10 +9,6 @@ import (
 )
 
 // Every query prepares cleanly.
-// The SQL is hand-written and parsed at startup, so a renamed column or a
-// dropped function surfaces only when a request first runs that query.
-// Preparing each block against the migrated test database moves that
-// failure to test time, including queries no other test exercises.
 func TestStore_EveryQueryPreparesAgainstSchema(t *testing.T) {
 	pool := testutil.Pool(t)
 	store := testutil.Store(t)
@@ -24,7 +20,7 @@ func TestStore_EveryQueryPreparesAgainstSchema(t *testing.T) {
 	}
 	defer conn.Release()
 
-	// The check must be able to fail: a stale column does not prepare.
+	// A stale column must not prepare.
 	if _, err := conn.Conn().Prepare(ctx, "", `SELECT no_such_column FROM users`); err == nil {
 		t.Fatal("preparing a missing column succeeded; the check proves nothing")
 	}

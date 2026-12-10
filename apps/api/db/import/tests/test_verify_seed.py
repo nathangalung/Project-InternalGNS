@@ -37,3 +37,15 @@ def test_every_check_is_one_insert_inside_a_rolled_back_transaction(
 def test_main_needs_a_dsn(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DATABASE_URL", raising=False)
     assert verify_seed.main([]) == 2
+
+
+def test_only_a_delivered_po_needs_a_delivery_note_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rec = staged("a.xlsx#S", "Q-1/GNS/I/2026", "2026-10-01", [line(1, 1000)])
+    po = po_doc(rec, [{"no": 1, "qty": 1, "unit_price": 1000, "quote_row": 15}])
+    data = inputs([rec], [po], [])
+    monkeypatch.setattr(verify_seed, "load_inputs", lambda: data)
+    found = dict(verify_seed.checks(build(data)))
+    sql = found["delivery-note numbers have the new format, DELIVERED has one"]
+    assert "(delivery_note_number IS NULL AND status = 'DELIVERED')" in sql

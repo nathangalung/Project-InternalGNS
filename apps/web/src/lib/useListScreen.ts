@@ -20,14 +20,14 @@ import { clampPage, pageCount } from "@/lib/pagination"
 export type ListScreen<F, K extends string = never> = {
   // The search box text, as typed
   search: string
-  // The term the list queries, from the URL
+  // The queried term, from the URL
   debouncedSearch: string
-  // Resets to page 1, like typing in the search box.
+  // Resets to page 1.
   setSearch: (value: string) => void
-  // Clears the term but keeps the current page.
+  // Keeps the current page.
   clearSearch: () => void
   filters: F
-  // Resets to page 1, like applying a filter panel.
+  // Resets to page 1.
   applyFilters: (next: F) => void
   // Partial update that keeps the current page.
   patchFilters: (update: (prev: F) => F) => void
@@ -40,23 +40,14 @@ export type ListScreen<F, K extends string = never> = {
   setItemsPerPage: (count: number) => void
   startIndex: number
   totalPagesOf: (totalItems: number) => number
-  // A search or filters off their defaults hide some rows.
+  // Search or filters hide some rows.
   narrowed: boolean
 }
 
 // Wait before a typed search is written.
 const SEARCH_DELAY = 250
 
-// Shared list state machine.
-//
-// The state lives in the route's search params (lib/list-search). Every
-// change replaces the history entry, keeping its trail and its scroll, so
-// the back button leaves the list instead of undoing each change. Typing
-// shows at once in the box and reaches the URL once it settles.
-//
-// path is the list's own route path ("/quotations", "/vendors/$id"), so a
-// write always targets that route. A write made after the list closed, or
-// once the reader is leaving it, does nothing.
+// Late writes after leaving do nothing.
 export function useListScreen<F, K extends string = never>(
   schema: ListSchema<F, K>,
   path: string,
@@ -80,10 +71,7 @@ export function useListScreen<F, K extends string = never>(
     }
   }, [])
 
-  // Read and write the URL in one step, so two changes made in one go
-  // both land. History moves to the next page as soon as a link is
-  // followed, before the list closes, so its pathname tells a late write.
-  // The options are typed for any route, since the hook serves every list.
+  // One step, so batched changes both land.
   const commit = useCallback(
     (update: (prev: ListState<F, K>) => ListState<F, K>) => {
       if (!open.current || history.location.pathname !== home.current) return
@@ -100,10 +88,7 @@ export function useListScreen<F, K extends string = never>(
     [navigate, history, path, schema],
   )
 
-  // Follow a URL changed elsewhere.
-  //
-  // A history back, a crumb or the menu can land on this list without a
-  // remount. Text still waiting to be written is left alone.
+  // Follow URL changes made elsewhere.
   useEffect(() => {
     if (pending.current !== undefined) return
     setSearchText((typed) => (typed.trim() === state.q ? typed : state.q))
@@ -172,12 +157,7 @@ export function useListScreen<F, K extends string = never>(
   }
 }
 
-// Keep the page in range.
-//
-// Removing a chip keeps the page, and rows removed elsewhere shrink the
-// total on the next fetch, so the server total can end before the page;
-// the reader moves to the new last page. An unknown total (still loading)
-// leaves the page alone.
+// Shrunk total moves reader to last page.
 export function usePageWithin<F, K extends string>(
   list: ListScreen<F, K>,
   totalItems: number | undefined,

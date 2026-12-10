@@ -12,15 +12,12 @@ import (
 )
 
 // galleryHandler serves product photos.
-// Adding a photo goes through assetproxy.UpdateKey, which checks the key
-// belongs to the item and the upload arrived.
 type galleryHandler struct {
 	repo    *Repo
 	storage *storage.Client
 }
 
-// List returns the gallery.
-// Each photo carries its download path, fetched by the web as a blob.
+// List returns the gallery with download paths.
 func (g galleryHandler) List(w http.ResponseWriter, r *http.Request) {
 	if g.storage == nil {
 		httperr.Render(w, httperr.ServiceUnavailable("storage not configured"))
@@ -50,8 +47,7 @@ func (g galleryHandler) List(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, ItemGallery{Max: MaxItemImages, Images: append([]ItemImage{}, images...)})
 }
 
-// Delete removes one photo.
-// The object stays in storage for cmd/orphan-blobs.
+// Delete removes a photo, object left behind.
 func (g galleryHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	g.change(w, r, g.repo.DeleteImage)
 }

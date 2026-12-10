@@ -67,10 +67,10 @@ func offeredItemPOWithInvoice(t *testing.T, tx pgx.Tx, offered int64) int64 {
 	po, err := porepo.GetByQuotation(ctx, qid)
 	require.NoError(t, err)
 	attachPOFile(ctx, t, porepo, po.ID)
-	require.NoError(t, porepo.ChangeStatus(ctx, po.ID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, porepo.ChangeStatus(ctx, po.ID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, porepo.Transition(ctx, po.ID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, porepo.Transition(ctx, po.ID, purchaseorders.StatusDelivered, "", seedUserID))
 
-	inv, err := invoices.NewRepo(tx, store).GetByQuotation(ctx, qid)
+	inv, err := invoices.NewRepo(tx, store).GetDetailByQuotation(ctx, qid)
 	require.NoError(t, err)
 	return inv.ID
 }
@@ -126,7 +126,7 @@ func TestInvoice_SnapshotsOfferedItem(t *testing.T) {
 	assert.Equal(t, offeredName, items[0].ItemName)
 	require.NotNil(t, items[0].ItemCode)
 	assert.Equal(t, offeredCode, *items[0].ItemCode)
-	// The detail links the line to this product.
+	// The line links to this product.
 	require.NotNil(t, items[0].OfferedItemID)
 	assert.Equal(t, itemID, *items[0].OfferedItemID)
 }
@@ -141,9 +141,9 @@ func TestInvoice_CatalogRenameLeavesIssuedInvoice(t *testing.T) {
 
 	pdfBefore := pdfLineNames(t, tx, invID)
 	goodsBefore := coretaxGoods(t, tx, invID)
-	// The PDF leads with the IMPA code the invoice filed.
+	// The PDF prints the filed IMPA first.
 	require.Equal(t, []string{offeredCode + "~- " + offeredName}, pdfBefore)
-	// Coretax files DJP's catch-all code, never the IMPA code.
+	// Coretax files DJP's catch-all code, never IMPA.
 	require.Equal(t, []coretaxGood{{Code: "000000", Name: offeredName}}, goodsBefore)
 
 	_, err := tx.Exec(ctx,

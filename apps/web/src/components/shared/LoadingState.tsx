@@ -1,12 +1,9 @@
 type LoadingStateProps = {
-  // e.g. "Memuat data klien…"
+  // e.g. "Memuat data klien"
   label?: string
 }
 
-// Route-level loading placeholder.
-//
-// The spinner only turns when motion is allowed; the label always shows, and
-// role=status announces it once.
+// Route loading placeholder, motion-safe spinner.
 export default function LoadingState({ label = "Memuat data…" }: LoadingStateProps) {
   return (
     <div

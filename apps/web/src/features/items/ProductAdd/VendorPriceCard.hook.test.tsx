@@ -38,7 +38,7 @@ function Harness({ onForm, ...failures }: Failures) {
       isJumlahFilled
       isVendorFilled
       profit={0}
-      profitPct="0.00"
+      profitPct="0%"
       onAddVendorNew={vi.fn()}
       {...failures}
     />
@@ -102,7 +102,7 @@ function labelled(label: string): HTMLInputElement {
 }
 
 describe("VendorPriceCard prices", () => {
-  // Dots group thousands, a comma starts the sen.
+  // Dots group thousands, comma starts sen.
   it.each([
     ["Harga Beli Satuan", "hargaBeli", "200.000", "200000", "200.000"],
     ["Harga Jual Satuan", "hargaJual", "200.000", "200000", "200.000"],
@@ -152,7 +152,7 @@ describe("VendorPriceCard product link", () => {
     expect(labelled("Link Produk").getAttribute("aria-invalid")).toBe("true")
   })
 
-  // The save links a new vendor together with its link.
+  // Save links new vendor with its link.
   it("takes a link for a vendor the product has no link to yet", async () => {
     const fresh: VendorOption = { nama: "PT Baru", harga: 0, vendorId: 9 }
     await mount(<Harness exactVendor={fresh} linkUrl="" onLinkChange={vi.fn()} />)

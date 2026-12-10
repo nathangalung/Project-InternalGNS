@@ -56,7 +56,6 @@ func withRole(role string) func(http.Handler) http.Handler {
 }
 
 // QuotationServer wires routes for ATDD.
-// Items ride along, so an RFQ upload can go on to match its rows.
 func QuotationServer(t testing.TB, userID int64) *httptest.Server {
 	t.Helper()
 	pool := Pool(t)
@@ -65,7 +64,7 @@ func QuotationServer(t testing.TB, userID int64) *httptest.Server {
 	r := chi.NewRouter()
 	r.Use(withUserID(userID), withRole(roles.Superadmin))
 	r.Mount("/quotations", quotations.Routes(deps.Deps{Pool: pool, Queries: store}))
-	r.Mount("/items", items.Routes(deps.Deps{Pool: pool, Tx: pool, Queries: store}))
+	r.Mount("/items", items.Routes(deps.Deps{Pool: pool, Queries: store}))
 
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
@@ -95,7 +94,7 @@ func ItemsServer(t testing.TB, userID int64) *httptest.Server {
 
 	r := chi.NewRouter()
 	r.Use(withUserID(userID), withRole(roles.Superadmin))
-	r.Mount("/items", items.Routes(deps.Deps{Pool: pool, Tx: pool, Queries: store}))
+	r.Mount("/items", items.Routes(deps.Deps{Pool: pool, Queries: store}))
 
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
@@ -166,7 +165,6 @@ func DashboardServerAs(t testing.TB, role string) *httptest.Server {
 }
 
 // StoredObjects finds every object.
-// Servers without MinIO attach any key that passes the shape checks.
 type StoredObjects struct{}
 
 // ObjectExists always finds it.
@@ -220,14 +218,11 @@ func UsersServer(t testing.TB, userID int64) *httptest.Server {
 }
 
 // FullServer wires the document routes.
-// Quotation, PO and invoice routes share one server.
 func FullServer(t testing.TB, userID int64) *httptest.Server {
 	return FullServerAs(t, userID, roles.Superadmin)
 }
 
 // FullServerAs wires them as role.
-// Items, vendors and clients ride along, so a role sees every figure it
-// reads.
 func FullServerAs(t testing.TB, userID int64, role string) *httptest.Server {
 	t.Helper()
 	pool := Pool(t)
@@ -239,7 +234,7 @@ func FullServerAs(t testing.TB, userID int64, role string) *httptest.Server {
 	r.Mount("/quotations", quotations.Routes(d))
 	r.Mount("/purchase-orders", purchaseorders.Routes(d))
 	r.Mount("/invoices", invoices.Routes(d))
-	r.Mount("/items", items.Routes(deps.Deps{Pool: pool, Tx: pool, Queries: store}))
+	r.Mount("/items", items.Routes(deps.Deps{Pool: pool, Queries: store}))
 	r.Mount("/vendors", vendors.Routes(d))
 	r.Mount("/clients", clients.Routes(d))
 
@@ -252,7 +247,7 @@ func FullServerAs(t testing.TB, userID int64, role string) *httptest.Server {
 func FaultyServer(t testing.TB, userID int64, mount func(chi.Router, deps.Deps)) *httptest.Server {
 	t.Helper()
 	store := Store(t)
-	d := deps.Deps{Pool: FakeExec{}, Tx: FakeBeginner{}, Queries: store}
+	d := deps.Deps{Pool: FakeExec{}, Queries: store}
 
 	r := chi.NewRouter()
 	r.Use(withUserID(userID), withRole(roles.Superadmin))
@@ -266,11 +261,7 @@ func FaultyServer(t testing.TB, userID int64, mount func(chi.Router, deps.Deps))
 // ErrNotTestDatabase blocks a destructive reset.
 var ErrNotTestDatabase = errors.New("refusing to truncate a non-test database")
 
-// requireTestDatabase guards resets.
-// A reset outside a test database is refused.
-//
-// The pool DSN is not enough: a stray TEST_DATABASE_URL can still point at
-// the dev database, so ask the connection which database it is on.
+// requireTestDatabase asks the connection its database.
 func requireTestDatabase(ctx context.Context, exec quotations.Executor) error {
 	var name string
 	if err := exec.QueryRow(ctx, `SELECT current_database()`).Scan(&name); err != nil {

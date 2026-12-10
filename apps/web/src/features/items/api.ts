@@ -56,8 +56,7 @@ export async function update(id: number, input: UpdateItemInput): Promise<ItemRo
   })
 }
 
-// Rename a product.
-// Every other field stays. Filed documents keep their own name.
+// Rename only, filed documents keep theirs.
 export async function rename(id: number, name: string): Promise<ItemRow> {
   return apiRequest<ItemRow>({
     path: `/items/${id}/rename`,
@@ -73,11 +72,7 @@ export type SearchAdvancedOptions = {
   isActive?: boolean
 }
 
-// Multi-source item search.
-//
-// Searches items, vendor offers and request history. One page of hits; total
-// and counts cover every match.
-// Tier ranks: ITEM_AUTO > VENDOR_OFFER > ITEM_SUGGESTED > REQUEST_HISTORY > ITEM_FUZZY.
+// Search items, vendor offers and history.
 export async function searchAdvanced(
   q: string,
   options: SearchAdvancedOptions = {},
@@ -94,7 +89,7 @@ export async function searchAdvanced(
 
 export async function matchRows(
   rows: MatchRowInput[],
-  options: { minScore?: number; autoCreate?: boolean } = {},
+  options: { minScore?: number; autoCreate?: boolean; clientId?: number } = {},
 ): Promise<MatchRowsResponse> {
   return apiRequest<MatchRowsResponse>({
     path: "/items/match-rows",
@@ -103,6 +98,7 @@ export async function matchRows(
       rows,
       minScore: options.minScore,
       autoCreate: options.autoCreate,
+      clientId: options.clientId,
     } satisfies MatchRowsInput,
   })
 }
@@ -171,9 +167,7 @@ export async function setCoverImage(id: number, imageId: number): Promise<void> 
   await apiRequest<void>({ path: `/items/${id}/images/${imageId}/cover`, method: "PUT" })
 }
 
-// Line defaults per item.
-// Vendor, harga beli and harga jual a quotation line starts from; see
-// fn_recommend_lines. A client id prefers that client's own history.
+// Line defaults per item, see fn_recommend_lines.
 export async function recommend(
   itemIds: number[],
   clientId?: number,

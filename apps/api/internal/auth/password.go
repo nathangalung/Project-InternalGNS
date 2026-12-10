@@ -18,10 +18,7 @@ var ErrWrongCurrentPassword = errors.New("current password is wrong")
 // A newer change overtook verification.
 var ErrPasswordChanged = errors.New("password changed since it was verified")
 
-// ChangeOwnPassword replaces the caller's password.
-// It re-checks the current one first, then ends every session, the caller's
-// included. The check shares the login attempt counter and backoff: an
-// access token alone must not buy an unthrottled password oracle.
+// ChangeOwnPassword shares login backoff, then ends sessions.
 func (s *Service) ChangeOwnPassword(ctx context.Context, userID int64, current, next string) error {
 	u, err := s.users.GetByID(ctx, userID)
 	if errors.Is(err, users.ErrNotFound) {
@@ -47,10 +44,7 @@ func (s *Service) ChangeOwnPassword(ctx context.Context, userID int64, current, 
 		return ErrWrongCurrentPassword
 	}
 
-	// Claim the verified hash, then write, in one transaction. The claim
-	// row-locks the account, so a reset that landed first fails the claim and
-	// one that lands later waits and then replaces this change. The new hash
-	// is computed under that lock, which costs a reset one bcrypt of waiting.
+	// Claim row-locks the account before writing hash.
 	err = s.users.InTx(ctx, func(q *users.Repo, _ db.Executor) error {
 		if _, err := q.ClaimLogin(ctx, u.ID, u.PasswordHash); err != nil {
 			return err

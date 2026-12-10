@@ -8,13 +8,11 @@ type StatCardProps = {
   value: ReactNode
   tone?: StatTone
   onClick?: () => void
+  // Its filter is applied.
+  active?: boolean
 }
 
-// Colours per tone.
-//
-// Tinted labels sit at 85% of the value colour, enough for 4.5:1 at 12px.
-// Tinted cards have no border, so 25px padding matches the neutral card
-// border plus padding and every tone is the same height.
+// Tinted labels at 85% for contrast.
 const tones: Record<
   StatTone,
   { card: string; overlay?: string; glow?: string; label: string; value: string }
@@ -56,16 +54,20 @@ const tones: Record<
   },
 }
 
-// Shared KPI card.
-//
-// Dashboards and list pages share the same scale: 24px padding, a 12px
-// uppercase label and a 20px value. Tone only changes the surface colour.
-export default function StatCard({ label, value, tone = "neutral", onClick }: StatCardProps) {
+// Shared KPI card, tone changes surface only.
+export default function StatCard({
+  label,
+  value,
+  tone = "neutral",
+  onClick,
+  active,
+}: StatCardProps) {
   const t = tones[tone]
   const interactive = onClick
     ? {
         onClick,
         role: "button" as const,
+        "aria-pressed": active,
         tabIndex: 0,
         onKeyDown: (e: KeyboardEvent) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -77,7 +79,9 @@ export default function StatCard({ label, value, tone = "neutral", onClick }: St
     : {}
   return (
     <div
-      className={`relative overflow-hidden rounded-xl transition ${t.card} ${
+      className={`relative flex flex-col overflow-hidden rounded-xl transition ${t.card}${
+        active ? " ring-2 ring-primary-700" : ""
+      } ${
         onClick
           ? `cursor-pointer hover:border-primary-200 hover:shadow-md motion-safe:hover:-translate-y-0.5 ${ui.focusRing}`
           : ""
@@ -95,7 +99,7 @@ export default function StatCard({ label, value, tone = "neutral", onClick }: St
       <div className={`relative text-caption font-semibold uppercase tracking-[0.05em] ${t.label}`}>
         {label}
       </div>
-      <div className={`relative mt-2 text-xl font-bold ${t.value}`}>{value}</div>
+      <div className={`relative mt-auto pt-2 text-xl font-bold ${t.value}`}>{value}</div>
     </div>
   )
 }

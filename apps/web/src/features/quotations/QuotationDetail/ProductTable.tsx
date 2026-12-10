@@ -13,21 +13,18 @@ import { offerDiffers } from "./helpers"
 
 type ProductTableProps = {
   showProfit?: boolean
-  // The quotation shows the request; a PO or invoice bills the offer only
+  // PO and invoice bill the offer only.
   showRequest?: boolean
-  // Vendor and its links under the offer, for buying
+  // Vendor and links under the offer.
   showVendor?: boolean
-  // Harga jual and totals, absent for a role that sees none
+  // Absent for roles seeing no prices.
   showPrices?: boolean
-  // Adds or changes a line's product link; absent for a role that only reads
+  // Absent for read-only roles.
   onEditStoreLink?: (row: ProductRow) => void
   products: ProductRow[]
 }
 
-// Profit column classes.
-//
-// Legacy qd-th--profit / qd-td--profit, written standalone so no ui.* colour
-// utility competes with the override.
+// Standalone so no colour utility competes.
 const thProfit =
   "px-5 py-4 text-center align-middle text-overline font-bold uppercase tracking-[0.05em] whitespace-nowrap text-primary-700"
 const tdProfit =
@@ -42,7 +39,7 @@ function VendorNote({
   onEditStoreLink?: (row: ProductRow) => void
 }) {
   if (!row.vendor && !row.productUrl) return null
-  // The link belongs to the product and vendor pair
+  // Link belongs to product and vendor.
   const editable = onEditStoreLink && row.itemId !== undefined && row.vendorId !== undefined
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6B7280]">
@@ -54,7 +51,11 @@ function VendorNote({
       <StoreLink kind="store" labeled url={row.vendorStoreUrl} />
       <StoreLink labeled url={row.productUrl} />
       {editable && (
-        <button type="button" className={linkAction} onClick={() => onEditStoreLink(row)}>
+        <button
+          type="button"
+          className={`${linkAction} whitespace-nowrap text-left`}
+          onClick={() => onEditStoreLink(row)}
+        >
           {row.productUrl ? "Ubah Link Produk" : "Tambah Link Produk"}
         </button>
       )}
@@ -148,15 +149,13 @@ export default function ProductTable({
                   <th className={`${ui.thCenter} w-[80px]`}>Jumlah</th>
                   <th className={`${ui.thCenter} w-[80px]`}>Satuan</th>
                   {showPrices && <th className={`${ui.thCenter} w-[140px]`}>Harga Jual Satuan</th>}
-                  {showPrices && showProfit && (
-                    <th className={`${thProfit} w-[150px]`}>Profit (Rp)</th>
-                  )}
-                  {showPrices && <th className={`${ui.thCenter} w-[150px]`}>Total (Rp)</th>}
+                  {showPrices && showProfit && <th className={`${thProfit} w-[150px]`}>Profit</th>}
+                  {showPrices && <th className={`${ui.thCenter} w-[150px]`}>Total</th>}
                 </tr>
               </thead>
               <tbody>
                 {slice.map((p, i) => {
-                  // A line with no request of its own shows the offer as asked.
+                  // No own request shows the offer.
                   const own = Boolean(p.requestedNama)
                   const reqKode = own ? (p.requestedKode ?? "") : p.kode
                   const reqNama = own ? p.requestedNama : p.nama

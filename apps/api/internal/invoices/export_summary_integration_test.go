@@ -15,9 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Invoice summary matches the quotation.
-// The discount row carries the percent derived from the stored snapshot,
-// and the old HARGA TOTAL and DPP rows are gone.
+// Invoice summary rows match the quotation.
 func TestExport_PDF_SummaryRows(t *testing.T) {
 	_, tx := testutil.BeginTx(t)
 	invID := discountedPOWithInvoice(t, tx)
@@ -28,8 +26,8 @@ func TestExport_PDF_SummaryRows(t *testing.T) {
 	defer res.Body.Close()
 	body, err := io.ReadAll(res.Body)
 	require.NoError(t, err)
-	if _, err := exec.LookPath("xelatex"); err != nil {
-		t.Skip("xelatex not installed; the PDF text is not checked")
+	if _, err := exec.LookPath("lualatex"); err != nil {
+		t.Skip("lualatex not installed; the PDF text is not checked")
 	}
 	require.Equal(t, http.StatusOK, res.StatusCode, string(body))
 	bin, err := exec.LookPath("pdftotext")
@@ -42,7 +40,7 @@ func TestExport_PDF_SummaryRows(t *testing.T) {
 	require.NoError(t, err)
 	text := strings.Join(strings.Fields(string(out)), " ")
 
-	// 3 x 100.000 at 10 percent plus 50.000 shipping.
+	// 3 x 100.000 less 10%, 50.000 shipping.
 	rows := []string{
 		"Total Rp350.000",
 		"Diskon Produk 10% -Rp30.000",

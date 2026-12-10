@@ -28,7 +28,7 @@ import { canViewFinancial } from "@/lib/rbac"
 import { pill, ui } from "@/lib/ui"
 import type { DashboardMetric } from "@/types/api"
 import { YEAR_OPTIONS } from "./DashboardFinancialFilter"
-import { type CardKey, cardRoute, REVENUE_LABEL, statusCount } from "./helpers"
+import { type CardKey, cardRoute, REVENUE_LABEL, RP_AXIS_STEP, statusCount } from "./helpers"
 import SummaryError from "./SummaryError"
 import TrendChart from "./TrendChart"
 
@@ -55,7 +55,7 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState("Quotation")
   const { data: me } = useMe()
-  // Mirrors the API: financial figures for superadmin and the finance head
+  // Financial figures for superadmin and finance head
   const canFinance = canViewFinancial(me?.role)
   const visibleTabs = canFinance ? chartTabs : chartTabs.filter((tab) => tab.metric === "quotation")
   const { data: summary, isError: summaryError } = useDashboardSummary()
@@ -273,6 +273,7 @@ export default function Dashboard() {
           formatAxisTick={(v) =>
             RP_METRICS.includes(activeTab) ? formatRpAxis(v) : v.toLocaleString("id-ID")
           }
+          minStep={RP_METRICS.includes(activeTab) ? RP_AXIS_STEP : 1}
         />
       </div>
 

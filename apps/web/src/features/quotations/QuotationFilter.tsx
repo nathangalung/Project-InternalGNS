@@ -28,13 +28,11 @@ type QuotationFilterProps = {
     minHarga: string
     maxHarga: string
   }
-  // Hidden for a role that sees no total
+  // Hidden for roles seeing no total.
   showTotalRange?: boolean
 }
 
-// Legacy amount input trio.
-//
-// A faithful port of ca-phone-wrapper/-prefix/-input.
+// Port of legacy ca-phone inputs.
 const amountWrapper =
   "flex h-11 overflow-hidden rounded-md border-[1.5px] border-transparent bg-dark-200 transition-[border-color,box-shadow] duration-200 focus-within:border-primary-600 focus-within:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]"
 const amountPrefix =
@@ -220,7 +218,7 @@ export default function QuotationFilter({
                   {label}
                 </label>
                 <div className={amountWrapper}>
-                  <span className={amountPrefix}>IDR</span>
+                  <span className={amountPrefix}>Rp</span>
                   <input
                     id={`${amountId}-${key}`}
                     className={amountInput}

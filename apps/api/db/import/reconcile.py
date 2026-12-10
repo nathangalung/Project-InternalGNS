@@ -227,7 +227,7 @@ def attach_pdfs(records: list[Record], pdfs: list[Record]) -> list[Record]:
                 if by_name:
                     rec["flags"].append("pdf_matched_by_file_name")
                 if _num(pdf["number"]) != _num(rec["number"]["original"]):
-                    # The PDF is what the client received; the owner decides.
+                    # The PDF reached the client, owner decides.
                     rec["flags"].append("pdf_number_ne_print")
             pending = left
     return pending

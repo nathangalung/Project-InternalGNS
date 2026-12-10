@@ -28,9 +28,6 @@ func (c *countRecorder) QueryRow(ctx context.Context, sql string, args ...any) p
 }
 
 // List search stays indexable.
-// Every OR arm of the search needs a trigram index, or the planner cannot
-// combine bitmaps and scans the whole table. With sequential scans priced
-// out, the list's own count statement must answer from the indexes alone.
 func TestRepo_List_SearchUsesTrigramIndexes(t *testing.T) {
 	cases := []struct {
 		name string

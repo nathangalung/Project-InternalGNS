@@ -9,13 +9,11 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
+	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 )
 
-// Coretax lines balance (INV-11).
-// DJP validates Price * Qty - TotalDiscount = TaxBase per line, so a line
-// filed with the net price and no discount is off by the rounding of that
-// net price.
+// Coretax lines balance per DJP (INV-11).
 func TestBuildGoodService_LineBalances(t *testing.T) {
 	t.Parallel()
 	ptr := func(s string) *string { return &s }
@@ -34,8 +32,7 @@ func TestBuildGoodService_LineBalances(t *testing.T) {
 			balances:  true,
 		},
 		{
-			// 3 x 26646.07 at 10% off: the net unit 23981.463 is stored as
-			// 23981.46, so net x qty is 71944.38 against a DPP of 71944.39.
+			// Net rounding misses DPP by one cent.
 			name:      "a rounded net price still balances",
 			item:      InvoiceItem{Qty: "3", UnitPrice: "23981.46", GrossUnitPrice: ptr("26646.07"), Dpp: ptr("71944.39")},
 			wantPrice: "26646.07",
@@ -57,8 +54,7 @@ func TestBuildGoodService_LineBalances(t *testing.T) {
 			balances:  true,
 		},
 		{
-			// Net x qty falls a cent short of the DPP; a negative discount
-			// is never filed.
+			// Never file a negative discount.
 			name:      "a legacy rounding shortfall never files a negative discount",
 			item:      InvoiceItem{Qty: "3", UnitPrice: "23981.46", Dpp: ptr("71944.39")},
 			wantPrice: "23981.46",
@@ -75,7 +71,7 @@ func TestBuildGoodService_LineBalances(t *testing.T) {
 			if gs.TotalDiscount != tc.wantDisc {
 				t.Errorf("TotalDiscount = %s, want %s", gs.TotalDiscount, tc.wantDisc)
 			}
-			if gs.TaxBase != normalizeMoneyPtr(tc.item.Dpp) {
+			if gs.TaxBase != normalizeMoney(pdfgen.StrDeref(tc.item.Dpp)) {
 				t.Errorf("TaxBase = %s, want the stored DPP %s", gs.TaxBase, *tc.item.Dpp)
 			}
 			if !tc.balances {
@@ -117,7 +113,7 @@ func TestBuildCoretaxWorkbook_LineBalances(t *testing.T) {
 	if err != nil || len(rows) != 3 {
 		t.Fatalf("detail rows = %d (%v), want header, one line and END", len(rows), err)
 	}
-	// Columns F Harga Satuan, G Jumlah, H Total Diskon, I DPP.
+	// Columns F through I, price to DPP.
 	line := rows[1]
 	want := map[int]string{5: "26646.07", 6: "3", 7: "7993.82", 8: "71944.39"}
 	for col, v := range want {

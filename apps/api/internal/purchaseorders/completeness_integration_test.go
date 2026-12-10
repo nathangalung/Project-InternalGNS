@@ -23,7 +23,6 @@ const (
 )
 
 // Accept a one-vendor catalog quote.
-// One catalog item comes from one vendor.
 func acceptedQuotationWithVendor(t *testing.T, tx pgx.Tx, companyID int64) int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -62,7 +61,6 @@ func acceptedQuotationWithVendor(t *testing.T, tx pgx.Tx, companyID int64) int64
 }
 
 // Lines carry their supplying vendor.
-// One response carries every line's vendor.
 func TestRepo_ListItems_CarriesVendor(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	poID := acceptedQuotationWithVendor(t, tx, seedCompanyID)
@@ -78,7 +76,6 @@ func TestRepo_ListItems_CarriesVendor(t *testing.T) {
 }
 
 // Server answers the ON_PROGRESS gate.
-// It takes one round trip.
 func TestRepo_Completeness(t *testing.T) {
 	t.Run("complete client and no vendor", func(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
@@ -89,7 +86,7 @@ func TestRepo_Completeness(t *testing.T) {
 		assert.Empty(t, issues)
 	})
 
-	t.Run("incomplete vendor is reported", func(t *testing.T) {
+	t.Run("vendor without Link Toko is reported", func(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
 		poID := acceptedQuotationWithVendor(t, tx, seedCompanyID)
 
@@ -99,6 +96,30 @@ func TestRepo_Completeness(t *testing.T) {
 		assert.Equal(t, purchaseorders.KindVendor, issues[0].Kind)
 		assert.Equal(t, incompleteVendorID, issues[0].ID)
 		assert.Equal(t, []purchaseorders.GapCode{purchaseorders.GapVendorReach}, gapCodes(issues[0]))
+		assert.Equal(t, "Data vendor CV Marine Supply belum lengkap: Link Toko, Telepon atau Email", issues[0].Message)
+	})
+
+	t.Run("PO before 00136 skips vendor reach", func(t *testing.T) {
+		ctx, tx := testutil.BeginTx(t)
+		poID := acceptedQuotationWithVendor(t, tx, seedCompanyID)
+		_, err := tx.Exec(ctx, `UPDATE purchase_orders SET vendor_reach_gated = FALSE WHERE id = $1`, poID)
+		require.NoError(t, err)
+
+		issues, err := purchaseorders.NewRepo(tx, testutil.Store(t)).Completeness(ctx, poID)
+		require.NoError(t, err)
+		assert.Empty(t, issues)
+	})
+
+	t.Run("linked vendor without address or contact passes", func(t *testing.T) {
+		ctx, tx := testutil.BeginTx(t)
+		poID := acceptedQuotationWithVendor(t, tx, seedCompanyID)
+		_, err := tx.Exec(ctx, `UPDATE vendors SET store_url = 'https://toko.example/marine',
+			location = NULL, phone = NULL, email = NULL WHERE id = $1`, incompleteVendorID)
+		require.NoError(t, err)
+
+		issues, err := purchaseorders.NewRepo(tx, testutil.Store(t)).Completeness(ctx, poID)
+		require.NoError(t, err)
+		assert.Empty(t, issues)
 	})
 
 	t.Run("incomplete client is reported", func(t *testing.T) {
@@ -142,8 +163,7 @@ func quoteLine(ship *string) quotations.CreateItem {
 	}
 }
 
-// Gate checks the quotation's contact.
-// It falls back to the first active contact only when none was chosen.
+// Gate checks the quotation's chosen contact.
 func TestRepo_Completeness_ChosenContact(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -183,8 +203,6 @@ func TestRepo_Completeness_ChosenContact(t *testing.T) {
 }
 
 // Unaddressed goods block the gate.
-// The shipping line's address covers every product; without it, each
-// product line must carry its own.
 func TestRepo_Completeness_ShipDestination(t *testing.T) {
 	days := 5
 	tests := []struct {
@@ -238,9 +256,6 @@ func TestRepo_Completeness_ShipDestination(t *testing.T) {
 }
 
 // Addressless quote passes once filled.
-// The quotation is accepted with no client address, no vendor location and
-// a shipping charge without an address; the gate lists all three, and each
-// fill clears one.
 func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	clientID, _ := probeClient(t, tx, "PT Tanpa Alamat")
@@ -248,10 +263,11 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 	require.NoError(t, err)
 	contactID := insertContact(t, tx, clientID, "Bp. Tanpa Alamat", strPtr("tanpa.alamat@gns.test"))
 
+	// No address or contact, only no link.
 	var vendorID, vendorProductID int64
 	require.NoError(t, tx.QueryRow(ctx, `
-		INSERT INTO vendors (name, contact_info, created_by, updated_by)
-		VALUES ('CV Tanpa Lokasi', '{"email":"cv@gns.test"}', $1, $1)
+		INSERT INTO vendors (name, created_by, updated_by)
+		VALUES ('CV Tanpa Lokasi', $1, $1)
 		RETURNING id`, seedUserID).Scan(&vendorID))
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO vendor_products (vendor_id, item_id, cost_price, created_by, updated_by)
@@ -291,7 +307,7 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 		readJSON(t, res, &p)
 		assert.Equal(t, want, p.Fields)
 		assert.Equal(t, purchaseorders.IncompleteCode, p.Code)
-		// Each issue carries the sentence its field key holds.
+		// Each issue carries its field's sentence.
 		byKey := map[string]string{}
 		for _, is := range p.Issues {
 			byKey[fieldKey(is)] = is.Message
@@ -301,22 +317,22 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 
 	refused(map[string]string{
 		clientKey: "Data klien PT Tanpa Alamat belum lengkap: Alamat",
-		vendorKey: "Data vendor CV Tanpa Lokasi belum lengkap: Alamat",
+		vendorKey: "Data vendor CV Tanpa Lokasi belum lengkap: Link Toko, Telepon atau Email",
 		shipKey:   "Alamat pengiriman belum diisi",
 	})
 
 	_, err = tx.Exec(ctx, `UPDATE company_client SET address = 'Jl. Pelabuhan No. 1, Jakarta Utara' WHERE id = $1`, clientID)
 	require.NoError(t, err)
 	refused(map[string]string{
-		vendorKey: "Data vendor CV Tanpa Lokasi belum lengkap: Alamat",
+		vendorKey: "Data vendor CV Tanpa Lokasi belum lengkap: Link Toko, Telepon atau Email",
 		shipKey:   "Alamat pengiriman belum diisi",
 	})
 
-	_, err = tx.Exec(ctx, `UPDATE vendors SET location = 'Surabaya' WHERE id = $1`, vendorID)
+	_, err = tx.Exec(ctx, `UPDATE vendors SET store_url = 'https://toko.example/lokasi' WHERE id = $1`, vendorID)
 	require.NoError(t, err)
 	refused(map[string]string{shipKey: "Alamat pengiriman belum diisi"})
 
-	// The PO editor sends the address with the stored days and cost.
+	// The editor resends stored days and cost.
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 	line := items[0]
@@ -329,6 +345,7 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 			QuotationItemID: line.QuotationItemID, OfferedItemID: line.OfferedItemID,
 			ItemName: line.ItemName, Qty: line.Qty, UnitID: line.UnitID,
 			SellingPrice: line.SellingPrice, CostPrice: line.CostPrice,
+			VendorProductID: line.VendorProductID,
 		}},
 	}
 	res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
@@ -374,8 +391,6 @@ func fieldKey(is purchaseorders.CompletenessIssue) string {
 }
 
 // The client's number gates work.
-// A numberless PO is refused at ON_PROGRESS with the PO's own gap, and
-// passes once the number is entered.
 func TestHandler_OnProgressGate_NeedsPONumber(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := acceptedQuotationWithBarePO(t, tx)
@@ -409,8 +424,6 @@ func TestHandler_OnProgressGate_NeedsPONumber(t *testing.T) {
 }
 
 // Delivery checks the number again.
-// The details edit refuses clearing it in work, so only a write around the
-// functions can drop it; the gate still names it.
 func TestHandler_DeliveredGate_NeedsPONumber(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
@@ -427,9 +440,7 @@ func TestHandler_DeliveredGate_NeedsPONumber(t *testing.T) {
 	assert.Equal(t, purchaseorders.KindPurchaseOrder, p.Issues[0].Kind)
 }
 
-// The database holds the rule.
-// fn_change_po_status refuses work on a numberless PO even without the
-// handler's gate.
+// fn_change_po_status refuses a numberless PO.
 func TestRepo_Transition_NeedsPONumber(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -454,8 +465,6 @@ func TestRepo_Transition_NeedsPONumber(t *testing.T) {
 }
 
 // Readiness names blockers early.
-// A PO in work reads its next move's gaps without moving; a delivered one
-// has no gated move left.
 func TestHandler_Readiness(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)

@@ -18,8 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// linkedVendor inserts a linked vendor.
-// The item it offers is a fresh catalog row.
+// linkedVendor inserts a vendor linking an item.
 func linkedVendor(t *testing.T, ctx context.Context, exec db.Executor, active bool) (id, itemID, linkID int64, name string) {
 	t.Helper()
 	name = fmt.Sprintf("CV Salah Input %d", time.Now().UnixNano())
@@ -35,8 +34,7 @@ func linkedVendor(t *testing.T, ctx context.Context, exec db.Executor, active bo
 	return id, itemID, linkID, name
 }
 
-// quoteLink quotes the link.
-// One sent quotation with that many product lines through it.
+// quoteLink sends one quotation through the link.
 func quoteLink(t *testing.T, ctx context.Context, exec db.Executor, itemID, linkID int64, lines int) int64 {
 	t.Helper()
 	var qid int64
@@ -75,9 +73,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// Unused vendors go for good.
-// Active or not, its links go with it, the items stay in the catalog, and
-// the delete is logged with the name.
+// Unused vendor and links deleted, items stay.
 func TestHandler_Delete_Unused(t *testing.T) {
 	for _, active := range []bool{true, false} {
 		t.Run(fmt.Sprintf("active=%v", active), func(t *testing.T) {
@@ -111,8 +107,7 @@ func TestHandler_Delete_Unused(t *testing.T) {
 	}
 }
 
-// A used vendor is refused.
-// Documents count once however many of their lines use its links.
+// Used vendor refused, each document counted once.
 func TestHandler_Delete_InUse(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -160,10 +155,7 @@ func TestHandler_Delete_BadTarget(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
 
-// A line saving now wins.
-// The line's uncommitted insert holds a key lock on the link, not on the
-// vendor, so only the link lock catches it: the delete is refused at once
-// with a retryable 409, and goes through once that save is gone.
+// Pending line save locks link, retryable 409.
 func TestHandler_Delete_RacesALineSave(t *testing.T) {
 	ctx := context.Background()
 	pool := testutil.Pool(t)
@@ -187,8 +179,7 @@ func TestHandler_Delete_RacesALineSave(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, res.StatusCode)
 }
 
-// Failing steps answer 500.
-// Begin, the two locks, the usage count and the two deletes.
+// Each failing delete step answers 500.
 func TestHandler_Delete_Faults(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	id, _, _, _ := linkedVendor(t, ctx, tx, true)

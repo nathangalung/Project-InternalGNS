@@ -7,9 +7,7 @@ type ActiveFiltersProps = {
   onClearAll?: () => void
 }
 
-// Applied list filter chips.
-//
-// Shown above the table.
+// Applied filter chips above the table.
 export default function ActiveFilters({ chips, onClearAll }: ActiveFiltersProps) {
   if (chips.length === 0) return null
   return (

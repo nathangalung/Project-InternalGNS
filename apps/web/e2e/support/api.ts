@@ -2,10 +2,7 @@ import { randomBytes } from "node:crypto"
 import type { LoginResponse, UserRow } from "../../src/types/generated"
 import { apiURL } from "./env"
 
-// Access token for API calls.
-//
-// The refresh token never reaches a body; it is a cookie only a browser
-// context or a Playwright request context holds.
+// Refresh token stays in a cookie.
 export type Tokens = Pick<LoginResponse, "token">
 
 export type User = UserRow
@@ -25,20 +22,13 @@ export async function expectOk(res: Response, what: string): Promise<Response> {
   return res
 }
 
-// A fresh client address.
-//
-// The API keys its login and password-change limits on the last
-// X-Forwarded-For hop. A flow that signs in from its own address never
-// spends the budget the setup project and the other workers share.
+// Own address keeps the shared login budget.
 export function ownIp(): string {
   const [a, b, c] = randomBytes(3)
   return `10.${a}.${b}.${c}`
 }
 
-// Login, waiting out throttling.
-//
-// Login is limited to 10 per minute per address and account; wait once
-// when throttled.
+// Waits once when throttled.
 export async function login(email: string, password: string, ip?: string): Promise<Tokens> {
   const body = JSON.stringify({ email, password })
   let res = await call("/auth/login", { method: "POST", body, ip })
@@ -51,9 +41,7 @@ export async function login(email: string, password: string, ip?: string): Promi
   return (await res.json()) as Tokens
 }
 
-// Policy-compliant random password.
-//
-// Has an upper case letter, a digit and a symbol.
+// Has upper case, digit and symbol.
 export function generatePassword(): string {
   return `E2e!${randomBytes(9).toString("base64url")}7`
 }
@@ -68,9 +56,7 @@ export async function findUser(admin: string, email: string): Promise<User> {
   return match
 }
 
-// Create or reactivate a user.
-//
-// A reactivated user gets its password reset.
+// Reactivation resets the password.
 export async function ensureUser(
   admin: string,
   user: { email: string; name: string; role: string },
@@ -104,9 +90,7 @@ export async function ensureUser(
   )
 }
 
-// Removal means deactivation.
-//
-// The API has no user delete.
+// No user delete, only deactivation.
 export async function deactivateUser(admin: string, email: string): Promise<void> {
   const u = await findUser(admin, email)
   await expectOk(

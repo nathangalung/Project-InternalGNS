@@ -50,7 +50,6 @@ func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 }
 
 // Lone wildcards sweep nothing.
-// They must not pull the whole catalog into fuzzy search.
 func TestRepo_SearchCatalog_EscapesLikeWildcards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
@@ -73,7 +72,6 @@ func TestRepo_SearchCatalog_EscapesLikeWildcards(t *testing.T) {
 }
 
 // Import matching escapes wildcards.
-// A wildcard is never a catalog-wide match.
 func TestRepo_MatchRows_EscapesLikeWildcards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
@@ -96,8 +94,7 @@ func TestRepo_MatchRows_EscapesLikeWildcards(t *testing.T) {
 	}
 }
 
-// Search tiers escape wildcards too.
-// That covers vendor-offer and request-history.
+// Offer and history tiers escape wildcards.
 func TestRepo_SearchTiers_EscapeLikeWildcards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))

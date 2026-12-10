@@ -1,4 +1,4 @@
--- Canonical current body of fn_create_invoice (deployed by migration 00120).
+-- Canonical current body of fn_create_invoice (deployed by migration 00134).
 -- Snapshots a delivered PO's items into a draft invoice. Line tax figures are
 -- rounded per line; the header tax figures are the SUM of those per-line values
 -- so the invoice matches what is filed with DJP per line via e-faktur.
@@ -16,10 +16,13 @@ DECLARE
   v_dpp           NUMERIC(15,2);
   v_replaces_id   BIGINT;
   v_ppn_on        BOOLEAN;
+  v_ship_ppn      BOOLEAN;
   v_terms         TEXT;
+  v_ref           TEXT;
   v_dn            TEXT;
   v_base          TEXT;
   v_prior         INTEGER;
+  v_steps         JSONB;
 BEGIN
   -- A cancelled invoice is void, so only a live one makes this a no-op.
   SELECT id INTO v_inv_id FROM invoices
@@ -28,17 +31,15 @@ BEGIN
     RETURN v_inv_id;
   END IF;
 
-  SELECT quotation_id, company_client_id, ppn_enabled INTO v_quotation_id, v_company_id, v_ppn_on
+  SELECT quotation_id, company_client_id, ppn_enabled, shipping_ppn,
+         NULLIF(btrim(payment_terms), ''), NULLIF(btrim(client_ref_no), ''), fn_po_discount_steps(id)
+  INTO v_quotation_id, v_company_id, v_ppn_on, v_ship_ppn, v_terms, v_ref, v_steps
   FROM purchase_orders WHERE id = p_po_id;
 
   IF v_quotation_id IS NULL THEN
     RAISE EXCEPTION 'PO tidak ditemukan. Muat ulang halaman.'
       USING ERRCODE = 'P0011';
   END IF;
-
-  -- The terms the client agreed on the quotation.
-  SELECT NULLIF(btrim(payment_terms), '') INTO v_terms
-  FROM quotations WHERE id = v_quotation_id;
 
   -- The newest cancelled invoice nothing replaces yet is the one corrected.
   SELECT c.id INTO v_replaces_id
@@ -75,22 +76,23 @@ BEGIN
     v_inv_no := 'INV' || substr(v_dn, 3);
   END IF;
 
-  -- The buyer and the terms are stored as they are now.
+  -- Buyer as now, terms and reference from the PO.
   INSERT INTO invoices (
     invoice_no, quotation_id, po_id, company_client_id,
-    buyer_name, buyer_npwp, buyer_address, payment_terms,
+    buyer_name, buyer_npwp, buyer_address, payment_terms, client_ref_no,
     invoice_date, due_date, subtotal, dpp,
-    status, faktur_type, replaces_invoice_id, created_by, updated_by, ppn_enabled
+    status, faktur_type, replaces_invoice_id, created_by, updated_by, ppn_enabled, shipping_ppn,
+    discount_steps
   )
   SELECT
     v_inv_no, v_quotation_id, p_po_id, v_company_id,
-    cc.name, cc.npwp, cc.address, v_terms,
+    cc.name, cc.npwp, cc.address, v_terms, v_ref,
     CURRENT_DATE, CURRENT_DATE + COALESCE(fn_terms_days(v_terms), 30),
     v_dpp, v_dpp,
     'draft',
     CASE WHEN v_replaces_id IS NULL THEN 'Normal' ELSE 'Pengganti' END,
     v_replaces_id,
-    p_user_id, p_user_id, v_ppn_on
+    p_user_id, p_user_id, v_ppn_on, v_ship_ppn, v_steps
   FROM company_client cc
   WHERE cc.id = v_company_id
   RETURNING id INTO v_inv_id;
@@ -107,6 +109,9 @@ BEGIN
     COALESCE(pi.item_name, ''), pi.item_code, pi.offered_item_id, pi.unit_id, u.code,
     pi.qty,
     CASE
+      -- Spread share nets per unit.
+      WHEN pi.item_type = 'product' AND pi.discount_share IS NOT NULL
+        THEN COALESCE(ROUND(pi.subtotal / NULLIF(pi.qty, 0), 2), pi.selling_price)
       WHEN pi.item_type = 'product' THEN pi.selling_price * (1 - pi.discount_pct / 100)
       ELSE pi.selling_price
     END,
@@ -116,12 +121,16 @@ BEGIN
     CASE pi.item_type WHEN 'shipping' THEN 'J' ELSE 'B' END,
     pi.subtotal,
     -- Without PPN the line carries no tax base, rate or PPN.
-    CASE WHEN v_ppn_on THEN ROUND(pi.subtotal * 11.0 / 12.0, 2) ELSE 0.00 END,
-    CASE WHEN v_ppn_on THEN 12.00 ELSE 0.00 END,
-    CASE WHEN v_ppn_on THEN ROUND(ROUND(pi.subtotal * 11.0 / 12.0, 2) * 0.12, 2) ELSE 0.00 END,
+    CASE WHEN tx.taxed THEN ROUND(pi.subtotal * 11.0 / 12.0, 2) ELSE 0.00 END,
+    CASE WHEN tx.taxed THEN 12.00 ELSE 0.00 END,
+    CASE WHEN tx.taxed THEN ROUND(ROUND(pi.subtotal * 11.0 / 12.0, 2) * 0.12, 2) ELSE 0.00 END,
     p_user_id, p_user_id
   FROM purchase_order_items pi
   LEFT JOIN units u ON u.id = pi.unit_id
+  -- Shipping may be billed without PPN.
+  CROSS JOIN LATERAL (
+    SELECT v_ppn_on AND (pi.item_type = 'product' OR v_ship_ppn) AS taxed
+  ) tx
   WHERE pi.po_id = p_po_id
   ORDER BY pi.line_number;
 

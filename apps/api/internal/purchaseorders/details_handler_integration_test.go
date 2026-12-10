@@ -28,7 +28,7 @@ func TestHandler_UpdateDetails(t *testing.T) {
 		raw       string // overrides the JSON body when set
 		poNumber  string
 		poDate    string
-		ifMatch   string // "" sends the current row_version, "none" none, "stale" an old one
+		ifMatch   string // "" current, "none" none, "stale" old.
 		want      int
 		wantField string
 		wantMsg   string
@@ -85,7 +85,7 @@ func TestHandler_UpdateDetails(t *testing.T) {
 				assert.Contains(t, p.Fields[tc.wantField], tc.wantMsg)
 			}
 			if tc.want == http.StatusConflict {
-				// A version mismatch is retried after a refetch; a lock is not.
+				// A version mismatch retries, a lock not.
 				assert.Equal(t, httperr.VersionConflictCode, p.Code)
 				assert.Equal(t, httperr.VersionConflict().Detail, p.Detail)
 			}
@@ -115,8 +115,7 @@ func TestHandler_UpdateDetails_Persists(t *testing.T) {
 	assert.Greater(t, after.RowVersion, before.RowVersion)
 }
 
-// Accepting leaves the number empty.
-// A PO's number is the client's own, entered later.
+// Accepting leaves the PO number empty.
 func TestRepo_AcceptedPOHasNoNumber(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithBarePO(t, tx)
@@ -125,8 +124,7 @@ func TestRepo_AcceptedPOHasNoNumber(t *testing.T) {
 	assert.Nil(t, po.PoNumber)
 }
 
-// Blank stores none, trimmed otherwise.
-// Clearing is refused once work has started.
+// Clearing the number is refused during work.
 func TestRepo_UpdateDetails_NumberRule(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -141,7 +139,6 @@ func TestRepo_UpdateDetails_NumberRule(t *testing.T) {
 		{"on progress keeps a number", purchaseorders.StatusOnProgress, "PO/K/2", strPtr("PO/K/2"), false},
 		{"on progress refuses clearing", purchaseorders.StatusOnProgress, "  ", nil, true},
 		{"delivered refuses clearing", purchaseorders.StatusDelivered, "", nil, true},
-		{"cancelled clears", purchaseorders.StatusCancelled, "", nil, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -151,7 +148,7 @@ func TestRepo_UpdateDetails_NumberRule(t *testing.T) {
 			before, err := repo.GetByID(ctx, poID)
 			require.NoError(t, err)
 
-			// A savepoint keeps the refused write from aborting the test tx.
+			// A savepoint keeps the test tx alive.
 			sp, err := tx.Begin(ctx)
 			require.NoError(t, err)
 			err = purchaseorders.NewRepo(sp, testutil.Store(t)).
@@ -189,8 +186,20 @@ func TestHandler_UpdateDetails_ClearInWork(t *testing.T) {
 		readProblem(t, res).Fields["poNumber"])
 }
 
-// Numberless POs share a client.
-// The per-client unique index leaves NULLs distinct.
+// A cancelled PO keeps its number and date.
+func TestHandler_UpdateDetails_CancelledLocked(t *testing.T) {
+	ctx, tx, srv := txServer(t)
+	_, poID := poAt(t, tx, purchaseorders.StatusCancelled)
+	res := doJSONWithHeaders(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/details", poID),
+		purchaseorders.UpdateDetailsRequest{PoNumber: "PO-BARU", PoDate: "2026-01-15"}, currentIfMatch(t, ctx, tx, poID))
+	defer res.Body.Close()
+	require.Equal(t, http.StatusConflict, res.StatusCode)
+	p := readProblem(t, res)
+	assert.Equal(t, purchaseorders.LockedCode, p.Code)
+	assert.Equal(t, "Nomor dan tanggal PO yang dibatalkan tidak dapat diubah.", p.Detail)
+}
+
+// The unique index leaves NULLs distinct.
 func TestRepo_NumberlessPOsOfOneClient(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, first := acceptedQuotationWithBarePO(t, tx)
@@ -213,7 +222,6 @@ func TestPurchaseOrders_BlankNumberRefused(t *testing.T) {
 }
 
 // Duplicates are field errors.
-// Another PO of the same client already holds the number.
 func TestHandler_UpdateDetails_DuplicateForClient(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, first := acceptedQuotationWithPO(t, tx)
@@ -229,7 +237,6 @@ func TestHandler_UpdateDetails_DuplicateForClient(t *testing.T) {
 }
 
 // currentIfMatch names the stored version.
-// Details and notes writes require it.
 func currentIfMatch(t *testing.T, ctx context.Context, exec db.Executor, poID int64) map[string]string {
 	t.Helper()
 	po, err := purchaseorders.NewRepo(exec, testutil.Store(t)).GetByID(ctx, poID)

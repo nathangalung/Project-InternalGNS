@@ -4,9 +4,9 @@ import { ui } from "@/lib/ui"
 
 type StoreLinkProps = {
   url: string | null | undefined
-  // product: Link Produk, store: the vendor's Link Toko
+  // product: Link Produk, store: Link Toko
   kind?: "product" | "store"
-  // Says Link Produk or Link Toko before the host
+  // Prefix the host with the link kind
   labeled?: boolean
   className?: string
   // Shown when there is no link
@@ -18,9 +18,7 @@ function stopClick(e: MouseEvent) {
   e.stopPropagation()
 }
 
-// Web link, new tab.
-//
-// Names the host. A missing or unsafe link renders the fallback.
+// New tab link, unsafe ones fall back.
 export default function StoreLink({
   url,
   kind = "product",

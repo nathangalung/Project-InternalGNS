@@ -22,10 +22,7 @@ function Chevron({ d }: { d: string }) {
   )
 }
 
-// Previous, numbers, next.
-//
-// The page picker every paged table shares; the caller passes a page
-// already within 1..totalPages.
+// Caller passes page within 1..totalPages.
 export default function PageButtons({
   currentPage,
   totalPages,

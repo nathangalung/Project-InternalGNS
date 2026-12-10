@@ -29,7 +29,6 @@ function ProductDetailRoute() {
     )
   }
 
-  // Keyed so a different product remounts with fresh form state, while a
-  // background refetch of the same product keeps in-progress edits.
+  // Keyed so refetches keep unsaved edits.
   return <ProductDetail key={data.id} product={data} />
 }

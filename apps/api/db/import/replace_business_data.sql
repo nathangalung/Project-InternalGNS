@@ -1,29 +1,4 @@
--- Replace every business row with the historical seed, in one transaction.
---
--- Empties the business tables of the reimport plan's table plan
--- (docs/data_reimport_plan.md) and loads ../seeds/03_historical.sql.
--- Users, refresh tokens, countries, units and goose state are kept;
--- doc_counters is set by the seed to the highest loaded number of each
--- type and year.
--- Refuses to run unless migration 00120 is applied, since the seed numbers
--- each invoice after its delivery note and writes no INV counter.
---
--- Data users entered in the app is carried over, matched by normalised
--- name (case, spaces and punctuation ignored, a leading PT. or CV. and a
--- trailing Tbk dropped): client tax and contact fields, logos and
--- numbers, contacts, vendor contact fields, products created in the app
--- or holding photos, and PO files. A client the seed lacks that existed
--- before the last historical quotation and owns no document created in
--- the app carries over, with its contacts, as a client with no
--- documents. Rows the test suites created never carry over. What cannot
--- be placed (any other client the seed lacks, documents created in the
--- app) is not loaded; the carry-over
--- report at the end lists it with ids and names only, and counts the
--- test rows left out.
---
--- Run with psql -f (the include path is relative to this file):
---   dev:  make reimport-dev
---   prod: see docs/data_reimport_plan.md (backup first, API stopped)
+-- Replace business rows with the historical seed.
 
 \set ON_ERROR_STOP on
 
@@ -37,8 +12,7 @@ BEGIN
   END IF;
 END $$;
 
--- Name matching
--- The legal form (a leading PT. or CV., a trailing Tbk) is not the name.
+-- Legal form (PT., CV., Tbk) is ignored.
 CREATE FUNCTION pg_temp.gns_norm(p TEXT) RETURNS TEXT
 LANGUAGE sql IMMUTABLE AS $$
   SELECT lower(regexp_replace(
@@ -57,8 +31,7 @@ LANGUAGE sql IMMUTABLE AS $$
            '[^[:alnum:]]+', '', 'g'))
 $$;
 
--- An entered email without stray separators, or NULL when it is not one
--- plain mailbox (validate.Email's pattern), so the contact stays savable.
+-- NULL unless one plain mailbox (validate.Email).
 CREATE FUNCTION pg_temp.gns_mail(p TEXT) RETURNS TEXT
 LANGUAGE sql IMMUTABLE AS $$
   SELECT m FROM (SELECT regexp_replace(btrim(p), '[\s,;]+$', '') AS m) x
@@ -66,13 +39,7 @@ LANGUAGE sql IMMUTABLE AS $$
              '@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$')
 $$;
 
--- Test data
--- Rows the e2e and acceptance suites create carry their run prefix in a
--- name (apps/web/e2e: E2E<hex>, E2E-FA-, the word E2E, Qzvx <hex>; the
--- godog suites: ATDD, BDD AutoCreate Unknown, RFQ Kabel, Qzvx <digits>;
--- testutil: Test Fixture) or a test mail domain (test.local,
--- example.test), or were created by their users. They never carry over;
--- the report counts them.
+-- Test suite rows never carry over.
 CREATE FUNCTION pg_temp.gns_test_name(p TEXT) RETURNS BOOLEAN
 LANGUAGE sql IMMUTABLE AS $$
   SELECT COALESCE(p ~ '(^|[^[:alnum:]])E2E([0-9A-F]{8}|[^[:alnum:]]|$)'
@@ -91,7 +58,7 @@ CREATE TEMP TABLE test_user ON COMMIT DROP AS
 SELECT id FROM users
 WHERE email ~* '^e2e[.-][^@]*@globalsakti\.com$' OR pg_temp.gns_test_mail(email);
 
--- What users entered, read before the tables are emptied
+-- Read user data before emptying tables.
 CREATE TEMP TABLE carry_client ON COMMIT DROP AS
 SELECT id, number, name, pg_temp.gns_norm(name) AS norm, npwp, address, country_code,
        tku_id, email, logo_object_key, is_active, created_by, created_at, updated_at,
@@ -108,7 +75,7 @@ FROM company_contacts ct
 JOIN carry_client cl ON cl.id = ct.company_id;
 
 CREATE TEMP TABLE carry_vendor ON COMMIT DROP AS
-SELECT id, name, pg_temp.gns_norm(name) AS norm, location, contact_info, logo_object_key,
+SELECT id, name, pg_temp.gns_norm(name) AS norm, location, contact_name, phone, email, store_url, logo_object_key,
        is_active, created_by, created_at, updated_at > created_at AS edited,
        pg_temp.gns_test_name(name) OR created_by IN (SELECT id FROM test_user) AS test
 FROM vendors;
@@ -143,8 +110,7 @@ FROM purchase_orders po
 JOIN carry_client cl ON cl.id = po.company_client_id
 WHERE po.file_url IS NOT NULL;
 
--- Documents an import wrote carry its number or its import note; the rest
--- were created in the app.
+-- Imported documents carry a number or note.
 CREATE TEMP TABLE carry_quotation ON COMMIT DROP AS
 SELECT q.id, q.quotation_no, q.company_client_id, q.company_client_name, q.status,
        q.created_at,
@@ -193,7 +159,7 @@ TRUNCATE TABLE
   company_contacts, company_client
 RESTART IDENTITY;
 
--- The seed runs inside this transaction and leaves COMMIT to it.
+-- The seed leaves COMMIT to this transaction.
 \set gns_outer_tx 1
 \ir ../seeds/03_historical.sql
 
@@ -208,7 +174,7 @@ FROM carry_client o
 JOIN company_client c ON pg_temp.gns_norm(c.name) = o.norm
 ORDER BY o.id, c.id;
 
--- The old client with the most data fills each seeded client's gaps.
+-- Richest old client fills each gap.
 WITH best AS (
   SELECT DISTINCT ON (m.new_id) m.new_id, o.*
   FROM client_map m
@@ -228,7 +194,7 @@ WITH best AS (
 )
 INSERT INTO carry_log SELECT 'client matched', old_id, id, name FROM filled;
 
--- An old four-digit number stays when no other client holds it.
+-- Keep an old number when still free.
 DO $$
 DECLARE
   r RECORD;
@@ -248,12 +214,7 @@ BEGIN
   PERFORM setval('company_client_number_seq', (SELECT max(number::INTEGER) FROM company_client));
 END $$;
 
--- A client the seed lacks that existed before the last historical
--- quotation (the cutoff the products use) is kept, without documents;
--- its contacts follow below. One created in the app after it is not, nor
--- one owning a quotation created in the app (with its PO and invoice):
--- those documents are not loaded, so neither is their client. Its number
--- stays when free, else it takes the next one.
+-- Keep older clients the seed lacks, documentless.
 DO $$
 DECLARE
   v_cutoff TIMESTAMPTZ := (SELECT max(created_at) FROM quotations);
@@ -292,7 +253,7 @@ BEGIN
   PERFORM setval('company_client_number_seq', (SELECT max(number::INTEGER) FROM company_client));
 END $$;
 
--- Contacts: fill a seeded one's gaps, or add the old one.
+-- Fill a seeded contact, or add it.
 DO $$
 DECLARE
   r      RECORD;
@@ -312,13 +273,13 @@ BEGIN
       AND (pg_temp.gns_person(name) = r.person
            OR (r.mail IS NOT NULL AND lower(email) = lower(r.mail)))
     ORDER BY id LIMIT 1;
-    -- A shorter name for one seeded person ('Bapak Wawan') is that person.
+    -- A shorter name is the same person.
     IF v_id IS NULL AND length(r.person) >= 4 THEN
       SELECT CASE WHEN count(*) = 1 THEN min(id) END INTO v_id
       FROM company_contacts
       WHERE company_id = r.new_client AND starts_with(pg_temp.gns_person(name), r.person);
     END IF;
-    -- An active contact's email is unique among active contacts.
+    -- Active contact emails must stay unique.
     v_mail := CASE
       WHEN r.mail IS NULL THEN NULL
       WHEN NOT r.is_active THEN r.mail
@@ -363,21 +324,24 @@ WITH edited AS (
 ), filled AS (
   UPDATE vendors v
   SET location        = COALESCE(v.location, e.location),
-      contact_info    = COALESCE(v.contact_info, e.contact_info),
+      contact_name    = COALESCE(v.contact_name, e.contact_name),
+      phone           = COALESCE(v.phone, e.phone),
+      email           = COALESCE(v.email, e.email),
+      store_url       = COALESCE(v.store_url, e.store_url),
       logo_object_key = COALESCE(v.logo_object_key, e.logo_object_key)
   FROM edited e
   WHERE pg_temp.gns_norm(v.name) = e.norm
     AND ((v.location IS NULL AND e.location IS NOT NULL)
-         OR (v.contact_info IS NULL AND e.contact_info IS NOT NULL)
+         OR (v.contact_name IS NULL AND e.contact_name IS NOT NULL)
+         OR (v.phone IS NULL AND e.phone IS NOT NULL)
+         OR (v.email IS NULL AND e.email IS NOT NULL)
+         OR (v.store_url IS NULL AND e.store_url IS NOT NULL)
          OR (v.logo_object_key IS NULL AND e.logo_object_key IS NOT NULL))
   RETURNING v.id, e.id AS old_id, v.name
 )
 INSERT INTO carry_log SELECT 'vendor filled', old_id, id, name FROM filled;
 
--- Products created in the app after the last historical quotation, or
--- holding photos: a seeded product they match (IMPA code, then name)
--- takes their photos; one they do not match is added again with its
--- photos and vendor links.
+-- Match app products to seeded, else re-add.
 CREATE TEMP TABLE item_key ON COMMIT DROP AS
 SELECT id, upper(impa_code) AS impa, is_active, pg_temp.gns_norm(name) AS norm FROM items;
 CREATE INDEX ON item_key (impa);
@@ -436,9 +400,9 @@ BEGIN
         SELECT id INTO v_vendor FROM vendor_key WHERE norm = l.vendor_norm ORDER BY id LIMIT 1;
         IF v_vendor IS NULL THEN
           INSERT INTO vendors
-            (name, location, contact_info, logo_object_key, is_active,
+            (name, location, contact_name, phone, email, store_url, logo_object_key, is_active,
              created_by, updated_by, created_at, updated_at)
-          SELECT name, location, contact_info, logo_object_key, is_active,
+          SELECT name, location, contact_name, phone, email, store_url, logo_object_key, is_active,
                  created_by, created_by, created_at, created_at
           FROM carry_vendor WHERE id = l.vendor_id
           RETURNING id INTO v_vendor;
@@ -460,7 +424,7 @@ BEGIN
       END LOOP;
     END IF;
 
-    -- The cover first, then the gallery in upload order.
+    -- Cover first, then gallery upload order.
     FOR v_key IN
       SELECT k FROM (
         SELECT r.image_object_key AS k, NULL::TIMESTAMPTZ AS at, 0 AS pos
@@ -492,8 +456,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- PO files, on the seeded PO with the same client and PO number. The
--- updated_at trigger would stamp NOW(); it stays the last status move.
+-- Trigger off, so updated_at stays put.
 ALTER TABLE purchase_orders DISABLE TRIGGER trg_purchase_orders_updated_at;
 WITH files AS (
   SELECT DISTINCT ON (p.id) p.id, f.id AS old_id, f.file_url, f.file_name, f.file_size,
@@ -515,9 +478,7 @@ WITH files AS (
 INSERT INTO carry_log SELECT 'PO file attached', old_id, id, po_number FROM attached;
 ALTER TABLE purchase_orders ENABLE TRIGGER trg_purchase_orders_updated_at;
 
--- An invoice keeps the buyer it printed. One billed to its own client
--- takes the NPWP and address users entered when it printed none; one
--- billed to another company is left alone.
+-- Fill only buyers billed to own client.
 ALTER TABLE invoices DISABLE TRIGGER trg_invoices_updated_at;
 UPDATE invoices i
 SET buyer_npwp = COALESCE(i.buyer_npwp, c.npwp),

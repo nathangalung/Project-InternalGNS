@@ -2,8 +2,7 @@ package invoices
 
 import "testing"
 
-// Coretax files the snapshot name.
-// The IMPA code stays off the faktur: Code is DJP's own reference.
+// Coretax files the snapshot name, never IMPA.
 func TestBuildGoodService_PrintsSnapshot(t *testing.T) {
 	t.Parallel()
 	ptr := func(s string) *string { return &s }

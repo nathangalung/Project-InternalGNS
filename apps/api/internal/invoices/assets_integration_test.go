@@ -23,8 +23,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// assetServer mounts routes with storage.
-// A zero storage client presigns offline, so no MinIO is needed.
+// assetServer mounts routes, presigning offline without MinIO.
 func assetServer(t *testing.T, exec db.Executor) *httptest.Server {
 	t.Helper()
 	r := chi.NewRouter()

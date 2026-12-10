@@ -4,14 +4,9 @@ import type { Saved } from "./fixtures"
 import { ensureUser, generatePassword, login } from "./support/api"
 import { adminCredentials, authDir, authFile, e2eUsers } from "./support/env"
 
-// Prepare every role once.
-//
-// Creates or reactivates the e2e users and saves, per role, an access token
-// for the specs' API calls plus the e2e users' generated passwords. Browser
-// sessions are not saved here: each test context signs in on its own (see
-// fixtures.ts), since contexts sharing one refresh cookie would replay it.
+// Contexts sign in themselves, see fixtures.ts.
 setup("sign in every role", async () => {
-  // Room for one throttled login to wait out the rate-limit window.
+  // Room for one throttled login.
   setup.setTimeout(150_000)
   const admin = adminCredentials()
   const adminTokens = await login(admin.email, admin.password)

@@ -31,9 +31,7 @@ const testReason = "Klien tidak melanjutkan"
 // Secret for the role router.
 const roleJWTSecret = "quotation-role-secret"
 
-// roleFixture holds per-role users.
-// Users are created on first use and removed after the suite, once the
-// quotation rows that reference them are gone.
+// roleFixture holds users created per role.
 type roleFixture struct {
 	mu     sync.Mutex
 	ids    map[string]int64
@@ -150,12 +148,11 @@ func (s *scenarioState) actAs(role, action string) error {
 	default:
 		return fmt.Errorf("unknown action %q", action)
 	}
-	return s.callAs(role, method, url, body)
+	return s.callAs(role, method, url, body, testutil.QuotationIfMatch(s.t, s.lastID))
 }
 
-// callAs sends a role request.
-// path is below /api/v1; a nil body sends none.
-func (s *scenarioState) callAs(role, method, path string, body any) error {
+// callAs sends a request below /api/v1.
+func (s *scenarioState) callAs(role, method, path string, body any, headers ...map[string]string) error {
 	uid, err := s.userFor(role)
 	if err != nil {
 		return err
@@ -174,6 +171,11 @@ func (s *scenarioState) callAs(role, method, path string, body any) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
+	for _, h := range headers {
+		for k, v := range h {
+			req.Header.Set(k, v)
+		}
+	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
@@ -286,7 +288,8 @@ func (s *scenarioState) canRevise(want string) error {
 }
 
 func (s *scenarioState) reviseQuotation() error {
-	if err := s.sendRequest(http.MethodPost, "/quotations/"+strconv.FormatInt(s.lastID, 10)+"/revise", nil); err != nil {
+	if err := s.sendRequestWith(http.MethodPost, "/quotations/"+strconv.FormatInt(s.lastID, 10)+"/revise", nil,
+		testutil.QuotationIfMatch(s.t, s.lastID)); err != nil {
 		return err
 	}
 	if s.last.StatusCode == http.StatusCreated {
@@ -300,7 +303,8 @@ func (s *scenarioState) reviseQuotation() error {
 }
 
 func (s *scenarioState) reviseUnknown(id int64) error {
-	return s.sendRequest(http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/revise", nil)
+	return s.sendRequestWith(http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/revise", nil,
+		testutil.QuotationIfMatch(s.t, id))
 }
 
 func (s *scenarioState) readByID(id int64) (quotations.QuotationDetail, error) {
@@ -390,7 +394,8 @@ func mustJSON(v any) []byte {
 }
 
 func (s *scenarioState) sendRevision() error {
-	return s.sendRequest(http.MethodPost, "/quotations/"+strconv.FormatInt(s.newID, 10)+"/send", nil)
+	return s.sendRequestWith(http.MethodPost, "/quotations/"+strconv.FormatInt(s.newID, 10)+"/send", nil,
+		testutil.QuotationIfMatch(s.t, s.newID))
 }
 
 func (s *scenarioState) readStats() error {

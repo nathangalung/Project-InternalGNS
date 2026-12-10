@@ -23,21 +23,14 @@ function minusDays(day: string, n: number): string {
 // Kustom opens on 30 days.
 const PRESET_DAYS: Record<string, number> = { "7-hari": 7, "30-hari": 30, kustom: 30 }
 
-// Preset to WIB days.
-//
-// The server reads dateFrom and dateTo as inclusive WIB days, so the bounds
-// are Jakarta calendar days, not the browser's own date or the UTC date
-// toISOString gives before 07:00.
+// Server reads bounds as WIB days.
 export function presetRange(preset: string): { start: string; end: string } {
   if (preset === "semua") return { start: "", end: "" }
   const end = todayInJakarta()
   return { start: minusDays(end, PRESET_DAYS[preset] ?? 0), end }
 }
 
-// List query filter bounds.
-//
-// Kustom keeps the dates the user typed; every other preset is recomputed
-// from today, so a saved preset never goes stale.
+// Kustom keeps typed dates, others recompute.
 export function resolveRange(
   preset: string,
   startIso: string,

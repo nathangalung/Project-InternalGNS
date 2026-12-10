@@ -95,8 +95,7 @@ func (s *scenarioState) sendRequestWith(method, path string, body any, headers m
 // seedVendorProduct links the seeded item.
 const seedVendorProduct int64 = 9000001
 
-// offeredLine is one sendable line.
-// Sending needs a product, unit, vendor, harga beli and harga jual.
+// offeredLine is one sendable product line.
 func offeredLine(name, qty, sell string) quotations.CreateItem {
 	offered, link, cost := offeredItemID, seedVendorProduct, "5000"
 	return quotations.CreateItem{
@@ -284,7 +283,8 @@ func (s *scenarioState) seedDraft() error {
 }
 
 func (s *scenarioState) sendAction() error {
-	return s.sendRequest(http.MethodPost, "/quotations/"+strconv.FormatInt(s.lastID, 10)+"/send", nil)
+	return s.sendRequestWith(http.MethodPost, "/quotations/"+strconv.FormatInt(s.lastID, 10)+"/send", nil,
+		testutil.QuotationIfMatch(s.t, s.lastID))
 }
 
 func (s *scenarioState) readDetail() error {
@@ -339,7 +339,8 @@ func (s *scenarioState) transitionTo(target string) error { return s.transitionW
 
 func (s *scenarioState) transitionWith(target string, note *string) error {
 	body := quotations.ChangeStatusRequest{Status: quotations.Status(target), Note: note}
-	return s.sendRequest(http.MethodPatch, "/quotations/"+strconv.FormatInt(s.lastID, 10)+"/status", body)
+	return s.sendRequestWith(http.MethodPatch, "/quotations/"+strconv.FormatInt(s.lastID, 10)+"/status", body,
+		testutil.QuotationIfMatch(s.t, s.lastID))
 }
 
 func (s *scenarioState) tryTransition(target string) error {

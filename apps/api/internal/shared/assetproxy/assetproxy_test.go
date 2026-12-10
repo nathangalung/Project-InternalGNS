@@ -20,7 +20,10 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 )
 
-var errDB = errors.New("boom")
+var (
+	errDB      = errors.New("boom")
+	errMissing = errors.New("owner missing")
+)
 
 // fakeObjects answers stat calls.
 type fakeObjects struct {
@@ -37,15 +40,16 @@ func (f *fakeObjects) ObjectExists(_ context.Context, bucket, key string) (bool,
 // base wires an in-memory asset.
 func base(key string) assetproxy.Descriptor {
 	return assetproxy.Descriptor{
-		Storage:     &storage.Client{},
-		Objects:     &fakeObjects{found: true},
-		Bucket:      storage.BucketItemImages,
-		KeyPrefix:   "items",
-		NotFoundMsg: "item not found",
-		NoAssetMsg:  "no image attached",
-		UploadTTL:   15 * time.Minute,
-		DownloadTTL: 1 * time.Hour,
-		Exists:      func(context.Context, int64) error { return nil },
+		Storage:       &storage.Client{},
+		Objects:       &fakeObjects{found: true},
+		Bucket:        storage.BucketItemImages,
+		KeyPrefix:     "items",
+		NotFoundMsg:   "item not found",
+		OwnerNotFound: errMissing,
+		NoAssetMsg:    "no image attached",
+		UploadTTL:     15 * time.Minute,
+		DownloadTTL:   1 * time.Hour,
+		Exists:        func(context.Context, int64) error { return nil },
 		CurrentAsset: func(context.Context, int64) (assetproxy.Asset, error) {
 			return assetproxy.Asset{Key: key}, nil
 		},
@@ -69,8 +73,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	return out
 }
 
-// Nil storage beats bad ids.
-// Storage-nil is checked before the id parse, so a bad id still yields 503.
+// Nil storage beats a bad id: 503.
 func TestUpload_NilStorageBeatsBadID(t *testing.T) {
 	d := base("")
 	d.Storage = nil
@@ -86,8 +89,7 @@ func TestDownload_NilStorageBeatsBadID(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
 
-// UpdateKey parses ids without storage.
-// Storage is checked last, so a bad id is still a 400.
+// UpdateKey checks storage last: bad id 400.
 func TestUpdateKey_NilStorageStillParsesID(t *testing.T) {
 	d := base("")
 	d.Storage = nil
@@ -199,7 +201,7 @@ func TestDownload(t *testing.T) {
 	t.Run("owner missing", func(t *testing.T) {
 		d := base("")
 		d.CurrentAsset = func(context.Context, int64) (assetproxy.Asset, error) {
-			return assetproxy.Asset{}, assetproxy.ErrNotFound
+			return assetproxy.Asset{}, errMissing
 		}
 		rec := serve(t, http.MethodGet, "/{id}/download-url", "/1/download-url", assetproxy.Download(d), "")
 		assert.Equal(t, http.StatusNotFound, rec.Code)
@@ -228,8 +230,7 @@ func TestDownload(t *testing.T) {
 	})
 }
 
-// Named files report the name.
-// Purchase orders return the original file name alongside the URL.
+// Named files return the original file name.
 func TestDownload_NamedFile(t *testing.T) {
 	name := "scan.pdf"
 	tests := map[string]*string{"present": &name, "null": nil}
@@ -253,9 +254,7 @@ func TestDownload_NamedFile(t *testing.T) {
 	}
 }
 
-// Bodies keep the map bytes.
-// The responses were maps, which encode keys sorted; the named structs
-// must emit the same keys in the same order.
+// Struct bodies keep the old map bytes.
 func TestPresignBodies_KeepLegacyBytes(t *testing.T) {
 	named := "scan.pdf"
 	tests := []struct {
@@ -330,13 +329,12 @@ func TestUpdateKey(t *testing.T) {
 	})
 	t.Run("owner missing", func(t *testing.T) {
 		d := base("")
-		d.SetKey = func(context.Context, int64, string, int64) error { return assetproxy.ErrNotFound }
+		d.SetKey = func(context.Context, int64, string, int64) error { return errMissing }
 		rec := serve(t, http.MethodPatch, "/{id}", "/1", assetproxy.UpdateKey(d), `{"objectKey":"items/1/1790-a.png"}`)
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 		assert.Equal(t, "item not found", decode(t, rec)["detail"])
 	})
-	// The stored key must address a real object, so the trimmed value is what
-	// is persisted.
+	// The trimmed key is what gets persisted.
 	t.Run("persists the trimmed key", func(t *testing.T) {
 		var got string
 		var gotID, gotActor int64
@@ -354,7 +352,7 @@ func TestUpdateKey(t *testing.T) {
 	})
 }
 
-func notFound(context.Context, int64) error { return assetproxy.ErrNotFound }
+func notFound(context.Context, int64) error { return errMissing }
 func dbErr(context.Context, int64) error    { return errDB }
 
 func keys(m map[string]any) []string {
@@ -380,9 +378,7 @@ func (h *logCtxCapture) Enabled(context.Context, slog.Level) bool { return true 
 
 type reqProbeKey struct{}
 
-// Repo failures log request context.
-// A failure on any asset route must log with the request context, so the
-// slog handler can stamp request_id onto the 500 line.
+// Repo failures log with request context.
 func TestAssetRoutes_ServerErrorLogsRequestContext(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -420,8 +416,7 @@ func TestAssetRoutes_ServerErrorLogsRequestContext(t *testing.T) {
 	}
 }
 
-// Sub-folder assets keep their folder.
-// Upload writes into it and UpdateKey accepts nothing outside it.
+// Sub-folder assets stay inside their folder.
 func TestKeySub_BindsTheFolder(t *testing.T) {
 	d := base("")
 	d.KeySub = "sub"
@@ -447,10 +442,7 @@ func TestKeySub_BindsTheFolder(t *testing.T) {
 	}
 }
 
-// Attach refuses foreign keys.
-// The attach endpoint takes the key from the request body, so it must refuse
-// any key that does not belong to the record being attached to. Client 42
-// carries logo_object_key='../../etc/x' because it did not.
+// Attach refuses keys outside the record's folder.
 func TestUpdateKey_RejectsForeignKeys(t *testing.T) {
 	cases := []struct {
 		name string
@@ -481,20 +473,17 @@ func TestUpdateKey_RejectsForeignKeys(t *testing.T) {
 	}
 }
 
-// Missing owner beats key check.
-// A missing owner is reported as 404, not as a malformed key.
+// A missing owner is 404, not malformed.
 func TestUpdateKey_OwnerMissingBeatsKeyCheck(t *testing.T) {
 	d := base("")
-	d.Exists = func(context.Context, int64) error { return assetproxy.ErrNotFound }
+	d.Exists = func(context.Context, int64) error { return errMissing }
 	rec := serve(t, http.MethodPatch, "/{id}", "/99999999", assetproxy.UpdateKey(d),
 		`{"objectKey":"items/1/1790-a.png"}`)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Equal(t, "item not found", decode(t, rec)["detail"])
 }
 
-// Attach needs the uploaded object.
-// A valid key only says where an upload would land, so the stored key must
-// never point at a file that never arrived.
+// Attach needs the uploaded object to exist.
 func TestUpdateKey_ObjectMustExist(t *testing.T) {
 	const key = "items/7/1790-a.png"
 	cases := []struct {

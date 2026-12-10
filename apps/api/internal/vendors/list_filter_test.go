@@ -45,7 +45,7 @@ func TestHandler_List_Filters(t *testing.T) {
 			require.Equal(t, http.StatusOK, res.StatusCode)
 			raw, err := io.ReadAll(res.Body)
 			require.NoError(t, err)
-			// An empty page is a JSON array, never null.
+			// An empty page is an array.
 			assert.True(t, strings.HasPrefix(string(raw), "["), string(raw))
 			var rows []vendors.Vendor
 			require.NoError(t, json.Unmarshal(raw, &rows))

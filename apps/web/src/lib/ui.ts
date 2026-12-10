@@ -1,23 +1,10 @@
 // Shared tailwind class recipes.
-//
-// Typed tv() recipes keep the buttons, panels, and tables consistent across
-// every screen. A variant name the recipe does not declare fails the
-// typecheck, and a `class` override replaces the conflicting utility instead
-// of racing it in the stylesheet. The `ui` map below is the recipe output
-// for the screens that still read class strings.
-import type { VariantProps } from "tailwind-variants"
 import { tv } from "./utils"
 
 const gradientPrimary =
   "bg-[linear-gradient(135deg,var(--color-primary-700)_0%,var(--color-primary-600)_100%)]"
 
-// Keyboard focus ring.
-//
-// light: a solid primary-600 ring is 5.7:1 against white, and the white
-// offset keeps it distinct from the purple gradient buttons it surrounds.
-// inset: menu rows, so the ring is not clipped. dark: the sidebar, where
-// primary-400 is 6.6:1 against dark-900 and primary-600 only 3.1:1. It
-// appears instantly: keyboard feedback is never animated.
+// Contrast-checked focus ring, never animated.
 export const focusRing = tv({
   base: "focus-visible:outline-none focus-visible:transition-none focus-visible:ring-2",
   variants: {
@@ -34,16 +21,17 @@ export const focusRing = tv({
 const ring = focusRing()
 const ringInset = focusRing({ tone: "inset" })
 
-// Text field focus state.
-//
-// The solid primary-600 border carries the 3:1 contrast; the glow is extra.
+// The border carries the 3:1 contrast.
 const fieldFocus = "focus:border-primary-600 focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]"
 
 // Disabled form control treatment.
 const disabledField = "disabled:cursor-not-allowed disabled:bg-[#F7F7F8] disabled:opacity-60"
 
+// One height for every single-line control.
+export const controlHeight = "min-h-12"
+
 // Page scaffold, one 24px gap.
-export const page = tv({
+const page = tv({
   slots: {
     content: "flex flex-1 flex-col gap-6 p-[clamp(1rem,4vw,3rem)]",
     header: "flex items-center justify-between max-sm:flex-col max-sm:items-start max-sm:gap-3",
@@ -58,10 +46,7 @@ export const page = tv({
   defaultVariants: { tight: false },
 })
 
-// Header action button.
-//
-// Every variant carries a 1px border so primary and outline buttons share
-// one height when they sit side by side in a header.
+// Border on all variants keeps heights equal.
 export const button = tv({
   base: [
     "inline-flex items-center justify-center gap-2 rounded-md border py-2 text-sm transition disabled:cursor-not-allowed disabled:opacity-50",
@@ -80,7 +65,7 @@ export const button = tv({
 })
 
 // Modal footer button, 44px.
-export const modalButton = tv({
+const modalButton = tv({
   base: [
     "inline-flex items-center justify-center gap-2 rounded-md px-8 py-3 text-sm font-bold transition",
     ring,
@@ -98,7 +83,7 @@ export const modalButton = tv({
 })
 
 // Table row icon button.
-export const iconAction = tv({
+const iconAction = tv({
   base: [
     "inline-flex items-center rounded-sm p-1 text-primary-600 transition hover:bg-primary-700/[0.08]",
     ring,
@@ -118,48 +103,46 @@ export const entityLink = tv({
   defaultVariants: { tone: "default" },
 })
 
-// Form field parts.
-//
-// Faithful to the legacy ca-* system; the trigger to ca-select-btn.
+// Form field parts, from legacy ca-*.
 export const field = tv({
   slots: {
     root: "flex flex-col gap-2",
     label: "text-sm font-semibold leading-5 text-dark-900",
     input: [
-      "w-full rounded-md border-[1.5px] border-transparent bg-dark-200 px-4 py-3 text-sm text-dark-900 outline-none transition",
+      `${controlHeight} w-full rounded-md border-[1.5px] border-transparent bg-dark-200 px-4 py-3 text-sm text-dark-900 outline-none transition`,
       fieldFocus,
     ],
     selectTrigger: [
-      "flex w-full items-center justify-between rounded-md border-[1.5px] border-transparent bg-dark-200 px-4 py-3 font-sans text-sm font-normal text-dark-900 outline-none transition-[border-color] duration-200",
+      `${controlHeight} flex w-full items-center justify-between rounded-md border-[1.5px] border-transparent bg-dark-200 px-4 py-3 font-sans text-sm font-normal text-dark-900 outline-none transition-[border-color] duration-200`,
       fieldFocus,
       disabledField,
     ],
     row2: "grid grid-cols-1 gap-6 sm:grid-cols-2",
-    // A code beside its name: the code takes six digits.
+    // The code column fits six digits.
     codeName: "grid grid-cols-1 gap-4 sm:grid-cols-[9rem_minmax(0,1fr)]",
     error: "m-0 text-[12px] text-error",
   },
 })
 
-// Prefixed input group.
-//
-// From ca-phone-*.
-export const prefixField = tv({
+// Prefixed input group, from ca-phone-*.
+const prefixField = tv({
   slots: {
-    wrap: "flex h-11 overflow-hidden rounded-md border-[1.5px] border-transparent bg-dark-200 transition focus-within:border-primary-600 focus-within:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]",
+    wrap: [
+      `${controlHeight} flex overflow-hidden rounded-md border-[1.5px] border-transparent bg-dark-200 transition focus-within:border-primary-600 focus-within:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]`,
+      // The wrap shows the inner disabled state.
+      "has-disabled:cursor-not-allowed has-disabled:bg-[#F7F7F8] has-disabled:opacity-60",
+    ],
     label:
       "flex items-center whitespace-nowrap border-r border-dark-300 px-3 text-sm font-medium text-dark-600",
     input: [
       "min-w-0 flex-1 border-0 bg-transparent px-3 font-sans text-sm text-dark-900 outline-none placeholder:text-dark-500",
-      disabledField,
+      "disabled:cursor-not-allowed",
     ],
   },
 })
 
-// List table parts.
-//
-// Values kept faithful to the legacy .tbl-* classes.
-export const table = tv({
+// List table parts, from legacy .tbl-*.
+const table = tv({
   slots: {
     wrap: "overflow-x-auto rounded-md bg-white",
     headRow: "bg-dark-100",
@@ -174,12 +157,12 @@ export const table = tv({
 })
 
 // List search input.
-export const searchInput = tv({
+const searchInput = tv({
   base: "w-full rounded-md border border-[rgba(204,195,216,0.2)] bg-white py-[13px] pl-12 pr-4 text-sm text-dark-900 outline-none transition placeholder:text-dark-500 focus:border-primary-600",
 })
 
 // Modal form section.
-export const modalForm = tv({
+const modalForm = tv({
   slots: {
     section: "flex flex-col gap-6",
     heading:
@@ -187,11 +170,8 @@ export const modalForm = tv({
   },
 })
 
-// Detail breadcrumb parts.
-//
-// Faithful to qd-*.
-// Long labels truncate, and the trail wraps on a phone.
-export const breadcrumb = tv({
+// Breadcrumb parts, wrapping on a phone.
+const breadcrumb = tv({
   slots: {
     root: "min-w-0 max-w-full",
     list: "m-0 flex min-w-0 list-none flex-wrap items-center gap-x-2 gap-y-1 p-0",
@@ -206,24 +186,21 @@ export const breadcrumb = tv({
   },
 })
 
-// Detail header parts.
-//
-// Stacks below 640px.
-export const detailHeader = tv({
+// Detail header, stacks below 640px.
+const detailHeader = tv({
   slots: {
     root: "flex items-start justify-between gap-4 max-sm:flex-col max-sm:gap-3",
     left: "flex min-w-0 items-start gap-3",
     actions: "flex flex-shrink-0 items-center gap-3 pt-8 max-sm:flex-wrap max-sm:pt-0",
-    title: "text-3xl font-bold leading-9 tracking-tight text-dark-900 [overflow-wrap:anywhere]",
-    metaRow: "mt-2 flex flex-wrap items-center gap-3",
+    title:
+      "text-3xl font-bold leading-9 tracking-tight text-dark-900 [overflow-wrap:anywhere] max-sm:text-2xl max-sm:leading-8",
+    metaRow:
+      "mt-2 -ml-1 flex flex-wrap items-center gap-3 overflow-x-clip pl-1 *:relative *:before:absolute *:before:top-1/2 *:before:-left-1.5 *:before:h-4 *:before:w-px *:before:-translate-y-1/2 *:before:bg-dark-300",
     metaText: "text-sm font-medium text-[#4A4455]",
-    metaSep: "text-base text-dark-300",
   },
 })
 
-// Status bar parts.
-//
-// Faithful to qd-status-*.
+// Status bar parts, from qd-status-*.
 export const statusMenu = tv({
   slots: {
     bar: "flex items-center justify-between rounded-md bg-[#F2F4F6] px-6 py-5 max-sm:flex-col max-sm:items-start max-sm:gap-4 max-sm:*:flex-wrap",
@@ -239,7 +216,7 @@ export const statusMenu = tv({
     ],
   },
   variants: {
-    // inline: under a relative parent; floating: a Base UI positioner
+    // Inline uses relative parent, floating uses positioner.
     placement: { inline: { panel: "absolute left-0 top-[calc(100%+8px)]" }, floating: {} },
   },
   defaultVariants: { placement: "inline" },
@@ -256,7 +233,7 @@ export const dropdown = tv({
     label: "font-[Inter,sans-serif] text-sm leading-5",
   },
   variants: {
-    // inline: under a relative parent; floating: a Base UI positioner
+    // Inline uses relative parent, floating uses positioner.
     placement: {
       inline: { panel: "absolute top-[calc(100%+4px)] right-0 left-0 z-50" },
       floating: {},
@@ -273,10 +250,8 @@ export const dropdown = tv({
   defaultVariants: { placement: "inline", density: "default", active: false },
 })
 
-// Small pill toggle.
-//
-// Used for chart metric tabs and similar.
-export const pillRecipe = tv({
+// Small pill toggle, such as chart tabs.
+const pillRecipe = tv({
   base: [
     "whitespace-nowrap rounded-full border px-3 py-1 text-caption font-medium transition",
     ring,
@@ -311,9 +286,6 @@ export const chipRecipe = tv({
   defaultVariants: { shape: "pill", active: false },
 })
 
-export type ButtonVariants = VariantProps<typeof button>
-export type DropdownVariants = VariantProps<typeof dropdown>
-
 const pg = page()
 const fld = field()
 const pre = prefixField()
@@ -335,7 +307,7 @@ export const ui = {
   // Disabled form control treatment
   disabledField,
 
-  // Layout; one page gap
+  // Layout, one page gap
   pageContent: pg.content(),
   pageHeader: pg.header(),
   pageActions: pg.actions(),
@@ -393,7 +365,6 @@ export const ui = {
   detailTitle: dh.title(),
   metaRow: dh.metaRow(),
   metaText: dh.metaText(),
-  metaSep: dh.metaSep(),
 
   // Status bar
   statusBar: sm.bar(),
@@ -407,12 +378,10 @@ export const ui = {
   dropdownItem: dd.item(),
 }
 
-// Red text remove button.
-// Detaching a file or photo; the confirm dialog carries the weight.
+// Red remove button, the dialog confirms.
 export const btnRemove = `inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium text-[#B91C1C] transition hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-50 ${ui.focusRing}`
 
-// Small inline text action.
-// Beside a link it adds or changes, such as Tambah Link Produk.
+// Small text action beside a link.
 export const linkAction = entityLink({ class: "text-xs font-semibold" })
 
 // Pill toggle classes.

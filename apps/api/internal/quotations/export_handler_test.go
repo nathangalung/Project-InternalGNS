@@ -88,15 +88,15 @@ func TestQuotationExport_PDF_Failures(t *testing.T) {
 	}
 }
 
-func requireXelatex(t *testing.T) {
+func requireLatex(t *testing.T) {
 	t.Helper()
-	if _, err := exec.LookPath("xelatex"); err != nil {
-		t.Skip("xelatex unavailable")
+	if _, err := exec.LookPath("lualatex"); err != nil {
+		t.Skip("lualatex unavailable")
 	}
 }
 
 func TestQuotationExport_PDF_Streams(t *testing.T) {
-	requireXelatex(t)
+	requireLatex(t)
 	_, tx, d := createInTx(t)
 
 	rec := httptest.NewRecorder()
@@ -122,7 +122,7 @@ func (f *failingWriter) Write([]byte) (int, error) { return 0, errors.New("clien
 
 // Dropped connections are only logged.
 func TestQuotationExport_PDF_WriteFailureIsLogged(t *testing.T) {
-	requireXelatex(t)
+	requireLatex(t)
 	_, tx, d := createInTx(t)
 
 	var logs bytes.Buffer
@@ -139,10 +139,7 @@ func TestQuotationExport_PDF_WriteFailureIsLogged(t *testing.T) {
 	assert.Contains(t, logs.String(), "client went away")
 }
 
-// ATTN describes one person.
-// The details are the chosen contact's own, even once it is deactivated;
-// without one, or when it is gone, none are printed, never another
-// person's. The phone carries its country's dial code.
+// ATTN describes only the chosen contact.
 func TestExportHandler_ContactComm(t *testing.T) {
 	ctx, tx, d := createInTx(t)
 	contact := func(name, email, phone, country string, active bool) int64 {
@@ -192,11 +189,9 @@ func TestExportHandler_ContactComm(t *testing.T) {
 	})
 }
 
-// Quotations have their own signer.
-// The quotation prints its signer under the scanned signature; the invoice
-// signer, who signs by hand, never appears on it.
+// Quotations print their own signer.
 func TestQuotationExport_PDF_QuotationSigner(t *testing.T) {
-	requireXelatex(t)
+	requireLatex(t)
 	bin, err := exec.LookPath("pdftotext")
 	if err != nil {
 		t.Skip("pdftotext unavailable")

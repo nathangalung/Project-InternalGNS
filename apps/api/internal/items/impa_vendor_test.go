@@ -17,8 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// uniqueIMPA returns a fresh code.
-// The active-code index is unique, so a literal would collide across runs.
+// uniqueIMPA returns an unused code.
 func uniqueIMPA(t testing.TB) string {
 	return testutil.UniqueIMPA(t)
 }
@@ -71,8 +70,7 @@ func matchRows(t *testing.T, req items.MatchRowsRequest) items.MatchRowsResponse
 	return out
 }
 
-// IMPA codes are normalized.
-// They are upper-cased and trimmed (MD-03).
+// IMPA codes are normalized (MD-03).
 func TestHandler_IMPA_NormalisedOnWrite(t *testing.T) {
 	code := uniqueIMPA(t)
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: ptrS("  " + code + " ")})
@@ -94,13 +92,12 @@ func TestHandler_IMPA_NormalisedOnWrite(t *testing.T) {
 	assert.Nil(t, blank.IMPACode, "a blank code is no code")
 }
 
-// Import matches IMPA case-insensitively.
-// It covers MD-03.
+// Import matches IMPA ignoring case (MD-03).
 func TestHandler_MatchRows_IMPAIgnoresCase(t *testing.T) {
 	code := uniqueIMPA(t)
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: ptrS(code)})
 
-	// A row stored before normalisation must still match.
+	// Pre-normalisation rows must still match.
 	legacyCode := uniqueIMPA(t)
 	legacy := createItem(t, items.CreateItemRequest{Name: uniqueItemName("LEGACY")})
 	_, err := testutil.Pool(t).Exec(context.Background(),
@@ -140,8 +137,7 @@ func requireIMPATaken(t *testing.T, res *http.Response, msg string) {
 	assert.Equal(t, map[string]string{"impaCode": "Kode IMPA ini sudah dipakai produk aktif lain."}, p.Fields, msg)
 }
 
-// One active item per IMPA.
-// It covers MD-04.
+// One active item per IMPA (MD-04).
 func TestHandler_IMPA_DuplicateActiveIsConflict(t *testing.T) {
 	code := uniqueIMPA(t)
 	createItem(t, items.CreateItemRequest{Name: uniqueItemName("OWNER"), IMPACode: ptrS(code)})
@@ -169,8 +165,7 @@ func TestHandler_IMPA_DuplicateActiveIsConflict(t *testing.T) {
 	assert.False(t, retired.IsActive, "an inactive item may keep a code an active one owns")
 }
 
-// Deactivated vendor prices never attach.
-// It covers MD-01.
+// Deactivated vendor prices never attach (MD-01).
 func TestHandler_MatchRows_SkipsDeactivatedVendorPrice(t *testing.T) {
 	code := uniqueIMPA(t)
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("PRICED"), IMPACode: ptrS(code)})
@@ -205,8 +200,7 @@ func TestHandler_MatchRows_SkipsDeactivatedVendorPrice(t *testing.T) {
 	assert.Nil(t, m.CostPrice)
 }
 
-// Linking needs active vendors.
-// It covers MD-11.
+// Linking needs an active vendor (MD-11).
 func TestHandler_AddVendor_RequiresActiveVendor(t *testing.T) {
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("LINK")})
 	cases := []struct {

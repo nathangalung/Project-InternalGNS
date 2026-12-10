@@ -20,9 +20,6 @@ import (
 )
 
 // Client IP trusts only the proxy.
-// Earlier X-Forwarded-For entries come from the client, and a public peer is
-// not Traefik, so trusting either would let anyone dodge the login limit by
-// inventing an address.
 func TestClientIP(t *testing.T) {
 	const traefik = "10.0.1.5:40000"
 	cases := []struct {
@@ -40,7 +37,7 @@ func TestClientIP(t *testing.T) {
 		{name: "loopback peer is trusted", peer: "127.0.0.1:5555", xff: []string{"203.0.113.7"}, want: "203.0.113.7"},
 		{name: "v4-mapped private peer is trusted", peer: "[::ffff:172.18.0.3]:80", xff: []string{"203.0.113.7"}, want: "203.0.113.7"},
 		{name: "proxied without header keeps the peer", peer: traefik, want: "10.0.1.5"},
-		// chi skips empty entries; Traefik always appends a non-empty client.
+		// Traefik always appends a non-empty client.
 		{name: "proxied empty entries skipped", peer: traefik, xff: []string{"203.0.113.7, , "}, want: "203.0.113.7"},
 		{name: "proxied blank header keeps the peer", peer: traefik, xff: []string{" , "}, want: "10.0.1.5"},
 		{name: "proxied garbage last hop keeps the peer", peer: traefik, xff: []string{"1.1.1.1, not-an-ip"}, want: "10.0.1.5"},
@@ -86,9 +83,7 @@ func (c *levelCapture) Handle(_ context.Context, r slog.Record) error {
 	return nil
 }
 
-// Access log level follows status.
-// Only a real server fault is an ERROR: a 503 is backpressure and a 4xx is
-// the caller's, so neither may page the 5xx alert.
+// Only real server faults log as ERROR.
 func TestAccessLog_LevelByStatus(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -120,8 +115,7 @@ func TestAccessLog_LevelByStatus(t *testing.T) {
 	}
 }
 
-// JSON bodies are capped.
-// Reads are never wrapped, since they carry no body worth limiting.
+// JSON bodies are capped, reads are not.
 func TestBodyLimit(t *testing.T) {
 	const limit = 16
 	cases := []struct {
@@ -163,7 +157,6 @@ func TestBodyLimit(t *testing.T) {
 }
 
 // Readiness needs the database.
-// An orchestrator stops routing to an instance whose Postgres is gone.
 func TestRouter_ReadyzWithoutDatabase(t *testing.T) {
 	r := NewRouter(Config{JWTSecret: "readyz-down-secret"}, nil, testutil.Store(t), nil)
 	rec := httptest.NewRecorder()

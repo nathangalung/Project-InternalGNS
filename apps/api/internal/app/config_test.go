@@ -11,7 +11,6 @@ import (
 )
 
 // testSecret passes the length guard.
-// It is a 40-byte placeholder, not a real key.
 var testSecret = strings.Repeat("x", 40)
 
 func TestLoadConfig_HappyPath(t *testing.T) {
@@ -122,8 +121,7 @@ func TestLoadConfig_ProductionRejectsWeakDefaults(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	// The shipped JWT_SECRET is 33 chars, so it clears the length check while
-	// being published in the repo. Anyone could forge a superadmin token.
+	// The shipped secret clears the length check.
 	t.Run("shipped placeholder jwt secret", func(t *testing.T) {
 		base()
 		t.Setenv("JWT_SECRET", "generate_with_openssl_rand_hex_32")
@@ -141,7 +139,7 @@ func TestLoadConfig_ProductionRejectsWeakDefaults(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	// A client would be asked to transfer money into a dash.
+	// A dash is no bank account.
 	t.Run("default bank account number", func(t *testing.T) {
 		base()
 		t.Setenv("SUPERADMIN_PASSWORD", "a-real-password")
@@ -170,8 +168,6 @@ func TestLoadConfig_ProductionRejectsWeakDefaults(t *testing.T) {
 }
 
 // Production rejects committed dev secrets.
-// compose.dev.yml is committed, so the secrets it sets are public. A
-// production boot must refuse them however well-formed they look.
 func TestConfig_ProductionRejectsCommittedDevSecrets(t *testing.T) {
 	const devJWT = "local_dev_only_jwt_signing_key_0123456789abcdef"
 	const devPassword = "AdminGNS123!"
@@ -214,9 +210,7 @@ func TestConfig_ProductionRejectsCommittedDevSecrets(t *testing.T) {
 	}
 }
 
-// Development accepts committed dev secrets.
-// compose.dev.yml sets them, so rejecting them everywhere would stop
-// `make dev` booting.
+// Development accepts them, make dev needs them.
 func TestConfig_DevelopmentAcceptsCommittedDevSecrets(t *testing.T) {
 	c := Config{
 		Env:                "development",
@@ -229,10 +223,6 @@ func TestConfig_DevelopmentAcceptsCommittedDevSecrets(t *testing.T) {
 }
 
 // Unknown ENV fails closed.
-// Every production check keys on ENV == "production", so a near miss such
-// as "prod" or "Production" used to boot with all of them skipped: the dev
-// secrets, a wildcard CORS origin and a "-" bank account all passed. An
-// unrecognised ENV now refuses to boot instead of failing open.
 func TestConfig_UnknownEnvFailsClosed(t *testing.T) {
 	cases := []struct {
 		env     string
@@ -270,9 +260,6 @@ func TestConfig_UnknownEnvFailsClosed(t *testing.T) {
 }
 
 // .env fills gaps, never overrides.
-// Compose and the orchestrator set the real values in the environment; a
-// stray .env left in the working directory must not replace them, and one
-// that cannot be read is a boot error rather than silently skipped.
 func TestLoadConfig_DotEnv(t *testing.T) {
 	t.Run("fills unset values and keeps set ones", func(t *testing.T) {
 		dir := t.TempDir()
@@ -280,7 +267,7 @@ func TestLoadConfig_DotEnv(t *testing.T) {
 			"DATABASE_URL=postgres://from-file\nJWT_SECRET="+testSecret+"\nHTTP_ADDR=:7777\n"), 0o600))
 		t.Chdir(dir)
 		t.Setenv("HTTP_ADDR", ":8888")
-		// Unset, so only the file can supply them.
+		// Unset, so only the file supplies them.
 		unsetForTest(t, "DATABASE_URL")
 		unsetForTest(t, "JWT_SECRET")
 
@@ -338,9 +325,6 @@ func TestConfig_ProductionRefusesPlaceholderSigner(t *testing.T) {
 }
 
 // CORS origins fail closed.
-// The API sends credentials to every listed origin, so an empty list or a
-// wildcard (both of which go-chi/cors reads as "any origin") refuses to boot
-// in every environment, and so does an entry no browser would ever send.
 func TestConfig_CORSOrigins(t *testing.T) {
 	cases := []struct {
 		name    string

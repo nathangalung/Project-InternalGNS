@@ -7,7 +7,7 @@ import { datesLocked } from "./helpers"
 // One row of the Unduh Invoice dialog.
 export type DescriptionRow = {
   lineId: number
-  // As the PDF prints it, IMPA code first
+  // As printed, IMPA code first.
   name: string
   qty: string
   unit: string
@@ -20,24 +20,25 @@ export const DESCRIPTION_CONFLICT_MESSAGE =
 
 const SAVE_FAILED = "Gagal menyimpan deskripsi invoice."
 
-// Every printed line and its text.
-//
-// A saved description wins, an empty one included. Until one is saved the
-// row starts with the line's destination, which the PDF prints by default.
+// A saved description wins, even empty.
 export function descriptionRows(items: InvoiceItemRow[] | undefined): DescriptionRow[] {
   return (items ?? []).map((it) => ({
     lineId: it.id,
     name: it.itemCode ? `${it.itemCode} - ${it.itemName}` : it.itemName,
     qty: formatNumber(it.qty),
     unit: it.unitCode ?? "",
-    description: it.description ?? it.shipDestination ?? "",
+    description: it.description ?? defaultDescription(it),
   }))
 }
 
-// Descriptions to save, if any changed.
-//
-// Once one row changed, every row is sent, so a reprint prints exactly what
-// the dialog showed. A cleared row goes as empty and prints nothing.
+// Mirrors lineDescription in invoices/export.go.
+function defaultDescription(it: InvoiceItemRow): string {
+  const dest = it.shipDestination ?? ""
+  // The shipping name already prints it.
+  return it.itemName.includes(dest) ? "" : dest
+}
+
+// Any change sends every row.
 export function descriptionChanges(
   rows: DescriptionRow[],
   typed: string[],
@@ -47,7 +48,7 @@ export function descriptionChanges(
   return rows.map((r, i) => ({ lineId: r.lineId, description: next[i] }))
 }
 
-// Paid and cancelled invoices print as filed, like their dates.
+// Filed invoices print as filed.
 export function descriptionsEditable(status: InvoiceBackendStatus): boolean {
   return !datesLocked(status)
 }
@@ -55,10 +56,7 @@ export function descriptionsEditable(status: InvoiceBackendStatus): boolean {
 // Field key of a row's description.
 export const descriptionField = (i: number) => `lines[${i}].description`
 
-// A refused save, for the dialog.
-//
-// A text too long sits on its row. A stale version says the invoice changed,
-// and a filed invoice keeps the server's own reason.
+// Map a refused save to rows.
 export function descriptionErrors(err: unknown, count: number): FormErrors<string> {
   const keys = Array.from({ length: count }, (_, i) => descriptionField(i))
   const split = formErrors(err, keys, SAVE_FAILED)

@@ -19,10 +19,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Clients routes over any executor.
-//
-// Storage is a bare client: presigning only builds the proxy path, so the
-// logo routes run without MinIO.
+// Bare storage client, logo routes skip MinIO.
 func mountedSrv(t *testing.T, exec db.Executor) *httptest.Server {
 	t.Helper()
 	r := chi.NewRouter()

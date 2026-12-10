@@ -20,8 +20,7 @@ type sisterCompany struct {
 	id, contact int64
 }
 
-// sisterOfHolding adds a complete client.
-// It passes the PO gate, so delivery can bill it.
+// sisterOfHolding adds a gate-ready client.
 func (s *scenarioState) sisterOfHolding() error {
 	ctx := context.Background()
 	pool := testutil.Pool(s.t)

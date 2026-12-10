@@ -26,8 +26,7 @@ func unpricedLine() quotations.CreateItem {
 	return it
 }
 
-// guardDraft is a head's draft.
-// Its first line carries a harga jual, its second waits for one.
+// guardDraft has one priced, one unpriced line.
 func guardDraft(t *testing.T, srv *httptest.Server) (id, priced, unpriced int64) {
 	t.Helper()
 	req := sampleCreate()
@@ -59,8 +58,7 @@ func lineState(t *testing.T, srv *httptest.Server, id, lineID int64) (bool, stri
 	return false, ""
 }
 
-// markLine changes availability over HTTP.
-// "offer" is the Tidak Ditawarkan toggle, "save" the claimed line save.
+// markLine changes line availability over HTTP.
 func markLine(t *testing.T, srv *httptest.Server, via, role string, id, lineID int64, available bool) *http.Response {
 	t.Helper()
 	base := "/quotations/" + strconv.FormatInt(id, 10)
@@ -78,10 +76,7 @@ func markLine(t *testing.T, srv *httptest.Server, via, role string, id, lineID i
 	return doJSONWithHeaders(t, srv, http.MethodPut, line, item, asRole(role))
 }
 
-// A priced line stays on offer for input.
-// Operational input sets no selling figure, and Tidak Ditawarkan stores
-// harga jual 0, so it may mark only a line no head has priced. Heads mark
-// any line, and nothing changes on a line it may mark.
+// Input cannot unoffer a priced line.
 func TestHandler_InputNoOfferGuard(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	cases := []struct {
@@ -126,7 +121,6 @@ func TestHandler_InputNoOfferGuard(t *testing.T) {
 }
 
 // Input restores a no-offer line.
-// Back on offer it stays at harga jual 0, so no selling figure changes.
 func TestHandler_InputRestoresNoOffer(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	for _, via := range []string{"offer", "save"} {
@@ -147,8 +141,6 @@ func TestHandler_InputRestoresNoOffer(t *testing.T) {
 }
 
 // Input's new lines may start unoffered.
-// They carry no harga jual yet, on a new draft or added to one. The full
-// draft save stays the heads' own.
 func TestHandler_InputNewNoOfferLines(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	in := asRole(roles.OperationalInput)
@@ -186,11 +178,10 @@ func TestHandler_InputNewNoOfferLines(t *testing.T) {
 }
 
 // A sent quotation keeps its draft rule.
-// The guard reads only drafts, so input hears why nothing changes.
 func TestHandler_InputNoOfferOnSent(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	id, _ := liveDraftOver(t, srv)
-	res := doJSON(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil)
+	res := doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id))
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 	var line int64
@@ -209,8 +200,6 @@ func TestHandler_InputNoOfferOnSent(t *testing.T) {
 }
 
 // Guarded saves surface their failures.
-// Each runs in its own transaction: no transaction, a failed begin and a
-// failed locked read all refuse the save.
 func TestRepo_NoOfferGuardFaults(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -242,9 +231,6 @@ func TestRepo_NoOfferGuardFaults(t *testing.T) {
 }
 
 // The guard waits for a head's price.
-// A head pricing the line holds the quotation row; the input toggle reads
-// under the same lock, so it sees the price and refuses instead of storing
-// harga jual 0 over it.
 func TestRepo_NoOfferGuardWaitsForHead(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()

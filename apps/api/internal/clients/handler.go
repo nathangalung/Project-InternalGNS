@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
@@ -29,10 +27,9 @@ func NewHandler(repo *Repo) *Handler {
 }
 
 // List handles GET /clients.
-// It applies filters, sort and pagination.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	if key := badQueryParam(q); key != "" {
+	if key := httpx.BadQueryParam(q); key != "" {
 		httperr.Render(w, httperr.BadRequest("invalid text in query parameter "+key))
 		return
 	}
@@ -79,9 +76,8 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 // Get handles GET /clients/{id}
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -141,9 +137,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 // Update handles PUT /clients/{id}
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -195,9 +190,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, c)
 }
 
-// updateCountry is the country saved.
-// clients.update keeps the stored country when the body sends none, so the
-// NPWP is judged against that one; ok is false once a problem is written.
+// updateCountry resolves the country NPWP checks.
 func (h *Handler) updateCountry(w http.ResponseWriter, r *http.Request, id int64, req UpdateClientRequest) (string, bool) {
 	if req.CountryCode != "" || req.NPWP == nil || strings.TrimSpace(*req.NPWP) == "" {
 		return req.CountryCode, true
@@ -226,7 +219,7 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 
 // Search handles GET /clients/search?q=&minScore=&limit=
 func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
-	if key := badQueryParam(r.URL.Query()); key != "" {
+	if key := httpx.BadQueryParam(r.URL.Query()); key != "" {
 		httperr.Render(w, httperr.BadRequest("invalid text in query parameter "+key))
 		return
 	}
@@ -255,9 +248,8 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 
 // ListContacts handles GET /clients/{id}/contacts
 func (h *Handler) ListContacts(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -275,9 +267,8 @@ func (h *Handler) ListContacts(w http.ResponseWriter, r *http.Request) {
 
 // CreateContact handles POST /clients/{id}/contacts
 func (h *Handler) CreateContact(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -296,7 +287,7 @@ func (h *Handler) CreateContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !reachable(req.Email, req.Phone) {
-		// A missing client is a 404 before the reach rule.
+		// Missing client is 404 before reach.
 		if err := h.requireClient(r.Context(), id); err != nil {
 			renderClientErr(w, r, err)
 			return
@@ -314,17 +305,14 @@ func (h *Handler) CreateContact(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, c)
 }
 
-// UpdateContact edits a contact.
-// It serves PATCH /clients/{id}/contacts/{cid}.
+// UpdateContact serves PATCH /clients/{id}/contacts/{cid}.
 func (h *Handler) UpdateContact(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
-	cid, err := strconv.ParseInt(chi.URLParam(r, "contactId"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid contact id"))
+	cid, ok := httpx.PathID(w, r, "contactId", "invalid contact id")
+	if !ok {
 		return
 	}
 
@@ -338,13 +326,12 @@ func (h *Handler) UpdateContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	trimText(req.Email.Value)
-	// An absent email key is kept, so only a sent one is checked.
+	// Only a sent email is checked.
 	if fields := contactFields(req.Phone, req.Email.Value); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
-	// A missing or deleted contact is a 404 before the reach rule, and an
-	// absent email keeps the stored one, which still reaches the contact.
+	// Missing contact is 404 before reach.
 	stored, err := h.repo.GetContact(r.Context(), id, cid)
 	if errors.Is(err, ErrNotFound) || (err == nil && !stored.IsActive) {
 		httperr.Render(w, httperr.NotFound("contact not found"))
@@ -378,14 +365,12 @@ func (h *Handler) UpdateContact(w http.ResponseWriter, r *http.Request) {
 
 // DeleteContact soft-deletes a contact.
 func (h *Handler) DeleteContact(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
-	cid, err := strconv.ParseInt(chi.URLParam(r, "contactId"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid contact id"))
+	cid, ok := httpx.PathID(w, r, "contactId", "invalid contact id")
+	if !ok {
 		return
 	}
 	if err := h.repo.DeactivateContact(r.Context(), id, cid, deps.CurrentUserID(r.Context())); err != nil {
@@ -399,13 +384,10 @@ func (h *Handler) DeleteContact(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Delete removes an unused client.
-// It serves DELETE /clients/{id}. A client a document uses is a 409
-// in_use naming where, and the logo object is left to cmd/orphan-blobs.
+// Delete removes an unused client, else 409.
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	name, usage, err := h.repo.Delete(r.Context(), id)
@@ -420,14 +402,13 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	// The row is gone, so the log keeps who and what.
+	// Row is gone, so log who.
 	slog.InfoContext(r.Context(), "permanent delete", "user_id", deps.CurrentUserID(r.Context()),
 		"entity", "client", "id", id, "name", name)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// requireClient checks the parent exists.
-// It runs before a sub-collection read.
+// requireClient checks the parent client exists.
 func (h *Handler) requireClient(ctx context.Context, id int64) error {
 	_, err := h.repo.GetByID(ctx, id)
 	if err != nil {
@@ -436,8 +417,7 @@ func (h *Handler) requireClient(ctx context.Context, id int64) error {
 	return nil
 }
 
-// msgEmailTaken sits on email.
-// The unique index is per client, so the owner is another contact of it.
+// msgEmailTaken names another contact of this client.
 const msgEmailTaken = "Email ini sudah dipakai narahubung lain di klien ini."
 
 // renderContactErr maps save failures.
@@ -458,12 +438,10 @@ func renderClientErr(w http.ResponseWriter, r *http.Request, err error) {
 	httperr.RenderDBErrCtx(r.Context(), w, err)
 }
 
-// RecentQuotations lists the client's newest quotations.
-// GET /clients/{id}/quotations; the newest RecentQuotationCount.
+// RecentQuotations serves GET /clients/{id}/quotations.
 func (h *Handler) RecentQuotations(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	if err := h.requireClient(r.Context(), id); err != nil {

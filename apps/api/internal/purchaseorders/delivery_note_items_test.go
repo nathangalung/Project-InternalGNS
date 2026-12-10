@@ -27,8 +27,6 @@ func withNote(it PurchaseOrderItem, note string) PurchaseOrderItem {
 }
 
 // Where the goods go.
-// The shipping line's address, else the one place every addressed product
-// line names, else the client's own address.
 func TestDeliveryNoteAddress(t *testing.T) {
 	priok, priokTyped, cakung, blank := "Pelabuhan Tanjung Priok, Jakarta Utara", " pelabuhan tanjung priok ,\nJakarta Utara ", "Gudang Cakung", "  "
 	const client = "Jl. Rasuna Said Kav. C5, Jakarta"
@@ -56,7 +54,6 @@ func TestDeliveryNoteAddress(t *testing.T) {
 }
 
 // The note a line starts with.
-// Only a product line whose own destination is not the header Address.
 func TestDefaultNote(t *testing.T) {
 	priok, priokTyped, cakung, blank := "Pelabuhan Tanjung Priok, Jakarta Utara", "PELABUHAN TANJUNG PRIOK,Jakarta Utara", "Gudang  Cakung,\nBlok C7", " "
 	tests := []struct {
@@ -81,9 +78,6 @@ func TestDefaultNote(t *testing.T) {
 }
 
 // Goods only, without gaps (PO-12).
-// The shipping charge is billed on the invoice but is not something the
-// driver hands over, so it must not print as a delivered line. A row prints
-// its stored note, or its default until one is saved.
 func TestDeliveryNoteItems(t *testing.T) {
 	pcs, box := "PCS", "BOX"
 	priok, hold := "Pelabuhan Tanjung Priok", "Gudang 50%"
@@ -170,8 +164,7 @@ func TestDeliveryNoteItems(t *testing.T) {
 	}
 }
 
-// Defaults ride on the items read.
-// Product lines only; the shipping line and stored notes are left as read.
+// Defaults ride on product lines only.
 func TestWithNoteDefaults(t *testing.T) {
 	priok, hold := "Pelabuhan Tanjung Priok", "Gudang Cakung"
 	items := []PurchaseOrderItem{

@@ -26,8 +26,6 @@ func deliveryNoteOf(t *testing.T, ctx context.Context, tx pgx.Tx, poID int64) st
 }
 
 // Invoice takes its delivery note's number.
-// DN-00071/GNS/X/2026 bills as INV-00071/GNS/X/2026, and every Pengganti
-// keeps that number with Rev.n.
 func TestRepo_InvoiceNumberFollowsDeliveryNote(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID, invID := deliveredPOWithInvoice(t, tx)
@@ -54,9 +52,7 @@ func TestRepo_InvoiceNumberFollowsDeliveryNote(t *testing.T) {
 	assert.Equal(t, dn, deliveryNoteOf(t, ctx, tx, poID))
 }
 
-// Older note format draws a fresh number.
-// A PO imported with a note from before the current format bills under a
-// number from the DN counter, so no later note can carry the same one.
+// Older notes bill from the DN counter.
 func TestRepo_InvoiceNumberForOlderNote(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qid, poID := uploadedPO(t, tx, oneLineQuotation())
@@ -65,9 +61,9 @@ func TestRepo_InvoiceNumberForOlderNote(t *testing.T) {
 	require.NoError(t, err)
 
 	porepo := purchaseorders.NewRepo(tx, testutil.Store(t))
-	require.NoError(t, porepo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, porepo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
-	inv, err := invoices.NewRepo(tx, testutil.Store(t)).GetByQuotation(ctx, qid)
+	require.NoError(t, porepo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, porepo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
+	inv, err := invoices.NewRepo(tx, testutil.Store(t)).GetDetailByQuotation(ctx, qid)
 	require.NoError(t, err)
 
 	assert.Equal(t, older, deliveryNoteOf(t, ctx, tx, poID), "a stamped note keeps its number")
@@ -82,7 +78,6 @@ func TestRepo_InvoiceNumberForOlderNote(t *testing.T) {
 }
 
 // A PO without a note is refused.
-// Both callers stamp the note first, so this guards the function itself.
 func TestFnCreateInvoice_RefusesPOWithoutNote(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := uploadedPO(t, tx, oneLineQuotation())

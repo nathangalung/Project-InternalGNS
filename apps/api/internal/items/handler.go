@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
@@ -23,10 +22,7 @@ type Handler struct {
 	repo *Repo
 }
 
-// searchLayerCap bounds one layer read.
-// It sits above the catalog size (about 3.1k items, 2.5k vendor offers and
-// 3.1k request matches), so the merged total is exact; a layer that reaches
-// it is logged.
+// searchLayerCap sits above catalog size, logged.
 const searchLayerCap = 5000
 
 // msgIMPATaken sits on impaCode.
@@ -36,9 +32,7 @@ func NewHandler(repo *Repo) *Handler {
 	return &Handler{repo: repo}
 }
 
-// renderSaveErr maps save failures.
-// A taken IMPA code names its active holder, never self, the item being
-// saved (0 on create). A failed holder read still sends the refusal.
+// renderSaveErr names the code holder, never self.
 func (h *Handler) renderSaveErr(w http.ResponseWriter, r *http.Request, err error, code *string, self int64) {
 	if !errors.Is(err, ErrIMPATaken) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
@@ -56,10 +50,7 @@ func (h *Handler) renderSaveErr(w http.ResponseWriter, r *http.Request, err erro
 	httperr.RenderAs(w, p.Status, p)
 }
 
-// moveMarkedCode fills an empty code.
-// Only into an empty code field and only a code no other active product
-// holds, as 00113 did for stored names; the database then drops it from
-// the name. A held code stays where it was typed.
+// moveMarkedCode moves a free marked code.
 func (h *Handler) moveMarkedCode(ctx context.Context, name string, code **string, self int64) error {
 	if *code != nil {
 		return nil
@@ -90,7 +81,7 @@ func deref(s *string) string {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	limit, offset := paginate.Parse(r)
 	q := r.URL.Query()
-	if key := badQueryParam(q); key != "" {
+	if key := httpx.BadQueryParam(q); key != "" {
 		httperr.Render(w, httperr.BadRequest("invalid text in query parameter "+key))
 		return
 	}
@@ -127,9 +118,8 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	item, err := h.repo.GetByID(r.Context(), id)
@@ -173,9 +163,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -210,13 +199,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, item)
 }
 
-// Rename renames a product.
-// POST /items/{id}/rename. Every other field stays as stored. Documents
-// past draft keep their own copy of the name, so only drafts follow.
+// Rename changes the name, filed documents don't.
 func (h *Handler) Rename(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	var req RenameItemRequest
@@ -240,9 +226,8 @@ func (h *Handler) Rename(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) AddVendor(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -254,7 +239,7 @@ func (h *Handler) AddVendor(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"vendorId": "required"}))
 		return
 	}
-	// A blank cost is stored as zero, so only a typed one is screened.
+	// Blank cost stores zero, typed is screened.
 	if req.CostPrice != nil && strings.TrimSpace(*req.CostPrice) != "" {
 		if msg := validate.NonNegative("Harga beli", *req.CostPrice); msg != "" {
 			httperr.Render(w, httperr.Unprocessable(map[string]string{"costPrice": msg}))
@@ -262,7 +247,7 @@ func (h *Handler) AddVendor(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// A product link renders as a link, so only http or https is stored.
+	// Only http or https links are stored.
 	if req.ProductURL.Value != nil {
 		trimmed := strings.TrimSpace(*req.ProductURL.Value)
 		req.ProductURL.Value = &trimmed
@@ -293,11 +278,9 @@ func (h *Handler) AddVendor(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, row)
 }
 
-// SearchAdvanced merges three search layers.
-// They are item name, vendor offer and request history.
-// Tier weight: ITEM_AUTO > VENDOR_OFFER > ITEM_SUGGESTED > REQUEST_HISTORY > ITEM_FUZZY.
+// SearchAdvanced merges item, offer, history layers.
 func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
-	if key := badQueryParam(r.URL.Query()); key != "" {
+	if key := httpx.BadQueryParam(r.URL.Query()); key != "" {
 		httperr.Render(w, httperr.BadRequest("invalid text in query parameter "+key))
 		return
 	}
@@ -328,17 +311,14 @@ func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
 	var offers []VendorOfferHit
 	var requests []RequestHistoryHit
 
-	// Every layer is read whole: paging needs the full merged set, and a
-	// window per layer would cut the vendor-offer layer by item id, not score.
+	// Read layers whole, paging needs everything.
 	eg, egCtx := errgroup.WithContext(ctx)
 	eg.Go(func() error {
 		var err error
 		items, err = h.repo.SearchCatalog(egCtx, q, minScore, searchLayerCap, onlyActive)
 		return err
 	})
-	// An IMPA code names its holder, which only the catalog layer reads: a
-	// vendor SKU or an old request text holding the same digits is
-	// another product.
+	// A code query reads only the catalog.
 	if code, _ := validate.IMPA(q); code == "" {
 		eg.Go(func() error {
 			var err error
@@ -360,8 +340,7 @@ func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
 			"cap", searchLayerCap, "items", len(items), "offers", len(offers), "requests", len(requests))
 	}
 
-	// Read the real flag and catalog identity per candidate; the vendor-offer
-	// and request-history layers carry no item name.
+	// Load real flag and identity per candidate.
 	meta, err := h.repo.ItemMetaByIDs(ctx, candidateItemIDs(items, offers, requests))
 	if err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
@@ -373,24 +352,19 @@ func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
-// MaxMatchRows bounds one match batch.
-// The whole import holds one transaction and one pool connection, so an
-// unbounded batch would hold them indefinitely. POST /quotations/rfq holds
-// an upload to the same cap, since the wizard matches it in one call.
+// MaxMatchRows bounds one transaction-holding batch.
 const MaxMatchRows = 500
 
 // msgMinScoreRange refuses a useless threshold.
 const msgMinScoreRange = "Skor minimal harus di atas 0 dan paling tinggi 1."
 
-// MatchRows batch-matches imported xlsx rows.
-// A row with an IMPA code matches only that code; else its name.
-// No-match rows return Matched=nil so FE keeps row empty.
+// MatchRows matches xlsx rows, code before name.
 func (h *Handler) MatchRows(w http.ResponseWriter, r *http.Request) {
 	var req MatchRowsRequest
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
 	}
-	// Above 1 nothing matches, so autoCreate would duplicate the catalog.
+	// Above 1, autoCreate would duplicate everything.
 	minScore := float32(0.5)
 	if req.MinScore != nil {
 		minScore = *req.MinScore
@@ -409,7 +383,7 @@ func (h *Handler) MatchRows(w http.ResponseWriter, r *http.Request) {
 		}))
 		return
 	}
-	// A typed code that is no IMPA code would create a product without it.
+	// A bad code would create codeless products.
 	f := validate.Fields{}
 	for i, row := range req.Rows {
 		if _, msg := validate.IMPA(row.IMPACode); msg != "" {
@@ -431,9 +405,8 @@ func (h *Handler) MatchRows(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListVendorsForItem(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	if err := h.requireItem(r.Context(), id); err != nil {
@@ -452,9 +425,8 @@ func (h *Handler) ListVendorsForItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) PriceHistory(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	limit := paginate.ParseLimit(r, 5)
@@ -471,8 +443,7 @@ func (h *Handler) PriceHistory(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, history)
 }
 
-// requireItem checks the parent exists.
-// It runs before a sub-collection read.
+// requireItem checks the parent item exists.
 func (h *Handler) requireItem(ctx context.Context, id int64) error {
 	_, err := h.repo.GetByID(ctx, id)
 	if err != nil {
@@ -490,13 +461,10 @@ func renderItemErr(w http.ResponseWriter, r *http.Request, err error) {
 	httperr.RenderDBErrCtx(r.Context(), w, err)
 }
 
-// maxRecommendIDs caps one request.
-// It matches the RFQ import's row cap, so one import is one call.
+// maxRecommendIDs matches the RFQ import cap.
 const maxRecommendIDs = 500
 
-// Recommendations returns line defaults.
-// GET /items/recommendations?itemIds=1,2&clientId=3. clientId is optional;
-// without it no client's own history is preferred.
+// Recommendations serves GET /items/recommendations.
 func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	ids, ok := parseIDList(q.Get("itemIds"))
@@ -526,8 +494,7 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, recs)
 }
 
-// parseIDList reads comma-separated ids.
-// Every entry must be a positive integer; duplicates are kept once.
+// parseIDList reads distinct positive comma-separated ids.
 func parseIDList(raw string) ([]int64, bool) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, true
@@ -548,12 +515,10 @@ func parseIDList(raw string) ([]int64, bool) {
 	return out, true
 }
 
-// RecentQuotations lists the product's newest quotations.
-// GET /items/{id}/quotations; the newest RecentQuotationCount lines.
+// RecentQuotations serves GET /items/{id}/quotations.
 func (h *Handler) RecentQuotations(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	if err := h.requireItem(r.Context(), id); err != nil {

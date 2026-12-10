@@ -2,8 +2,6 @@ import { api, deactivate, uniqueImpa } from "./support/sales"
 import { expect, test } from "./support/seed"
 
 // Katalog Produk flows.
-//
-// Create, link a vendor, filters and the read-only finance view.
 
 type ItemVendor = {
   vendorId: number
@@ -52,7 +50,7 @@ test("Tambah Vendor searches the server for active vendors and links one", async
   await page.getByRole("button", { name: "Tambah Vendor" }).click()
   const modal = page.getByRole("dialog", { name: "Tambah Vendor Terkait" })
   const add = modal.getByRole("button", { name: "Tambahkan" })
-  // MD-02: the picker asks the server, so any active vendor is reachable.
+  // MD-02: picker searches the server.
   const searched = page.waitForResponse(
     (r) => r.url().includes("/vendors?") && r.url().includes(`q=${seed.prefix}`),
   )
@@ -164,7 +162,7 @@ test("Tambah Produk shows a taken IMPA code on its field", async ({ page, seed }
     "href",
     `/products/${taken.id}`,
   )
-  // Picking it belongs to a document line, not the catalog.
+  // Picking belongs to document lines only.
   await expect(modal.getByRole("button", { name: "Pakai Produk Ini" })).toHaveCount(0)
   await expect(modal.getByRole("alert")).toHaveCount(0)
   await modal.getByRole("button", { name: "Batal" }).click()
@@ -205,8 +203,7 @@ test("a deactivated product is found by name under the Nonaktif filter", async (
   await filter.getByRole("button", { name: "Terapkan" }).click()
   await page.getByPlaceholder("Cari kode IMPA, nama, kategori produk...").fill(dropped.name)
   const row = page.getByRole("row", { name: new RegExp(dropped.name) })
-  // The tier badge exists only on a search hit, so a plain Nonaktif list
-  // row cannot satisfy this on its own.
+  // Badge only shows on search hits.
   await expect(row).toContainText("EXACT")
   await expect(row).toContainText("NONAKTIF")
   await expect(page.getByRole("link", { name: kept.name, exact: true })).toHaveCount(0)

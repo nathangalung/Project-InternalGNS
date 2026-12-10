@@ -1,6 +1,7 @@
 package invoices_test
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"testing"
@@ -14,8 +15,6 @@ import (
 )
 
 // Repo failures surface as errors.
-// CountingExec lets the first calls through, so the failure lands on the
-// query named in the case.
 func TestRepo_FailuresSurface(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)
@@ -50,8 +49,6 @@ func TestRepo_FailuresSurface(t *testing.T) {
 				_, err := r.UpdateDates(ctx, invID, invoices.UpdateDatesRequest{}, seedUserID, &stale)
 				return err
 			}},
-		{name: "replacement", exec: failAfter(0), want: testutil.ErrFake,
-			run: func(r *invoices.Repo) error { _, err := r.Replace(ctx, invID, seedUserID); return err }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,7 +67,6 @@ func TestRepo_UnknownInvoice(t *testing.T) {
 		name string
 		run  func() error
 	}{
-		{"by quotation", func() error { _, err := r.GetByQuotation(ctx, missing); return err }},
 		{"detail by quotation", func() error { _, err := r.GetDetailByQuotation(ctx, missing); return err }},
 		{"confirm Terlambat", func() error {
 			return r.ChangeStatus(ctx, missing, invoices.ChangeStatusRequest{Status: invoices.StatusOverdue}, seedUserID)
@@ -133,8 +129,6 @@ func TestHandler_Replace_BadTarget(t *testing.T) {
 }
 
 // Broken streams surface as errors.
-// A result stream that fails after the query started, as a dropped
-// connection does, must reach the caller as an error.
 func TestRepo_BrokenStreams(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)
@@ -162,4 +156,24 @@ func TestRepo_BrokenStreams(t *testing.T) {
 			assert.ErrorIs(t, tc.run(), testutil.ErrFake)
 		})
 	}
+}
+
+// Pengganti failures surface, step by step.
+func TestRepo_ReplaceFailuresSurface(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	_, _, invID := deliveredPOWithInvoice(t, tx)
+	store := testutil.Store(t)
+	require.NoError(t, invoices.NewRepo(tx, store).ChangeStatus(ctx, invID, move(invoices.StatusCancelled), seedUserID))
+	replace := func(exec db.Executor) error {
+		_, err := invoices.NewRepo(exec, store).Replace(ctx, invID, seedUserID)
+		return err
+	}
+
+	// Invoice lock, PO lock, three gate reads, then the function.
+	for _, failAt := range []int{1, 2, 6} {
+		t.Run(fmt.Sprintf("statement %d", failAt), func(t *testing.T) {
+			assert.ErrorIs(t, replace(testutil.FailAtTx{Inner: tx, FailAt: failAt}), testutil.ErrFake)
+		})
+	}
+	assert.ErrorContains(t, replace(&testutil.CountingExec{Inner: tx}), "cannot begin")
 }

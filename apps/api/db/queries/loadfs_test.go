@@ -23,8 +23,6 @@ func (unreadableFS) ReadDir(string) ([]fs.DirEntry, error) {
 }
 
 // Broken sources fail the boot.
-// Each failure must stop Load with no store, naming the file at fault, so
-// the API never starts on a partial query set.
 func TestLoad_SourceFailuresFailTheBoot(t *testing.T) {
 	cases := []struct {
 		name    string

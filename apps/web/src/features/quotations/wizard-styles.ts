@@ -1,10 +1,7 @@
 import { timeline } from "@/components/shared/HistoryTimeline"
 import { ui } from "@/lib/ui"
 
-// Quotation wizard class strings.
-//
-// Tailwind ports of the legacy qe-*/qep-* classes used by the quotation
-// wizard and detail screens. Values reproduce admin.css exactly.
+// Tailwind ports of legacy qe classes.
 
 export const qe = {
   // Wraps below 640px
@@ -62,7 +59,6 @@ export const qep = {
   fieldLabel: "text-overline font-bold uppercase tracking-[0.06em] text-dark-500",
   fieldInput:
     "flex items-center gap-1 rounded-md bg-[#F8F9FA] px-4 py-2.5 text-caption font-bold leading-4 text-dark-900",
-  rp: "mr-0.5 text-dark-500",
   profitPct: "font-bold text-primary-600",
 
   summaryCard: "flex flex-col gap-5 rounded-[24px] bg-dark-100 p-8",
@@ -73,10 +69,7 @@ export const qep = {
   summaryValueGrand: "text-xl font-bold leading-6 tracking-tight text-primary-700",
 }
 
-// Interim aliases for invoices, PO.
-//
-// Their history cards still import these; each drops them when it moves to
-// the shared HistoryTimeline, and the aliases go with the last one.
+// Interim aliases until HistoryTimeline migration.
 export {
   timelineAction,
   timelineDate,

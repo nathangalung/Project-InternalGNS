@@ -1,11 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test } from "./fixtures"
 
-// Kas Lain.
-//
-// Finance input records money in and out beyond sales and purchases and
-// corrects it; the finance head also deletes and exports. Each test names
-// its entries uniquely, so parallel runs never read each other's rows.
+// Unique tags keep parallel runs apart.
 
 function tag(): string {
   return `E2E Kas ${Date.now()}${Math.floor(Math.random() * 1000)}`
@@ -56,7 +52,7 @@ test.describe("as the finance head", () => {
 
   test("an entry is exported and deleted", async ({ page }) => {
     const note = tag()
-    // Headless Chromium has no save dialog; take the anchor fallback.
+    // Headless Chromium has no save dialog.
     await page.addInitScript(() => {
       Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
     })
@@ -84,7 +80,7 @@ test.describe("as the finance head", () => {
     const confirm = page.getByRole("dialog", { name: "Hapus Catatan Kas?" })
     await confirm.getByRole("button", { name: "Hapus" }).click()
     await expect(confirm).toBeHidden()
-    // The empty row quotes the search, so look for it, not for the note.
+    // The empty row quotes the search.
     await expect(page.getByRole("cell", { name: `Tidak ada hasil untuk "${note}".` })).toBeVisible()
   })
 })

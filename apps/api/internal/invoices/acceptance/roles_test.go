@@ -22,9 +22,7 @@ const (
 	cancelReason   = "Salah alamat penagihan"
 )
 
-// roleUsers holds per-role accounts.
-// Accounts and the real router are built once per suite, on first use, and
-// the accounts are deleted by the suite cleaner.
+// roleUsers holds per-role accounts, built once.
 type roleUsers struct {
 	t       *testing.T
 	cleaner *testutil.Cleaner

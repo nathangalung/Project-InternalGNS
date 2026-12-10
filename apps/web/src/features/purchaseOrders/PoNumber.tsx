@@ -1,7 +1,7 @@
 import { PO_NUMBER_MISSING } from "./PurchaseOrderDetail/helpers"
 
-// PO number or muted placeholder.
+// Kept whole, wraps only when wider.
 export default function PoNumber({ value }: { value?: string }) {
-  if (value) return <>{value}</>
-  return <span className="font-normal text-dark-500">{PO_NUMBER_MISSING}</span>
+  if (value) return <span className="inline-block">{value}</span>
+  return <span className="inline-block font-normal text-dark-500">{PO_NUMBER_MISSING}</span>
 }

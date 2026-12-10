@@ -13,13 +13,13 @@ type smokeItem struct {
 	Note            string
 }
 
-// xelatex render proves logo staging.
+// lualatex render proves logo staging.
 func TestRenderDeliveryNoteWithAssets(t *testing.T) {
 	if _, err := os.Stat("../../templates/assets/Logo_Vertical.png"); err != nil {
 		t.Skip("assets missing")
 	}
-	if _, err := exec.LookPath("xelatex"); err != nil {
-		t.Skip("xelatex missing")
+	if _, err := exec.LookPath("lualatex"); err != nil {
+		t.Skip("lualatex missing")
 	}
 	r := NewRenderer("../../templates/documents")
 	data := map[string]any{

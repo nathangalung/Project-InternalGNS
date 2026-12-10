@@ -1,26 +1,34 @@
 import type { ProductRow } from "@/features/quotations/types"
 import { formatPercent } from "@/lib/format"
 
-// Discount row label.
-//
-// Produk because shipping is never discounted, as the PDF prints it. A
-// document whose percent is unknown names no figure.
+// Shipping is never discounted.
 export function discountLabel(pct?: number): string {
   return pct ? `Diskon Produk ${formatPercent(pct)}` : "Diskon Produk"
 }
 
-// Product profit after the discount.
-//
-// The header discount comes off the selling side only, so it comes straight
-// off the gross line profit. Matches the wizard's subtotal minus cost.
-export function profitAfterDiscount(products: ProductRow[], totalDiscount: number): number {
-  const gross = products.reduce((s, p) => s + p.qty * p.profitSatuan, 0)
-  return gross - totalDiscount
+// Unit profit after the product discount.
+export function netUnitProfit(sell: number, cost: number, pct: number): number {
+  return sell * (1 - pct / 100) - cost
 }
 
-// Offer is not the request.
-// Mirrors requestDiffers in the wizard: a request with no code or no name
-// does not differ on it.
+// Nominal mode reads the stored net line.
+export function lineUnitProfit(
+  sell: number,
+  cost: number,
+  pct: number,
+  nominalNet?: { subtotal: number; qty: number },
+): number {
+  if (!nominalNet || !(nominalNet.qty > 0)) return netUnitProfit(sell, cost, pct)
+  return nominalNet.subtotal / nominalNet.qty - cost
+}
+
+// Lines already carry the discount.
+export function totalLineProfit(products: ProductRow[]): number {
+  const sum = products.reduce((s, p) => s + p.qty * p.profitSatuan, 0)
+  return Math.round(sum * 100) / 100
+}
+
+// Mirrors requestDiffers in the wizard.
 export function offerDiffers(p: ProductRow): boolean {
   const kode = p.requestedKode ?? ""
   const nama = p.requestedNama ?? ""

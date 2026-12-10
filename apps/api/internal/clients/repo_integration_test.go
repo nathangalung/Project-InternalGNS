@@ -176,8 +176,7 @@ func TestRepo_DeactivateContact(t *testing.T) {
 	assert.ErrorIs(t, err, clients.ErrNotFound)
 }
 
-// A document's contact stays readable.
-// Deactivating a contact keeps it on the documents that chose it.
+// Deactivated contacts stay readable.
 func TestRepo_GetContact(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
@@ -281,7 +280,6 @@ func TestRepo_Summary(t *testing.T) {
 }
 
 // Count and data queries agree.
-// They must, under the same filter.
 func TestRepo_List_CountAgreesWithData(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
@@ -299,13 +297,11 @@ func TestRepo_List_CountAgreesWithData(t *testing.T) {
 }
 
 // Tied sort keys page stably.
-// Paging must not repeat or drop a row.
 func TestRepo_List_PagingIsStableOnTiedSortKey(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
 
-	// Rows created here have zero quotations, so the sort key ties across them
-	// and only the id tiebreaker orders the page.
+	// Zero quotations tie, so id orders.
 	const pageSize = 5
 	const pages = 8
 

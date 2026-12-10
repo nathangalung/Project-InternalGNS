@@ -23,7 +23,7 @@ describe("extractErrorMessage", () => {
   })
 
   it("never renders a field name as prose", () => {
-    // Regression: the old join produced "db: Cannot edit quotation 12 ...".
+    // Regression: old join leaked field keys.
     const body = problem(422, { fields: { db: "Cannot edit quotation 12" } })
     const msg = extractErrorMessage(body, "fallback")
     expect(msg).toBe("Cannot edit quotation 12")
@@ -36,8 +36,7 @@ describe("extractErrorMessage", () => {
   })
 
   it("matches the server's own detail for a real 422 login body", () => {
-    // Wire shape captured from httperr.Unprocessable; detail and fields agree,
-    // so the toast reads the same whichever branch a body exercises.
+    // Wire shape from httperr.Unprocessable.
     const body = {
       type: "about:blank",
       title: "Unprocessable Entity",

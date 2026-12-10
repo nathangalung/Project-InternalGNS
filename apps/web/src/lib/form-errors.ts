@@ -10,20 +10,12 @@ export type FormErrors<K extends string> = {
   banner: string | null
 }
 
-// Answers the form shows inline.
-//
-// A 422 carries field messages and a 409 is a business conflict (duplicate
-// email, last superadmin, password changed elsewhere). Anything else is a
-// transport or server fault and belongs in a toast.
+// 422 and 409 render inline, rest toasts.
 export function isInlineFormError(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 422 || err.status === 409)
 }
 
-// Split a form error.
-//
-// Known fields land on their inputs; unknown fields and prose go to the
-// banner. A 409 whose detail is the duplicate-email copy is shown on the
-// email field when the form has one.
+// Known fields inline, the rest to banner.
 export function formErrors<K extends string>(
   err: unknown,
   keys: readonly K[],

@@ -15,11 +15,7 @@ type PermanentDeleteProps = {
   deactivateHint?: string
 }
 
-// Hapus Permanen with confirmation.
-//
-// The confirm dialog names the record and shows any failure inline, the
-// server's refusal of a used record included, so the reader can deactivate
-// it instead.
+// Hapus Permanen, refusals shown inline.
 export default function PermanentDelete({
   noun,
   name,

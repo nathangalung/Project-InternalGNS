@@ -19,8 +19,6 @@ import (
 )
 
 // faultyLiveSrv mounts quotations over FakeExec.
-// The hub is live and the role comes from roleHeader, so the live routes
-// reach their first database read.
 func faultyLiveSrv(t *testing.T) *httptest.Server {
 	t.Helper()
 	hub := live.NewHub()
@@ -37,7 +35,7 @@ func faultyLiveSrv(t *testing.T) *httptest.Server {
 		})
 	})
 	r.Mount("/quotations", quotations.Routes(deps.Deps{
-		Pool: testutil.FakeExec{}, Tx: testutil.FakeBeginner{}, Queries: testutil.Store(t), Live: hub,
+		Pool: testutil.FakeExec{}, Queries: testutil.Store(t), Live: hub,
 	}))
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
@@ -45,8 +43,6 @@ func faultyLiveSrv(t *testing.T) *httptest.Server {
 }
 
 // Live route failures stay generic.
-// Operational input's saves first read the stored prices they keep; a
-// failed read refuses the save instead of writing an unpriced line.
 func TestHandler_LiveDatabaseFaults(t *testing.T) {
 	srv := faultyLiveSrv(t)
 	input := map[string]string{roleHeader: roles.OperationalInput}

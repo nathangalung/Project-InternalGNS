@@ -20,9 +20,7 @@ func requireCheckViolation(t *testing.T, err error) {
 	assert.Equal(t, db.SQLStateCheckViolation, pgErr.Code, pgErr.Message)
 }
 
-// Database refuses NaN, negative costs.
-// The handler screens these first; the CHECKs keep any other writer out,
-// since Postgres sorts NaN above every number and >= 0 lets it through.
+// Database refuses NaN and negative numbers.
 func TestDB_LineNumbersChecked(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -46,7 +44,6 @@ func TestDB_LineNumbersChecked(t *testing.T) {
 }
 
 // Day counts must be positive.
-// A negative validity would print a nonsense Validity.
 func TestDB_DayCountsChecked(t *testing.T) {
 	addr := "Tanjung Priok"
 	zero := 0
@@ -69,7 +66,6 @@ func TestDB_DayCountsChecked(t *testing.T) {
 }
 
 // Vendor prices refuse NaN.
-// fn_prepare_quotation_lines writes a line's harga beli into vendor_products.
 func TestDB_VendorCostChecked(t *testing.T) {
 	ctx, _, tx := newRepo(t)
 	_, err := tx.Exec(ctx, `UPDATE vendor_products SET cost_price = 'NaN' WHERE id = $1`, seedVendorProd)

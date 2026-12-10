@@ -6,7 +6,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 )
 
-// Units chi router.
+// Routes mounts the units chi router.
 func Routes(d deps.Deps) chi.Router {
 	r := chi.NewRouter()
 	h := NewHandler(NewRepo(d.Pool, d.Queries))

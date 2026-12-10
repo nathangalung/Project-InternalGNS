@@ -45,6 +45,7 @@ function detail(items: QuotationItemRow[]): QuotationDetail {
     ppnAmount: "22",
     grandTotal: "222",
     ppnEnabled: true,
+    shippingPpn: true,
     rowVersion: 1,
     createdAt: "2026-09-01T00:00:00Z",
     updatedAt: "2026-09-01T00:00:00Z",
@@ -332,6 +333,11 @@ describe("unreadable money", () => {
     expect(row).toMatchObject({ hargaSatuan: 0, profitSatuan: 0 })
   })
 
+  it("takes the product discount off the line profit", () => {
+    const d = { ...detail([item({ sellingPrice: "1000", costPrice: "600" })]), discountPct: "10" }
+    expect(toQuotationData(d, () => "").products[0]?.profitSatuan).toBe(300)
+  })
+
   it("treats an unknown cost as zero, so the whole price is profit", () => {
     const [row] = toQuotationData(detail([item({ costPrice: undefined })]), () => "").products
     expect(row).toMatchObject({ hargaSatuan: 100, profitSatuan: 100 })
@@ -468,7 +474,7 @@ describe("vendor and no-offer round trip", () => {
     ])
   })
 
-  // Absent keeps the vendor's stored link; a no-offer line names no vendor.
+  // Offered lines only send the link.
   it("sends the typed link with an offered line only", () => {
     const p = toWizardProduct(item({ vendorProductId: 5, vendorId: 9 }), 1, "PCS")
     const link = "https://toko.example/tali"
@@ -503,5 +509,23 @@ describe("detail rows", () => {
     ).products
     expect([offered.vendor, offered.noOffer]).toEqual(["Vendor Lama", false])
     expect(notOffered.noOffer).toBe(true)
+  })
+})
+
+describe("toQuotationData discount steps", () => {
+  // A 50 share on 200.
+  it("takes each line's stored share off its profit", () => {
+    const d = {
+      ...detail([item({ subtotal: "150", discountAmount: "50" })]),
+      discountSteps: [{ kind: "nominal" as const, value: "50.00", amount: "50.00" }],
+    }
+    const q = toQuotationData(d, () => "")
+    expect(q.products[0]?.profitSatuan).toBe(15)
+    expect(q.discounts).toEqual([{ label: "Diskon Produk", amount: 50 }])
+  })
+
+  it("keeps the percent rule without steps", () => {
+    const d = { ...detail([item({ subtotal: "180" })]), discountPct: "10" }
+    expect(toQuotationData(d, () => "").products[0]?.profitSatuan).toBe(30)
   })
 })

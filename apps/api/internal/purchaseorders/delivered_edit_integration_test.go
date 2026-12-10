@@ -34,8 +34,6 @@ func dropInvoices(t *testing.T, tx pgx.Tx, qID int64) {
 }
 
 // Cancelled invoice reopens delivered lines.
-// A delivered PO's lines open only while its invoice is cancelled and no
-// live invoice replaces it, so the Pengganti bills the corrected lines.
 func TestRepo_UpdateItems_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -64,10 +62,10 @@ func TestRepo_UpdateItems_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantMsg != "", before.LinesLocked)
 
-			req := itemsWith(purchaseorders.UpdateItemsLine{})
+			req := itemsWith(sourced(purchaseorders.UpdateItemsLine{}, "500"))
 			req.Items[0].Qty = "3"
 			req.ShippingAddress = strPtr("Jl. Pelabuhan 1, Jakarta")
-			_, err = repo.UpdateItems(ctx, poID, req, seedUserID, &before.RowVersion)
+			_, err = repo.UpdateItems(ctx, poID, req, seedUserID, before.RowVersion)
 			if tc.wantMsg != "" {
 				require.ErrorIs(t, err, purchaseorders.ErrLocked)
 				assert.Equal(t, tc.wantMsg, err.Error())
@@ -83,8 +81,6 @@ func TestRepo_UpdateItems_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 }
 
 // Reopened lines keep delivery gates.
-// The PO already passed DELIVERED, so an edit while its invoice is cancelled
-// may not leave it billing Rp 0 or without an address for its goods.
 func TestRepo_UpdateItems_ReopenedDeliveredKeepsGates(t *testing.T) {
 	const (
 		zeroMsg    = "Jumlah semua baris produk masih 0. Isi jumlah minimal satu baris produk."
@@ -110,10 +106,10 @@ func TestRepo_UpdateItems_ReopenedDeliveredKeepsGates(t *testing.T) {
 			cancelInvoice(t, tx, qID)
 			repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
-			req := itemsWith(purchaseorders.UpdateItemsLine{ShipDestination: tc.dest})
+			req := itemsWith(sourced(purchaseorders.UpdateItemsLine{ShipDestination: tc.dest}, "500"))
 			req.Items[0].Qty = tc.qty
 			req.ShippingAddress = tc.address
-			_, err := repo.UpdateItems(ctx, poID, req, seedUserID, nil)
+			_, err := repo.UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, repo, poID))
 			if tc.wantMsg == "" {
 				require.NoError(t, err)
 				return
@@ -123,19 +119,36 @@ func TestRepo_UpdateItems_ReopenedDeliveredKeepsGates(t *testing.T) {
 		})
 	}
 
-	// Before delivery the gate still runs at the move.
-	t.Run("in progress keeps qty 0 and no address", func(t *testing.T) {
+	// In progress keeps qty 0, needs the address.
+	t.Run("in progress keeps qty 0 but needs the address", func(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
 		_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
-		req := itemsWith(purchaseorders.UpdateItemsLine{})
+		repo := purchaseorders.NewRepo(tx, testutil.Store(t))
+		req := itemsWith(sourced(purchaseorders.UpdateItemsLine{}, "500"))
 		req.Items[0].Qty = "0"
-		_, err := purchaseorders.NewRepo(tx, testutil.Store(t)).UpdateItems(ctx, poID, req, seedUserID, nil)
+		sp, err := tx.Begin(ctx)
+		require.NoError(t, err)
+		_, err = purchaseorders.NewRepo(sp, testutil.Store(t)).UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, purchaseorders.NewRepo(sp, testutil.Store(t)), poID))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), addressMsg)
+		require.NoError(t, sp.Rollback(ctx))
+
+		req.ShippingAddress = &address
+		_, err = repo.UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, repo, poID))
+		require.NoError(t, err)
+	})
+
+	// Before work starts no address is needed.
+	t.Run("uploaded saves with no address", func(t *testing.T) {
+		ctx, tx := testutil.BeginTx(t)
+		_, poID := poAt(t, tx, purchaseorders.StatusUploaded)
+		req := itemsWith(purchaseorders.UpdateItemsLine{})
+		_, err := purchaseorders.NewRepo(tx, testutil.Store(t)).UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, purchaseorders.NewRepo(tx, testutil.Store(t)), poID))
 		require.NoError(t, err)
 	})
 }
 
-// Lines lock per status.
-// The flag mirrors fn_update_po_items for every PO state.
+// Lines lock per status like fn_update_po_items.
 func TestRepo_LinesLocked_PerStatus(t *testing.T) {
 	cases := []struct {
 		status purchaseorders.Status

@@ -1,8 +1,6 @@
 package storage
 
-// DNS-compliant bucket names.
-// S3/MinIO require lowercase, 3-63 chars, letters/digits/hyphens, no
-// underscores, no leading/trailing hyphen.
+// Bucket names must be DNS-compliant, no underscores.
 const (
 	BucketPODocs             = "po-docs"
 	BucketClientLogos        = "client-logos"

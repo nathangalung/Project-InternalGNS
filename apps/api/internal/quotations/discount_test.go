@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
 func TestValidateDiscountPct(t *testing.T) {
@@ -26,7 +28,7 @@ func TestValidateDiscountPct(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.raw, func(t *testing.T) {
-			got := validateDiscountPct(c.raw)
+			_, _, got := validate.Discount(c.raw, nil)
 			if c.ok {
 				assert.Nil(t, got)
 				return

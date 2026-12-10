@@ -14,11 +14,9 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// Contact fields fail per field.
-// A bad phone or email is a 422 naming the input, never the generic CHECK
-// message, and nothing is written.
+// Bad contact fields are a field 422.
 func TestHandler_ContactFields_FieldLevel422(t *testing.T) {
-	const thirteen = "8123456789012"
+	const sixteen = "8123456789012345"
 	srv := newSrv(t)
 	clientID := newClient(t)
 	seeded := seedContact(t, clientID)
@@ -39,8 +37,8 @@ func TestHandler_ContactFields_FieldLevel422(t *testing.T) {
 		{"update client bad email", http.MethodPut, clientPath,
 			map[string]any{"name": "PT Surel Salah", "email": "tata usaha@x.id", "isActive": true},
 			map[string]string{"email": validate.EmailMessage}},
-		{"create contact 13 digit phone", http.MethodPost, contacts,
-			map[string]any{"name": "Kontak", "phone": thirteen},
+		{"create contact 16 digit phone", http.MethodPost, contacts,
+			map[string]any{"name": "Kontak", "phone": sixteen},
 			map[string]string{"phone": validate.PhoneMessage}},
 		{"create contact 8 digit phone", http.MethodPost, contacts,
 			map[string]any{"name": "Kontak", "phone": "81234567"},
@@ -52,10 +50,10 @@ func TestHandler_ContactFields_FieldLevel422(t *testing.T) {
 			map[string]any{"name": "Kontak", "email": "kontak@x"},
 			map[string]string{"email": validate.EmailMessage}},
 		{"create contact both bad", http.MethodPost, contacts,
-			map[string]any{"name": "Kontak", "phone": thirteen, "email": "kontak@x"},
+			map[string]any{"name": "Kontak", "phone": sixteen, "email": "kontak@x"},
 			map[string]string{"phone": validate.PhoneMessage, "email": validate.EmailMessage}},
-		{"patch contact 13 digit phone", http.MethodPatch, patch,
-			map[string]any{"name": "Kontak", "phone": thirteen},
+		{"patch contact 16 digit phone", http.MethodPatch, patch,
+			map[string]any{"name": "Kontak", "phone": sixteen},
 			map[string]string{"phone": validate.PhoneMessage}},
 		{"patch contact bad email", http.MethodPatch, patch,
 			map[string]any{"name": "Kontak", "email": "kontak@x"},
@@ -87,9 +85,7 @@ func TestHandler_ContactFields_FieldLevel422(t *testing.T) {
 	assert.Nil(t, got[0].Phone)
 }
 
-// Valid contact fields still save.
-// The email is checked trimmed, since the SQL stores it trimmed, and a
-// phone at either bound passes.
+// Valid contact fields save, email trimmed.
 func TestHandler_ContactFields_ValidSaves(t *testing.T) {
 	srv := newSrv(t)
 	clientID := newClient(t)

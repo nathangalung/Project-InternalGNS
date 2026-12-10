@@ -18,13 +18,6 @@ import (
 )
 
 // A low harga beli still saves.
-//
-// Operational input changes harga beli on a line a superadmin priced, with
-// the body the product dialog sends: no harga jual, the line's vendor link,
-// the request's code. The first case is the body v0.37 sent for a typed
-// "400.000" (production quotation 820, line 6063); the second is a real
-// line whose profit passes 1000 percent. Both overflowed profit_pct
-// NUMERIC(7,4) into a 422 before migration 00119.
 func TestHandler_InputCostSaveWithWideProfit(t *testing.T) {
 	tests := []struct {
 		name    string

@@ -62,9 +62,7 @@ export function downloadPdfFile(id: number, quotationNo: string): Promise<void> 
   return downloadPdf(`/quotations/${id}/pdf`, `${safe}.pdf`)
 }
 
-// Product rows of an RFQ file.
-//
-// The API reads the .xlsx or .csv and returns rows for match-rows.
+// API parses .xlsx or .csv rows.
 export async function parseRfq(file: File): Promise<MatchRowInput[]> {
   const form = new FormData()
   form.append("file", file)
@@ -88,11 +86,7 @@ export async function create(input: QuotationCreateInput): Promise<QuotationCrea
   })
 }
 
-// Live edit of a draft.
-//
-// Each part (the header, or one line) is claimed before it is edited, and a
-// save needs the claim. The server refuses a part someone else holds with a
-// 409 edit_locked whose detail names the editor.
+// Held parts refuse others with edit_locked.
 
 // Claim or renew a part.
 export async function lockPart(id: number, part: string): Promise<QuotationLockGranted> {
@@ -103,9 +97,7 @@ export async function lockPart(id: number, part: string): Promise<QuotationLockG
   })
 }
 
-// Free a claim.
-//
-// On pagehide it is sent keepalive, so a closed tab frees its parts at once.
+// Keepalive frees parts on pagehide.
 export async function unlockPart(id: number, part: string, keepalive = false): Promise<void> {
   await apiRequest<void>({
     path: `/quotations/${id}/locks/${encodeURIComponent(part)}`,
@@ -147,9 +139,7 @@ export async function deleteLine(id: number, lineId: number): Promise<void> {
   await apiRequest<void>({ path: `/quotations/${id}/lines/${lineId}`, method: "DELETE" })
 }
 
-// Save the claimed header.
-//
-// It replaces every header field, so callers build it with headerInput.
+// Replaces every field, build with headerInput.
 export async function updateHeader(id: number, input: QuotationHeaderInput): Promise<void> {
   await apiRequest<void>({ path: `/quotations/${id}/header`, method: "PUT", body: input })
 }
@@ -159,34 +149,41 @@ export function openEvents(id: number, signal: AbortSignal): Promise<Response> {
   return openStream(`/quotations/${id}/events`, signal)
 }
 
+// Moves carry the version the user saw.
 export async function changeStatus(
   id: number,
   status: QuotationStatus,
+  rowVersion: number,
   note?: string,
 ): Promise<void> {
   await apiRequest<void>({
     path: `/quotations/${id}/status`,
     method: "PATCH",
     body: { status, note } satisfies QuotationStatusInput,
+    headers: { "If-Match": String(rowVersion) },
   })
 }
 
-export async function send(id: number, note?: string): Promise<void> {
+export async function send(id: number, rowVersion: number, note?: string): Promise<void> {
   await apiRequest<void>({
     path: `/quotations/${id}/send`,
     method: "POST",
     body: note ? ({ note } satisfies QuotationSendInput) : undefined,
+    headers: { "If-Match": String(rowVersion) },
   })
 }
 
-// Clone as a new draft.
-//
-// Only a sent quotation can be revised. The original moves to Revisi and is frozen; the reply carries the new id.
-export async function revise(id: number, note?: string): Promise<QuotationCreated> {
+// Only sent quotations, original gets frozen.
+export async function revise(
+  id: number,
+  rowVersion: number,
+  note?: string,
+): Promise<QuotationCreated> {
   return apiRequest<QuotationCreated>({
     path: `/quotations/${id}/revise`,
     method: "POST",
     body: (note ? { note } : {}) satisfies QuotationReviseInput,
+    headers: { "If-Match": String(rowVersion) },
   })
 }
 
@@ -198,10 +195,7 @@ export async function updateQuotationContact(id: number, contactId: number): Pro
   })
 }
 
-// Move a draft to another client.
-//
-// Part of the header, so the caller holds its claim. No contactId leaves
-// the draft without a narahubung.
+// Caller holds the header claim.
 export async function changeClient(id: number, input: QuotationClientInput): Promise<void> {
   await apiRequest<void>({ path: `/quotations/${id}/client`, method: "PATCH", body: input })
 }

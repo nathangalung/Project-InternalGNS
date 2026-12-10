@@ -29,7 +29,7 @@ func TestListen_DeliversNotifications(t *testing.T) {
 		close(done)
 	}()
 
-	// LISTEN is asynchronous; keep notifying until one lands.
+	// LISTEN is async, notify until one lands.
 	payload := `{"quotationId": 424242, "kind": "line", "part": "line:5", "userId": 1}`
 	deadline := time.After(5 * time.Second)
 	var got live.Event
@@ -55,8 +55,7 @@ wait:
 	}
 }
 
-// A lost database is retried.
-// Listen keeps backing off until it is cancelled instead of giving up.
+// Listen keeps retrying a lost database.
 func TestListen_RetriesUntilCancelled(t *testing.T) {
 	if testutil.DSN() == "" {
 		t.Skip("needs TEST_DATABASE_URL")
@@ -99,8 +98,7 @@ func (l *retryLog) snapshot() []string {
 	return append([]string(nil), l.waits...)
 }
 
-// listenerPID waits for the listener.
-// not skips the backend that was just terminated.
+// listenerPID waits for a listener except not.
 func listenerPID(t *testing.T, pool *pgxpool.Pool, not int32) int32 {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -120,9 +118,7 @@ func listenerPID(t *testing.T, pool *pgxpool.Pool, not int32) int32 {
 	return 0
 }
 
-// A re-LISTEN resyncs every viewer.
-// Notices sent while the connection was down are lost, so open editors are
-// told to reload, and the backoff starts over after each success.
+// A re-LISTEN tells every viewer to resync.
 func TestListen_ReconnectResyncs(t *testing.T) {
 	pool := testutil.Pool(t)
 	logs := &retryLog{}

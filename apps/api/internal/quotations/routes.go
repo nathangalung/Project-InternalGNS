@@ -20,13 +20,13 @@ func Routes(d deps.Deps) chi.Router {
 	r.Get("/", h.List)
 	r.Post("/", h.Create)
 	r.Get("/stats", h.Stats)
-	// Operational input never sees a selling figure or moves a status.
+	// Operational input never sees selling figures.
 	opsInput := rolegate.Deny(roles.OperationalInput)
 	r.With(opsInput).Get("/export.xlsx", h.Export)
 	r.Post("/rfq", h.UploadRFQ)
 	r.Get("/{id}", h.Get)
 	r.With(opsInput).Put("/{id}", h.Update)
-	// Moving or revising a quotation is the owner's last word.
+	// Only the owner moves or revises.
 	ownerOnly := rolegate.Deny(roles.Operational, roles.OperationalInput)
 	r.With(ownerOnly).Patch("/{id}/status", h.ChangeStatus)
 	r.Patch("/{id}/contact", h.ChangeContact)

@@ -13,7 +13,6 @@ import {
   LINK_BLOB_TTL_MS,
   nullOn404,
   postForm,
-  saveBlob,
   uploadAsset,
 } from "./api-client"
 import { endSession, getAccessToken, isSignedIn, signIn } from "./session"
@@ -164,7 +163,7 @@ describe("session refresh", () => {
     signIn("old")
     const calls = serve((path, init) => {
       if (new Headers(init.headers).get("authorization") === "Bearer old") {
-        // The session rotates while this request is refused.
+        // Session rotates while this request fails.
         signIn("peer")
         return refused()
       }
@@ -265,7 +264,6 @@ type SavedFile = {
 }
 
 // File System Access API stand-in.
-// `fail` refuses the dialog, `writeFail` the write; `order` logs the dialog.
 function stubPicker(fail?: Error, writeFail?: Error, order: string[] = []) {
   const saved: SavedFile[] = []
   const picker = vi.fn(async (opts: { suggestedName: string; types?: unknown }) => {
@@ -450,30 +448,17 @@ describe("downloads", () => {
   })
 })
 
-describe("saveBlob", () => {
+describe("link fallback", () => {
   afterEach(dropPicker)
-
-  it("does nothing more when the reader cancels the picker", async () => {
-    stubPicker(new DOMException("cancelled", "AbortError"))
-    const { clicks } = spyAnchor()
-    await saveBlob(new Blob(["x"]), "a.pdf")
-    expect(clicks).toEqual([])
-  })
-
-  it("falls back to a link when the picker fails for another reason", async () => {
-    stubPicker(new DOMException("blocked", "SecurityError"))
-    const { clicks } = spyAnchor()
-    await saveBlob(new Blob(["x"]), "a.pdf")
-    expect(clicks).toEqual([{ href: "blob:gns/1", download: "a.pdf" }])
-  })
 
   it("keeps a link download's blob while the save dialog is open", async () => {
     vi.useFakeTimers()
     const { clicks, revoke } = spyAnchor()
-    await saveBlob(new Blob(["x"]), "rekap.xlsx")
+    serve(() => new Response("x"))
+    await downloadXlsx("/x", "rekap.xlsx")
     expect(clicks).toEqual([{ href: "blob:gns/1", download: "rekap.xlsx" }])
     expect(document.querySelector("a")).toBeNull()
-    // A reader browsing to a folder and renaming takes far longer than a second.
+    // Picking a folder takes far longer.
     vi.advanceTimersByTime(60_000)
     expect(revoke).not.toHaveBeenCalled()
     vi.advanceTimersByTime(LINK_BLOB_TTL_MS - 60_000)
@@ -483,7 +468,8 @@ describe("saveBlob", () => {
   it("falls back to a link when the picked file cannot be written", async () => {
     const saved = stubPicker(undefined, new DOMException("blocked", "NotAllowedError"))
     const { clicks } = spyAnchor()
-    await saveBlob(new Blob(["x"]), "a.pdf")
+    serve(() => new Response("x"))
+    await downloadPdf("/x", "a.pdf")
     expect(saved).toHaveLength(1)
     expect(clicks).toEqual([{ href: "blob:gns/1", download: "a.pdf" }])
   })

@@ -94,7 +94,7 @@ def test_a_copy_printing_another_number_stays_as_an_alias() -> None:
 
 
 def test_the_copy_with_more_evidence_survives_and_lends_its_vessel() -> None:
-    # Q-962027: the copy printing the request reference outranks "By WA".
+    # Q-962027: the request reference outranks "By WA".
     by_wa = _rec("Q-962027 (Pump).xlsx", ref="By WA")
     with_ref = _rec("Q-962027 (V-96-9405-062-E_01 - Pump) - Pelita.xlsx", ref="V-96-9405-062-E/01")
     by_wa["vessel"], by_wa["vessel_source"] = "MV PELITA ALMEIRA", "print"
@@ -238,7 +238,7 @@ def test_split_offer_of_one_request_is_not_a_revision() -> None:
 
 
 def test_old_request_text_with_another_offer_is_not_a_revision() -> None:
-    # Q-963145-O: the Kain Majun workbook kept the welding helmet request text.
+    # Q-963145-O: Kain Majun kept the helmet request.
     majun = _rec("Q-963145-O (Kain Majun).xlsx", lines=[("Welding Helmets", 37500.0)])
     helmet = _rec("Q-963145-O (Welding Helmet).xlsx", lines=[("Welding Helmets", 375000.0)])
     majun["lines"][0]["offer"] = "Kain Majun putih tanpa jahitan"
@@ -265,8 +265,7 @@ def test_chains_merge_whatever_the_input_order() -> None:
 
 
 def test_revision_sheet_joins_its_own_workbook() -> None:
-    # Q-502: the Q-499 workbook holds an earlier Q-502; Q-502's own
-    # workbook has the full DATA and a "Print revisi" sheet.
+    # Q-502: Q-499's workbook holds an earlier copy.
     lines = [("Electrode RB26", 1.0), ("MCB C60N", 1.0), ("Plasma Cutting", 1.0), ("Headlamp", 1.0)]
     early = _rec(
         "Q-499 (Pipe Request) - IMC.xlsx",
@@ -365,7 +364,7 @@ def test_another_clients_reference_format_is_flagged_and_ignored() -> None:
 
 
 def test_revision_without_a_common_line_is_related_not_chained() -> None:
-    # Q-956216-2 quotes four other items of the same request.
+    # Q-956216-2 quotes other items, same request.
     base = _rec("Q-956216 (R7707) - IMC.xlsx", ref="7707-V-0021-REQ025",
                 lines=[("Hammer chipping", 1.0), ("Eyewear protective", 1.0)])  # fmt: skip
     other = _rec("Q-956216-2 (R7707) - IMC.xlsx", ref="R7707/V/0021/Req025", when="2025-07-16",
@@ -376,7 +375,7 @@ def test_revision_without_a_common_line_is_related_not_chained() -> None:
 
 
 def test_revision_under_another_number_is_related_not_chained() -> None:
-    # Q-962056 "Revision" re-quotes Q-962055's request four days later.
+    # Q-962056 re-quotes Q-962055's request.
     q55 = _rec("Q-962055 (V-96-9405-125-E_01 - Gate Valve).xlsx", file_number="Q-962055",
                number="Q-962055/GNS/I/2026", when="2026-01-29", ref="V-96-9405-125-E/01",
                lines=[("Gate valve DN150", 1.0), ("Gate valve DN100", 1.0)])  # fmt: skip

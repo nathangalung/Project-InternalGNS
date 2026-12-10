@@ -25,9 +25,7 @@ func storedTax(t *testing.T, ctx context.Context, tx pgx.Tx, id int64) quotation
 	return q
 }
 
-// lineTax sums the tax line by line.
-// It reads quotation_items.subtotal with the v_po_totals formula, so it is
-// independent of the functions under test.
+// lineTax sums the tax per line.
 func lineTax(t *testing.T, ctx context.Context, tx pgx.Tx, id int64) quotationTax {
 	t.Helper()
 	var q quotationTax
@@ -55,11 +53,7 @@ func centsCreate() quotations.CreateRequest {
 	return req
 }
 
-// Quotation tax is per line.
-//
-// 2.5% off three lines plus shipping leaves cents on every line, where the
-// header formula gives DPP 8115.97, PPN 973.92 and Grand Total 9827.71.
-// Every writer stores the per-line sums the PO and invoice use instead.
+// Quotation tax is summed per line.
 func TestQuotationTax_PerLine(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 
@@ -76,7 +70,7 @@ func TestQuotationTax_PerLine(t *testing.T) {
 			ShippingCost:    centsCreate().ShippingCost,
 			Items:           centsCreate().Items[1:],
 		}
-		_, err := repo.Update(ctx, id, upd, seedUserID, nil)
+		_, err := repo.Update(ctx, id, upd, seedUserID, version(t, ctx, repo, id))
 		require.NoError(t, err)
 		assert.Equal(t, lineTax(t, ctx, tx, id), storedTax(t, ctx, tx, id))
 	})
@@ -109,9 +103,7 @@ func TestQuotationTax_PerLine(t *testing.T) {
 	})
 }
 
-// A raw insert is one line.
-// Seeds and fixtures write the header without lines, so the insert trigger
-// taxes its subtotal as a single line.
+// A raw insert taxes one line.
 func TestQuotationTax_RawInsertDefault(t *testing.T) {
 	ctx, _, tx := newRepo(t)
 	var id int64

@@ -28,9 +28,7 @@ func (f *fakeProofs) ObjectExists(_ context.Context, bucket, key string) (bool, 
 	return f.keys[key], f.err
 }
 
-// Payment records only uploaded proofs.
-// The checks run before the database, which FaultyServer makes fail, so a
-// 500 on the "uploaded" row means the proof passed and the repo was reached.
+// A 500 means the proof passed checks.
 func TestHandler_ChangeStatus_ProofMustExist(t *testing.T) {
 	const uploaded = "invoices/1/payment/1700000000-bukti.pdf"
 	cases := []struct {

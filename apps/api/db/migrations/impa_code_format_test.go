@@ -32,7 +32,6 @@ type splitCase struct {
 }
 
 // fn_impa_split follows the shared table.
-// The import tool's tests run the same file through its own copy.
 func TestFnImpaSplit_Table(t *testing.T) {
 	raw, err := os.ReadFile("testdata/impa_split.json")
 	require.NoError(t, err)
@@ -55,8 +54,6 @@ func TestFnImpaSplit_Table(t *testing.T) {
 }
 
 // validate.IMPAInText moves what SQL moves.
-// The API moves a product's marked code before it saves, so every row the
-// database would move from a text with no code must give the same code.
 func TestIMPAInText_MatchesSplit(t *testing.T) {
 	raw, err := os.ReadFile("testdata/impa_split.json")
 	require.NoError(t, err)
@@ -89,8 +86,6 @@ func deref(s *string) string {
 }
 
 // fn_impa_code matches validate.IMPA.
-// A valid input stores its six digits or nothing; a bad one comes back as
-// typed, so the column check refuses it.
 func TestFnImpaCode_MatchesValidate(t *testing.T) {
 	raw, err := os.ReadFile("../../internal/shared/validate/testdata/impa_rules.json")
 	require.NoError(t, err)
@@ -129,8 +124,7 @@ type legacyRows struct {
 	request                            int64
 }
 
-// freeCodes mints five unused codes.
-// Taken before the Down, whose locks would block the lookup.
+// Taken before the Down locks them.
 func freeCodes(t *testing.T) []string {
 	codes := make([]string, 5)
 	for i := range codes {
@@ -181,9 +175,6 @@ func seedLegacy(ctx context.Context, t *testing.T, tx pgx.Tx, tag string, codes 
 }
 
 // Up cleans stored rows.
-// Down, then legacy rows, then Up: a name loses its own code, a marked
-// code moves into an empty code field unless another active product holds
-// it, line versions stay and the learning cache learns nothing.
 func TestMigration00113_CleansStoredRows(t *testing.T) {
 	codes := freeCodes(t)
 	ctx, tx := testutil.BeginTx(t)
@@ -194,7 +185,7 @@ func TestMigration00113_CleansStoredRows(t *testing.T) {
 	tag = fmt.Sprintf("%06s", tag)
 	r := seedLegacy(ctx, t, tx, tag, codes, false)
 
-	// The request is filed: a sent quotation keeps its offer.
+	// A sent quotation keeps its offer.
 	_, err = tx.Exec(ctx, `UPDATE quotations SET status = 'sent' WHERE id = $1`, r.quotation)
 	require.NoError(t, err)
 	var version int32
@@ -250,8 +241,6 @@ func TestMigration00113_CleansStoredRows(t *testing.T) {
 }
 
 // Bad stored codes are kept.
-// The Up keeps it, leaves the check unvalidated and still refuses a new
-// bad code.
 func TestMigration00113_KeepsBadCodes(t *testing.T) {
 	codes := freeCodes(t)
 	ctx, tx := testutil.BeginTx(t)

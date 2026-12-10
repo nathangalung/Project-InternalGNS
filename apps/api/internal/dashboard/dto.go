@@ -13,6 +13,8 @@ type Summary struct {
 	TotalInvoicesPaid       int64  `db:"total_invoices_paid"       json:"totalInvoicesPaid"`
 	InvoicesDueSoon         int64  `db:"invoices_due_soon"         json:"invoicesDueSoon"`
 	InvoicesOverdue         int64  `db:"invoices_overdue"          json:"invoicesOverdue"`
+	// Delivered POs whose invoice awaits a Pengganti.
+	InvoicesAwaitingReplacement int64 `db:"invoices_awaiting_replacement" json:"invoicesAwaitingReplacement"`
 
 	// Status tiles, in order.
 	QuotationStatuses []StatusCount `db:"-" json:"quotationStatuses"`
@@ -30,6 +32,7 @@ func (s *Summary) StripFinancial() {
 	s.TotalInvoicesPaid = 0
 	s.InvoicesDueSoon = 0
 	s.InvoicesOverdue = 0
+	s.InvoicesAwaitingReplacement = 0
 	s.InvoiceStatuses = []StatusCount{}
 }
 

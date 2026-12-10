@@ -8,8 +8,6 @@ import (
 )
 
 // Lines carry both vendor links.
-// The product link is where the vendor sells this product and the store
-// link is the vendor's own shop, so the quotation line shows both.
 func TestRepo_GetDetail_LineLinks(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	_, err := tx.Exec(ctx, `UPDATE vendor_products SET product_url = 'https://toko.example/tali' WHERE id = $1`, seedVendorProd)

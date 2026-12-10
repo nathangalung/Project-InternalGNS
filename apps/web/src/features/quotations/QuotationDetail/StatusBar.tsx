@@ -26,13 +26,7 @@ type StatusBarProps = {
 // Outline shape, red tone.
 const cancelBtn = `inline-flex items-center justify-center gap-2 rounded-md border border-[#B91C1C]/30 bg-white px-6 py-2 text-sm font-bold text-[#B91C1C] transition hover:bg-[#FEF2F2] ${ui.focusRing}`
 
-// Status menu and actions.
-//
-// The menu lists only the moves the server allows for the saved status, so
-// the badge never shows an unsaved choice. Picking a move opens a confirm
-// dialog; nothing changes until it is submitted. The dialog opens only
-// once the menu has closed and handed focus back to the badge, so the
-// dialog returns focus there too.
+// Dialog opens after menu returns focus.
 export default function StatusBar({
   status,
   hint,
@@ -62,7 +56,7 @@ export default function StatusBar({
         <div className="text-sm font-bold text-dark-900">Status Quotation</div>
         <div className="mt-0.5 text-caption font-normal text-[#4A4455]">{hint}</div>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
         <DropdownMenu onOpenChangeComplete={onOpenChangeComplete}>
           <DropdownMenuTrigger
             ref={triggerRef}

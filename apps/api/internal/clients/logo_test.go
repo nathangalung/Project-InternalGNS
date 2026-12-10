@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
@@ -51,7 +52,7 @@ func TestHandler_Logo_UploadAttachDownload(t *testing.T) {
 	assert.Equal(t, storage.BucketClientLogos, bucket)
 	assert.Equal(t, presign.ObjectKey, key)
 
-	attach := doJSON(t, srv, http.MethodPatch, base+"/logo", clients.UpdateLogoRequest{ObjectKey: presign.ObjectKey})
+	attach := doJSON(t, srv, http.MethodPatch, base+"/logo", assetproxy.KeyRequest{ObjectKey: presign.ObjectKey})
 	attach.Body.Close()
 	require.Equal(t, http.StatusNoContent, attach.StatusCode)
 
@@ -99,7 +100,7 @@ func TestHandler_Logo_MissingClient(t *testing.T) {
 		{"upload url", http.MethodGet, "/clients/999999999/logo/upload-url?fileName=a.png", nil},
 		{"download url", http.MethodGet, "/clients/999999999/logo/download-url", nil},
 		{"attach", http.MethodPatch, "/clients/999999999/logo",
-			clients.UpdateLogoRequest{ObjectKey: "clients/999999999/a.png"}},
+			assetproxy.KeyRequest{ObjectKey: "clients/999999999/a.png"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

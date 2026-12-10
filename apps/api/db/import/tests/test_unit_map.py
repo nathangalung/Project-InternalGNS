@@ -61,7 +61,7 @@ from unit_map import IMPORT_OVERRIDES, map_unit, seed_vocabulary
         ("2 Set", "SET", True),
         ("CYL", "OTH", True),
         ("Karung", "OTH", True),
-        # Ampoule in the old files, never the Ampere code.
+        # Ampoule in old files, never Ampere.
         ("amp", "OTH", True),
         ("Widget", "OTH", False),
         (None, None, False),

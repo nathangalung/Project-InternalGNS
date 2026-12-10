@@ -18,9 +18,6 @@ type InvoiceSearch = {
 }
 
 // $id is the quotation id.
-//
-// It names the newest invoice, the Pengganti when one exists; ?invoiceId
-// reaches an older, cancelled one.
 export const Route = createFileRoute("/_authed/invoices/$id/")({
   validateSearch: (search: Record<string, unknown>): InvoiceSearch => {
     const invoiceId = positiveInt(search.invoiceId)
@@ -34,7 +31,7 @@ function InvoiceDetailRoute() {
   const { invoiceId } = Route.useSearch()
   const quotationId = positiveInt(id)
 
-  // Invoices API only, so finance can open it.
+  // Invoices API only, so finance can open.
   const newest = useInvoiceByQuotation(invoiceId ? undefined : quotationId)
   const exact = useInvoice(quotationId ? invoiceId : undefined)
   const query = invoiceId ? exact : newest

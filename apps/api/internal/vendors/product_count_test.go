@@ -34,8 +34,7 @@ func vendorLinking(t *testing.T, ctx context.Context, tx pgx.Tx, name string, ac
 	return vendorID
 }
 
-// Product count skips inactive items.
-// It counts the rows the vendor's item list shows, wherever it is read.
+// Product count matches the item list rows.
 func TestRepo_ProductCount_MatchesItemList(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := vendors.NewRepo(tx, testutil.Store(t))
@@ -51,7 +50,7 @@ func TestRepo_ProductCount_MatchesItemList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, items.Total, got.ProductCount, "detail")
 
-	updated, err := repo.Update(ctx, few, vendors.UpdateVendorRequest{Name: got.Name, IsActive: true}, seedUserID)
+	updated, err := repo.Update(ctx, few, vendors.UpdateVendorRequest{StoreURL: storeLink, Name: got.Name, IsActive: true}, seedUserID)
 	require.NoError(t, err)
 	assert.Equal(t, items.Total, updated.ProductCount, "update")
 

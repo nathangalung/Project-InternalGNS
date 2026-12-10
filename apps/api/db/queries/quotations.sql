@@ -8,20 +8,23 @@ ORDER BY status;
 SELECT id, quotation_no, legacy_no, version, company_client_id, company_client_name,
        contact_id, contact_name, client_ref_no, vessel_name, status,
        payment_terms, validity_days,
-       discount_pct::text, total_produk::text, total::text, total_discount::text,
+       discount_pct::text,
+       CASE WHEN discount_steps IS NOT NULL THEN fn_quotation_discount_steps(id) END AS discount_steps,
+       total_produk::text, total::text, total_discount::text,
        subtotal::text, dpp_nilai_lain::text, ppn_amount::text, grand_total::text,
-       notes, ppn_enabled, row_version, created_at, updated_at
+       notes, ppn_enabled, shipping_ppn, row_version, created_at, updated_at
 FROM quotations
 WHERE id = $1;
 
 -- name: quotations.get_contact_channels
--- The chosen contact's email and phone, read by id even once it is
--- deactivated, as the PDF prints them. $1=contact id, $2=client id.
-SELECT email, phone FROM company_contacts WHERE id = $1 AND company_id = $2;
+-- Read by id even once deactivated.
+SELECT co.email, co.phone, cn.dial_code
+FROM company_contacts co
+LEFT JOIN countries cn ON cn.code = co.country_code
+WHERE co.id = $1 AND co.company_id = $2;
 
 -- name: quotations.get_items
--- A line past draft shows the offer frozen when it left draft, a
--- draft line the catalog as it is now.
+-- Past draft reads the frozen offer.
 SELECT qi.id, qi.quotation_id, qi.line_number, qi.item_type,
        qi.requested_item_id, qi.requested_impa, qi.requested_name,
        qi.offered_item_id, qi.vendor_product_id,
@@ -62,11 +65,12 @@ SELECT
     q.grand_total::text       AS grand_total,
     q.subtotal::text          AS subtotal,
     q.total_discount::text    AS total_discount,
-    -- The export's breakdown, as the PDF prints it
+    -- The export's breakdown, as printed.
     q.total_produk::text      AS total_produk,
     (q.total - q.total_produk)::text AS shipping_total,
     q.ppn_amount::text        AS ppn_amount,
     q.ppn_enabled,
+    q.shipping_ppn,
     COALESCE(c.total_harga_beli, '0') AS total_harga_beli,
     c.product_count,
     q.created_at
@@ -83,27 +87,20 @@ WHERE 1=1;
 SELECT COUNT(*) FROM quotations q WHERE 1=1;
 
 -- name: quotations.fn_create
--- The function prepares its lines (no-offer lines, vendor links) after its
--- client checks; see migration 00092.
+-- Lines are prepared after client checks (00092).
 SELECT fn_create_quotation(
     $1, $2, $3, $4, $5, $6, $7::numeric(5,2),
     $8, $9, $10::numeric(15,2),
     $11::jsonb, $12, $13, $14,
-    COALESCE($15::boolean, TRUE)
-);
-
--- name: quotations.fn_update
-SELECT fn_update_quotation(
-    $1, $2, $3, $4, $5, $6::numeric(5,2),
-    $7, $8, $9::numeric(15,2),
-    $10::jsonb, $11, $12, $13::boolean
+    COALESCE($15::boolean, TRUE), COALESCE($16::boolean, TRUE),
+    $17::jsonb
 );
 
 -- name: quotations.fn_update_versioned
 SELECT fn_update_quotation_versioned(
     $1, $2, $3, $4, $5, $6, $7::numeric(5,2),
     $8, $9, $10::numeric(15,2),
-    $11::jsonb, $12, $13, $14::boolean
+    $11::jsonb, $12, $13, $14::boolean, $15::boolean, $16::jsonb
 );
 
 -- name: quotations.row_version
@@ -141,15 +138,6 @@ FROM quotation_item_requests
 WHERE quotation_id = $1
 ORDER BY line_no;
 
--- name: quotations.qir_get
-SELECT id, quotation_id, line_no, request_text, request_impa,
-       requested_qty::text, requested_uom,
-       matched_item_id, match_status, source_type, source_ref, notes,
-       reviewed_by, reviewed_at, row_version,
-       created_by, updated_by, created_at, updated_at
-FROM quotation_item_requests
-WHERE id = $1;
-
 -- name: quotations.qir_create
 -- Draft only; open editors hear of it.
 SELECT id, quotation_id, line_no, request_text, request_impa,
@@ -160,7 +148,7 @@ SELECT id, quotation_id, line_no, request_text, request_impa,
 FROM fn_quotation_request_add($1, $2, $3, $4, $5::numeric, $6, $7, $8, $9, $10, $11, $12);
 
 -- name: quotations.qir_update
--- $3 is the If-Match version; a stale one raises P0010.
+-- A stale $3 version raises P0010.
 SELECT id, quotation_id, line_no, request_text, request_impa,
        requested_qty::text, requested_uom,
        matched_item_id, match_status, source_type, source_ref, notes,
@@ -169,18 +157,15 @@ SELECT id, quotation_id, line_no, request_text, request_impa,
 FROM fn_quotation_request_update($1, $2, $3, $4, $5, $6, $7::numeric, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: quotations.qir_delete
--- Refused while another user holds a line linked to the request.
+-- Refused while a linked line is held.
 SELECT fn_quotation_request_delete($1, $2, $3);
 
 -- name: quotations.update_contact
--- Only a draft or an accepted quotation takes another contact: the draft in
--- the live editor, as part of its header, the accepted one when the PO gate
--- asks for an active contact. An accepted quotation's PO follows while it is
--- still on the quotation's client.
+-- Only draft or accepted quotations change contact.
 SELECT fn_quotation_update_contact($1, $2, $3) AS result;
 
 -- name: quotations.update_client
--- A draft's client and contact, part of its header; $3 NULL is no contact.
+-- Draft header change, NULL $3 clears contact.
 SELECT fn_quotation_update_client($1::bigint, $2::bigint, $3::bigint, $4::bigint);
 
 -- name: quotations.lock
@@ -210,24 +195,22 @@ SELECT fn_quotation_delete_line($1, $2, $3);
 
 -- name: quotations.update_header
 SELECT fn_quotation_update_header(
-    $1, $2, $3, $4, $5, $6::numeric(5,2), $7, $8, $9::numeric(15,2), $10, $11, $12::boolean
+    $1, $2, $3, $4, $5, $6::numeric(5,2), $7, $8, $9::numeric(15,2), $10, $11, $12::boolean, $13::boolean,
+    $14::jsonb
 );
 
 -- name: quotations.lock_status
--- Locks the quotation row as fn_quotation_lock_draft does, so a line read
--- after it sees every committed price.
-SELECT status FROM quotations WHERE id = $1 FOR UPDATE;
+-- Same lock as fn_quotation_lock_draft.
+SELECT status, row_version FROM quotations WHERE id = $1 FOR UPDATE;
 
 -- name: quotations.stored_line_price
--- The harga jual a line save keeps for a role that sets no price, and
--- whether a head priced it. Its own statement after quotations.lock_status,
--- so it reads past a price committed while the lock waited.
-SELECT selling_price::text, selling_price > 0
+-- Separate statement, reads prices committed meanwhile.
+SELECT selling_price::text, selling_price > 0, offered_item_id
 FROM quotation_items WHERE quotation_id = $1 AND id = $2;
 
 -- name: quotations.stored_header_prices
--- The discount and the shipping charge a header save keeps.
-SELECT q.discount_pct::text,
+-- Discount and shipping a header save keeps.
+SELECT q.discount_pct::text, q.discount_steps,
        (SELECT qi.selling_price::text FROM quotation_items qi
          WHERE qi.quotation_id = q.id AND qi.item_type = 'shipping'
          ORDER BY qi.id LIMIT 1)

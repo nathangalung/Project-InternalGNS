@@ -26,7 +26,7 @@ from rapidfuzz import fuzz
 Doc = dict[str, object]
 
 ADDRESS_LINE = re.compile(r"\b(lt|blok|jl|jln|no)\b\.?\s*[a-z]?\d", re.IGNORECASE)
-# Shops in one cell sit on their own lines, in wide gaps, or after / , &.
+# Shops split by lines, gaps, separators.
 SEPARATOR = re.compile(r"\n|\s{3,}|\s*/\s*|,\s+|\s+&\s+")
 QTY_NOTE = re.compile(r"\s+(-\s+)?\d+\s*(pcs|pc|set|unit)\b.*$", re.IGNORECASE)
 TRAILING_NOTE = re.compile(r"\s*\([^)]*\)?\s*$")

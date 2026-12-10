@@ -11,7 +11,7 @@ describe("passwordIsValid", () => {
     ["Rah1!", false],
     // Space is neither letter nor digit
     ["Rahasia 1", true],
-    // A lower-case accented letter is not a symbol
+    // Lower-case accented letter is no symbol
     ["Rahasiaé1", false],
     // Non-ASCII capital counts as upper
     ["Érahasia1!", true],
@@ -41,7 +41,7 @@ describe("passwordIsValid", () => {
   })
 
   it("counts bytes, not characters", () => {
-    // 36 two-byte letters plus four ASCII is 76 bytes
+    // 76 bytes: 36 two-byte, four ASCII
     const pw = `Aa1!${"é".repeat(36)}`
     expect(passwordTooLong(pw)).toBe(true)
   })

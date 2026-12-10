@@ -144,7 +144,7 @@ describe("own session", () => {
     expect(clearAuthState).toHaveBeenCalledTimes(1)
     expect(toast[shown]).toHaveBeenCalledWith("Kata sandi diubah. Silakan masuk kembali.")
     expect(navigate).toHaveBeenCalledWith({ to: "/login" })
-    // The server already ended every session: no logout request.
+    // Server ended sessions, no logout request.
     expect(fetchSpy).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })

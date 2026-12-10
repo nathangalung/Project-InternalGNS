@@ -1,14 +1,19 @@
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  useEffect,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react"
+import { niceTicks } from "@/lib/chart"
 
-const W = 1000
+// Drawn at its real width, so text stays 11px.
+const WIDE = 1000
 const H = 300
+// Least room per month label.
+const LABEL_ROOM = 36
 const PAD = { top: 24, right: 32, bottom: 40, left: 70 }
 
 const LINE_COLOR = "#7C3AED"
@@ -29,13 +34,6 @@ export const CHART_MONTHS = [
   "DES",
 ]
 
-function defaultComputeMax(values: number[]): number {
-  const m = Math.max(...values, 0)
-  if (m <= 10) return 10
-  const step = 10 ** Math.floor(Math.log10(m))
-  return Math.ceil(m / step) * step
-}
-
 type TrendChartProps = {
   series: Record<string, number[]>
   activeKey: string
@@ -43,7 +41,8 @@ type TrendChartProps = {
   monthLabels?: string[]
   formatValue?: (v: number) => string
   formatAxisTick?: (v: number) => string
-  computeMax?: (values: number[]) => number
+  // Smallest axis step, rupiah larger.
+  minStep?: number
 }
 
 export default function TrendChart({
@@ -53,7 +52,7 @@ export default function TrendChart({
   monthLabels = CHART_MONTHS,
   formatValue = (v) => v.toLocaleString("id-ID"),
   formatAxisTick,
-  computeMax = defaultComputeMax,
+  minStep = 1,
 }: TrendChartProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const [focusIdx, setFocusIdx] = useState<number | null>(null)
@@ -61,27 +60,40 @@ export default function TrendChart({
   const [dismissed, setDismissed] = useState(false)
   const pointRefs = useRef<(SVGGElement | null)[]>([])
   const hintId = useId()
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [W, setW] = useState(WIDE)
+
+  // Tracks the rendered width.
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry.contentRect.width)
+      if (w > 0) setW(w)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const activeData = series[activeKey] ?? []
   const comparisonData = comparisonKey ? (series[comparisonKey] ?? []) : []
 
-  const maxVal = useMemo(
-    () => computeMax([...activeData, ...comparisonData]),
-    [activeData, comparisonData, computeMax],
+  const yTicks = useMemo(
+    () => niceTicks([...activeData, ...comparisonData], minStep),
+    [activeData, comparisonData, minStep],
   )
+  const maxVal = yTicks[yTicks.length - 1]
 
   const cW = W - PAD.left - PAD.right
   const cH = H - PAD.top - PAD.bottom
   const gx = (i: number) => PAD.left + (i / (monthLabels.length - 1)) * cW
+  // Narrow charts skip months, latest kept.
+  const labelEvery = Math.max(1, Math.ceil(LABEL_ROOM / (cW / Math.max(monthLabels.length - 1, 1))))
   const gy = (v: number) => PAD.top + cH - (maxVal === 0 ? 0 : (v / maxVal) * cH)
   const makePath = (data: number[]) =>
     data.map((v, i) => `${i === 0 ? "M" : "L"} ${gx(i).toFixed(1)} ${gy(v).toFixed(1)}`).join(" ")
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => maxVal * f)
 
-  // Tooltip index and labels.
-  //
-  // The pointer wins over keyboard focus, and Escape hides the focus
-  // tooltip until the next move. A point's name repeats its tooltip.
+  // Pointer beats focus, Escape hides tooltip.
   const shownIdx = hoverIdx ?? (dismissed ? null : focusIdx)
   const tabIdx = Math.min(rovingIdx, Math.max(activeData.length - 1, 0))
   const comparisonAt = (i: number) =>
@@ -135,12 +147,9 @@ export default function TrendChart({
 
   const chartLabel = `Grafik ${activeKey}${comparisonKey ? ` dibanding ${comparisonKey}` : ""} per periode`
 
-  // Positioned for the table.
-  //
-  // Without a positioned parent the absolute sr-only wrapper escapes main's
-  // scroll box and grows the document.
+  // Keeps sr-only table inside main's scroll.
   return (
-    <div className="relative">
+    <div ref={wrapRef} className="relative">
       {/* biome-ignore lint/a11y/useSemanticElements: an SVG cannot be a fieldset */}
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -167,34 +176,34 @@ export default function TrendChart({
                 stroke="#F1F5F9"
                 strokeWidth="1"
               />
-              {i > 0 && (
-                <text
-                  x={PAD.left - 8}
-                  y={gy(tick) + 4}
-                  textAnchor="end"
-                  fontSize="11"
-                  fontWeight="700"
-                  fill="#94A3B8"
-                >
-                  {formatAxisTick ? formatAxisTick(tick) : Math.round(tick).toLocaleString("id-ID")}
-                </text>
-              )}
+              <text
+                x={PAD.left - 8}
+                y={gy(tick) + 4}
+                textAnchor="end"
+                fontSize="11"
+                fontWeight="700"
+                fill="#94A3B8"
+              >
+                {formatAxisTick ? formatAxisTick(tick) : Math.round(tick).toLocaleString("id-ID")}
+              </text>
             </g>
           ))}
 
-          {monthLabels.map((m, i) => (
-            <text
-              key={m}
-              x={gx(i)}
-              y={H - 12}
-              textAnchor="middle"
-              fontSize="11"
-              fontWeight="700"
-              fill="#64748B"
-            >
-              {m}
-            </text>
-          ))}
+          {monthLabels.map((m, i) =>
+            (monthLabels.length - 1 - i) % labelEvery !== 0 ? null : (
+              <text
+                key={m}
+                x={gx(i)}
+                y={H - 12}
+                textAnchor="middle"
+                fontSize="11"
+                fontWeight="700"
+                fill="#64748B"
+              >
+                {m}
+              </text>
+            ),
+          )}
 
           {comparisonData.length > 0 && (
             <path
@@ -219,7 +228,7 @@ export default function TrendChart({
         </g>
 
         {activeData.map((v, i) => (
-          // biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: a focusable data point reads as an image
+          // biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: focusable point reads as image
           <g
             key={i}
             ref={(el) => {
@@ -262,11 +271,12 @@ export default function TrendChart({
             comparisonValue={comparisonAt(shownIdx)}
             x={gx(shownIdx)}
             y={gy(activeData[shownIdx])}
+            w={W}
           />
         )}
       </svg>
       {activeData.length > 0 && (
-        // A table ignores sr-only sizing, so a div wraps it.
+        // Tables ignore sr-only sizing, wrap it.
         <div className="sr-only">
           <table>
             <caption>Data {chartLabel}</caption>
@@ -301,6 +311,7 @@ interface TooltipProps {
   comparisonValue?: string
   x: number
   y: number
+  w: number
 }
 
 function Tooltip({
@@ -311,6 +322,7 @@ function Tooltip({
   comparisonValue,
   x,
   y,
+  w: W,
 }: TooltipProps) {
   const padX = 14
   const padY = 12

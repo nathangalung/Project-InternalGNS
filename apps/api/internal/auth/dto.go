@@ -7,17 +7,14 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
-// LoginResponse is the session body.
-// It never carries the refresh token, which travels only in the cookie.
+// LoginResponse never carries the refresh token.
 type LoginResponse struct {
 	Token     string `json:"token"`
 	ExpiresAt int64  `json:"expiresAt"`
 	User      MeUser `json:"user"`
 }
 
-// Session is a minted session.
-// The body goes to the client; the refresh token only ever travels in the
-// HttpOnly cookie the handler sets from it.
+// Session holds the body and cookie token.
 type Session struct {
 	LoginResponse
 	RefreshToken     string

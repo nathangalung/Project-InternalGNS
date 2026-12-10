@@ -22,7 +22,7 @@ func TestRepo_Summary(t *testing.T) {
 }
 
 func TestRepo_Timeseries_AllMetrics(t *testing.T) {
-	// Wide range catches any seeded rows for the shape check.
+	// Wide range catches any seeded rows.
 	from := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 	metrics := []string{"quotation", "invoice", "revenue", "profit", "ppn"}
@@ -36,7 +36,7 @@ func TestRepo_Timeseries_AllMetrics(t *testing.T) {
 			t.Run(m+"/"+interval, func(t *testing.T) {
 				ctx, tx := testutil.BeginTx(t)
 				repo := dashboard.NewRepo(tx, testutil.Store(t))
-				// A 3-arg call proves the $3::text binding on live pg.
+				// Three args prove the $3::text binding.
 				points, err := repo.Timeseries(ctx, m, from, to, interval)
 				require.NoError(t, err)
 				for _, p := range points {

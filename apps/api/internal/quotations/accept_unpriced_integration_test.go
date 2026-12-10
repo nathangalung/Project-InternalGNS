@@ -13,15 +13,11 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// unpriceSentLine zeroes a sent line.
-// No API path reaches this: a sent quotation is not editable. Older rows
-// can still carry it, which is what the accept guard is for.
+// unpriceSentLine zeroes a sent line directly.
 const unpriceSentLine = `UPDATE quotation_items SET selling_price = 0
 	WHERE id = (SELECT min(id) FROM quotation_items WHERE quotation_id = $1 AND item_type = 'product')`
 
-// Accepting needs priced offered lines.
-// fn_change_quotation_status raises P0100, which the repo maps to a typed
-// error.
+// Accepting refuses an unpriced offered line.
 func TestChangeStatus_AcceptRefusesUnpricedLine(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	id := createWith(t, ctx, repo, offered())
@@ -38,13 +34,14 @@ func TestHandler_AcceptUnpricedIsItemsField(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 	path := "/quotations/" + strconv.FormatInt(id, 10)
-	res := doJSON(t, srv, http.MethodPost, path+"/send", nil)
+	res := doJSONWithHeaders(t, srv, http.MethodPost, path+"/send", nil, seen(t, srv, id))
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 	_, err := testutil.Pool(t).Exec(context.Background(), unpriceSentLine, id)
 	require.NoError(t, err)
 
-	res = doJSON(t, srv, http.MethodPatch, path+"/status", quotations.ChangeStatusRequest{Status: quotations.StatusAccepted})
+	res = doJSONWithHeaders(t, srv, http.MethodPatch, path+"/status",
+		quotations.ChangeStatusRequest{Status: quotations.StatusAccepted}, seen(t, srv, id))
 	e := problemOf(t, res)
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 	assert.Equal(t,

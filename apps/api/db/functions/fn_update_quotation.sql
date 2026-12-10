@@ -1,5 +1,5 @@
--- Canonical current body of fn_update_quotation (deployed by migration 00107).
-CREATE OR REPLACE FUNCTION public.fn_update_quotation(p_id bigint, p_client_ref_no text, p_vessel_name text, p_payment_terms text, p_validity_days integer, p_discount_pct numeric, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_user_id bigint, p_notes text DEFAULT NULL::text, p_ppn_enabled boolean DEFAULT NULL::boolean)
+-- Canonical current body of fn_update_quotation (deployed by migration 00134).
+CREATE OR REPLACE FUNCTION public.fn_update_quotation(p_id bigint, p_client_ref_no text, p_vessel_name text, p_payment_terms text, p_validity_days integer, p_discount_pct numeric, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_user_id bigint, p_notes text DEFAULT NULL::text, p_ppn_enabled boolean DEFAULT NULL::boolean, p_shipping_ppn boolean DEFAULT NULL::boolean, p_discount_steps jsonb DEFAULT NULL::jsonb)
  RETURNS bigint
  LANGUAGE plpgsql
 AS $function$
@@ -62,7 +62,8 @@ BEGIN
   -- round them, so the header subtotal is the sum of the line subtotals.
   -- DPP and PPN are rounded per line and summed, as v_po_totals and
   -- fn_create_invoice do.
-  v_pct := p_discount_pct;
+  p_discount_steps := fn_discount_steps_norm(p_discount_steps);
+  v_pct := CASE WHEN p_discount_steps IS NULL THEN p_discount_pct ELSE 0 END;
   FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
     v_qty := (v_item->>'qty')::NUMERIC(12,2);
     v_selling_price := (v_item->>'selling_price')::NUMERIC(15,2);
@@ -112,7 +113,8 @@ BEGIN
       vessel_name    = p_vessel_name,
       payment_terms  = p_payment_terms,
       validity_days  = p_validity_days,
-      discount_pct   = p_discount_pct,
+      discount_pct   = v_pct,
+      discount_steps = p_discount_steps,
       total_produk   = v_total_produk,
       total          = v_total,
       total_discount = v_total_disc,
@@ -121,6 +123,7 @@ BEGIN
       grand_total    = v_total - v_total_disc + v_ppn,
       notes          = p_notes,
       ppn_enabled    = COALESCE(p_ppn_enabled, ppn_enabled),
+      shipping_ppn   = COALESCE(p_shipping_ppn, shipping_ppn),
       updated_by     = p_user_id
   WHERE id = p_id;
 

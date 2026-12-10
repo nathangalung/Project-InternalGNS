@@ -31,8 +31,7 @@ func newRefreshSvc(t *testing.T, ttl time.Duration) (context.Context, *auth.Serv
 	return ctx, svc, created
 }
 
-// Login issues a refresh token.
-// With WithRefresh it issues both the JWT and an opaque refresh token.
+// Login issues a JWT and refresh token.
 func TestService_Login_IssuesRefreshToken(t *testing.T) {
 	ctx, svc, u := newRefreshSvc(t, 24*time.Hour)
 
@@ -43,8 +42,7 @@ func TestService_Login_IssuesRefreshToken(t *testing.T) {
 	assert.WithinDuration(t, time.Now().Add(24*time.Hour), time.Unix(resp.RefreshExpiresAt, 0), 5*time.Second)
 }
 
-// Refresh rotates the token.
-// Old and new differ, and both are usable in order.
+// Refresh rotates to a new usable token.
 func TestService_Refresh_HappyPathRotation(t *testing.T) {
 	ctx, svc, u := newRefreshSvc(t, 24*time.Hour)
 
@@ -58,9 +56,7 @@ func TestService_Refresh_HappyPathRotation(t *testing.T) {
 	assert.Equal(t, first.User.ID, second.User.ID)
 }
 
-// Recent reuse spares siblings.
-// A replay within the grace window is flagged as reuse but must NOT revoke
-// the sibling session: it is a benign race (duplicate tab, retried request).
+// Replay within grace spares sibling sessions.
 func TestService_Refresh_RecentReuseSpareSiblings(t *testing.T) {
 	ctx, svc, u := newRefreshSvc(t, 24*time.Hour)
 
@@ -69,18 +65,17 @@ func TestService_Refresh_RecentReuseSpareSiblings(t *testing.T) {
 	rotated, err := svc.Refresh(ctx, first.RefreshToken)
 	require.NoError(t, err)
 
-	// Replay the original immediately — flagged, but within grace.
+	// Immediate replay is flagged but within grace.
 	_, err = svc.Refresh(ctx, first.RefreshToken)
 	assert.ErrorIs(t, err, auth.ErrReusedRefresh)
 	assert.ErrorIs(t, err, auth.ErrRacedRefresh, "inside grace the verdict is a race")
 
-	// The rotated token is still valid because the replay was a recent race.
+	// Rotated token survives a recent race.
 	_, err = svc.Refresh(ctx, rotated.RefreshToken)
 	require.NoError(t, err)
 }
 
-// Old reuse revokes every session.
-// A replay after the grace window is a genuine reuse.
+// Reuse past grace revokes every session.
 func TestService_Refresh_OldReuseBlastsAllSessions(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -98,7 +93,7 @@ func TestService_Refresh_OldReuseBlastsAllSessions(t *testing.T) {
 	rotated, err := svc.Refresh(ctx, first.RefreshToken)
 	require.NoError(t, err)
 
-	// Backdate the revocation past the grace window to simulate a real replay.
+	// Backdate revocation past grace to simulate replay.
 	_, err = tx.Exec(ctx,
 		"UPDATE refresh_tokens SET revoked_at = now() - interval '30 seconds' WHERE revoked_at IS NOT NULL")
 	require.NoError(t, err)
@@ -107,20 +102,18 @@ func TestService_Refresh_OldReuseBlastsAllSessions(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrReusedRefresh)
 	assert.NotErrorIs(t, err, auth.ErrRacedRefresh, "past grace it is a replay, not a race")
 
-	// An old replay blasts every session, so the rotated token is revoked too.
+	// Old replay revokes the rotated token too.
 	_, err = svc.Refresh(ctx, rotated.RefreshToken)
 	assert.ErrorIs(t, err, auth.ErrRevokedRefresh)
 
-	// The access tokens of the stolen chain die with it.
+	// The stolen chain's access tokens die too.
 	for name, tok := range map[string]string{"first": first.Token, "rotated": rotated.Token} {
 		_, err = svc.Authenticate(ctx, tok)
 		assert.ErrorIs(t, err, auth.ErrSessionRevoked, name)
 	}
 }
 
-// Stale replay spares new sessions.
-// Once the blast bumped the version, the replayed token is from an ended
-// session; replaying it again must not end the login that followed.
+// Stale replay spares the login that followed.
 func TestService_Refresh_StaleReplaySparesNewLogin(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -170,8 +163,7 @@ func TestService_Refresh_EmptyTokenInvalid(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrInvalidRefresh)
 }
 
-// Expired tokens are refused.
-// The token is issued with a negative TTL, so it is expired at once.
+// Negative TTL tokens are expired and refused.
 func TestService_Refresh_ExpiredToken(t *testing.T) {
 	ctx, svc, u := newRefreshSvc(t, -time.Second)
 
@@ -182,9 +174,7 @@ func TestService_Refresh_ExpiredToken(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrExpiredRefresh)
 }
 
-// Logout revokes the refresh token.
-// A later refresh is told the session ended, not that the token was
-// replayed.
+// Logout revokes, later refresh reads ended session.
 func TestService_RevokeRefresh_OnLogout(t *testing.T) {
 	ctx, svc, u := newRefreshSvc(t, 24*time.Hour)
 
@@ -197,8 +187,7 @@ func TestService_RevokeRefresh_OnLogout(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrRevokedRefresh)
 }
 
-// RevokeRefresh is idempotent.
-// An already revoked token is a silent no-op.
+// RevokeRefresh on a revoked token is no-op.
 func TestService_RevokeRefresh_Idempotent(t *testing.T) {
 	ctx, svc, u := newRefreshSvc(t, 24*time.Hour)
 
@@ -210,9 +199,7 @@ func TestService_RevokeRefresh_Idempotent(t *testing.T) {
 	require.NoError(t, svc.RevokeRefresh(ctx, "garbage"))
 }
 
-// PurgeExpired keeps recent tokens.
-// It drops only rows past the retention window, leaving live and recently
-// expired tokens alone.
+// PurgeExpired drops only rows past retention.
 func TestRefreshRepo_PurgeExpired(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -224,13 +211,13 @@ func TestRefreshRepo_PurgeExpired(t *testing.T) {
 	}, 1)
 	require.NoError(t, err)
 
-	// Isolate the assertion from seeded rows: only these three are counted.
+	// Count only these three seeded rows.
 	seed := func(label string, expiresAt time.Time) {
 		hash := sha256.Sum256([]byte(t.Name() + label))
 		_, err := tx.Exec(ctx, store.Get("auth.refresh_insert"), u.ID, hash[:], expiresAt, 1)
 		require.NoError(t, err)
 	}
-	// Seeds bracket the 7-day retention boundary in auth.refresh_purge_expired.
+	// Seeds bracket the 7-day retention boundary.
 	now := time.Now()
 	seed("live", now.Add(24*time.Hour))
 	seed("recent", now.Add(-1*time.Hour))
@@ -260,9 +247,7 @@ func TestRefreshRepo_PurgeExpired(t *testing.T) {
 	assert.Equal(t, 3, remaining)
 }
 
-// Purge failure reaches the sweep.
-// The background loop decides whether to log, so the repo must hand the
-// database error back wrapped, not swallow it as zero rows.
+// Purge errors are returned wrapped, not swallowed.
 func TestRefreshRepo_PurgeExpired_DBError(t *testing.T) {
 	repo := auth.NewRefreshRepo(testutil.FakeExec{}, testutil.Store(t))
 	n, err := repo.PurgeExpired(context.Background())
@@ -271,17 +256,13 @@ func TestRefreshRepo_PurgeExpired_DBError(t *testing.T) {
 	assert.Zero(t, n)
 }
 
-// Only token digests reach DB.
-// The raw token never does. Sanity check that the digest size matches what
-// migration 00032 expects.
+// Digest size matches what migration 00032 expects.
 func TestRefreshToken_HashShape(t *testing.T) {
 	sum := sha256.Sum256([]byte("anything"))
 	assert.Len(t, sum[:], 32)
 }
 
-// Admin revocation spares new sessions.
-// AU-13: a token an admin revoked is not evidence of theft. Replaying it
-// after the grace window must not blast the session the user opened since.
+// AU-13: admin-revoked replay spares new sessions.
 func TestService_Refresh_AdminRevokedSparesNewSession(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -297,7 +278,7 @@ func TestService_Refresh_AdminRevokedSparesNewSession(t *testing.T) {
 	stale, err := svc.Login(ctx, u.Email, "Sup3rSecret!")
 	require.NoError(t, err)
 
-	// A role change revokes every session with reason "admin".
+	// Role change revokes sessions with reason admin.
 	_, err = userRepo.Update(ctx, u.ID, users.UpdateUserRequest{
 		Email: u.Email, Name: u.Name, Role: users.RoleFinance, IsActive: true,
 	}, 1)
@@ -317,8 +298,7 @@ func TestService_Refresh_AdminRevokedSparesNewSession(t *testing.T) {
 	require.NoError(t, err, "the session opened after the admin revoke must survive")
 }
 
-// Logged-out replay spares siblings.
-// A logged-out token replayed later leaves other sessions alone too.
+// Logged-out token replay spares sibling sessions.
 func TestService_Refresh_LoggedOutReplaySparesSiblings(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -348,9 +328,7 @@ func TestService_Refresh_LoggedOutReplaySparesSiblings(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// Refresh tokens follow the version.
-// Every production bump also revokes the refresh tokens, so the bump alone
-// is written here to prove the binding holds without that revocation.
+// Refresh tokens are bound to session version.
 func TestService_Refresh_BoundToSessionVersion(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)

@@ -74,6 +74,13 @@ describe("statusHint copy", () => {
   it("has text for every status", () => {
     for (const s of QUOTATION_STATUSES) expect(statusHint(s).length).toBeGreaterThan(0)
   })
+
+  it("names the owner when the reader cannot move", () => {
+    expect(statusHint("draft", false)).toBe(
+      "Hanya Super Admin yang dapat mengubah status quotation ini.",
+    )
+    expect(statusHint("accepted", false)).toBe(statusHint("accepted"))
+  })
 })
 
 describe("transitionCopy dialog", () => {

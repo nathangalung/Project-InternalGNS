@@ -1,12 +1,7 @@
 import type { Locator, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
 
-// Trend chart from the keyboard.
-//
-// Tab lands on one data point, the arrow keys walk the months, and the
-// focused point shows the pointer's tooltip. Its name and the hidden data
-// table carry the same value. Figures move while parallel specs file
-// documents, so values are compared within the page, never to constants.
+// Compare values within the page only.
 
 const SCREENS = [
   { path: "/", heading: "Tren Performa" },

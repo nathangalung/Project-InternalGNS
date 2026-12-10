@@ -25,7 +25,7 @@ func TestAllowedTransitions(t *testing.T) {
 		{name: "paid is terminal", from: invoices.StatusPaid, hasPO: true, want: []invoices.Transition{}},
 		{name: "cancelled is terminal", from: invoices.StatusCancelled, hasPO: true, want: []invoices.Transition{}},
 		{name: "unknown", from: invoices.Status("garbage"), hasPO: true, want: []invoices.Transition{}},
-		// A cancel is only offered where a Pengganti can follow it.
+		// Cancel only where a Pengganti can follow.
 		{name: "draft without a PO", from: invoices.StatusDraft, hasPO: false, want: []invoices.Transition{sent}},
 		{name: "sent without a PO", from: invoices.StatusSent, hasPO: false, want: []invoices.Transition{paid}},
 	}
@@ -64,8 +64,7 @@ func TestStatusOrder_Labelled(t *testing.T) {
 	assert.Equal(t, "garbage", invoices.StatusLabel("garbage"))
 }
 
-// No move targets Terlambat.
-// It is derived from the due date.
+// No move targets Terlambat, it is derived.
 func TestTransitions_NeverTargetOverdue(t *testing.T) {
 	for from, moves := range invoices.Transitions {
 		for _, m := range moves {

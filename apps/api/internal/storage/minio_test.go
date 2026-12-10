@@ -48,9 +48,7 @@ func TestBuildObjectKey_SanitizesName(t *testing.T) {
 	}
 }
 
-// bucketNameRE matches S3 DNS names.
-// 3-63 chars, lowercase letters/digits/hyphens, must start+end with letter or
-// digit, no consecutive hyphens, no dots.
+// bucketNameRE matches S3 DNS-compliant bucket names.
 var bucketNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])?$`)
 
 func TestAllBuckets_DNSCompliant(t *testing.T) {
@@ -93,8 +91,7 @@ func TestOwnerFolder(t *testing.T) {
 	}
 }
 
-// Same name, distinct keys.
-// A gallery takes several photos in a row, often with one camera name.
+// Same file name twice gets distinct keys.
 func TestBuildFolderKey_SameNameTwice(t *testing.T) {
 	a := BuildFolderKey("items/1/", "IMG_0001.webp")
 	b := BuildFolderKey("items/1/", "IMG_0001.webp")

@@ -19,8 +19,8 @@ func deliveredPO(t *testing.T, tx pgx.Tx) (int64, int64) {
 	qID, poID := acceptedQuotationWithPO(t, tx)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	require.NoError(t, repo.UpdateFile(ctx, poID, testPOFile, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
 	return qID, poID
 }
 
@@ -31,8 +31,7 @@ func setInvoiceStatus(t *testing.T, tx pgx.Tx, qID int64, status string) {
 	require.NoError(t, err)
 }
 
-// Filed invoice locks PO details.
-// PO-04: po_number and po_date are read-only once the invoice is filed.
+// PO-04: a filed invoice locks details.
 func TestRepo_UpdateDetails_InvoiceStatusLock(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -64,7 +63,6 @@ func TestRepo_UpdateDetails_InvoiceStatusLock(t *testing.T) {
 }
 
 // If-Match guards details edits.
-// A lost update is refused.
 func TestRepo_UpdateDetails_IfMatch(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -90,7 +88,6 @@ func TestRepo_UpdateDetails_NotFound(t *testing.T) {
 }
 
 // If-Match guards notes edits.
-// A lost update is refused.
 func TestRepo_UpdateNotes_IfMatch(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -107,7 +104,7 @@ func TestRepo_UpdateNotes_IfMatch(t *testing.T) {
 	require.NotNil(t, got.Notes)
 	assert.Equal(t, "first", *got.Notes)
 
-	// The raise aborts the surrounding transaction, so it comes last.
+	// The raise aborts the tx, so last.
 	err = repo.UpdateNotes(ctx, poID, "second", seedUserID, &current)
 	assert.ErrorIs(t, err, purchaseorders.ErrVersionMismatch)
 }

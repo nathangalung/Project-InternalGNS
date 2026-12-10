@@ -77,8 +77,6 @@ func productLine(t *testing.T, d quotations.QuotationDetail) quotations.Quotatio
 }
 
 // Leaving draft freezes the offer.
-// Every move out of draft stores the offered product's name and IMPA code
-// as they are then; a draft stores neither and reads the catalog.
 func TestOfferSnapshot_LeavingDraftFreezes(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -115,7 +113,6 @@ func TestOfferSnapshot_LeavingDraftFreezes(t *testing.T) {
 }
 
 // A product with no code freezes none.
-// The stored code stays empty even once the product gains one.
 func TestOfferSnapshot_NoCodeStaysNone(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := newOfferFixture(t, ctx, tx)
@@ -138,7 +135,7 @@ func TestOfferSnapshot_NoCodeStaysNone(t *testing.T) {
 // quotationPDFText renders one quotation.
 func quotationPDFText(t *testing.T, tx pgx.Tx, id int64) string {
 	t.Helper()
-	requireXelatex(t)
+	requireLatex(t)
 	bin, err := exec.LookPath("pdftotext")
 	if err != nil {
 		t.Skip("pdftotext unavailable")
@@ -154,10 +151,6 @@ func quotationPDFText(t *testing.T, tx pgx.Tx, id int64) string {
 }
 
 // A rename never restates a sent quotation.
-// The product page Ubah renames a product and changes its code. The sent
-// quotation's detail and PDF keep what the client received, the draft
-// shows the new name and code, and accepting the sent one copies its
-// frozen offer to the PO.
 func TestOfferSnapshot_RenameKeepsSentQuotation(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := newOfferFixture(t, ctx, tx)
@@ -206,8 +199,6 @@ func TestOfferSnapshot_RenameKeepsSentQuotation(t *testing.T) {
 }
 
 // A revision draft follows the catalog.
-// Buat Revisi clones a new draft, which reads the catalog live, while the
-// original moves to revision and keeps what it was sent with.
 func TestOfferSnapshot_RevisionDraftIsLive(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := newOfferFixture(t, ctx, tx)
@@ -226,8 +217,6 @@ func TestOfferSnapshot_RevisionDraftIsLive(t *testing.T) {
 }
 
 // Created past draft, it is frozen.
-// The app only ever creates drafts, but fn_create_quotation takes a status,
-// and a quotation it creates already filed keeps its offer from the start.
 func TestOfferSnapshot_CreatedPastDraftFreezes(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := newOfferFixture(t, ctx, tx)

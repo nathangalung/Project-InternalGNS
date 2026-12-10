@@ -1,14 +1,4 @@
-// Rfqfixtures writes RFQ upload fixtures.
-//
-// The server RFQ parser (internal/quotations/rfq.go) is tested against
-// these real .xlsx files, which pinned the browser parser before it, so the
-// move to excelize was checked against the same bytes. Workbooks are built
-// with excelize; cells excelize cannot write (error values, formulas with
-// or without a cached result) are patched into the sheet XML afterwards,
-// as Excel stores them.
-// The output is deterministic: rerunning it rewrites identical bytes.
-//
-//	cd apps/api && go run ./scripts/rfqfixtures -out internal/quotations/testdata
+// Rfqfixtures writes deterministic RFQ upload fixtures.
 package main
 
 import (
@@ -31,7 +21,7 @@ import (
 type fixture struct {
 	name  string
 	build func(f *excelize.File) error
-	// patch maps a first-sheet cell to its raw <c> element.
+	// patch maps cells to raw elements.
 	patch map[string]string
 }
 
@@ -309,7 +299,7 @@ func emptyRows(f *excelize.File) error {
 	}
 	return errors.Join(
 		rows(f, s, "A1", []any{"RFQ MV SINAR BAHARI"}),
-		// Styled but empty cells, as a formatted template leaves.
+		// Styled but empty cells.
 		f.SetCellStyle(s, "A5", "E5", style),
 		f.SetCellStyle(s, "A12", "E12", style),
 		rows(f, s, "A22", header, []any{1, "370115", "Marine Radio", 2, "PCS"}),

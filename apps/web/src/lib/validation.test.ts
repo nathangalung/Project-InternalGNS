@@ -24,10 +24,7 @@ type RuleTable = {
   email: RuleCase[]
 }
 
-// The API's rule table.
-//
-// A glob rather than an import: the web image builds with only apps/web in
-// its context, and tsc would fail to resolve a path into apps/api.
+// Glob, since the image lacks apps/api.
 const tables = import.meta.glob<RuleTable>(
   "../../../api/internal/shared/validate/testdata/contact_rules.json",
   { eager: true, import: "default" },
@@ -61,7 +58,7 @@ describe("optionalPhoneError", () => {
     ["   ", null],
     ["812345678", null],
     [" 812345678901 ", null],
-    ["8123456789012", PHONE_ERROR],
+    ["0812345678901234", PHONE_ERROR],
     ["81234567", PHONE_ERROR],
   ])("%j -> %j", (s, want) => {
     expect(optionalPhoneError(s)).toBe(want)

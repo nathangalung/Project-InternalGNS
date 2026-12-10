@@ -15,9 +15,6 @@ import (
 )
 
 // Ubah PO sets Link Produk.
-// Both roles that edit a PO line write the catalog, operational input
-// included, so both may set it. Absent keeps the stored link and blank
-// clears it.
 func TestHandler_UpdateItems_ProductURL(t *testing.T) {
 	const stored = "https://toko.example/lama"
 	const typed = "https://toko.example/baru"

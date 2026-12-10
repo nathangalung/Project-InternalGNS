@@ -24,9 +24,9 @@ type ProductCreateModalProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess?: (data: ProductCreateModalData) => void
-  // Takes the product holding a typed IMPA code instead
+  // Picks the holder of a taken code
   onPickExisting?: (item: CatalogItem) => void
-  // The role writes the catalog, so it may rename that product
+  // Catalog writers may rename that product
   renames?: boolean
 }
 
@@ -82,7 +82,7 @@ export default function ProductCreateModal({
         defaultUnitId: unit?.id,
         isActive: aktif,
       })
-      // The stored form: the server keeps the code out of the name.
+      // Server keeps the code out of name.
       onSuccess?.({
         id: created.id,
         nama: created.name,

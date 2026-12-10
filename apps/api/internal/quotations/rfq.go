@@ -28,24 +28,11 @@ import (
 )
 
 // RFQRows is a parsed RFQ upload.
-// POST /quotations/rfq returns the rows /items/match-rows takes.
 type RFQRows struct {
 	Rows []items.MatchRowInput `json:"rows"`
 }
 
-// RFQ upload limits.
-//
-// The byte cap sits well under the router's 2 MB body limit so multipart
-// framing never trips that one first. Before excelize opens anything, the
-// declared part sizes are held to the unzip cap and one XML pass holds
-// each part to the row cap and the workbook to the merge and unit caps
-// (xlsxBudget), which bound the memory a small file can expand into; each
-// cell value is also held to Excel's character and number-format limits
-// there, and the text excelize builds from shared strings to eight times
-// the unzip cap: room for several sheets that each fill the kept-text cap
-// (streamRows). The column cap only trims what each row keeps, and the
-// field cap follows items.name (VARCHAR(500)), the widest catalog column
-// a row can fill.
+// RFQ upload limits bound memory per file.
 const (
 	rfqMaxBytes   = 1 << 20
 	rfqMaxUnzip   = 4 << 20
@@ -72,7 +59,6 @@ var (
 )
 
 // Header keys per column.
-// Matched case-insensitively, exact first, then as a substring.
 var (
 	rfqImpaKeys = []string{"impa", "kode impa", "kode"}
 	rfqNameKeys = []string{"nama", "produk", "name", "deskripsi", "description"}
@@ -88,11 +74,11 @@ type rfqColumns struct {
 // rfqSheet is one sheet's text grid.
 type rfqSheet struct {
 	rows [][]string
-	// spans lists the multi-column merges crossing each row.
+	// spans lists multi-column merges per row.
 	spans map[int][][2]int
 	// num reads a numeric cell's stored value.
 	num func(row, col int) (float64, bool)
-	// above reports a cell filled by a merge from an earlier row.
+	// above reports a cell merged from above.
 	above func(row, col int) bool
 }
 
@@ -101,9 +87,7 @@ func textSheet(rows [][]string) rfqSheet {
 	return rfqSheet{rows: rows}
 }
 
-// ParseRFQ reads product rows.
-// The file type follows the extension: .xlsx or .csv, in any case. The
-// first sheet that yields product rows wins.
+// ParseRFQ reads product rows from xlsx, csv.
 func ParseRFQ(name string, data []byte) ([]items.MatchRowInput, error) {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".csv":
@@ -150,8 +134,6 @@ func (sc rfqScan) err() error {
 }
 
 // csvSheet reads RFC 4180 text.
-// A leading BOM is dropped, rows may be ragged, and a bare quote inside a
-// field (an inch mark) is kept as text.
 func csvSheet(data []byte) (rfqSheet, error) {
 	r := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff"))))
 	r.FieldsPerRecord = -1
@@ -206,10 +188,7 @@ func parseXLSX(data []byte) ([]items.MatchRowInput, error) {
 	return nil, sc.err()
 }
 
-// checkZip bounds the archive.
-// Go's zip reader refuses a part that inflates past its declared size, so
-// the declared sizes are a hard bound. Every part is then tallied against
-// the row, merge and unit caps.
+// checkZip bounds the archive before excelize.
 func checkZip(data []byte) error {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -232,23 +211,15 @@ func checkZip(data []byte) error {
 }
 
 // xlsxBudget tallies what excelize allocates.
-// Loading a sheet builds one struct per element, pads the row list out to
-// the highest row number and pads every row out to its last cell's column.
-// Units count elements, padded cells and rows; each part is also held to
-// the row cap by element count and by any row number it names.
 type xlsxBudget struct {
 	units, merges int
-	// siLen is each shared string's length, the longest any part gives
-	// that index: excelize folds part-name case and keeps the last of
-	// several tables, so no one part is trusted to be the one it reads.
+	// Longest length any part gives each index.
 	siLen []int
 	// refs counts the cells naming each index.
 	refs map[int]int
 }
 
 // checkShared sums shared-string reads.
-// excelize builds a fresh copy of a shared string for every cell naming
-// it, so the lengths times their references bound that text.
 func (b *xlsxBudget) checkShared() error {
 	total := 0
 	for i, n := range b.refs {
@@ -277,9 +248,6 @@ func (e *errRecorder) Read(p []byte) (int, error) {
 }
 
 // scan tallies one zip part.
-// Any part may hold a sheet, so every part is read as XML with excelize's
-// charset handling. A part that stops parsing ends its tally there, since
-// excelize stops no later; a broken archive is a format error.
 func (b *xlsxBudget) scan(zf *zip.File) error {
 	rc, err := zf.Open()
 	if err != nil {
@@ -305,16 +273,14 @@ func (b *xlsxBudget) scan(zf *zip.File) error {
 	return b.charge(p.rows + p.maxRow)
 }
 
-// partTally tracks one part's rows.
-// It also sums the text of the current cell value: a shared or inline
-// string item with every run inside it, or a <v> element.
+// partTally tracks one part's rows and text.
 type partTally struct {
 	rows, maxRow, col, width int
 	// item, inT and inV count open elements.
 	item, inT, inV, text int
 	// si counts the part's shared strings.
 	si int
-	// shared marks a shared-string cell; ref is its <v> text.
+	// shared marks a shared-string cell.
 	shared bool
 	ref    []byte
 }
@@ -364,8 +330,6 @@ func (b *xlsxBudget) add(p *partTally, tok xml.Token) error {
 }
 
 // openText enters a cell value.
-// An item, or a <v> outside one, starts a new sum. Text elsewhere, such as
-// a comment, is no cell value and is not counted.
 func (p *partTally) openText(name string) {
 	switch name {
 	case "si", "is":
@@ -385,9 +349,6 @@ func (p *partTally) openText(name string) {
 }
 
 // closeText leaves an element.
-// A closed shared string records its length and a shared-string cell's
-// value its index, read as excelize reads it: a value that is no number
-// names the first string. A stray end tag changes nothing.
 func (b *xlsxBudget) closeText(p *partTally, name string) {
 	switch name {
 	case "si", "is":
@@ -416,8 +377,6 @@ func (b *xlsxBudget) closeText(p *partTally, name string) {
 }
 
 // seeText holds values to Excel's limit.
-// excelize reads a shared string anew for every cell naming it, so one
-// item past the cell limit multiplies before any sheet cap applies.
 func (p *partTally) seeText(text []byte) error {
 	if p.inV == 0 && (p.inT == 0 || p.item == 0) {
 		return nil
@@ -432,9 +391,6 @@ func (p *partTally) seeText(text []byte) error {
 }
 
 // checkNumFmt bounds a number format.
-// Excel caps a format at 255 characters. excelize's text section appends
-// the cell text once per text or zero placeholder, so each text section
-// may hold one.
 func checkNumFmt(code string) error {
 	if utf8.RuneCountInString(code) > rfqMaxFmt {
 		return errRFQTooBig
@@ -458,7 +414,6 @@ func checkNumFmt(code string) error {
 }
 
 // seeRow checks a named row number.
-// A number past the sheet's last row is malformed; excelize refuses it.
 func (p *partTally) seeRow(n int) error {
 	switch {
 	case n > excelize.TotalRows:
@@ -477,10 +432,7 @@ func (b *xlsxBudget) charge(n int) error {
 	return nil
 }
 
-// attrOf reads as excelize does.
-// encoding/xml matches any prefix and keeps the last duplicate, so this
-// does too; reading the first would count a different cell than excelize
-// loads.
+// attrOf reads attributes as excelize does.
 func attrOf(e xml.StartElement, name string) string {
 	v := ""
 	for _, a := range e.Attr {
@@ -492,10 +444,6 @@ func attrOf(e xml.StartElement, name string) string {
 }
 
 // readSheet builds one sheet's grid.
-// Cells read as displayed (number formats applied), error cells read blank,
-// and a merged range repeats its top-left value over every cell it covers.
-// Rows without any cell are dropped, so the header scan counts only rows
-// that hold something.
 func readSheet(f *excelize.File, name string) (rfqSheet, error) {
 	cells, err := streamRows(f, name)
 	if err != nil {
@@ -529,9 +477,6 @@ func readSheet(f *excelize.File, name string) (rfqSheet, error) {
 }
 
 // streamRows reads the sheet rows.
-// Keyed by sheet row number; only the leading columns are kept. checkZip
-// already held the sheet to the row cap; the kept text is held to the
-// unzip cap, since every cell reads its shared string anew.
 func streamRows(f *excelize.File, name string) (map[int][]string, error) {
 	it, err := f.Rows(name)
 	if err != nil {
@@ -564,8 +509,6 @@ func streamRows(f *excelize.File, name string) (map[int][]string, error) {
 }
 
 // blankErrors clears error cells.
-// An error such as #N/A reads as its literal text; only cells that look
-// like one are checked against their stored type.
 func blankErrors(f *excelize.File, name string, cells map[int][]string) {
 	for r, row := range cells {
 		for c, v := range row {
@@ -580,9 +523,6 @@ func blankErrors(f *excelize.File, name string, cells map[int][]string) {
 }
 
 // fillMerges repeats merged values.
-// It returns each filled cell's top-left source and, per sheet row, the
-// multi-column spans that cross it. The fill is capped at one full grid of
-// cells, so overlapping or oversized ranges cannot run away.
 func fillMerges(f *excelize.File, name string, cells map[int][]string) (map[[2]int][2]int, map[int][][2]int, error) {
 	mcs, err := f.GetMergeCells(name, true)
 	if err != nil {
@@ -630,15 +570,13 @@ func fillMerges(f *excelize.File, name string, cells map[int][]string) (map[[2]i
 }
 
 // numericCell reads a stored number.
-// Only number cells qualify: their displayed text may carry a thousands
-// format that the id-ID text rule would misread.
 func numericCell(f *excelize.File, name string, at [2]int) (float64, bool) {
 	ref := cellRef(at[0], at[1])
 	typ, err := f.GetCellType(name, ref)
 	if err != nil || (typ != excelize.CellTypeUnset && typ != excelize.CellTypeNumber) {
 		return 0, false
 	}
-	// The type read just succeeded, so the same cell reads too.
+	// The type read succeeded, so this does.
 	raw, _ := f.GetCellValue(name, ref, excelize.Options{RawCellValue: true})
 	return numericQty(raw)
 }
@@ -653,8 +591,6 @@ func numericQty(raw string) (float64, bool) {
 }
 
 // parseQtyText reads id-ID quantity text.
-// A dot before exactly three digits is a thousands separator and the first
-// comma is the decimal mark; anything unreadable is zero.
 func parseQtyText(s string) float64 {
 	s = strings.TrimSpace(s)
 	var b strings.Builder
@@ -685,7 +621,6 @@ func thousandsGroup(s string) bool {
 }
 
 // cellRef names a sheet cell.
-// Row and column come from the sheet itself, so they are always in range.
 func cellRef(row, col int) string {
 	ref, _ := excelize.CoordinatesToCellName(col, row)
 	return ref
@@ -701,9 +636,6 @@ func cellAt(row []string, c int) string {
 }
 
 // products maps rows under the header.
-// found is false when no header row appears in the leading rows. A merge
-// repeats one cell's text down the sheet, so each kept field is held to
-// the catalog's name length and all of them together to the unzip cap.
 func (s rfqSheet) products() ([]items.MatchRowInput, bool, error) {
 	hdr, cols, found := findHeaderRow(s.rows)
 	if !found {
@@ -736,21 +668,13 @@ func (s rfqSheet) products() ([]items.MatchRowInput, bool, error) {
 	return out, true, nil
 }
 
-// rfqCode reads the code cell.
-// A cell that is an IMPA code gives its six digits. Anything else (a row
-// number, a client's own code, a name merged across) is no IMPA code and
-// is dropped, so the row is matched by its name. match-rows moves an
-// IMPA marked code out of the request text.
+// rfqCode keeps only an IMPA code.
 func rfqCode(cell string) string {
 	code, _ := validate.IMPA(cell)
 	return code
 }
 
 // continues spots a product's next row.
-// Formatted forms give one product several rows by merging its cells down,
-// and the merge fills every row. A row whose every filled column comes from
-// a merge above repeats that product; one with any text of its own (a
-// second product sharing a merged quantity) stays a row.
 func (s rfqSheet) continues(i int, cols rfqColumns) bool {
 	if s.above == nil {
 		return false
@@ -769,9 +693,6 @@ func (s rfqSheet) continues(i int, cols rfqColumns) bool {
 }
 
 // isCategory spots a section row.
-// A category such as DECK STORES is one merged cell running from the name
-// column across another mapped column, not a product. A row with its own
-// quantity outside every merge is a product whatever else is merged.
 func (s rfqSheet) isCategory(i int, cols rfqColumns) bool {
 	if cols.qty >= 0 && strings.TrimSpace(cellAt(s.rows[i], cols.qty)) != "" && !s.inSpan(i, cols.qty) {
 		return false
@@ -806,8 +727,6 @@ func (s rfqSheet) qty(i, col int) float64 {
 }
 
 // findHeaderRow picks the richest header.
-// Among the leading rows, the one mapping the most columns wins; the name
-// column is required and the first row wins a tie.
 func findHeaderRow(rows [][]string) (int, rfqColumns, bool) {
 	best, bestScore := -1, 0
 	var bestCols rfqColumns
@@ -868,10 +787,6 @@ var rfqDetails = map[error]string{
 }
 
 // UploadRFQ parses an uploaded RFQ.
-// POST /quotations/rfq takes multipart/form-data with the workbook in the
-// "file" field. A file over the byte cap is a 413, as asset uploads are;
-// every other refusal is a 422, including more product rows than
-// items.MaxMatchRows, the batch the wizard sends on to match-rows.
 func (h *Handler) UploadRFQ(w http.ResponseWriter, r *http.Request) {
 	const limit = rfqMaxBytes + rfqFormSlack
 	if r.ContentLength > limit {
@@ -889,7 +804,7 @@ func (h *Handler) UploadRFQ(w http.ResponseWriter, r *http.Request) {
 		renderRFQErr(w, err)
 		return
 	}
-	// The wizard matches the rows in one match-rows call.
+	// The wizard matches rows in one call.
 	if len(rows) > items.MaxMatchRows {
 		httperr.Render(w, httperr.UnprocessableDetail(fmt.Sprintf(
 			"Berkas berisi %d baris produk, padahal paling banyak %d per unggahan. Bagi berkas lalu unggah ulang.",
@@ -900,7 +815,6 @@ func (h *Handler) UploadRFQ(w http.ResponseWriter, r *http.Request) {
 }
 
 // readRFQFile reads the file part.
-// Parts stream, so nothing spills to disk and other fields are skipped.
 func readRFQFile(r *http.Request) (string, []byte, error) {
 	mr, err := r.MultipartReader()
 	if err != nil {

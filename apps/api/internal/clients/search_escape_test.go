@@ -10,8 +10,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Lone wildcards match nothing extra.
-// A lone wildcard must not match every client.
+// A lone wildcard matches nothing extra.
 func TestRepo_Search_EscapesLikeWildcards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
@@ -33,8 +32,7 @@ func TestRepo_Search_EscapesLikeWildcards(t *testing.T) {
 	}
 }
 
-// List filters escape wildcards.
-// They treat a wildcard as literal text.
+// List filters treat wildcards as literal.
 func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))

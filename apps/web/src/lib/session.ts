@@ -1,21 +1,13 @@
 import { API_BASE } from "@/lib/api-base"
 import type { RefreshResponse } from "@/types/api"
 
-// Browser session, memory only.
-//
-// The access token lives in this module and nowhere else; the refresh token
-// is an HttpOnly cookie on the API host that no script can read. A page load
-// restores the session by rotating that cookie. The tabs of one browser share
-// the cookie jar, so every rotation and the logout run under one Web Lock:
-// two tabs never present the same cookie at once, which the API would treat
-// as a stolen token and answer by revoking every session. The tab that
-// rotated hands the new access token to the others on a BroadcastChannel.
+// Token in memory, rotations under Web Lock.
 
 const LOCK_NAME = "gns-session"
 const CHANNEL_NAME = "gns-session"
 // Keys an older build kept in sessionStorage.
 const LEGACY_KEYS = ["gns_token", "gns_refresh_token", "gns_auth"]
-// The API refuses refresh and logout without it.
+// API needs it on refresh and logout.
 export const CSRF_HEADER = "X-GNS-CSRF"
 // A rate-limited refresh waits once.
 const DEFAULT_RETRY_WAIT_MS = 1_000
@@ -76,9 +68,7 @@ function receive(data: unknown): void {
   if (accessToken !== null) setToken(data.token)
 }
 
-// App start: purge, then listen.
-//
-// Tokens an older build left in sessionStorage are removed unread.
+// Old sessionStorage tokens are removed unread.
 export function startSession(): void {
   try {
     for (const key of LEGACY_KEYS) sessionStorage.removeItem(key)
@@ -90,10 +80,7 @@ export function startSession(): void {
   channel.onmessage = (event: MessageEvent) => receive(event.data)
 }
 
-// One session step at a time.
-//
-// Across tabs through Web Locks where the browser has them, within this tab
-// otherwise.
+// Web Locks across tabs, else per tab.
 function exclusive<T>(work: () => Promise<T>): Promise<T> {
   const locks: LockManager | undefined = globalThis.navigator?.locks
   if (locks) return locks.request(LOCK_NAME, work)
@@ -113,9 +100,7 @@ function postAuth(path: string): Promise<Response> {
   })
 }
 
-// Rate-limit wait from Retry-After.
-//
-// Only delta-seconds, as the API sends; anything else waits a second.
+// Delta-seconds only, else wait one second.
 function retryWait(res: Response): number {
   const value = res.headers.get("Retry-After")?.trim()
   if (!value || !/^\d+$/.test(value)) return DEFAULT_RETRY_WAIT_MS
@@ -125,7 +110,7 @@ function retryWait(res: Response): number {
 async function requestToken(): Promise<string | null> {
   try {
     let res = await postAuth("/auth/refresh")
-    // The limiter refuses before the cookie is read, so it is still good.
+    // Limiter refuses before reading the cookie.
     if (res.status === 429) {
       await new Promise((resolve) => setTimeout(resolve, retryWait(res)))
       res = await postAuth("/auth/refresh")
@@ -140,7 +125,7 @@ async function requestToken(): Promise<string | null> {
 async function rotate(stale: string | null): Promise<string | null> {
   const started = generation
   return exclusive(async () => {
-    // A peer tab rotated while this one waited.
+    // A peer tab rotated meanwhile.
     if (accessToken !== null && accessToken !== stale) return accessToken
     const token = await requestToken()
     // Signed out or in again meanwhile.
@@ -151,10 +136,7 @@ async function rotate(stale: string | null): Promise<string | null> {
   })
 }
 
-// New access token, or null.
-//
-// stale is the token a refused request carried; a newer one already held is
-// returned without another rotation. Callers in one tab share the request.
+// Newer held token skips another rotation.
 export function refreshSession(stale: string | null = accessToken): Promise<string | null> {
   inFlight ??= rotate(stale).finally(() => {
     inFlight = null
@@ -162,10 +144,7 @@ export function refreshSession(stale: string | null = accessToken): Promise<stri
   return inFlight
 }
 
-// Signed in, restoring once.
-//
-// A refused restore is not retried until the session changes, so a signed-out
-// reader pays one refresh per page load, not one per route.
+// Refused restore waits for a session change.
 export async function restoreSession(): Promise<boolean> {
   if (accessToken !== null) return true
   if (refusedIn === generation) return false
@@ -175,27 +154,20 @@ export async function restoreSession(): Promise<boolean> {
   return token !== null
 }
 
-// A new session from login.
-//
-// The jar's cookie now belongs to it, so any other tab's session is over.
+// Login ends any other tab's session.
 export function signIn(token: string): void {
   generation++
   setToken(token)
   post({ type: "ended" })
 }
 
-// Drop this tab's session.
-//
-// Local only: the server is not asked, and other tabs are not told.
+// Local only, other tabs are not told.
 export function endSession(): void {
   generation++
   setToken(null)
 }
 
-// Sign out every tab.
-//
-// The revoke queues behind any rotation already running, so it always
-// carries the newest cookie; a failed revoke still signs out locally.
+// Revoke queues behind any running rotation.
 export function signOut(): Promise<void> {
   endSession()
   const revoked = exclusive(async () => {

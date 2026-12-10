@@ -1,5 +1,5 @@
 -- name: vendors.list_base
-SELECT v.id, v.name, v.location, v.contact_info, v.is_active, v.created_at, v.updated_at,
+SELECT v.id, v.name, v.location, v.contact_name, v.phone, v.email, v.is_active, v.created_at, v.updated_at,
        COALESCE((SELECT COUNT(*) FROM vendor_products vp
                   JOIN items i ON i.id = vp.item_id AND i.is_active = TRUE
                   WHERE vp.vendor_id = v.id AND vp.is_active = TRUE), 0) AS product_count,
@@ -28,7 +28,7 @@ SELECT COUNT(*) FROM vendors v
 WHERE 1=1;
 
 -- name: vendors.get_by_id
-SELECT v.id, v.name, v.location, v.contact_info, v.is_active, v.created_at, v.updated_at,
+SELECT v.id, v.name, v.location, v.contact_name, v.phone, v.email, v.is_active, v.created_at, v.updated_at,
        COALESCE((SELECT COUNT(*) FROM vendor_products vp
                   JOIN items i ON i.id = vp.item_id AND i.is_active = TRUE
                   WHERE vp.vendor_id = v.id AND vp.is_active = TRUE), 0) AS product_count,
@@ -53,25 +53,30 @@ FROM vendors v
 WHERE v.id = $1;
 
 -- name: vendors.create
--- $6 is the store link; blank stores NULL.
-INSERT INTO vendors (name, location, contact_info, is_active, created_by, updated_by, store_url)
-VALUES ($1, $2, $3, COALESCE($4, TRUE), $5, $5, NULLIF(BTRIM($6::text), ''))
-RETURNING id, name, location, contact_info, is_active, created_at, updated_at,
+-- Blank text stores NULL.
+INSERT INTO vendors (name, location, is_active, created_by, updated_by,
+                     store_url, contact_name, phone, email)
+VALUES ($1, $2, COALESCE($3, TRUE), $4, $4,
+        NULLIF(BTRIM($5::text), ''), NULLIF(BTRIM($6::text), ''),
+        NULLIF(BTRIM($7::text), ''), NULLIF(BTRIM($8::text), ''))
+RETURNING id, name, location, contact_name, phone, email, is_active, created_at, updated_at,
           0::BIGINT AS product_count, '0'::TEXT AS total_purchase,
           logo_object_key, store_url;
 
 -- name: vendors.update
--- $7 is the store link; NULL or blank clears it, as PUT replaces the row.
+-- PUT replaces, blank clears.
 UPDATE vendors
    SET name         = $2,
        location     = $3,
-       contact_info = $4,
-       is_active    = $5,
-       store_url    = NULLIF(BTRIM($7::text), ''),
-       updated_by   = $6,
+       is_active    = $4,
+       updated_by   = $5,
+       store_url    = NULLIF(BTRIM($6::text), ''),
+       contact_name = NULLIF(BTRIM($7::text), ''),
+       phone        = NULLIF(BTRIM($8::text), ''),
+       email        = NULLIF(BTRIM($9::text), ''),
        updated_at   = NOW()
  WHERE id = $1
-RETURNING id, name, location, contact_info, is_active, created_at, updated_at,
+RETURNING id, name, location, contact_name, phone, email, is_active, created_at, updated_at,
           COALESCE((SELECT COUNT(*) FROM vendor_products vp
                     JOIN items i ON i.id = vp.item_id AND i.is_active = TRUE
                     WHERE vp.vendor_id = vendors.id AND vp.is_active = TRUE), 0) AS product_count,
@@ -102,7 +107,7 @@ UPDATE vendors
 RETURNING id;
 
 -- name: vendors.list_items_count
--- Same rows as vendors.list_items, so X-Total-Count matches the pages.
+-- Same rows as vendors.list_items.
 SELECT COUNT(*)
 FROM vendor_products vp
 JOIN items i ON i.id = vp.item_id AND i.is_active = TRUE
@@ -110,8 +115,7 @@ WHERE vp.vendor_id = $1
   AND vp.is_active = TRUE;
 
 -- name: vendors.list_items
--- i.id breaks name ties so a row never repeats or skips across pages.
--- $1=vendor id, $2=limit, $3=offset
+-- i.id breaks ties for stable paging.
 SELECT
     i.id                  AS item_id,
     i.name                AS item_name,
@@ -128,9 +132,7 @@ ORDER BY i.name ASC, i.id ASC
 LIMIT $2 OFFSET $3;
 
 -- name: vendors.recent_quotations
--- The vendor's newest quotation lines: lines supplied through it on quotations that
--- reached the client (every status but draft and cancelled), newest
--- quotation first, each with the offer it was sent with. $2 = limit.
+-- Newest lines past draft, with frozen offer.
 SELECT qi.id AS line_id, q.id AS quotation_id, q.quotation_no, q.created_at AS quotation_date, q.status,
        q.company_client_id AS client_id, q.company_client_name AS client_name, q.contact_name,
        it.id AS item_id, COALESCE(qi.offered_name, it.name, qi.requested_name) AS item_name,
@@ -148,20 +150,15 @@ ORDER BY q.created_at DESC, q.id DESC, qi.line_number
 LIMIT $2;
 
 -- name: vendors.lock_for_delete
--- The vendor row, locked without waiting: a link being saved for it holds
--- a key lock, so the delete is refused (55P03) instead of queueing into a
--- deadlock, and a link saved after this waits and then fails its foreign
--- key.
+-- NOWAIT: refuse with 55P03, never deadlock.
 SELECT name FROM vendors WHERE id = $1 FOR UPDATE NOWAIT;
 
 -- name: vendors.lock_links_for_delete
--- Its links, locked the same way: a quotation or PO line being saved
--- holds a key lock on the link it names, not on the vendor.
+-- Lines lock the link, not the vendor.
 SELECT id FROM vendor_products WHERE vendor_id = $1 FOR UPDATE NOWAIT;
 
 -- name: vendors.usage
--- Quotations and POs with a line through any of its links, in any status.
--- Read after the locks, so every committed line is counted.
+-- Read after the locks, any status.
 SELECT
   (SELECT COUNT(DISTINCT qi.quotation_id) FROM quotation_items qi
      JOIN vendor_products vp ON vp.id = qi.vendor_product_id

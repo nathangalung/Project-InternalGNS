@@ -28,7 +28,6 @@ import {
   usePoHistory,
   usePoItems,
   usePoUpload,
-  usePurchaseOrder,
   usePurchaseOrderByQuotation,
   usePurchaseOrders,
   useRemovePoFile,
@@ -103,7 +102,6 @@ describe("PO queries", () => {
   })
 
   it.each<[string, () => { fetchStatus: string }, () => unknown]>([
-    ["PO", () => usePurchaseOrder(undefined), () => m.get],
     ["items", () => usePoItems(0), () => m.listItems],
     ["by quotation", () => usePurchaseOrderByQuotation(undefined), () => m.getByQuotation],
     ["history", () => usePoHistory(0), () => m.listHistory],
@@ -113,13 +111,11 @@ describe("PO queries", () => {
     expect(fn()).not.toHaveBeenCalled()
   })
 
-  it("fetches PO, items, the quotation's PO and history for a real id", async () => {
-    m.get.mockResolvedValue({ id: 3 } as never)
+  it("fetches items, the quotation's PO and history for a real id", async () => {
     m.listItems.mockResolvedValue([])
     m.getByQuotation.mockResolvedValue(null)
     m.listHistory.mockResolvedValue([])
     const hooks = [
-      renderQueryHook(() => usePurchaseOrder(3)),
       renderQueryHook(() => usePoItems(3)),
       renderQueryHook(() => usePurchaseOrderByQuotation(5)),
       renderQueryHook(() => usePoHistory(3)),
@@ -216,7 +212,7 @@ describe("useInvoiceFiled", () => {
     expect(inv.getByQuotation).not.toHaveBeenCalled()
   })
 
-  // Hint only; server enforces lock.
+  // Hint only, server enforces lock.
   it("keeps a failed lookup inline instead of throwing", async () => {
     inv.getByQuotation.mockRejectedValue(new ApiError(500, null, "x"))
     const { result } = renderQueryHook(() => useInvoiceFiled(5, true))
@@ -269,7 +265,7 @@ describe("useChangePoStatus", () => {
 })
 
 describe("PO writes", () => {
-  // The invoice shows No. PO and Tanggal PO.
+  // Invoice shows No. PO and Tanggal PO.
   it("details save with the row version and refresh POs and invoices", async () => {
     m.updateDetails.mockResolvedValue(undefined)
     const { qc, result } = renderQueryHook(() => useUpdatePoDetails())
@@ -322,7 +318,7 @@ describe("PO writes", () => {
     )
   })
 
-  // Line edits move Total Pembelian and may link a vendor to a product.
+  // Line edits move totals and vendor links.
   it("items save refreshes POs, totals, vendor links and dashboard", async () => {
     m.updateItems.mockResolvedValue({ id: 3, rowVersion: 5 })
     const { qc, result } = renderQueryHook(() => useUpdatePoItems())
@@ -422,8 +418,6 @@ describe("PO writes", () => {
   })
 
   // Stale version or lock reloads.
-  //
-  // Both mean the stored PO moved on.
   it.each<[string, () => ApiError, string]>([
     ["version conflict", versionConflict, PO_CONFLICT_MESSAGE],
     ["lock refusal", lockRefusal, "Invoice sudah terbit."],
@@ -509,9 +503,7 @@ describe("usePoUpload", () => {
     return { ok: res.saved, errors: res.errors, hook }
   }
 
-  // Details save before attaching.
-  //
-  // Attaching bumps row_version, so details go first on the loaded version.
+  // Details save first, attaching bumps version.
   it("saves changed details before attaching the file", async () => {
     const order: string[] = []
     m.updateDetails.mockImplementation(async () => {
@@ -545,9 +537,7 @@ describe("usePoUpload", () => {
     expect(m.updateDetails).not.toHaveBeenCalled()
   })
 
-  // Refused save reveals the lock.
-  //
-  // Roles that cannot read invoices learn of the lock this way.
+  // Refused save reveals the invoice lock.
   it("locks the details of that PO after a lock refusal", async () => {
     m.updateDetails.mockRejectedValue(lockRefusal())
     const { ok, hook } = await save(row, pdf(), changed)
@@ -599,6 +589,13 @@ describe("usePoUpload", () => {
     await until(() => expect(result.current.detailsLocked).toBe(true))
     expect(result.current.checking).toBe(false)
     expect(inv.getByQuotation).toHaveBeenCalledWith(5)
+  })
+
+  it("locks the details of a cancelled PO", async () => {
+    const { result } = renderQueryHook(() => usePoUpload({ ...row, status: "CANCELLED" }))
+    await act(async () => {})
+    expect(result.current.detailsLocked).toBe(true)
+    expect(inv.getByQuotation).not.toHaveBeenCalled()
   })
 
   it.each<[string, PoRow["status"], Role | undefined]>([

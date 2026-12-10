@@ -56,10 +56,7 @@ func clearedCookie(res *http.Response) *http.Cookie {
 	return nil
 }
 
-// Ending one's own session clears it.
-// An admin who demotes, deactivates or resets themself ends their own
-// sessions, so the response expires the refresh cookie too. Changing
-// someone else, or only renaming oneself, leaves the caller's cookie alone.
+// Ending one's own session expires the cookie.
 func TestHandler_SelfRevocationClearsCookie(t *testing.T) {
 	cases := []struct {
 		name   string

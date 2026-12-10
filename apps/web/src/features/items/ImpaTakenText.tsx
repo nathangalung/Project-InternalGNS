@@ -3,7 +3,7 @@ import type { ItemImpaHolder } from "@/types/api"
 
 type ImpaTakenTextProps = {
   holder: ItemImpaHolder
-  // False inside an unsaved document, which a link would leave
+  // False inside an unsaved document
   linked: boolean
 }
 

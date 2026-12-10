@@ -1,4 +1,6 @@
+import EmailText from "@/components/shared/EmailText"
 import EntityLink from "@/components/shared/EntityLink"
+import CountryName from "@/features/countries/CountryName"
 import type { ClientInfo } from "@/features/quotations/types"
 import { formatAddress } from "@/lib/format"
 import { ui } from "@/lib/ui"
@@ -13,15 +15,19 @@ type ClientSummaryCardProps = {
   shippingAlamat?: string
   // Opens the contact re-pick
   onChangeContact?: () => void
+  // Invoice says Penerima
+  contactLabel?: string
   // Opens Ganti Klien
   onChangeClient?: () => void
-  // Why the client stays, or how it changes
+  // Why the client stays, or changes.
   clientNote?: string
+  // Shown when given, null unset.
+  paymentTerms?: string | null
 }
 
 const fieldLabel = "mb-1 text-[11px] font-semibold uppercase text-[#6B7280]"
-const fieldValue = "text-sm font-medium text-[#111827]"
-const fieldValueSemibold = "text-sm font-semibold text-[#111827]"
+const fieldValue = "text-sm font-medium text-[#111827] [overflow-wrap:break-word]"
+const fieldValueSemibold = "text-sm font-semibold text-[#111827] [overflow-wrap:break-word]"
 const emptyValue = "text-sm font-medium italic text-[#9CA3AF]"
 
 // Client header card.
@@ -32,8 +38,10 @@ export default function ClientSummaryCard({
   clientInfo,
   shippingAlamat,
   onChangeContact,
+  contactLabel = "Narahubung",
   onChangeClient,
   clientNote,
+  paymentTerms,
 }: ClientSummaryCardProps) {
   const ci = clientInfo
   return (
@@ -46,13 +54,15 @@ export default function ClientSummaryCard({
               {clientInitials}
             </span>
           </div>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-48">
             <div className="mb-1 text-base font-bold text-[#111827]">
               <EntityLink kind="client" id={clientId} tone="name">
                 {clientName}
               </EntityLink>
             </div>
-            <span className="text-xs font-medium text-[#6B7280]">Indonesia</span>
+            <span className="text-xs font-medium text-[#6B7280]">
+              <CountryName code={ci?.country} />
+            </span>
             {clientNote && <p className="m-0 mt-1 text-xs text-[#6B7280]">{clientNote}</p>}
           </div>
           {onChangeClient && (
@@ -66,9 +76,9 @@ export default function ClientSummaryCard({
           <div className="mb-4 text-[10px] font-bold uppercase tracking-[1px] text-[#9CA3AF]">
             Kontak &amp; Legalitas
           </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-x-6 gap-y-5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-x-6 gap-y-5 *:min-w-0">
             <div>
-              <div className={fieldLabel}>Narahubung</div>
+              <div className={fieldLabel}>{contactLabel}</div>
               <div className={fieldValueSemibold}>{ci?.narahubung || "-"}</div>
               {onChangeContact && (
                 <button
@@ -76,7 +86,7 @@ export default function ClientSummaryCard({
                   onClick={onChangeContact}
                   className={`mt-1 p-0 text-xs font-semibold ${ui.entityLink}`}
                 >
-                  Ganti Narahubung
+                  Ganti {contactLabel}
                 </button>
               )}
             </div>
@@ -86,7 +96,9 @@ export default function ClientSummaryCard({
             </div>
             <div>
               <div className={fieldLabel}>Email Kontak</div>
-              <div className={fieldValue}>{ci?.email || "-"}</div>
+              <div className={fieldValue} title={ci?.email || undefined}>
+                {ci?.email ? <EmailText email={ci.email} /> : "-"}
+              </div>
             </div>
             <div>
               <div className={fieldLabel}>Nomor TKU</div>
@@ -104,6 +116,14 @@ export default function ClientSummaryCard({
                 {ci?.referenceNumber || "Belum diisi"}
               </div>
             </div>
+            {paymentTerms !== undefined && (
+              <div>
+                <div className={fieldLabel}>Syarat Pembayaran</div>
+                <div className={paymentTerms ? fieldValue : emptyValue}>
+                  {paymentTerms || "Belum diisi"}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

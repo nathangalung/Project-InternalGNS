@@ -8,11 +8,7 @@ type LoadErrorProps = {
   className?: string
 }
 
-// Failed lookup with a retry.
-//
-// For a list inside a form or dialog, where the route error boundary would
-// replace the page and its unsaved input. The button keeps focus in a
-// combobox, like the add-new buttons beside it.
+// Inline retry, keeps the form mounted.
 export default function LoadError({
   message,
   onRetry,

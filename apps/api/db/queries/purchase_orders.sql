@@ -19,7 +19,11 @@ SELECT po.id,
        po.notes,
        po.file_url,
        po.discount_pct::text AS discount_pct,
+       CASE WHEN po.discount_steps IS NOT NULL THEN fn_po_discount_steps(po.id) END AS discount_steps,
        po.ppn_enabled,
+       po.shipping_ppn,
+       po.payment_terms,
+       po.client_ref_no,
        q.grand_total::text AS quotation_total,
        q.subtotal::text     AS quotation_subtotal,
        COALESCE(t.po_subtotal::text, '0')         AS po_subtotal,
@@ -35,16 +39,14 @@ SELECT po.id,
        po.contact_id,
        ct.name  AS contact_name,
        ct.email AS contact_email,
-       ct.phone AS contact_phone
+       ct.phone AS contact_phone,
+       (SELECT dial_code FROM countries WHERE code = ct.country_code) AS contact_dial_code
 FROM purchase_orders po
 JOIN quotations q ON q.id = po.quotation_id
 JOIN company_client cc ON cc.id = po.company_client_id
--- The PO's own narahubung, read by id even once deactivated.
+-- PO's own narahubung, even when deactivated.
 LEFT JOIN company_contacts ct ON ct.id = po.contact_id
--- Totals per paged row through the (po_id, line_number) key. OFFSET 0
--- keeps the planner from flattening this into a join that aggregates every
--- PO line on each page load; the count keeps the plain join, which it drops
--- when unused.
+-- OFFSET 0 stops the planner flattening this.
 LEFT JOIN LATERAL (SELECT * FROM v_po_totals v WHERE v.po_id = po.id OFFSET 0) t ON TRUE
 WHERE 1=1;
 
@@ -77,7 +79,11 @@ SELECT po.id,
        po.notes,
        po.file_url,
        po.discount_pct::text AS discount_pct,
+       CASE WHEN po.discount_steps IS NOT NULL THEN fn_po_discount_steps(po.id) END AS discount_steps,
        po.ppn_enabled,
+       po.shipping_ppn,
+       po.payment_terms,
+       po.client_ref_no,
        q.grand_total::text AS quotation_total,
        q.subtotal::text     AS quotation_subtotal,
        COALESCE(t.po_subtotal::text, '0')         AS po_subtotal,
@@ -93,11 +99,12 @@ SELECT po.id,
        po.contact_id,
        ct.name  AS contact_name,
        ct.email AS contact_email,
-       ct.phone AS contact_phone
+       ct.phone AS contact_phone,
+       (SELECT dial_code FROM countries WHERE code = ct.country_code) AS contact_dial_code
 FROM purchase_orders po
 JOIN quotations q ON q.id = po.quotation_id
 JOIN company_client cc ON cc.id = po.company_client_id
--- The PO's own narahubung, read by id even once deactivated.
+-- PO's own narahubung, even when deactivated.
 LEFT JOIN company_contacts ct ON ct.id = po.contact_id
 LEFT JOIN v_po_totals t ON t.po_id = po.id
 WHERE po.id = $1;
@@ -123,7 +130,11 @@ SELECT po.id,
        po.notes,
        po.file_url,
        po.discount_pct::text AS discount_pct,
+       CASE WHEN po.discount_steps IS NOT NULL THEN fn_po_discount_steps(po.id) END AS discount_steps,
        po.ppn_enabled,
+       po.shipping_ppn,
+       po.payment_terms,
+       po.client_ref_no,
        q.grand_total::text AS quotation_total,
        q.subtotal::text     AS quotation_subtotal,
        COALESCE(t.po_subtotal::text, '0')         AS po_subtotal,
@@ -139,18 +150,18 @@ SELECT po.id,
        po.contact_id,
        ct.name  AS contact_name,
        ct.email AS contact_email,
-       ct.phone AS contact_phone
+       ct.phone AS contact_phone,
+       (SELECT dial_code FROM countries WHERE code = ct.country_code) AS contact_dial_code
 FROM purchase_orders po
 JOIN quotations q ON q.id = po.quotation_id
 JOIN company_client cc ON cc.id = po.company_client_id
--- The PO's own narahubung, read by id even once deactivated.
+-- PO's own narahubung, even when deactivated.
 LEFT JOIN company_contacts ct ON ct.id = po.contact_id
 LEFT JOIN v_po_totals t ON t.po_id = po.id
 WHERE po.quotation_id = $1;
 
 -- name: purchase_orders.list_items
--- Names and codes come from the line's own snapshot, never the live
--- catalog, so a rename never restates a PO or its delivery note.
+-- Line snapshot names, never the live catalog.
 SELECT poi.id,
        poi.po_id,
        poi.quotation_item_id,
@@ -184,13 +195,7 @@ WHERE poi.po_id = $1
 ORDER BY poi.line_number;
 
 -- name: purchase_orders.completeness_client
--- The PO's own number and the client master data its documents need;
--- $1=po id.
--- The narahubung is the PO's own contact, even when it has since been
--- deactivated, so the gate can say so; only a PO with no contact falls back
--- to the client's first active one.
--- The client row is share-locked: under the move's transaction a client
--- edit waits for the move, so DELIVERED copies the client the gate passed.
+-- Client share-locked so edits wait for moves.
 SELECT po.po_number,
        cc.id,
        cc.name,
@@ -217,27 +222,25 @@ WHERE po.id = $1
 FOR SHARE OF cc;
 
 -- name: purchase_orders.lock_status
--- Locks the PO row for a status move and reads the status it holds;
--- $1=po id.
-SELECT status FROM purchase_orders WHERE id = $1 FOR UPDATE;
+-- Locks the PO row for a move.
+SELECT status, delivery_note_number FROM purchase_orders WHERE id = $1 FOR UPDATE;
 
 -- name: purchase_orders.completeness_lines
--- Every PO line the gate reads; $1=po id.
+-- Every PO line the gate reads.
 SELECT id, item_type, item_name, qty::text AS qty,
-       selling_price::text AS selling_price, ship_destination
+       selling_price::text AS selling_price, cost_price::text AS cost_price,
+       vendor_product_id, ship_destination
 FROM purchase_order_items
 WHERE po_id = $1
 ORDER BY line_number;
 
 -- name: purchase_orders.completeness_vendors
--- Vendors supplying the PO's lines, one row each; $1=po id.
-SELECT DISTINCT
-       v.id,
-       v.name,
-       v.location,
-       v.contact_info->>'email' AS contact_email,
-       v.contact_info->>'phone' AS contact_phone
+-- Line vendors, gated POs only.
+SELECT DISTINCT v.id, v.name, v.store_url,
+       v.phone,
+       v.email
 FROM purchase_order_items poi
+JOIN purchase_orders po ON po.id = poi.po_id AND po.vendor_reach_gated
 JOIN vendor_products vp ON vp.id = poi.vendor_product_id
 JOIN vendors v ON v.id = vp.vendor_id
 WHERE poi.po_id = $1
@@ -248,7 +251,7 @@ ORDER BY v.id;
 SELECT fn_attach_po_file($1::bigint, $2::text, $3::bigint, $4::text, $5::bigint);
 
 -- name: purchase_orders.remove_file
--- Detaching the file moves UPLOADED back to PENDING.
+-- Detaching moves UPLOADED back to PENDING.
 SELECT fn_detach_po_file($1::bigint, $2::bigint);
 
 -- name: purchase_orders.status_history
@@ -258,48 +261,39 @@ WHERE po_id = $1
 ORDER BY changed_at, id;
 
 -- name: purchase_orders.update_notes
--- $2 is the If-Match row_version. The handler requires it. NULL, which skips
--- the optimistic-lock guard, is left to seeding callers.
+-- $2 is If-Match, NULL only for seeding.
 SELECT fn_update_po_notes($1::bigint, $2::int, $3::text, $4::bigint);
 
 -- name: purchase_orders.update_details
--- $2 is the If-Match row_version. The handler requires it. NULL, which skips
--- the optimistic-lock guard, is left to seeding callers.
+-- $2 is If-Match, NULL only for seeding.
 SELECT fn_update_po_details($1::bigint, $2::int, $3::text, $4::date, $5::bigint);
 
 -- name: purchase_orders.update_dn_notes
--- $2 is the If-Match row_version. The handler requires it. $3 is a JSON
--- array of {lineId, note}.
+-- $2 is If-Match, $3 lists {lineId, note}.
 SELECT fn_update_po_dn_notes($1::bigint, $2::int, $3::jsonb, $4::bigint);
 
 -- name: purchase_orders.update_client
--- $2 is the If-Match row_version. The handler requires it. $4 is the new
--- contact, NULL for none.
+-- $2 is If-Match, NULL $4 clears contact.
 SELECT fn_po_update_client($1::bigint, $2::int, $3::bigint, $4::bigint, $5::bigint);
 
 -- name: purchase_orders.client_address
--- The client's own address, the delivery note's last resort; $1=po id.
+-- Client address, the delivery note's fallback.
 SELECT cc.address
 FROM purchase_orders po
 JOIN company_client cc ON cc.id = po.company_client_id
 WHERE po.id = $1;
 
 -- name: purchase_orders.issue_delivery_note
--- The first download issues the number; $1=po id, $2=user.
+-- The first download issues the number.
 SELECT fn_issue_delivery_note($1::bigint, $2::bigint);
 
 -- name: purchase_orders.change_status
 -- $4 is the note; CANCELLED requires one.
 SELECT fn_change_po_status($1::bigint, $2::text, $3::bigint, $4::text);
 
--- name: purchase_orders.update_items
-SELECT fn_update_po_items($1::bigint, $2::bigint, $3::numeric, $4::text, $5::text, $6::int, $7::numeric, $8::jsonb);
-
 -- name: purchase_orders.update_items_versioned
 SELECT fn_update_po_items_versioned(
     $1::bigint, $2::int, $3::bigint, $4::numeric, $5::text,
-    $6::text, $7::int, $8::numeric, $9::jsonb
+    $6::text, $7::int, $8::numeric, $9::jsonb, $10::boolean,
+    $11::boolean, $12::text, $13::text, $14::jsonb
 );
-
--- name: purchase_orders.row_version
-SELECT row_version FROM purchase_orders WHERE id = $1;

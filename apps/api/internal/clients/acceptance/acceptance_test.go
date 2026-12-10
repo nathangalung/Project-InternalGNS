@@ -17,6 +17,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
@@ -92,8 +93,7 @@ func (s *scenarioState) createClient() error {
 	return nil
 }
 
-// freeNumber picks an unused number.
-// Client numbers are four digits.
+// freeNumber picks an unused four-digit number.
 func (s *scenarioState) freeNumber() (string, error) {
 	var n string
 	err := testutil.Pool(s.t).QueryRow(context.Background(), `
@@ -225,8 +225,7 @@ func (s *scenarioState) summaryTotalAtLeast(min int64) error {
 	return nil
 }
 
-// Contact steps.
-// They cover MD-06, MD-07 and MD-08.
+// Contact steps cover MD-06 to MD-08.
 func (s *scenarioState) contactPath() string {
 	return "/clients/" + strconv.FormatInt(s.clientID, 10) + "/contacts/" + strconv.FormatInt(s.contact.ID, 10)
 }
@@ -301,7 +300,7 @@ func (s *scenarioState) clearOnlyEmail() error {
 func (s *scenarioState) attachForeignLogo() error {
 	key := "clients/" + strconv.FormatInt(s.clientID+1, 10) + "/logo.png"
 	return s.sendRequest(http.MethodPatch, "/clients/"+strconv.FormatInt(s.clientID, 10)+"/logo",
-		clients.UpdateLogoRequest{ObjectKey: key})
+		assetproxy.KeyRequest{ObjectKey: key})
 }
 
 // Client number steps.

@@ -16,8 +16,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Stale dates save is tagged.
-// The page reloads on the code, and the stored dates stay as they were.
+// Stale dates save carries the conflict code.
 func TestHandler_UpdateDates_StaleVersion(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)

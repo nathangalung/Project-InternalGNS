@@ -22,9 +22,7 @@ from paths import INVOICES_FILE, POS_FILE, data_dir
 CENT = Decimal("0.01")
 Doc = dict[str, Any]
 
-# document: the PO itself; invoice: printed on the invoice;
-# correction: a recorded fix; billing_fallback: the earliest DO or
-# invoice date, for orders known only from their invoice.
+# Where a PO date was read from.
 PO_DATE_SOURCES = ("document", "invoice", "correction", "billing_fallback")
 SIBLING_RELATIONS = ("copy", "earlier_version", "different_number")
 

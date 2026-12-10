@@ -16,12 +16,11 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/purchaseorders"
 	"github.com/nathangalung/internalgns/apps/api/internal/quotations"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// sisterClient adds a complete client.
-// It has a valid NPWP, an address and one reachable contact, so the PO
-// gate passes on it.
+// sisterClient adds a gate-ready client.
 func sisterClient(t *testing.T, tx pgx.Tx, name string) (int64, int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -161,8 +160,6 @@ func TestHandler_ChangeClient(t *testing.T) {
 }
 
 // The PO carries the new client.
-// Its contact, history row and delivery note address follow; the quotation
-// keeps its own client.
 func TestRepo_ChangeClient_CarriesClient(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qID, poID := acceptedQuotationWithPO(t, tx)
@@ -201,8 +198,7 @@ func TestRepo_ChangeClient_CarriesClient(t *testing.T) {
 	assert.Equal(t, seedCompanyID, q.CompanyClientID, "the quotation keeps its client")
 }
 
-// A same-client change sets the contact.
-// Nothing changed is a no-op without a history row.
+// A same-client change sets only the contact.
 func TestRepo_ChangeClient_ContactOnly(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -243,7 +239,6 @@ func mustHistory(t *testing.T, ctx context.Context, repo *purchaseorders.Repo, p
 }
 
 // The PO number must be free.
-// The new client already has a live PO with the same number.
 func TestHandler_ChangeClient_PONumberTaken(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -265,8 +260,6 @@ func TestHandler_ChangeClient_PONumberTaken(t *testing.T) {
 }
 
 // The gate reads the PO's contact.
-// After the move the quotation's contact belongs to the old client, yet the
-// new client's own contact passes.
 func TestRepo_ChangeClient_GateReadsPOContact(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	contact := insertContact(t, tx, seedCompanyID, "Ibu Lama", strPtr("lama@gns.test"))
@@ -285,7 +278,7 @@ func TestRepo_ChangeClient_GateReadsPOContact(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, issues)
 
-	// A PO left without a contact falls back to the client's first one.
+	// No contact falls back to the first.
 	po, err = repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 	_, err = repo.ChangeClient(ctx, poID, sister, nil, seedUserID, &po.RowVersion)
@@ -296,13 +289,11 @@ func TestRepo_ChangeClient_GateReadsPOContact(t *testing.T) {
 }
 
 // Delivery bills the new client.
-// fn_create_invoice copies the buyer from the PO's client; the reminder
-// names the PO's contact.
 func TestRepo_ChangeClient_DeliveredInvoiceBuyer(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
 	sister, _ := sisterClient(t, tx, "PT Saudara Holding")
-	// Not the client's first contact, so a fallback would name another.
+	// Not first, so a fallback would differ.
 	second := insertContact(t, tx, sister, "Bp. Kedua", strPtr("kedua@holding.test"))
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	po, err := repo.GetByID(ctx, poID)
@@ -310,7 +301,7 @@ func TestRepo_ChangeClient_DeliveredInvoiceBuyer(t *testing.T) {
 	_, err = repo.ChangeClient(ctx, poID, sister, &second, seedUserID, &po.RowVersion)
 	require.NoError(t, err)
 
-	issues, err := repo.GatedTransition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID)
+	issues, err := repo.GatedTransition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID, roles.Superadmin)
 	require.NoError(t, err)
 	require.Empty(t, issues)
 
@@ -341,9 +332,6 @@ func TestRepo_ChangeClient_DeliveredInvoiceBuyer(t *testing.T) {
 }
 
 // A cancelled invoice reopens the client.
-// A delivered PO moves only while its invoice is cancelled and no live
-// invoice replaces it, the window Ubah PO opens too, so the Pengganti
-// bills the right company.
 func TestRepo_ChangeClient_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -382,9 +370,6 @@ func TestRepo_ChangeClient_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 }
 
 // The Pengganti bills the new client.
-// Batalkan Invoice, Ganti Klien, then Terbitkan Pengganti: the new invoice
-// copies the client as it is at issue, while the cancelled one keeps the
-// buyer it was filed with.
 func TestRepo_ChangeClient_PenggantiBillsNewClient(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qID, poID := deliveredPO(t, tx)
@@ -421,7 +406,6 @@ func TestRepo_ChangeClient_PenggantiBillsNewClient(t *testing.T) {
 }
 
 // A live invoice locks the client.
-// Only a legacy PO can have one before delivery.
 func TestRepo_ChangeClient_LiveInvoiceLocks(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
@@ -438,29 +422,21 @@ func TestRepo_ChangeClient_LiveInvoiceLocks(t *testing.T) {
 	assert.Equal(t, "Klien PO ini tidak dapat diganti karena invoicenya sudah terbit.", err.Error())
 }
 
-// An accepted quotation's contact reaches its PO.
-// Only while the PO is still on the quotation's client.
-func TestRepo_QuotationContactSyncsPO(t *testing.T) {
+// The PO keeps its own narahubung.
+func TestRepo_QuotationContactLeavesPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qID, poID := acceptedQuotationWithPO(t, tx)
 	alt := insertContact(t, tx, seedCompanyID, "Bp. Baru", strPtr("baru@gns.test"))
 	qrepo := quotations.NewRepo(tx, testutil.Store(t))
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
+	before, err := repo.GetByID(ctx, poID)
+	require.NoError(t, err)
 
 	require.NoError(t, qrepo.UpdateContact(ctx, qID, alt, seedUserID))
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
-	require.NotNil(t, po.ContactID)
-	assert.Equal(t, alt, *po.ContactID)
-
-	sister, own := sisterClient(t, tx, "PT Saudara Holding")
-	_, err = repo.ChangeClient(ctx, poID, sister, &own, seedUserID, &po.RowVersion)
-	require.NoError(t, err)
-	other := insertContact(t, tx, seedCompanyID, "Bp. Lain", strPtr("lain@gns.test"))
-	require.NoError(t, qrepo.UpdateContact(ctx, qID, other, seedUserID))
-	po, err = repo.GetByID(ctx, poID)
-	require.NoError(t, err)
-	assert.Equal(t, own, *po.ContactID, "a moved PO keeps its own contact")
+	assert.Equal(t, before.ContactID, po.ContactID)
+	assert.Equal(t, before.RowVersion, po.RowVersion, "the PO row is untouched")
 }
 
 // mustJSON encodes a body.

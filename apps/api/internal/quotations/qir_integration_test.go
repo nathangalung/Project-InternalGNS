@@ -168,8 +168,6 @@ func TestQIR_UniqueLineNoEnforced(t *testing.T) {
 }
 
 // A stale request save loses.
-// Two editors saving the same request: the one holding the old version is
-// refused instead of overwriting the other's change.
 func TestQIR_UpdateStaleVersionRefused(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	qid, err := repo.Create(ctx, sampleCreate(), seedUserID)

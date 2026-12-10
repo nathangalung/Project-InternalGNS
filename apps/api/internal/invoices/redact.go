@@ -2,10 +2,7 @@ package invoices
 
 import "github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 
-// Invoice access per role.
-//
-// Finance input sees what the client is billed but no harga beli, and only
-// records payment: Lunas is its one move and it issues no Pengganti.
+// Finance input sees billing, never harga beli.
 
 func (it *InvoiceItem) redact(role string) {
 	if !roles.SeesCost(role) {

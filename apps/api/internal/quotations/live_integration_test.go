@@ -178,7 +178,7 @@ func TestUpdateLine_ParallelEditors(t *testing.T) {
 	}
 	assert.Equal(t, "3.00", byID[q.lines[0]].Qty, "ids stay stable")
 	assert.Equal(t, "500000.00", byID[q.lines[2]].SellingPrice)
-	// 3 x 1.000.000 + 2 x 1.500.000 + 1 x 500.000
+	// Three lines sum to 6.500.000.
 	assert.Equal(t, "6500000.00", d.TotalProduk)
 }
 
@@ -206,7 +206,6 @@ func TestAddLines(t *testing.T) {
 }
 
 // An imported line may lack its unit.
-// The unit is then filled through the line edit, before sending.
 func TestAddLines_WithoutUnit(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
@@ -311,7 +310,7 @@ func TestUpdateHeader(t *testing.T) {
 	assert.Equal(t, "shipping", last.ItemType)
 	assert.Equal(t, "150000.00", last.SellingPrice)
 
-	// No address and no cost: the shipping line goes.
+	// No address and no cost drops shipping.
 	require.NoError(t, repo.UpdateHeader(ctx, q.id, quotations.HeaderRequest{DiscountPct: "0"}, seedUserID))
 	d, err = repo.GetDetail(ctx, q.id)
 	require.NoError(t, err)
@@ -321,9 +320,7 @@ func TestUpdateHeader(t *testing.T) {
 	assert.Equal(t, "9000000.00", d.Total)
 }
 
-// Contact belongs to the header.
-// Another user's header claim refuses the change; the caller's own claim or
-// a free header lets it through.
+// Contact changes follow the header claim.
 func TestUpdateContact_FollowsHeaderClaim(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
@@ -357,9 +354,7 @@ func TestUpdateContact_FollowsHeaderClaim(t *testing.T) {
 	assert.Equal(t, seedContactID, *d.ContactID)
 }
 
-// Deleting a request spares claims.
-// The delete clears request_id on its lines, so another user's claim on one
-// of them refuses it; a free line lets it through.
+// Deleting a request respects line claims.
 func TestDeleteItemRequest_FollowsLineClaims(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
@@ -387,7 +382,6 @@ func TestDeleteItemRequest_FollowsLineClaims(t *testing.T) {
 }
 
 // Requests follow the draft gate.
-// Add, save and delete are refused once the quotation left draft.
 func TestItemRequests_DraftOnly(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
@@ -418,8 +412,7 @@ func TestItemRequests_DraftOnly(t *testing.T) {
 	}
 }
 
-// An accepted quotation ignores claims.
-// The PO gate re-picks its contact; nobody edits it live.
+// An accepted quotation ignores edit claims.
 func TestUpdateContact_AcceptedIgnoresClaims(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
@@ -456,7 +449,7 @@ func TestRecompute_MatchesWholeSave(t *testing.T) {
 	_, err = repo.Update(ctx, whole, quotations.UpdateRequest{
 		DiscountPct: "7.5",
 		Items:       []quotations.CreateItem{offered(), offered(), offered(), frac},
-	}, seedUserID, nil)
+	}, seedUserID, version(t, ctx, repo, whole))
 	require.NoError(t, err)
 	saved, err := repo.GetDetail(ctx, whole)
 	require.NoError(t, err)
@@ -476,7 +469,7 @@ func TestWholeSave_WaitsForOtherEditors(t *testing.T) {
 
 	req := quotations.UpdateRequest{DiscountPct: "0", Items: []quotations.CreateItem{offered()}}
 	err = attempt(t, ctx, tx, func() error {
-		_, e := repo.Update(ctx, q.id, req, seedUserID, nil)
+		_, e := repo.Update(ctx, q.id, req, seedUserID, version(t, ctx, repo, q.id))
 		return e
 	})
 	_, code, detail := errCode(err)
@@ -500,7 +493,7 @@ func TestWholeSave_ClearsOwnLineLocks(t *testing.T) {
 	req := quotations.UpdateRequest{
 		ValidityDays: intPtr(30), DiscountPct: "0", Items: []quotations.CreateItem{offered()},
 	}
-	_, err = repo.Update(ctx, q.id, req, seedUserID, nil)
+	_, err = repo.Update(ctx, q.id, req, seedUserID, version(t, ctx, repo, q.id))
 	require.NoError(t, err)
 	locks, err := repo.EditLocks(ctx, q.id)
 	require.NoError(t, err)
@@ -533,9 +526,7 @@ func TestDetail_ListsLiveLocks(t *testing.T) {
 	assert.Equal(t, "Budi", d.Locks[0].UserName)
 }
 
-// attempt runs one refused call.
-// A raised error aborts the test transaction, so the call runs inside a
-// savepoint that is rolled back when it fails.
+// attempt runs a refused call in savepoint.
 func attempt(t *testing.T, ctx context.Context, tx pgx.Tx, call func() error) error {
 	t.Helper()
 	_, err := tx.Exec(ctx, "SAVEPOINT attempt")

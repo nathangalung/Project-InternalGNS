@@ -1,9 +1,12 @@
+import type { DiscountLine } from "./discount"
 import type { QuotationStatusLabel } from "./status"
 
 export type Status = QuotationStatusLabel
 
 export type ClientInfo = {
   narahubung?: string
+  // Country code, shown by name
+  country?: string
   phone?: string
   email?: string
   nomorTKU?: string
@@ -50,7 +53,7 @@ type HistoryEntry = {
 
 export type QuotationData = {
   id: string
-  // Harga jual came back; false for a role that sees none
+  // False for roles seeing no harga jual.
   seesSelling: boolean
   version: number
   client: string
@@ -64,8 +67,12 @@ export type QuotationData = {
   ppnAmount: number
   // Taxed at 12%, or sold without PPN
   ppnEnabled: boolean
+  // Shipping taxed with the products
+  shippingPpn: boolean
   totalDiscount: number
   discountPct?: number
+  // One row per filed discount
+  discounts: DiscountLine[]
   products: ProductRow[]
   shipping: ShippingRow
   history: HistoryEntry[]

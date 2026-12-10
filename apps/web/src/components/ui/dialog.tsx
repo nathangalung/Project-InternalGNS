@@ -3,16 +3,9 @@ import type { ComponentProps } from "react"
 import { ui } from "@/lib/ui"
 import { cn, type WithClassName } from "@/lib/utils"
 
-// Dialog primitives, legacy ca-* look.
-//
-// shadcn/ui's Base UI dialog restyled to the ca-overlay/ca-modal shell:
-// a blurred black/50 backdrop, a 672px panel centred by flex (not a
-// transform, which can land on half pixels), and no open or close motion,
-// since the app has none. The layer sits at z-100, under the toasts.
+// Base UI dialog, flex centred, no motion.
 
 const Dialog = DialogPrimitive.Root
-const DialogTrigger = DialogPrimitive.Trigger
-const DialogClose = DialogPrimitive.Close
 
 // Portal, backdrop, viewport, panel.
 function DialogContent({
@@ -64,19 +57,6 @@ function DialogTitle({ className, ...props }: WithClassName<DialogPrimitive.Titl
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn("text-2xl font-bold leading-8 tracking-tight text-dark-900", className)}
-      {...props}
-    />
-  )
-}
-
-function DialogDescription({
-  className,
-  ...props
-}: WithClassName<DialogPrimitive.Description.Props>) {
-  return (
-    <DialogPrimitive.Description
-      data-slot="dialog-description"
-      className={cn("text-sm text-dark-600", className)}
       {...props}
     />
   )
@@ -140,12 +120,9 @@ function DialogFooter({ className, ...props }: ComponentProps<"div">) {
 export {
   Dialog,
   DialogBody,
-  DialogClose,
   DialogCloseButton,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 }

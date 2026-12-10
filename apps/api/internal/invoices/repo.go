@@ -5,14 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/nathangalung/internalgns/apps/api/db/queries"
+	"github.com/nathangalung/internalgns/apps/api/internal/purchaseorders"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/db"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/listq"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
 )
+
+// errNoTx means the invoice cannot be locked.
+var errNoTx = errors.New("invoices: executor cannot begin a transaction")
 
 var (
 	ErrNotFound         = errors.New("invoice not found")
@@ -51,9 +57,7 @@ var sortable = listq.Whitelist{
 // tiebreak keeps paging stable.
 var tiebreak = listq.Column{Expr: "inv.id", Dir: listq.Desc}
 
-// filterableEffective keeps the known values.
-// Cancelled is listed only when asked for by name; the web's default set
-// leaves it out. Unknown values are ignored rather than matching nothing.
+// filterableEffective drops unknowns, cancelled only by name.
 func filterableEffective(raw []string) []string {
 	out := make([]string, 0, len(raw))
 	for _, s := range raw {
@@ -70,8 +74,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	if f.Q != "" {
 		p := c.Arg(listq.Contains(f.Q))
 		cond := "inv.buyer_name ILIKE " + p + " OR cc.name ILIKE " + p
-		// 10/2026 finds invoices numbered that month; I/2026 skips II/2026.
-		// The old number of a re-imported invoice answers typed text only.
+		// I/2026 never matches II/2026.
 		if period, ok := listq.Period(f.Q); ok {
 			cond += " OR inv.invoice_no ILIKE " + c.Arg(period)
 		} else {
@@ -112,6 +115,12 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		p := c.Arg(*f.MaxTotal)
 		c.And("inv.total <= " + p + "::numeric")
 	}
+	if f.AwaitingReplacement {
+		c.And("fn_invoice_awaits_replacement(inv.id)")
+	}
+	if f.CoretaxExported {
+		c.And("inv.coretax_exported_at IS NOT NULL AND inv.status <> 'cancelled'")
+	}
 
 	var out ListResult
 	countSQL, countArgs := c.Count(r.store.Get("invoices.list_count_base"))
@@ -148,32 +157,17 @@ func (r *Repo) GetByID(ctx context.Context, id int64) (Invoice, error) {
 	return inv, err
 }
 
-func (r *Repo) GetByQuotation(ctx context.Context, quotationID int64) (Invoice, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("invoices.get_by_quotation"), quotationID)
-	if err != nil {
-		return Invoice{}, err
-	}
-	inv, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[Invoice])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Invoice{}, ErrNotFound
-	}
-	return inv, err
-}
-
-// GetDetail returns invoice plus header.
-// The header covers its client, quotation and PO.
+// GetDetail returns an invoice with its header.
 func (r *Repo) GetDetail(ctx context.Context, id int64) (InvoiceDetail, error) {
 	return r.detail(ctx, "invoices.get_detail_by_id", id)
 }
 
-// GetDetailByQuotation keys GetDetail by quotation.
-// The invoice screen routes on the quotation id.
+// GetDetailByQuotation finds GetDetail by quotation id.
 func (r *Repo) GetDetailByQuotation(ctx context.Context, quotationID int64) (InvoiceDetail, error) {
 	return r.detail(ctx, "invoices.get_detail_by_quotation", quotationID)
 }
 
-// documentHeader reads one detail row.
-// It skips the moves and timeline, which a printed document does not show.
+// documentHeader skips moves and timeline for printing.
 func (r *Repo) documentHeader(ctx context.Context, id int64) (InvoiceDetail, error) {
 	return r.detailRow(ctx, "invoices.get_detail_by_id", id)
 }
@@ -204,8 +198,7 @@ func (r *Repo) detail(ctx context.Context, query string, id int64) (InvoiceDetai
 	return det, nil
 }
 
-// History returns the timeline.
-// Oldest entry first.
+// History returns the timeline, oldest first.
 func (r *Repo) History(ctx context.Context, invoiceID int64) ([]StatusHistoryEntry, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("invoices.history"), invoiceID)
 	if err != nil {
@@ -226,10 +219,7 @@ func (r *Repo) ListItems(ctx context.Context, invoiceID int64) ([]InvoiceItem, e
 	return pgx.CollectRows(rows, pgx.RowToStructByName[InvoiceItem])
 }
 
-// ListItemsBulk groups many invoices' lines.
-// It takes one round-trip.
-// Invoices with no lines are absent from the map, matching what ListItems
-// returns empty for.
+// ListItemsBulk reads all lines, lineless invoices absent.
 func (r *Repo) ListItemsBulk(ctx context.Context, ids []int64) (map[int64][]InvoiceItem, error) {
 	out := map[int64][]InvoiceItem{}
 	if len(ids) == 0 {
@@ -250,24 +240,60 @@ func (r *Repo) ListItemsBulk(ctx context.Context, ids []int64) (map[int64][]Invo
 }
 
 // ChangeStatus applies a legal transition.
-// The reason and the proof key ride along.
 func (r *Repo) ChangeStatus(ctx context.Context, id int64, req ChangeStatusRequest, actorID int64) error {
-	// Overdue is never stored by hand: it only confirms what the due date
-	// already says, so a past-due request is a no-op and an early one fails.
+	// Overdue only confirms the due date.
 	if req.Status == StatusOverdue {
 		return r.confirmOverdue(ctx, id)
 	}
+	var paidDate *string
+	if req.PaidDate != nil {
+		day := req.PaidDate.In(tz.Jakarta()).Format(time.DateOnly)
+		paidDate = &day
+	}
 	_, err := r.db.Exec(ctx, r.store.Get("invoices.change_status"),
-		id, string(req.Status), actorID, req.Note, req.PaymentProofKey)
+		id, string(req.Status), actorID, req.Note, req.PaymentProofKey, paidDate)
 	return classifyPgErr(err)
 }
 
-// Replace issues a Pengganti invoice.
+// GateError carries the PO gate's gaps.
+type GateError struct {
+	Issues []purchaseorders.CompletenessIssue
+}
+
+func (e *GateError) Error() string { return "purchase order incomplete" }
+
+// Replace issues a Pengganti past the PO gate.
 func (r *Repo) Replace(ctx context.Context, cancelledID int64, actorID int64) (InvoiceDetail, error) {
+	b, ok := r.db.(db.TxBeginner)
+	if !ok {
+		return InvoiceDetail{}, errNoTx
+	}
 	var newID int64
-	err := r.db.QueryRow(ctx, r.store.Get("invoices.replace"), cancelledID, actorID).Scan(&newID)
+	err := db.WithTx(ctx, b, func(tx pgx.Tx) error {
+		// Invoice first, then PO, as the function locks.
+		var status Status
+		var poID *int64
+		err := tx.QueryRow(ctx, r.store.Get("invoices.lock_for_replace"), cancelledID).Scan(&status, &poID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock invoice: %w", err)
+		}
+		// Other refusals stay with fn_replace_invoice.
+		if status == StatusCancelled && poID != nil {
+			issues, err := purchaseorders.NewRepo(tx, r.store).LockAndGate(ctx, *poID)
+			if err != nil {
+				return err
+			}
+			if len(issues) > 0 {
+				return &GateError{Issues: issues}
+			}
+		}
+		return classifyPgErr(tx.QueryRow(ctx, r.store.Get("invoices.replace"), cancelledID, actorID).Scan(&newID))
+	})
 	if err != nil {
-		return InvoiceDetail{}, classifyPgErr(err)
+		return InvoiceDetail{}, err
 	}
 	return r.GetDetail(ctx, newID)
 }
@@ -288,12 +314,7 @@ func (r *Repo) confirmOverdue(ctx context.Context, id int64) error {
 	return nil
 }
 
-// UpdateDescriptions saves line texts.
-// It returns the new row_version. The handler refuses a request without
-// If-Match, so ifMatch nil, which skips the guard, comes only from seeding
-// callers. A missing invoice is ErrNotFound and a stale ifMatch
-// ErrVersionMismatch; a filed invoice or a foreign line passes through as
-// the function's raise.
+// UpdateDescriptions saves texts, returning the new row_version.
 func (r *Repo) UpdateDescriptions(
 	ctx context.Context, id int64, lines []LineDescription, actorID int64, ifMatch *int32,
 ) (int32, error) {
@@ -313,16 +334,13 @@ func (r *Repo) UpdateDescriptions(
 	return v, nil
 }
 
-// classifyPgErr maps ERRCODEs to errors.
-// Codes are assigned by migration 00046; P0012 invalid transitions and P0014
-// validation raises pass through so httperr renders them as 422 with the
-// raise message, which is what the invoice contract already returned.
+// classifyPgErr maps codes, P0012 and P0014 pass.
 func classifyPgErr(err error) error {
 	if err == nil {
 		return nil
 	}
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "P0011" {
+	if errors.As(err, &pgErr) && pgErr.Code == db.SQLStateNotFound {
 		return ErrNotFound
 	}
 	return err
@@ -336,25 +354,21 @@ func (r *Repo) Summary(ctx context.Context) (Summary, error) {
 	return pgx.CollectOneRow(rows, pgx.RowToStructByName[Summary])
 }
 
-// UpdateAttachment stores the attachment key.
-// No row_version guard — attachments are administrative metadata, not part
-// of the invoice numbers contract.
+// UpdateAttachment stores the key, filed invoices refuse.
 func (r *Repo) UpdateAttachment(ctx context.Context, id int64, objectKey string, actorID int64) error {
-	tag, err := r.db.Exec(ctx, r.store.Get("invoices.update_attachment"), id, objectKey, actorID)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
+	_, err := r.db.Exec(ctx, r.store.Get("invoices.update_attachment"), id, objectKey, actorID)
+	return classifyPgErr(err)
+}
+
+// MarkCoretaxExported stamps a first export.
+func (r *Repo) MarkCoretaxExported(ctx context.Context, ids []int64) error {
+	if _, err := r.db.Exec(ctx, r.store.Get("invoices.mark_coretax_exported"), ids); err != nil {
+		return fmt.Errorf("coretax export stamp: %w", err)
 	}
 	return nil
 }
 
-// UpdateDates writes dates under row_version.
-// Returns new row_version on success. A refusal reports, in order,
-// ErrNotFound when the row is gone, ErrDatesLocked when the invoice is filed,
-// ErrDueBeforeInvoice when the due date would precede the invoice date, and
-// ErrVersionMismatch when ifMatch is stale.
+// UpdateDates writes dates, returning the new row_version.
 func (r *Repo) UpdateDates(ctx context.Context, id int64, req UpdateDatesRequest, actorID int64, ifMatch *int32) (int32, error) {
 	var newVersion int32
 	err := r.db.QueryRow(ctx, r.store.Get("invoices.update_dates"),

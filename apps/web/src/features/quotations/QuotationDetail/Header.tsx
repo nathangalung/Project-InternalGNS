@@ -19,7 +19,7 @@ type HeaderProps = {
   status: Status
   // Absent once the quotation leaves draft
   onEdit?: () => void
-  // Absent for a role that may not download
+  // Absent when role may not download.
   onDownload?: () => Promise<void>
 }
 
@@ -51,13 +51,13 @@ export default function Header({
       <div className={ui.detailHeader}>
         <div className={ui.detailHeaderLeft}>
           <div>
-            <h1 className={ui.detailTitle}>Quotation {quotationId}</h1>
+            <h1 className={ui.detailTitle}>
+              Quotation <span className="inline-block">{quotationId}</span>
+            </h1>
             <div className={ui.metaRow}>
               <LegacyNo value={legacyNo} />
               <span className={ui.metaText}>Dibuat pada: {createdAt}</span>
-              <span className={ui.metaSep}>|</span>
               <span className={ui.metaText}>Versi {version}</span>
-              <span className={ui.metaSep}>|</span>
               <StatusBadge bg={badge.bg} color={badge.color}>
                 {status}
               </StatusBadge>

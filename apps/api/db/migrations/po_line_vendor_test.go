@@ -12,9 +12,7 @@ import (
 
 const lineVendorMigration = "00084_po_line_vendor.sql"
 
-// Backfill copies own-product links.
-// Only a link for the line's own product is copied: a line whose product
-// was swapped in the PO edit keeps no vendor rather than the old one.
+// Backfill copies own-product links only.
 func TestMigration00084_BackfillsLineVendor(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qrepo := quotations.NewRepo(tx, testutil.Store(t))
@@ -31,7 +29,7 @@ func TestMigration00084_BackfillsLineVendor(t *testing.T) {
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "sent", nil, 1))
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "accepted", nil, 1))
 
-	// The state before the column existed: no vendor, one swapped product.
+	// No vendor, one swapped product.
 	_, err = tx.Exec(ctx, `
 		UPDATE purchase_order_items poi SET vendor_product_id = NULL
 		FROM purchase_orders po WHERE po.id = poi.po_id AND po.quotation_id = $1`, qid)

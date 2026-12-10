@@ -26,15 +26,7 @@ function webpName(name: string): string {
   return `${dot > 0 ? name.slice(0, dot) : name}.webp`
 }
 
-// Shrink a photo before upload.
-//
-// A phone photo is often 4000px and several MB, and the catalog list shows
-// every product image as a thumbnail. Decoding honours the EXIF rotation,
-// and re-encoding drops the rest of the EXIF block, GPS included. This only
-// saves bytes, so any step the browser cannot do (decode, a 2D context,
-// WebP encoding) or a result that is not smaller hands back the original,
-// which the upload rules then judge as usual. A GIF stays as it is, since
-// redrawing it would keep only its first frame.
+// Saves bytes only, else returns the original.
 export async function shrinkImage(file: File): Promise<File> {
   if (file.type === "image/gif") return file
   let bitmap: ImageBitmap

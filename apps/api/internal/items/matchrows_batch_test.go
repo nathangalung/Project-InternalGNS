@@ -16,7 +16,6 @@ import (
 )
 
 // countingTx counts Query statements.
-// Begin wraps the savepoint, so MatchRows keeps counting inside it.
 type countingTx struct {
 	pgx.Tx
 	n *int
@@ -68,10 +67,6 @@ func txVendor(t *testing.T, ctx context.Context, tx pgx.Tx, active bool) int64 {
 }
 
 // A mixed batch keeps per-row results.
-// Every row resolves exactly as the old one-statement-per-row path did:
-// IMPA wins over the name, a repeated code or name resolves to the same
-// item, a code only an inactive item holds is no match, an inactive item
-// is never priced, and the price is the cheapest active vendor's.
 func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
@@ -94,7 +89,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 		_, err := repo.AddVendor(ctx, priced.ID, items.AddVendorToItemRequest{VendorID: v.id, CostPrice: &v.cost}, seedUserID)
 		require.NoError(t, err)
 	}
-	// The cheapest link's vendor leaves, so the next one prices the row.
+	// The cheapest vendor leaves, next prices.
 	_, err = tx.Exec(ctx, `UPDATE vendors SET is_active = FALSE WHERE id = $1`, gone)
 	require.NoError(t, err)
 
@@ -107,7 +102,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 
 	bare, err := repo.Create(ctx, items.CreateItemRequest{Name: uniqueItemName("BATCH BARE"), IMPACode: &codeBare}, seedUserID)
 	require.NoError(t, err)
-	byName, err := repo.Create(ctx, items.CreateItemRequest{Name: fmt.Sprintf("Kunci Pas QQZX%dNAME", nonce)}, seedUserID)
+	byName, err := repo.Create(ctx, items.CreateItemRequest{Name: fmt.Sprintf("Kunci Pas QQZX%sNAME", testutil.LetterTag(nonce))}, seedUserID)
 	require.NoError(t, err)
 
 	rows := []items.MatchRowInput{
@@ -120,7 +115,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 		{IMPACode: codeBare, Qty: 7},
 		{Name: retired.Name, Qty: 8},
 		{IMPACode: codeMiss, Qty: 9},
-		// A code no product holds never falls back to the name.
+		// An unknown code never falls back.
 		{IMPACode: codeNew, Name: byName.Name, Qty: 10},
 	}
 
@@ -128,7 +123,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 	counted := items.NewRepo(countingTx{Tx: tx, n: &n}, testutil.Store(t))
 	out, err := counted.MatchRows(ctx, items.MatchRowsRequest{Rows: rows}, 0.5, seedUserID)
 	require.NoError(t, err)
-	assert.Equal(t, 4, n, "one split, one IMPA, one name and one price statement per chunk")
+	assert.Equal(t, 5, n, "one split, one history, one IMPA, one name and one price statement per chunk")
 	require.Len(t, out, len(rows))
 
 	cost := "200.00"
@@ -163,7 +158,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 	assert.Equal(t, items.MatchedItemWithVendor{ItemID: bare.ID, ItemName: bare.Name, IMPACode: bare.IMPACode}, *out[6].Matched)
 	assert.Equal(t, "IMPA_EXACT", out[6].Source)
 
-	// The echo is the stored form: the code trimmed to its six digits.
+	// Echo is the stored six-digit form.
 	echo := append([]items.MatchRowInput(nil), rows...)
 	echo[0].IMPACode = codeA
 	for _, i := range []int{2, 5, 7, 8, 9} {
@@ -175,9 +170,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 	}
 }
 
-// A new code is created once.
-// Both lookups run before any create, so two rows sharing an unknown IMPA
-// code both miss and the dedup key gives them one new item with that code.
+// A repeated new code creates one item.
 func TestRepo_MatchRows_NewIMPACreatedOnce(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
@@ -200,9 +193,6 @@ func TestRepo_MatchRows_NewIMPACreatedOnce(t *testing.T) {
 }
 
 // Statements stay per chunk.
-// A miss-only chunk skips the price statement, a chunk of coded rows the
-// name statement, and a full import costs a few statements per chunk
-// whatever its row count.
 func TestRepo_MatchRows_StatementsPerChunk(t *testing.T) {
 	nonce := time.Now().UnixNano()
 	misses := func(n int) []items.MatchRowInput {
@@ -218,9 +208,11 @@ func TestRepo_MatchRows_StatementsPerChunk(t *testing.T) {
 		want int
 	}{
 		// Coded misses skip the name statement.
-		{"one chunk of misses", misses(3), 2},
-		{"no codes", []items.MatchRowInput{{Name: fmt.Sprintf("ZZQV%dSOLO", nonce)}}, 2},
-		{"five chunks of misses", misses(items.MaxMatchRows), 10},
+		{"one chunk of misses", misses(3), 3},
+		{"no codes", []items.MatchRowInput{{Name: fmt.Sprintf("ZZQV%dSOLO", nonce)}}, 3},
+		// Nameless rows skip the history statement.
+		{"nameless codes", []items.MatchRowInput{{IMPACode: uniqueIMPA(t)}}, 2},
+		{"five chunks of misses", misses(items.MaxMatchRows), 15},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -235,21 +227,20 @@ func TestRepo_MatchRows_StatementsPerChunk(t *testing.T) {
 	}
 }
 
-// Broken streams are not misses.
-// A result that fails mid-stream surfaces as an error naming its stage,
-// never as an empty lookup that would auto-create a duplicate.
+// A broken stream errors, never misses.
 func TestRepo_MatchRows_BrokenStreamIsAnError(t *testing.T) {
-	// Statements run split, IMPA, name, the second row's create, then price.
+	// Split, history, IMPA, name, create, price.
 	cases := []struct {
 		name string
 		skip int
 		want string
 	}{
 		{"split stream", 0, "split rows 0-1"},
-		{"IMPA stream", 1, "match rows 0-1 by IMPA"},
-		{"name stream", 2, "match rows 0-1 by name"},
-		{"create stream", 3, "create row 1"},
-		{"price stream", 4, "price rows 0-1"},
+		{"history stream", 1, "match rows 0-1 by history"},
+		{"IMPA stream", 2, "match rows 0-1 by IMPA"},
+		{"name stream", 3, "match rows 0-1 by name"},
+		{"create stream", 4, "create row 1"},
+		{"price stream", 5, "price rows 0-1"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

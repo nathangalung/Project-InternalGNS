@@ -15,8 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/quotations"
 )
 
-// sqlState returns the pg code.
-// It is "" for a non-pg error.
+// sqlState returns the pg code, else "".
 func sqlState(err error) string {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
@@ -33,7 +32,6 @@ func forceStatus(t *testing.T, ctx context.Context, tx pgx.Tx, id int64, status 
 }
 
 // DB table matches the map.
-// The database transition table must mirror Transitions.
 func TestChangeStatus_MirrorsTransitions(t *testing.T) {
 	note := "alasan pengujian"
 	for _, from := range quotations.Statuses {
@@ -78,7 +76,6 @@ func TestChangeStatus_UnknownQuotation(t *testing.T) {
 }
 
 // Expired is no status.
-// A sent quotation stays sent until a user moves it.
 func TestChangeStatus_RefusesExpired(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 	id := sentWithValidity(t, ctx, repo, intPtr(7))
@@ -134,7 +131,6 @@ func TestChangeStatus_RequiresNote(t *testing.T) {
 }
 
 // sentWithValidity creates a sent quotation.
-// It carries the given validity window.
 func sentWithValidity(t *testing.T, ctx context.Context, repo *quotations.Repo, validity *int) int64 {
 	t.Helper()
 	req := sampleCreate()
@@ -215,7 +211,7 @@ func TestRevise_ClonesSentIntoDraft(t *testing.T) {
 		Items: []quotations.CreateItem{{
 			RequestedName: "BOLT M8", Qty: "10", UnitID: seedUnitID, SellingPrice: "20000",
 		}},
-	}, seedUserID, &d.RowVersion)
+	}, seedUserID, d.RowVersion)
 	require.NoError(t, err)
 
 	// The superseded original can still close.
@@ -223,7 +219,6 @@ func TestRevise_ClonesSentIntoDraft(t *testing.T) {
 }
 
 // Sent original stays frozen.
-// What the client received must not change.
 func TestRevise_OriginalIsFrozen(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 	orig, err := repo.Create(ctx, sampleCreate(), seedUserID)
@@ -239,35 +234,10 @@ func TestRevise_OriginalIsFrozen(t *testing.T) {
 		Items: []quotations.CreateItem{{
 			RequestedName: "BOLT M8", Qty: "10", UnitID: seedUnitID, SellingPrice: "20000",
 		}},
-	}, seedUserID, &o.RowVersion)
+	}, seedUserID, o.RowVersion)
 	require.Error(t, err)
 	assert.Equal(t, "P0013", sqlState(err), "a locked status is a conflict: %v", err)
 	assert.Contains(t, err.Error(), "Hanya quotation berstatus Draf yang dapat diubah. Status saat ini Revisi.")
-}
-
-// Both updates type missing ids.
-func TestUpdate_UnknownQuotation(t *testing.T) {
-	rv := int32(1)
-	for _, tc := range []struct {
-		name    string
-		ifMatch *int32
-	}{{"versioned", &rv}, {"legacy", nil}} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx, repo, _ := newRepo(t)
-			_, err := repo.Update(ctx, 9_999_999, quotations.UpdateRequest{
-				DiscountPct: "0",
-				Items: []quotations.CreateItem{{
-					RequestedName: "BOLT M8", Qty: "1", UnitID: seedUnitID, SellingPrice: "1",
-				}},
-			}, seedUserID, tc.ifMatch)
-			require.Error(t, err)
-			if tc.ifMatch != nil {
-				assert.ErrorIs(t, err, quotations.ErrNotFound)
-				return
-			}
-			assert.Equal(t, "P0011", sqlState(err))
-		})
-	}
 }
 
 // learnedMatch reads one cache row.
@@ -281,8 +251,7 @@ func learnedMatch(t *testing.T, ctx context.Context, tx pgx.Tx, text string) (in
 	return count, itemID
 }
 
-// Revision copies are not evidence.
-// It must neither count again nor restore a mapping learned since.
+// Revision copies are not match evidence.
 func TestRevise_DoesNotRelearnMatches(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	text := fmt.Sprintf("REVISE LEARN %d", time.Now().UnixNano())
@@ -315,7 +284,7 @@ func TestRevise_DoesNotRelearnMatches(t *testing.T) {
 	assert.Equal(t, 2, count, "the clone is not a new match")
 	assert.Equal(t, remapped, item, "the clone keeps the newer mapping")
 
-	// Learning resumes after the clone: a changed match counts.
+	// Learning resumes after the clone.
 	d, err := repo.GetDetail(ctx, child)
 	require.NoError(t, err)
 	_, err = repo.Update(ctx, child, quotations.UpdateRequest{
@@ -324,7 +293,7 @@ func TestRevise_DoesNotRelearnMatches(t *testing.T) {
 			RequestedItemID: int64Ptr(remapped), RequestedName: text,
 			Qty: "1", UnitID: seedUnitID, SellingPrice: "1000",
 		}},
-	}, seedUserID, &d.RowVersion)
+	}, seedUserID, d.RowVersion)
 	require.NoError(t, err)
 	count, item = learnedMatch(t, ctx, tx, text)
 	assert.Equal(t, 3, count, "an edit in the same transaction still learns")

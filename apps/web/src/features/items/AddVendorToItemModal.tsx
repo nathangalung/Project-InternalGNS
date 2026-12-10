@@ -30,7 +30,7 @@ export default function AddVendorToItemModal({
   const [vendor, setVendor] = useState<VendorRow | null>(null)
   const [vendorQuery, setVendorQuery] = useState("")
   const [costPrice, setCostPrice] = useState(() => moneyFromStored(edit?.costPrice))
-  // An untouched stored price is not sent, so the server keeps it
+  // Untouched stored price is not sent
   const [costTouched, setCostTouched] = useState(false)
   const [productUrl, setProductUrl] = useState(edit?.productUrl ?? "")
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -244,7 +244,7 @@ export default function AddVendorToItemModal({
             </label>
             <div className={ui.prefixWrap}>
               <span className="flex items-center whitespace-nowrap border-r border-dark-300 px-3 text-sm font-medium text-dark-600">
-                IDR
+                Rp
               </span>
               <MoneyInput
                 id={priceInputId}

@@ -18,9 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/users"
 )
 
-// Server owns HTTP and pool.
-// The pool outlives every in-flight request, so releasing it is the caller's
-// last act after Shutdown returns, not something http.Server can do.
+// Server owns the HTTP server and pool.
 type Server struct {
 	HTTP      *http.Server
 	pool      *pgxpool.Pool
@@ -28,11 +26,7 @@ type Server struct {
 	purgeDone chan struct{}
 }
 
-// Close joins purge, releases pool.
-// The sweep is joined first: a sweep that started after pool.Close logged
-// "closed pool" on every bootstrap run. Safe to call more than once: cancel
-// is idempotent, a closed channel never blocks, and pgxpool.Close is guarded
-// by a sync.Once.
+// Close joins the purge, then releases pool.
 func (s *Server) Close() {
 	if s == nil {
 		return
@@ -46,10 +40,7 @@ func (s *Server) Close() {
 	}
 }
 
-// NewServer opens and wires everything.
-// It opens the pool and wires the server.
-// Every failure after the pool is open closes it on the way out, so a failed
-// boot leaves no connections behind.
+// NewServer closes the pool on any failure.
 func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 	pool, err := db.NewPool(ctx, cfg.DatabaseURL, cfg.TZ)
 	if err != nil {
@@ -61,17 +52,15 @@ func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 		pool.Close()
 		return nil, err
 	}
-	// Editor streams never go idle, so they end when the drain starts;
-	// every other request still drains normally.
+	// Editor streams end when the drain starts.
 	httpSrv.RegisterOnShutdown(hub.Close)
 	s := &Server{HTTP: httpSrv, pool: pool, purgeDone: make(chan struct{})}
-	// A child of ctx, so SIGTERM still stops the sweep, while Close can stop
-	// and join it before the pool goes away.
+	// Child of ctx so Close can join.
 	purgeCtx, cancel := context.WithCancel(ctx)
 	s.stopPurge = cancel
 	go func() {
 		defer close(s.purgeDone)
-		// The listener holds a pool connection, so it shares this lifetime.
+		// The listener holds a pool connection.
 		listenDone := make(chan struct{})
 		go func() {
 			defer close(listenDone)
@@ -83,11 +72,9 @@ func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 	return s, nil
 }
 
-// buildServer wires migrations, seeds, routes.
-// The store is returned for the purge NewServer starts.
+// buildServer wires migrations, seeds and routes.
 func buildServer(ctx context.Context, cfg Config, pool *pgxpool.Pool, opts ...RouterOption) (*http.Server, queries.Store, error) {
-	// Fail fast if the session zone did not take: every date-derived value
-	// (invoice_date, document numbers) depends on it.
+	// Dates and document numbers need WIB.
 	if cfg.TZ != "" {
 		var sessionTZ string
 		if err := pool.QueryRow(ctx, "SHOW timezone").Scan(&sessionTZ); err != nil {
@@ -144,8 +131,7 @@ func buildServer(ctx context.Context, cfg Config, pool *pgxpool.Pool, opts ...Ro
 		Handler:           r,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		// Above renderRequestTimeout (60s) so the handler deadline fires first
-		// and renders 503 + Retry-After, instead of the connection being cut.
+		// Above the 60s render budget on purpose.
 		WriteTimeout: 90 * time.Second,
 		IdleTimeout:  120 * time.Second,
 	}, store, nil

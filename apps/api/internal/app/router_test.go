@@ -81,7 +81,7 @@ func TestRouter_Readyz(t *testing.T) {
 	res, err := srv.Client().Get(srv.URL + "/readyz")
 	require.NoError(t, err)
 	defer res.Body.Close()
-	// mkRouter wires a live pool, so readiness passes.
+	// mkRouter wires a live pool.
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	var body map[string]string
@@ -176,7 +176,6 @@ func TestNewServer_HappyPath(t *testing.T) {
 }
 
 // Close releases the pool.
-// Otherwise every boot leaks 20 connections.
 func TestNewServer_CloseReleasesPool(t *testing.T) {
 	_ = testutil.Pool(t)
 	cfg := Config{
@@ -190,8 +189,7 @@ func TestNewServer_CloseReleasesPool(t *testing.T) {
 		SuperadminName:     "Close Pool Admin",
 		SuperadminPassword: "secret-pass",
 	}
-	// Cancelled after the build so the refresh-purge loop stops with it,
-	// as SIGTERM does in production.
+	// Cancelled after build, as SIGTERM does.
 	cleaner := testutil.NewCleaner(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	srv, err := NewServer(ctx, cfg)
@@ -206,7 +204,6 @@ func TestNewServer_CloseReleasesPool(t *testing.T) {
 }
 
 // Failed boot returns no server.
-// No caller can then leak a half-built one.
 func TestNewServer_FailedBootReturnsNoServer(t *testing.T) {
 	_ = testutil.Pool(t)
 	long := strings.Repeat("a", 80)
@@ -244,7 +241,6 @@ func TestNewServer_FailedBootReturnsNoServer(t *testing.T) {
 }
 
 // Long budget covers render routes.
-// It covers exactly the workbook and PDF routes.
 func TestRouter_RenderRoutesClassified(t *testing.T) {
 	store, err := queries.Load()
 	require.NoError(t, err)
@@ -280,7 +276,7 @@ func TestRouter_RenderRoutesClassified(t *testing.T) {
 		"/api/v1/quotations/export.xlsx",
 		"/api/v1/quotations/{id}/pdf",
 	}, long)
-	// Guard the other direction: a single-invoice XML render is not a bulk job.
+	// A single-invoice XML is not bulk.
 	assert.Contains(t, short, "/api/v1/invoices/{id}/coretax.xml")
 }
 
@@ -304,11 +300,7 @@ func rbacUsers(t *testing.T) map[string]int64 {
 	return userIDs
 }
 
-// Finance reads items and vendors.
-// It writes neither.
-// Client writes stay open to finance for NPWP and TKU. Every write carries
-// an empty body, so an allowed request stops at validation and stores
-// nothing.
+// Finance reads items and vendors only.
 func TestRouter_FinanceReadOnlyOnItemsAndVendors(t *testing.T) {
 	r := mkRouter(t)
 	userIDs := rbacUsers(t)
@@ -375,8 +367,6 @@ func TestRouter_FinanceReadOnlyOnItemsAndVendors(t *testing.T) {
 }
 
 // Only the editor stream is a stream.
-// It skips the request deadline, so the classifier must not catch any other
-// route.
 func TestRouter_StreamRoutesClassified(t *testing.T) {
 	store, err := queries.Load()
 	require.NoError(t, err)

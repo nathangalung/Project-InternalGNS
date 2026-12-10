@@ -19,7 +19,7 @@ import { formatDate, formatRupiah } from "@/lib/format"
 import { impaCodeError, normalizeImpa } from "@/lib/impa"
 import { listCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog, seesCost } from "@/lib/rbac"
-import { ui } from "@/lib/ui"
+import { controlHeight, ui } from "@/lib/ui"
 import type { ItemImpaHolder, ItemRow, ItemVendorRow } from "@/types/api"
 
 type ProductDetailProps = {
@@ -32,7 +32,7 @@ const fallback = [listCrumb("/products")]
 const labelCls =
   "mb-2 block text-[10px] font-bold uppercase leading-[15px] tracking-[1px] text-[#4A4455]"
 
-const inputBase = `h-11 w-full rounded-md border-[1.5px] bg-[#F2F4F6] px-4 py-3 font-sans text-sm font-medium text-[#191C1E] outline-none transition-[border-color] duration-150 read-only:cursor-default ${ui.fieldFocus}`
+const inputBase = `${controlHeight} w-full rounded-md border-[1.5px] bg-[#F2F4F6] px-4 py-3 font-sans text-sm font-medium text-[#191C1E] outline-none transition-[border-color] duration-150 read-only:cursor-default ${ui.fieldFocus}`
 
 const textareaCls = `min-h-24 w-full resize-y rounded-md border-[1.5px] border-transparent bg-[#F2F4F6] px-4 py-3 font-sans text-sm font-medium text-[#191C1E] outline-none transition-[border-color] duration-150 read-only:resize-none read-only:cursor-default ${ui.fieldFocus}`
 
@@ -77,9 +77,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
     isError: vendorsError,
   } = useItemVendors(product.id)
 
-  // Every field but the unit hydrates once from the state initializers above.
-  // The unit code resolves only after the units list arrives, so seed it once
-  // on arrival and never again; later refetches leave the form untouched.
+  // Seed the unit once units arrive.
   const unitHydrated = useRef(false)
   useEffect(() => {
     if (unitHydrated.current || !units) return
@@ -130,7 +128,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
           isActive,
         },
       })
-      // The stored form: the server keeps the code out of the name.
+      // Server keeps the code out of name.
       setName(saved.name)
       setImpa(saved.impaCode ?? "")
       setFieldErrors({})

@@ -1,10 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
 
-// Cookie sessions across reloads and tabs.
-//
-// The access token lives in memory, so every page load restores it from the
-// HttpOnly refresh cookie, and the tabs of one browser share that cookie.
+// Tabs share one HttpOnly refresh cookie.
 
 const HOME = "Dashboard Utama"
 
@@ -39,7 +36,7 @@ test("a second tab shares the session without signing the first out", async ({ p
   const second = await context.newPage()
   await openAt(second, "/clients", "Daftar Klien")
 
-  // Both restore at once: the lock makes them rotate one after the other.
+  // The lock serialises both rotations.
   await Promise.all([page.reload(), second.reload()])
   await expect(page.getByRole("heading", { name: HOME })).toBeVisible()
   await expect(second.getByRole("heading", { name: "Daftar Klien" })).toBeVisible()
@@ -57,7 +54,7 @@ test("signing out in one tab ends the other on its next request", async ({ page,
   await page.getByRole("button", { name: "Keluar" }).click()
   await expect(page).toHaveURL(/\/login$/)
 
-  // Told by the first tab, the second leaves its shell.
+  // Told by the first tab.
   await expect(second).toHaveURL(/\/login$/)
   await second.goto("/invoices")
   await expect(second).toHaveURL(/\/login$/)
@@ -110,11 +107,7 @@ test("the refresh token is never readable by the page", async ({ page, context }
   }
 })
 
-// A /auth/me outage keeps the session.
-//
-// Only a 401 means signed out. Any other failure shows the error state; ending
-// the session instead would bounce through /login, whose restore rotates the
-// cookie and lands back on the failing route, over and over.
+// Only a 401 ends the session.
 for (const [name, fail] of [
   ["a server error", { status: 500 }],
   ["a network failure", "abort"],
@@ -135,7 +128,7 @@ for (const [name, fail] of [
     )
     await page.goto("/")
     await expect(page.getByText("Terjadi Kesalahan")).toBeVisible()
-    // Long enough for the old loop to spin several times.
+    // Long enough for the old loop.
     await page.waitForTimeout(3_000)
     expect(refreshes).toHaveLength(1)
     await expect(page).not.toHaveURL(/\/login$/)

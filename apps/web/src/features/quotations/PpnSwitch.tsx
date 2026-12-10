@@ -4,17 +4,26 @@ type PpnSwitchProps = {
   on: boolean
   onChange: (on: boolean) => void
   disabled?: boolean
+  // Names what the switch taxes.
+  label?: string
+  id?: string
 }
 
-// With or without PPN.
-// PPN is fixed at 12%, so the choice is only whether it applies.
-export default function PpnSwitch({ on, onChange, disabled = false }: PpnSwitchProps) {
+// PPN is fixed at 12%.
+export default function PpnSwitch({
+  on,
+  onChange,
+  disabled = false,
+  label = "Kenakan PPN 12%",
+  id,
+}: PpnSwitchProps) {
   return (
     <button
+      id={id}
       type="button"
       role="switch"
       aria-checked={on}
-      aria-label="Kenakan PPN 12%"
+      aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!on)}
       className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-[background] duration-200 ease-[ease] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-60 ${ui.focusRing} ${

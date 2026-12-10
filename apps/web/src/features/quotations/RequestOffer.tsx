@@ -28,8 +28,7 @@ const chip =
 const noOfferChip =
   "mt-1 inline-block rounded-[4px] bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.4px] text-[#374151]"
 
-// The code, then the name.
-// Each is its own field, shown once: a missing code reads "-".
+// A missing code reads "-".
 function Line({ side, tone }: { side: Side; tone: string }) {
   return (
     <div className={`${value} ${tone} break-words`}>
@@ -39,10 +38,7 @@ function Line({ side, tone }: { side: Side; tone: string }) {
   )
 }
 
-// Request and offer, side by side.
-//
-// Both read at the same size in one row, so nobody mistakes which is which;
-// an offer that is not what the client asked for turns orange.
+// Unrequested offers turn orange.
 export default function RequestOffer({
   request,
   offer,

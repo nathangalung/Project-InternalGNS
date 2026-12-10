@@ -40,9 +40,7 @@ func TestIndonesian(t *testing.T) {
 	assert.False(t, validate.Indonesian("SGP"))
 }
 
-// Input rule for a client NPWP.
-// Blank stays allowed, a foreign buyer keeps its own tax id, and an
-// Indonesian one must be the 16 digits Coretax files.
+// Indonesian NPWP needs 16 digits, foreign free.
 func TestClientNPWP(t *testing.T) {
 	msg := "NPWP harus 16 digit angka."
 	s := func(v string) *string { return &v }

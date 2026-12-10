@@ -2,10 +2,7 @@ package items
 
 import "github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 
-// Figures hidden per role.
-//
-// A hidden figure is blanked and its omitempty tag drops the key. Finance
-// input sees no harga beli, operational input no harga jual.
+// Price figures hidden per role.
 
 func (v *VendorForItem) redact(role string) {
 	if !roles.SeesCost(role) {

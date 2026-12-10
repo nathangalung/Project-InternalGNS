@@ -21,8 +21,7 @@ func poDateFixture() time.Time {
 	return time.Date(2026, time.January, 15, 0, 0, 0, 0, time.UTC)
 }
 
-// Accept a client quotation.
-// It returns the created PO.
+// Accept a client quotation, return PO.
 func acceptedQuotationForCompany(t *testing.T, tx pgx.Tx, companyID int64) int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -50,7 +49,6 @@ func acceptedQuotationForCompany(t *testing.T, tx pgx.Tx, companyID int64) int64
 }
 
 // One PO per quotation.
-// The database enforces it.
 func TestPurchaseOrders_QuotationIsUnique(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qID, _ := acceptedQuotationWithPO(t, tx)
@@ -68,8 +66,7 @@ func TestPurchaseOrders_QuotationIsUnique(t *testing.T) {
 	assert.Equal(t, "uq_purchase_orders_quotation_id", pgErr.ConstraintName)
 }
 
-// Client PO numbers are per-client.
-// They are unique per client, not globally.
+// Client PO numbers are per client.
 func TestPurchaseOrders_ClientPoNumberScopedToClient(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -94,7 +91,7 @@ func TestPurchaseOrders_ClientPoNumberIgnoresCase(t *testing.T) {
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	require.NoError(t, repo.UpdateDetails(ctx, first, "PO/Klien/0007", poDateFixture(), seedUserID, nil))
 
-	// A savepoint keeps the refusal from aborting the test tx.
+	// A savepoint survives the refusal.
 	sp, err := tx.Begin(ctx)
 	require.NoError(t, err)
 	err = purchaseorders.NewRepo(sp, testutil.Store(t)).
@@ -104,7 +101,6 @@ func TestPurchaseOrders_ClientPoNumberIgnoresCase(t *testing.T) {
 }
 
 // Cancelling frees the number.
-// The order that replaces a cancelled PO carries the same client number.
 func TestPurchaseOrders_ClientPoNumberReusedAfterCancel(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, cancelled := acceptedQuotationWithPO(t, tx)

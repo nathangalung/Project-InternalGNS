@@ -2,11 +2,7 @@ import type * as clientsApi from "@/features/clients/api"
 import { ui } from "@/lib/ui"
 import type { ClientRow } from "@/types/api"
 
-export { CheckIcon as CheckmarkIcon } from "@/components/document/icons"
-
 // Field class strings.
-//
-// Ported from ca-*.
 export const optionalCls = "text-overline font-normal uppercase italic text-dark-600"
 
 export const fieldErrorCls = "mt-1 block text-xs text-[#EF4444]"
@@ -19,7 +15,7 @@ export type ClientAddFormData = {
   namaPerusahaan: string
   kodeNegara: string
   alamat: string
-  // Preview data URL; the file uploads after save.
+  // Preview only, uploads after save.
   logo: string
   namaKontak: string
   nomorTelepon: string
@@ -49,10 +45,7 @@ type SaveClientDeps = {
   onCreated: (created: ClientRow) => void
 }
 
-// Client, then its first contact.
-//
-// onCreated fires before the contact call, so a caller that keeps the row
-// retries only the contact instead of creating a second client.
+// onCreated first, so retries skip the client.
 export async function saveClientWithContact(
   form: ClientAddFormData,
   existing: ClientRow | null,

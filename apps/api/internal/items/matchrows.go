@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -12,28 +13,13 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// matchChunk caps one lookup batch.
-// One statement per chunk instead of one per row: a row-by-row match of a
-// 165 row RFQ took 18 s of a 30 s request budget. The IMPA, name and price
-// lookups all run per chunk. The bound keeps a single statement short and
-// lets later chunks see items created by earlier ones.
+// matchChunk rows share one statement per lookup.
 const matchChunk = 100
 
 // ErrNoTx: executor cannot begin transactions.
 var ErrNoTx = errors.New("items: executor cannot begin a transaction")
 
-// batchMatch is a best match.
-type batchMatch struct {
-	Idx        int64   `db:"idx"`
-	ItemID     int64   `db:"item_id"`
-	Confidence float32 `db:"confidence"`
-	Source     string  `db:"source"`
-}
-
 // MatchRows resolves one import atomically.
-// Auto-create writes a catalog row per unmatched line, so any failure rolls
-// back every earlier create and a retry of the same file cannot duplicate
-// them. Under a caller's transaction this is a savepoint.
 func (r *Repo) MatchRows(ctx context.Context, req MatchRowsRequest, minScore float32, userID int64) ([]MatchRowResult, error) {
 	b, ok := r.db.(db.TxBeginner)
 	if !ok {
@@ -56,8 +42,7 @@ type rowMatcher struct {
 	req      MatchRowsRequest
 	minScore float32
 	userID   int64
-	// created dedups auto-created rows.
-	// Keyed by IMPA or normalised name, across chunks.
+	// created dedups auto-creates across chunks.
 	created map[string]int64
 }
 
@@ -74,22 +59,8 @@ func (m *rowMatcher) run(ctx context.Context) ([]MatchRowResult, error) {
 	return out, nil
 }
 
-// chunk matches a row slice.
-// Each row first takes its code and text as the database stores them
-// (fn_impa_split). A row with an IMPA code resolves only by that exact
-// code: a miss is auto-created under it or stays unmatched, never matched
-// by name. A row without one takes the batched name match. Auto-create
-// follows, then one price lookup for every picked item. Each lookup is one
-// statement per chunk and only auto-create writes row by row. Within one
-// chunk a later row cannot match an item an earlier row of the same chunk
-// created, by IMPA or by name; the dedup key still catches an identical
-// code or name, and a later chunk sees the item.
+// chunk matches rows: history, code, then name.
 func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput) ([]MatchRowResult, error) {
-	type pick struct {
-		itemID     int64
-		confidence float32
-		source     string
-	}
 	picks := make([]pick, len(rows))
 	last := start + len(rows) - 1
 
@@ -98,10 +69,23 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 		return nil, fmt.Errorf("split rows %d-%d: %w", start, last, err)
 	}
 
+	if slices.ContainsFunc(rows, func(r MatchRowInput) bool { return strings.TrimSpace(r.Name) != "" }) {
+		hist, err := m.repo.matchHistoryBatch(ctx, rows, m.req.ClientID)
+		if err != nil {
+			return nil, fmt.Errorf("match rows %d-%d by history: %w", start, last, err)
+		}
+		for _, h := range hist {
+			picks[h.Idx-1] = pick{itemID: h.ItemID, confidence: 1, source: "HISTORY"} // ordinality is 1-based
+		}
+		if err := m.nearHistory(ctx, rows, picks); err != nil {
+			return nil, fmt.Errorf("match rows %d-%d by near history: %w", start, last, err)
+		}
+	}
+
 	var codes []string
 	var codeRow []int
 	for i, row := range rows {
-		if row.IMPACode != "" {
+		if row.IMPACode != "" && picks[i].itemID == 0 {
 			codes = append(codes, row.IMPACode)
 			codeRow = append(codeRow, i)
 		}
@@ -111,26 +95,29 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 		return nil, fmt.Errorf("match rows %d-%d by IMPA: %w", start, last, err)
 	}
 	for _, h := range hits {
-		picks[codeRow[h.Idx-1]] = pick{h.ItemID, 1.0, "IMPA_EXACT"} // ordinality is 1-based
+		picks[codeRow[h.Idx-1]] = pick{itemID: h.ItemID, confidence: 1, source: "IMPA_EXACT"}
 	}
 
 	var texts []string
 	var textRow []int
 	for i, row := range rows {
-		// A coded row never falls back to its name.
-		if row.IMPACode == "" && strings.TrimSpace(row.Name) != "" {
+		// A coded row never matches by name.
+		if row.IMPACode == "" && picks[i].itemID == 0 && strings.TrimSpace(row.Name) != "" {
 			texts = append(texts, row.Name)
 			textRow = append(textRow, i)
 		}
 	}
-	fuzzy, err := m.repo.matchRequestBatch(ctx, texts)
+	cands, err := m.repo.matchCandidatesBatch(ctx, texts)
 	if err != nil {
 		return nil, fmt.Errorf("match rows %d-%d by name: %w", start, last, err)
 	}
-	for _, f := range fuzzy {
-		i := textRow[f.Idx-1]
-		if f.Confidence >= m.minScore {
-			picks[i] = pick{f.ItemID, f.Confidence, f.Source}
+	byText := make([][]candidate, len(texts))
+	for _, c := range cands {
+		byText[c.Idx-1] = append(byText[c.Idx-1], c)
+	}
+	for t, list := range byText {
+		if p := choose(texts[t], list, m.minScore); p.itemID != 0 {
+			picks[textRow[t]] = p
 		}
 	}
 
@@ -144,7 +131,7 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 				return nil, fmt.Errorf("create row %d: %w", start+i, err)
 			}
 			if id != 0 {
-				picks[i] = pick{id, 1.0, "CREATED"}
+				picks[i] = pick{itemID: id, confidence: 1, source: "CREATED"}
 			}
 		}
 	}
@@ -166,17 +153,16 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 	for i, row := range rows {
 		res := MatchRowResult{Index: start + i, Requested: row, Source: "NONE"}
 		p := picks[i]
-		// An inactive item has no price row and stays unmatched.
+		// An inactive item has no price row.
 		if matched, ok := priced[p.itemID]; ok {
-			res.Matched, res.Confidence, res.Source = &matched, p.confidence, p.source
+			res.Matched, res.Confidence, res.Source, res.Review = &matched, p.confidence, p.source, p.review
 		}
 		out[i] = res
 	}
 	return out, nil
 }
 
-// autoCreate adds catalog items once.
-// Returns 0 for a row with no name to create from.
+// autoCreate adds one item per key.
 func (m *rowMatcher) autoCreate(ctx context.Context, row MatchRowInput) (int64, error) {
 	name := strings.TrimSpace(row.Name)
 	if name == "" {
@@ -205,9 +191,7 @@ type impaHit struct {
 	ItemID int64 `db:"item_id"`
 }
 
-// findByIMPABatch resolves codes at once.
-// CollectRows reads the stream to its end, so a broken result is an error
-// and never a miss that would auto-create a duplicate.
+// findByIMPABatch errors on a broken stream.
 func (r *Repo) findByIMPABatch(ctx context.Context, codes []string) ([]impaHit, error) {
 	if len(codes) == 0 {
 		return nil, nil
@@ -219,8 +203,7 @@ func (r *Repo) findByIMPABatch(ctx context.Context, codes []string) ([]impaHit, 
 	return pgx.CollectRows(rows, pgx.RowToStructByName[impaHit])
 }
 
-// matchWithVendorBatch prices items at once.
-// Keyed by item id; an inactive or missing item has no entry.
+// matchWithVendorBatch prices active items by id.
 func (r *Repo) matchWithVendorBatch(ctx context.Context, ids []int64) (map[int64]MatchedItemWithVendor, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -240,16 +223,77 @@ func (r *Repo) matchWithVendorBatch(ctx context.Context, ids []int64) (map[int64
 	return out, nil
 }
 
-// matchRequestBatch fuzzy-matches texts at once.
-func (r *Repo) matchRequestBatch(ctx context.Context, texts []string) ([]batchMatch, error) {
-	if len(texts) == 0 {
-		return nil, nil
+// historyHit is a past offer.
+type historyHit struct {
+	Idx    int64 `db:"idx"`
+	ItemID int64 `db:"item_id"`
+}
+
+// matchHistoryBatch finds past offers, client first.
+func (r *Repo) matchHistoryBatch(ctx context.Context, rows []MatchRowInput, clientID *int64) ([]historyHit, error) {
+	names := make([]string, len(rows))
+	codes := make([]string, len(rows))
+	for i, row := range rows {
+		names[i], codes[i] = row.Name, row.IMPACode
 	}
-	rows, err := r.db.Query(ctx, r.store.Get("items.match_request_batch"), texts)
+	res, err := r.db.Query(ctx, r.store.Get("items.match_history"), names, codes, clientID)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[batchMatch])
+	return pgx.CollectRows(res, pgx.RowToStructByName[historyHit])
+}
+
+// nearHistory fills rows from close past text.
+func (m *rowMatcher) nearHistory(ctx context.Context, rows []MatchRowInput, picks []pick) error {
+	if m.req.ClientID == nil {
+		return nil
+	}
+	var open []MatchRowInput
+	var at []int
+	for i, row := range rows {
+		if picks[i].itemID == 0 && strings.TrimSpace(row.Name) != "" {
+			open, at = append(open, row), append(at, i)
+		}
+	}
+	if len(open) == 0 {
+		return nil
+	}
+	names, codes, nums := make([]string, len(open)), make([]string, len(open)), make([]string, len(open))
+	for i, row := range open {
+		n := numbers(row.Name)
+		slices.Sort(n)
+		names[i], codes[i], nums[i] = row.Name, row.IMPACode, strings.Join(n, " ")
+	}
+	res, err := m.repo.db.Query(ctx, m.repo.store.Get("items.match_history_near"), names, codes, *m.req.ClientID, nums)
+	if err != nil {
+		return err
+	}
+	hits, err := pgx.CollectRows(res, pgx.RowToStructByName[historyHit])
+	if err != nil {
+		return err
+	}
+	for _, h := range hits {
+		picks[at[h.Idx-1]] = pick{itemID: h.ItemID, confidence: 0.9, source: "HISTORY", review: msgReviewNearHistory}
+	}
+	return nil
+}
+
+// matchCandidatesBatch lists name candidates.
+func (r *Repo) matchCandidatesBatch(ctx context.Context, texts []string) ([]candidate, error) {
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	nums := make([]string, len(texts))
+	leads := make([]string, len(texts))
+	for i, t := range texts {
+		n := numbers(t)
+		nums[i], leads[i] = strings.Join(n, " "), leadNumber(n)
+	}
+	rows, err := r.db.Query(ctx, r.store.Get("items.match_candidates"), texts, nums, leads)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByName[candidate])
 }
 
 // splitRow is one stored form.
@@ -260,8 +304,6 @@ type splitRow struct {
 }
 
 // splitRows cleans rows like fn_impa_split.
-// A code that is no IMPA code is dropped first, so the row is matched by
-// its name; the handler refuses one before it gets here.
 func (r *Repo) splitRows(ctx context.Context, in []MatchRowInput) ([]MatchRowInput, error) {
 	names := make([]string, len(in))
 	codes := make([]string, len(in))

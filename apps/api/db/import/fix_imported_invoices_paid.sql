@@ -1,20 +1,4 @@
--- Mark imported invoices dated before 2026-09-05 as paid, in one transaction.
---
--- One-off for a database loaded with the historical seed before the owner
--- ruled that an invoice dated more than a month before the rebuild is
--- Dibayar (docs/data_reimport_plan.md). A rebuilt seed writes the same rows
--- itself (PAID_BEFORE in seed_model.py), so a fresh load needs no fix.
---
--- An imported invoice (legacy_no set) still sent and dated before the
--- cutoff moves to paid through fn_change_invoice_status, the app's own
--- mark-paid path, acted by the oldest active superadmin as the seed's rows
--- are. paid_at and the new sent to paid history row are then dated 09:00
--- WIB on the due date (the invoice date when there is none), and never
--- before the invoice's last move, as the seed dates them. A second run
--- finds nothing to move. Counts print before and after.
---
--- Run after migration 00100:
---   psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f fix_imported_invoices_paid.sql
+-- One-off: mark imported pre-2026-09-05 invoices paid.
 
 \set ON_ERROR_STOP on
 

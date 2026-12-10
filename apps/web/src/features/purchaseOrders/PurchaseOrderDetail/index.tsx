@@ -13,7 +13,7 @@ import { useNavTrail } from "@/hooks/useNavTrail"
 import { downloadFile } from "@/lib/api-client"
 import { formatDate, toNum } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
-import { canWriteCatalog, managesPOs } from "@/lib/rbac"
+import { canWriteCatalog, managesPOs, seesPoFile } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { PoCompletenessIssue, PoTransition, PurchaseOrderRow } from "@/types/api"
@@ -57,7 +57,7 @@ const fallback = [listCrumb("/purchase-orders")]
 
 type PurchaseOrderDetailProps = {
   po: PurchaseOrderRow
-  // The PO client's card, with its own narahubung
+  // PO client card with its narahubung
   clientInfo?: ClientInfo
   onEdit: () => void
 }
@@ -76,7 +76,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
   const changeStatus = useChangePoStatus()
   const removeFile = useRemovePoFile()
 
-  // Pending choice, tied to the status it was made from
+  // Pending choice, tied to its status
   const [choice, setChoice] = useState<{ from: PoStatus; t: PoTransition } | null>(null)
   const [showUpload, setShowUpload] = useState(false)
   const [showReason, setShowReason] = useState(false)
@@ -85,26 +85,31 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
   const [showDnNotes, setShowDnNotes] = useState(false)
   // Line whose store link is being set
   const [linkRow, setLinkRow] = useState<ProductRow | null>(null)
-  // The gate refusal and the move it stopped
+  // Gate refusal and the stopped move
   const [gate, setGate] = useState<{ issues: PoCompletenessIssue[]; target: string } | null>(null)
 
   // A saved move drops a stale choice.
   const selected = choice?.from === po.status ? choice.t : null
 
-  const products = useMemo(() => poItemsToProducts(poItems), [poItems])
+  const products = useMemo(
+    () => poItemsToProducts(poItems, toNum(po.discountPct), po.discountSteps !== undefined),
+    [poItems, po.discountPct, po.discountSteps],
+  )
   const shipping = useMemo(() => poItemsToShipping(poItems), [poItems])
   // Profit needs real cost data.
   const hasCost = useMemo(() => (poItems ?? []).some((it) => toNum(it.costPrice) > 0), [poItems])
-  // Figures the role may see came back; profit needs both sides
+  // Profit needs both price sides
   const sellingShown = po.poGrandTotal !== undefined
   const profitShown = hasCost && po.poTotalProfit !== undefined
-  // Heads run the PO; operational input only edits its purchase prices
+  // Operational input edits purchase prices only
   const writes = managesPOs(me?.role)
   // What blocks the next move
   const next = writes ? nextGatedMove(po.status, po.allowedTransitions) : undefined
   const { data: readiness } = usePoReadiness(po.id, next !== undefined)
   const blockers = next ? (readiness?.issues ?? []) : []
   const editsLines = canWriteCatalog(me?.role)
+  // Operational input never opens the PO file
+  const seesFile = seesPoFile(me?.role)
   const history = useMemo(
     () => (events ?? []).map((ev) => poHistoryEntry(ev, actorNames.get(ev.changedBy))),
     [events, actorNames],
@@ -113,7 +118,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
   const figures = poBreakdown(po)
   const totalShip = shipping.hargaSatuan
   const clientName = po.companyName
-  // Heads move an open PO to another client of the holding.
+  // Heads move an open PO's client.
   const clientEditable = writes && poClientEditable(po)
   const [changingClient, setChangingClient] = useState(false)
   const changeClient = useChangePoClient()
@@ -152,7 +157,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
       toast.success(`Status PO diubah menjadi ${t.label}.`)
       nav.back()
     } catch (err) {
-      // The hook toasts everything but the completeness gate.
+      // Hook toasts all but the gate.
       const found = completenessIssues(err)
       if (found) {
         setShowReason(false)
@@ -220,7 +225,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
     }
   }
 
-  // The heads add row notes first; everyone else downloads directly.
+  // Heads add row notes first.
   function startDeliveryNote() {
     if (writes && poItems) setShowDnNotes(true)
     else void handleDownloadDeliveryNote()
@@ -281,8 +286,10 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
           uploadedAt={po.uploadedAt}
           fileLocked={rules.fileLocked}
           onUpload={writes && rules.editable ? () => setShowUpload(true) : undefined}
-          onDownload={() => void handleDownload()}
-          onPreview={previewKind(po.fileName) === "none" ? undefined : () => setShowPreview(true)}
+          onDownload={seesFile ? () => void handleDownload() : undefined}
+          onPreview={
+            seesFile && previewKind(po.fileName) !== "none" ? () => setShowPreview(true) : undefined
+          }
           onRemove={writes && fileRemovable ? () => setConfirmRemove(true) : undefined}
         />
         <ClientSummaryCard
@@ -291,33 +298,31 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
           clientInitials={getCompanyInitials(clientName)}
           clientInfo={clientInfo}
           shippingAlamat={shipping.alamat}
+          paymentTerms={po.paymentTerms ?? null}
           onChangeClient={clientEditable ? () => setChangingClient(true) : undefined}
         />
         {(sellingShown ? totalShip > 0 : Boolean(shipping.alamat || shipping.hari)) && (
-          <div className="min-w-0 overflow-x-auto max-sm:*:min-w-max">
-            <ShippingTable shipping={shipping} showPrice={sellingShown} />
-          </div>
+          <ShippingTable shipping={shipping} showPrice={sellingShown} />
         )}
-        <div className="min-w-0 overflow-x-auto max-sm:*:min-w-max">
-          <ProductTable
-            products={products}
-            showProfit={profitShown}
-            showPrices={sellingShown}
-            showRequest={false}
-            showVendor
-            onEditStoreLink={editsLines ? setLinkRow : undefined}
-          />
-        </div>
+        <ProductTable
+          products={products}
+          showProfit={profitShown}
+          showPrices={sellingShown}
+          showRequest={false}
+          showVendor
+          onEditStoreLink={editsLines ? setLinkRow : undefined}
+        />
         {sellingShown && (
           <CostBreakdown
             hasProducts={products.length > 0}
             total={figures.total}
-            discountPct={figures.discountPct}
-            nominalDiskon={figures.nominalDiskon}
+            discounts={figures.discounts}
             subTotal={figures.subTotal}
             dppNilaiLain={figures.dppNilaiLain}
             ppn12={figures.ppn12}
             withPPN={po.ppnEnabled}
+            shippingPpn={po.shippingPpn}
+            shipping={totalShip}
             totalProfit={figures.totalProfit}
             showProfit={profitShown}
             grandTotal={figures.grandTotal}

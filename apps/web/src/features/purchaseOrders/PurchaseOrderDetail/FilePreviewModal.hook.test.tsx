@@ -31,7 +31,7 @@ async function open(fileName: string) {
 
 const text = () => document.body.textContent ?? ""
 
-// Stands in for the blob URL, which happy-dom cannot load into a frame.
+// happy-dom cannot load blob frames.
 const BLOB = "about:blank#po"
 
 beforeEach(() => {

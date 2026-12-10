@@ -37,8 +37,7 @@ type routerOptions struct {
 	live *live.Hub
 }
 
-// WithLive turns on live editing.
-// Without it the quotation event stream answers 503.
+// WithLive turns on the quotation event stream.
 func WithLive(h *live.Hub) RouterOption {
 	return func(o *routerOptions) { o.live = h }
 }
@@ -58,10 +57,7 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 	r.Use(securityHeadersMiddleware)
 	r.Use(bodyLimitMiddleware(2 * 1024 * 1024))
 
-	// One matcher serves CORS and the cookie routes' Origin check. It
-	// matches listed origins exactly; AllowedOrigins stays unset because
-	// go-chi/cors reads an empty list or "*" there as any origin, which with
-	// credentials would expose the refresh cookie's routes to every site.
+	// Exact origin match, never cors AllowedOrigins.
 	origins := session.NewOrigins(cfg.CORSAllowedOrigins)
 	r.Use(cors.Handler(cors.Options{
 		AllowOriginFunc:  origins.AllowFunc,
@@ -77,8 +73,7 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	// Readiness pings the database so an orchestrator stops routing to an
-	// instance whose Postgres is unreachable.
+	// Readiness pings the database.
 	r.Get("/readyz", func(w http.ResponseWriter, req *http.Request) {
 		ctx, cancel := context.WithTimeout(req.Context(), 2*time.Second)
 		defer cancel()
@@ -91,13 +86,11 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 		_, _ = w.Write([]byte(`{"status":"ready"}`))
 	})
 
-	// Only a development API may drop Secure, and only for plain-http
-	// loopback requests; see session.Cookies.
+	// Only development loopback may drop Secure.
 	cookies := session.Cookies{Development: cfg.Env == "development"}
 
 	d := deps.Deps{
 		Pool:          pool,
-		Tx:            pool,
 		Queries:       store,
 		TemplatesRoot: cfg.TemplatesRoot,
 		Pdf: deps.PdfSettings{
@@ -116,7 +109,7 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 		Cookies: cookies,
 		Live:    o.live,
 	}
-	// A nil client must stay a nil interface.
+	// A nil client must stay nil interface.
 	if storageClient != nil {
 		d.Objects = storageClient
 	}
@@ -134,16 +127,15 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 
 			r.Mount("/units", units.Routes(d))
 			r.Mount("/countries", countries.Routes(d))
-			// Finance input reads clients; the finance head fixes NPWP and TKU.
+			// Finance input only reads clients.
 			r.With(requireRole(everyRole...), readOnlyFor(roles.FinanceInput)).
 				Mount("/clients", clients.Routes(d))
-			// Only operational roles change the catalog and vendors.
+			// Only operational roles change the catalog.
 			r.With(requireRole(everyRole...), readOnlyFor(roles.Finance, roles.FinanceInput)).
 				Mount("/items", items.Routes(d))
 			r.With(requireRole(everyRole...), readOnlyFor(roles.Finance, roles.FinanceInput)).
 				Mount("/vendors", vendors.Routes(d))
-			// The finance head reads quotations; the input roles are gated
-			// per route inside.
+			// Input roles are gated per route inside.
 			r.With(requireRole(roles.Superadmin, roles.Operational, roles.OperationalInput, roles.Finance),
 				readOnlyFor(roles.Finance)).
 				Mount("/quotations", quotations.Routes(d))
@@ -157,7 +149,7 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 				Mount("/users", users.Routes(d))
 			r.With(requireRole(everyRole...)).Mount("/dashboard", dashboard.Routes(d))
 
-			// Proxy asset bytes through the authenticated API (MinIO stays internal).
+			// MinIO stays internal behind the proxy.
 			if storageClient != nil {
 				storageH := storage.NewHandler(storageClient)
 				r.With(authorizeBucket).Put("/storage/object", storageH.Put)
@@ -169,9 +161,7 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 	return r
 }
 
-// everyRole lists the known roles.
-// Mount gates admit only these, so a route-level rolegate.Deny never meets
-// a role it does not know.
+// everyRole lists the roles mount gates admit.
 var everyRole = []string{
 	roles.Superadmin,
 	roles.Operational,

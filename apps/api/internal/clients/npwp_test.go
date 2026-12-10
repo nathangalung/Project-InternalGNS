@@ -15,8 +15,6 @@ import (
 )
 
 // Indonesian NPWP is 16 digits.
-// A malformed one used to save and only fail later, at the Coretax export
-// of an invoice already issued; a foreign buyer keeps its own tax id.
 func TestHandler_ClientNPWP(t *testing.T) {
 	cleaner := testutil.NewCleaner(t)
 	srv := newSrv(t)
@@ -84,9 +82,7 @@ func TestHandler_ClientNPWP(t *testing.T) {
 	})
 }
 
-// Blank country keeps stored one.
-// The update SQL keeps the client's country, so the NPWP is checked and
-// stored against it, not against IDN.
+// NPWP is checked against the stored country.
 func TestHandler_UpdateNPWP_StoredCountry(t *testing.T) {
 	cleaner := testutil.NewCleaner(t)
 	srv := newSrv(t)

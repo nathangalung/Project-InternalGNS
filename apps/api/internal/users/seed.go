@@ -32,12 +32,7 @@ func SeedSuperadmin(ctx context.Context, pool *pgxpool.Pool, cfg SeedConfig) err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Store the address in the same canonical form Repo writes, and infer
-	// users_email_lower_idx (00045) rather than users_email_key: a mixed-case
-	// SUPERADMIN_EMAIL whose row was since case-folded conflicts only on the
-	// expression index, and an uninferred conflict there aborts the boot seed.
-	// Targeting an index rather than bare DO NOTHING keeps an unrelated
-	// conflict, such as a stale users_id_seq hitting the primary key, loud.
+	// Infer users_email_lower_idx, keep other conflicts loud.
 	const insertQ = `
 		INSERT INTO users (email, name, password_hash, role, is_active, created_by, updated_by)
 		VALUES ($1, $2, $3, 'superadmin', TRUE, NULL, NULL)

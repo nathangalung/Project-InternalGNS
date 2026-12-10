@@ -1,14 +1,8 @@
 import type { Page } from "@playwright/test"
-import { api, type SalesSeed } from "./support/sales"
+import { api, type SalesSeed, SEED_STORE_URL } from "./support/sales"
 import { expect, test } from "./support/seed"
 
-// Product and store links, client picker.
-//
-// Link Produk is where a vendor sells one product. It is set on the product
-// page, the quotation product dialog or a PO line, and shows wherever the
-// item is bought from: the product, the vendor, the quotation and the PO.
-// Link Toko is the vendor's own shop, set on the vendor and shown beside its
-// name. Only an http or https link is kept, so the anchor never runs script.
+// Only http or https links are kept.
 
 const link = "https://www.example.com/tali-tambat"
 const store = "https://www.example.com/toko-maju"
@@ -76,7 +70,7 @@ test("a vendor's Link Toko is set on its page and shows beside the vendor", asyn
   await page.getByRole("button", { name: "Simpan Perubahan" }).click()
   await expect
     .poll(async () => (await api<{ storeUrl?: string }>("GET", `/vendors/${vendor.id}`)).storeUrl)
-    .toBeUndefined()
+    .toBe(SEED_STORE_URL)
 
   await page.getByLabel("Link Toko").fill(store)
   await page.getByRole("button", { name: "Simpan Perubahan" }).click()
@@ -96,7 +90,7 @@ test("a vendor's Link Toko is set on its page and shows beside the vendor", asyn
   await expectStoreLink(page)
   await expectProductLink(page)
 
-  // Each line names the vendor's shop and the product page apart.
+  // Shop and product links shown apart.
   for (const path of [`/quotations/${q.id}`, `/purchase-orders/${q.id}`]) {
     await page.goto(path)
     await expectStoreLink(page)

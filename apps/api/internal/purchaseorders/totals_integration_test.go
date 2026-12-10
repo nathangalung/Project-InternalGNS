@@ -10,9 +10,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// PO totals equal its invoice.
-// Prices are chosen so per-line rounding drifts from header rounding: a
-// formula that rounds on the header sum instead of per line fails here.
+// Per-line rounding matches the invoice.
 func TestRepo_PoTotals_MatchCreatedInvoice(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qID, poID := acceptedQuotationWithPO(t, tx)
@@ -25,16 +23,14 @@ func TestRepo_PoTotals_MatchCreatedInvoice(t *testing.T) {
 		ShippingAddress: &addr,
 		ShippingCost:    &shipCost,
 		Items: []purchaseorders.UpdateItemsLine{
-			{
-				ItemName: "Drift A", Qty: "3", UnitID: int16Ptr(seedUnitID),
-				SellingPrice: "333333.33", CostPrice: strPtr("200000"),
-			},
-			{
-				ItemName: "Drift B", Qty: "7", UnitID: int16Ptr(seedUnitID),
-				SellingPrice: "99999.99", CostPrice: strPtr("50000.05"),
-			},
+			sourced(purchaseorders.UpdateItemsLine{
+				ItemName: "Drift A", Qty: "3", UnitID: int16Ptr(seedUnitID), SellingPrice: "333333.33",
+			}, "200000"),
+			sourced(purchaseorders.UpdateItemsLine{
+				ItemName: "Drift B", Qty: "7", UnitID: int16Ptr(seedUnitID), SellingPrice: "99999.99",
+			}, "50000.05"),
 		},
-	}, seedUserID, nil)
+	}, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
 
 	po, err := repo.GetByID(ctx, poID)
@@ -42,8 +38,8 @@ func TestRepo_PoTotals_MatchCreatedInvoice(t *testing.T) {
 	assert.Equal(t, "7.00", po.DiscountPct)
 
 	require.NoError(t, repo.UpdateFile(ctx, poID, testPOFile, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
 
 	var dpp, dnl, ppn, total, discount string
 	require.NoError(t, tx.QueryRow(ctx, `
@@ -60,7 +56,6 @@ func TestRepo_PoTotals_MatchCreatedInvoice(t *testing.T) {
 }
 
 // Profit is net of discount.
-// That matches what the invoice bills.
 func TestRepo_PoTotalProfit_IsNetOfDiscount(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -72,12 +67,12 @@ func TestRepo_PoTotalProfit_IsNetOfDiscount(t *testing.T) {
 			ItemName: "Discounted", Qty: "2", UnitID: int16Ptr(seedUnitID),
 			SellingPrice: "100000", CostPrice: strPtr("60000"),
 		}},
-	}, seedUserID, nil)
+	}, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
 
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
-	// 2 * 100000 * 0.9 = 180000 sold, 2 * 60000 = 120000 cost.
+	// 180000 sold minus 120000 cost.
 	assert.Equal(t, "60000.00", po.PoTotalProfit)
 	assert.Equal(t, "200000.00", po.PoTotalProduk)
 }

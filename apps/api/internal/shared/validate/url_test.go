@@ -5,10 +5,7 @@ import (
 	"testing"
 )
 
-// Links are web addresses.
-// Only http and https with a host pass, so a stored link can never run as
-// script when the web renders it as a link. The product link and the
-// vendor's store link share the rule and differ only in the message.
+// Links must be http(s) with host.
 func TestWebURLs(t *testing.T) {
 	cases := []struct {
 		name, in string
@@ -48,9 +45,7 @@ func TestWebURLs(t *testing.T) {
 	}
 }
 
-// A line's link field.
-// Absent keeps the stored link, blank clears it, and a filled one is
-// trimmed and checked.
+// Absent keeps, blank clears, filled is checked.
 func TestOptionalProductURL(t *testing.T) {
 	str := func(s string) *string { return &s }
 	cases := []struct {

@@ -7,11 +7,7 @@ export function safeFileName(name: string): string {
   return name.replace(/[^A-Za-z0-9._-]/g, "_")
 }
 
-// Indonesian text for transfer failures.
-//
-// Only 409 and 422 carry text written for the user, in `detail` or in the
-// `fields` values; every other status, and the English statusText, falls back
-// to the caller's message.
+// Only 409 and 422 carry user text.
 export function transferErrorMessage(err: unknown, fallback: string): string {
   if (!(err instanceof ApiError) || (err.status !== 409 && err.status !== 422)) return fallback
   const detail = err.body?.detail?.trim()

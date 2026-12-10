@@ -8,17 +8,7 @@ import (
 	"github.com/go-chi/httprate"
 )
 
-// monotonicCounter windows on monotonic time.
-// httprate derives each window from time.Now().UTC(), which strips the
-// monotonic reading, and its local counter clears every count when handed a
-// window older than the last. A backward wall-clock step past a window start
-// therefore forgets the attempts already made (observed as a ~2.9s step
-// every ~30s under WSL2). This counter ignores the windows httprate passes
-// and keeps its own, aligned to its creation and measured with the injected
-// clock; time.Now keeps the monotonic reading, so a wall step moves nothing.
-// The sliding estimate is folded into the current count, so httprate never
-// weighs the previous window by the wall clock. X-RateLimit-Reset still
-// reads the wall clock; Retry-After is the fixed window length.
+// monotonicCounter keeps windows on monotonic time.
 type monotonicCounter struct {
 	mu     sync.Mutex
 	now    func() time.Time
@@ -59,9 +49,7 @@ func (c *monotonicCounter) IncrementBy(key string, _ time.Time, amount int) erro
 	return nil
 }
 
-// Get returns the sliding estimate.
-// The previous window weighs by the share of it still inside the sliding
-// window, rounded as httprate rounds; the second value is always zero.
+// Get returns the sliding estimate like httprate.
 func (c *monotonicCounter) Get(key string, _, _ time.Time) (int, int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -70,8 +58,7 @@ func (c *monotonicCounter) Get(key string, _, _ time.Time) (int, int, error) {
 	return int(math.Round(float64(c.prev[key])*weight)) + c.curr[key], 0, nil
 }
 
-// roll advances to current window.
-// It returns how far into that window the clock is.
+// roll advances to the current window.
 func (c *monotonicCounter) roll() time.Duration {
 	elapsed := c.now().Sub(c.start)
 	idx := int64(elapsed / c.window)

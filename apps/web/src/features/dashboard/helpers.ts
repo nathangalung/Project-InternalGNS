@@ -9,9 +9,7 @@ import {
 } from "@/lib/status"
 import type { DashboardStatusCount, InvoiceBackendRow, QuotationListRow, Role } from "@/types/api"
 
-// Revenue caption, card and tab.
-//
-// Revenue is booked on DPP, so the card and the chart tab share one name.
+// Shared revenue name, booked on DPP.
 export const REVENUE_LABEL = "Pendapatan (DPP)"
 
 // Overview card list targets.
@@ -24,10 +22,7 @@ const CARD_TARGETS = {
 export type CardKey = keyof typeof CARD_TARGETS
 export type CardRoute = (typeof CARD_TARGETS)[CardKey]["to"]
 
-// List route, or null.
-//
-// A card whose list the role cannot open stays a plain figure instead of
-// bouncing back to "/" (DASH-5).
+// Unreachable list stays a plain figure.
 export function cardRoute(key: CardKey, role: Role | undefined): CardRoute | null {
   const target = CARD_TARGETS[key]
   return roleCanAccess(role, target.section) ? target.to : null
@@ -41,21 +36,8 @@ export function statusCount(
   return list?.find((s) => s.status === status)?.count
 }
 
-// Rupiah chart axis ceiling.
-export function computeRpMax(values: number[]): number {
-  const m = Math.max(...values, 0)
-  if (m <= 50_000_000) return 50_000_000
-  const step = 10 ** Math.floor(Math.log10(m))
-  return Math.ceil(m / step) * step
-}
-
-// Cost per bucket.
-//
-// Revenue and profit are both DPP-based, so revenue minus profit is the cost
-// the Total Pengeluaran card sums. A bucket never goes below zero.
-export function expenseSeries(revenue: number[], profit: number[]): number[] {
-  return revenue.map((v, i) => Math.max(0, v - (profit[i] ?? 0)))
-}
+// Rupiah axis steps at least 1 Jt.
+export const RP_AXIS_STEP = 1_000_000
 
 export type Badge = { bg: string; color: string }
 
@@ -75,12 +57,7 @@ export type RecentQuotation = {
   badge: Badge
 }
 
-// Recent quotation table row.
-//
-// The label comes from the summary's status list when present, so the table
-// and the tiles on one screen agree. A status the web does not know yet
-// falls back to that label or the raw value and a neutral badge
-// instead of crashing the row.
+// Unknown status falls back, never crashes.
 export function toRecentQuotation(
   q: QuotationListRow,
   labels: DashboardStatusCount[] = [],
@@ -113,10 +90,7 @@ export type RecentInvoice = {
   status: InvoiceStatus
 }
 
-// Recent invoice rows, five max.
-//
-// The server already leaves cancelled invoices out; dropping them here too
-// keeps the table honest if the filter is ever lost.
+// Drop cancelled again in case filter lost.
 export function toRecentInvoices(rows: InvoiceBackendRow[]): RecentInvoice[] {
   const out: RecentInvoice[] = []
   for (const inv of rows) {

@@ -20,10 +20,7 @@ type Field = (typeof FIELDS)[number]
 
 const errorText = "text-[12px] text-[#B91C1C]"
 
-// Self-service password change.
-//
-// Open to every role. A success ends every session on the server, this one
-// included, so the reader is signed out and sent to the login page.
+// Any role, success signs out everywhere.
 export default function ChangeOwnPasswordModal({ onClose }: ChangeOwnPasswordModalProps) {
   const [current, setCurrent] = useState("")
   const [next, setNext] = useState("")

@@ -10,11 +10,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Price history order is total.
-//
-// Quotations made in one transaction share created_at, and one quotation can
-// offer the item on several lines, so the order falls back to the newest
-// quotation id and then the line number, whatever order the rows were written.
+// Ties order by quotation id, line.
 func TestRepo_SuggestSellingPrices_TieBreak(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))

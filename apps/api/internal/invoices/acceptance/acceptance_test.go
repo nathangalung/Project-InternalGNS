@@ -143,17 +143,19 @@ func (s *scenarioState) deliveredOfferedPurchaseOrder() error {
 
 // Deliver one line.
 func (s *scenarioState) deliverLine(line quotations.CreateItem) error {
+	// The seed contact becomes the recipient.
+	contact := int64(1)
 	create := quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
 		CompanyClientID: defaultCompany,
+		ContactID:       &contact,
 		DiscountPct:     "0",
 		Items:           []quotations.CreateItem{line},
 	}
 	return s.deliverQuotation(create)
 }
 
-// deliverQuotation invoices a quotation.
-// Lines without a shipping address get one: work cannot start without it.
+// deliverQuotation invoices a quotation, adding shipping addresses.
 func (s *scenarioState) deliverQuotation(create quotations.CreateRequest) error {
 	for i := range create.Items {
 		if create.Items[i].ShipDestination == nil {
@@ -181,13 +183,15 @@ func (s *scenarioState) deliverQuotation(create quotations.CreateRequest) error 
 	}
 	s.quotationID = resp["id"]
 
-	if err := s.sendRequest(http.MethodPost, "/quotations/"+strconv.FormatInt(s.quotationID, 10)+"/send", nil); err != nil {
+	if err := s.sendRequestWithHeaders(http.MethodPost, "/quotations/"+strconv.FormatInt(s.quotationID, 10)+"/send", nil,
+		testutil.QuotationIfMatch(s.t, s.quotationID)); err != nil {
 		return err
 	}
 	if s.last.StatusCode != http.StatusNoContent {
 		return fmt.Errorf("send want 204 got %d body=%s", s.last.StatusCode, s.body)
 	}
-	if err := s.sendRequest(http.MethodPatch, "/quotations/"+strconv.FormatInt(s.quotationID, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"}); err != nil {
+	if err := s.sendRequestWithHeaders(http.MethodPatch, "/quotations/"+strconv.FormatInt(s.quotationID, 10)+"/status",
+		quotations.ChangeStatusRequest{Status: "accepted"}, testutil.QuotationIfMatch(s.t, s.quotationID)); err != nil {
 		return err
 	}
 	if s.last.StatusCode != http.StatusNoContent {
@@ -267,9 +271,7 @@ func (s *scenarioState) invoiceStatusEquals(want string) error {
 	return nil
 }
 
-// Detail carries the header itself.
-// The invoice screen runs on finance credentials, which cannot read
-// quotations or purchase orders.
+// invoiceDetailCarriesHeader checks header without quotation access.
 func (s *scenarioState) invoiceDetailCarriesHeader() error {
 	var det invoices.InvoiceDetail
 	if err := json.Unmarshal(s.body, &det); err != nil {
@@ -320,8 +322,7 @@ func (s *scenarioState) invoiceDetailOffersTransitions() error {
 	return nil
 }
 
-// invoiceDetailOffers checks offered moves.
-// Pairs read to:Label; a trailing * requires a note.
+// invoiceDetailOffers checks moves, a trailing * needs note.
 func (s *scenarioState) invoiceDetailOffers(list string) error {
 	if err := s.readInvoiceByID(); err != nil {
 		return err
@@ -348,8 +349,7 @@ func (s *scenarioState) readInvoiceByID() error {
 	return s.sendRequest(http.MethodGet, "/invoices/"+strconv.FormatInt(s.invoiceID, 10), nil)
 }
 
-// attachPOFile uploads the client PO.
-// It moves PENDING to UPLOADED.
+// attachPOFile uploads the PO, PENDING to UPLOADED.
 func (s *scenarioState) attachPOFile() error {
 	body := purchaseorders.UpdateFileRequest{
 		FileName:  "po.pdf",
@@ -380,9 +380,7 @@ func (m memProofs) ObjectExists(_ context.Context, _, key string) (bool, error) 
 	return m[key], nil
 }
 
-// markPaidWithProof pays by proof key.
-// FullServer has no storage, so the PATCH goes to a router whose proof store
-// holds the key only when the upload happened.
+// markPaidWithProof finds the key only when uploaded.
 func (s *scenarioState) markPaidWithProof(uploaded bool) error {
 	proof := "invoices/" + strconv.FormatInt(s.invoiceID, 10) + "/payment/1700000000-bukti-transfer.pdf"
 	store := memProofs{proof: uploaded}
@@ -436,8 +434,7 @@ func (s *scenarioState) invoicePaymentRecorded(withProof string) error {
 	return nil
 }
 
-// invoiceHistoryIs compares the timeline.
-// Steps read from>to, in order.
+// invoiceHistoryIs compares from>to steps in order.
 func (s *scenarioState) invoiceHistoryIs(list string) error {
 	if err := s.readInvoiceByID(); err != nil {
 		return err
@@ -488,8 +485,7 @@ func (s *scenarioState) invoiceReplaceable(want string) error {
 	return nil
 }
 
-// actAs switches to a role.
-// Later calls go through the real router.
+// actAs switches role on the real router.
 func (s *scenarioState) actAs(role string) error {
 	id, err := s.roles.id(role)
 	if err != nil {
@@ -631,8 +627,7 @@ func (s *scenarioState) updateInvoiceDueDate(date string) error {
 	)
 }
 
-// updateInvoiceDates sends either date.
-// An empty value leaves that date out of the body.
+// updateInvoiceDates leaves an empty date out.
 func (s *scenarioState) updateInvoiceDates(invoiceDate, dueDate string) error {
 	if err := s.readInvoiceByID(); err != nil {
 		return err
@@ -762,7 +757,7 @@ func (s *scenarioState) coretaxNamesIssuedItem() error {
 	if err := xml.Unmarshal(raw, &doc); err != nil {
 		return err
 	}
-	// Code is DJP's reference, never the IMPA code.
+	// Code is DJP's reference, never IMPA.
 	want := coretaxGood{Code: "000000", Name: offeredName}
 	if len(doc.Goods) != 1 || doc.Goods[0] != want {
 		return fmt.Errorf("want %+v got %+v", want, doc.Goods)
@@ -845,7 +840,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner, roles *roleUsers) fun
 func TestInvoiceFeatures(t *testing.T) {
 	testutil.RequireDB(t)
 	cleaner := testutil.NewCleaner(t)
-	// Runs before the cleaner: the last scenario's rows reference its users.
+	// Runs before the cleaner, rows reference users.
 	t.Cleanup(func() {
 		if err := testutil.ResetCommercialDomain(context.Background(), testutil.Pool(t)); err != nil {
 			t.Errorf("reset after suite: %v", err)

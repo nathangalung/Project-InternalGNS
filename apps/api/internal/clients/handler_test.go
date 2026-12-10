@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
@@ -141,9 +142,7 @@ func TestHandler_Search(t *testing.T) {
 	assert.NotEmpty(t, hits)
 }
 
-// A blank q is refused.
-// Whitespace alone trims to empty, which fn_search_clients would turn into a
-// match-all pattern.
+// Blank q refused, else match all.
 func TestHandler_Search_MissingQ(t *testing.T) {
 	srv := newSrv(t)
 	for _, path := range []string{"/clients/search", "/clients/search?q=", "/clients/search?q=%20%20", "/clients/search?q=%09"} {
@@ -194,7 +193,6 @@ func TestHandler_CreateContact(t *testing.T) {
 }
 
 // Absent country defaults to IDN.
-// The web types mark countryCode optional on both creates; this pins it.
 func TestHandler_Create_AbsentCountryDefaultsIDN(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPost, "/clients/", map[string]any{"name": "PT Tanpa Negara"})
@@ -342,7 +340,7 @@ func TestHandler_PresignLogoDownload_StorageUnavailable(t *testing.T) {
 func TestHandler_UpdateLogo_BadID(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPatch, "/clients/abc/logo",
-		clients.UpdateLogoRequest{ObjectKey: "x"})
+		assetproxy.KeyRequest{ObjectKey: "x"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
@@ -350,7 +348,7 @@ func TestHandler_UpdateLogo_BadID(t *testing.T) {
 func TestHandler_UpdateLogo_EmptyObjectKey(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPatch, "/clients/1/logo",
-		clients.UpdateLogoRequest{ObjectKey: " "})
+		assetproxy.KeyRequest{ObjectKey: " "})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -358,7 +356,7 @@ func TestHandler_UpdateLogo_EmptyObjectKey(t *testing.T) {
 func TestHandler_UpdateLogo_NotFound(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPatch, "/clients/99999999/logo",
-		clients.UpdateLogoRequest{ObjectKey: "clients/1/x.png"})
+		assetproxy.KeyRequest{ObjectKey: "clients/1/x.png"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 }

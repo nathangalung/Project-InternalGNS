@@ -16,23 +16,16 @@ import (
 )
 
 // skipped json types, with reasons.
-// Each is json-tagged Go that never crosses the wire as its own shape.
 var skipped = map[string]string{
-	"internal/auth.Claims":                      "JWT claims, never a response body",
-	"internal/quotations.ListResult":            "handler writes Rows plus X-Total-Count",
-	"internal/quotations.StatusInfo":            "display order; stats answer with StatusCount",
-	"internal/items.VendorOfferHit":             "repo row merged into AdvancedSearchHit",
-	"internal/items.RequestHistoryHit":          "repo row merged into AdvancedSearchHit",
-	"internal/items.SearchResult":               "repo row merged into AdvancedSearchHit",
-	"internal/clients.UpdateLogoRequest":        "test fixture of assetproxy.KeyRequest",
-	"internal/vendors.UpdateLogoRequest":        "test fixture of assetproxy.KeyRequest",
-	"internal/items.UpdateImageRequest":         "test fixture of assetproxy.KeyRequest",
-	"internal/invoices.UpdateAttachmentRequest": "test fixture of assetproxy.KeyRequest",
+	"internal/auth.Claims":             "JWT claims, never a response body",
+	"internal/quotations.ListResult":   "handler writes Rows plus X-Total-Count",
+	"internal/quotations.StatusInfo":   "display order; stats answer with StatusCount",
+	"internal/items.VendorOfferHit":    "repo row merged into AdvancedSearchHit",
+	"internal/items.RequestHistoryHit": "repo row merged into AdvancedSearchHit",
+	"internal/items.SearchResult":      "repo row merged into AdvancedSearchHit",
 }
 
 // Every json type is listed.
-// A new DTO must be allowlisted or skipped with a reason, so it cannot
-// silently miss the web types.
 func TestAllowlist_CoversJSONTypes(t *testing.T) {
 	listed := map[string]bool{}
 	for _, pk := range allowlist {
@@ -66,7 +59,6 @@ func TestNewPlan_RejectsDuplicateTSNames(t *testing.T) {
 }
 
 // jsonTypes lists exported json structs.
-// Tests, acceptance suites and test helpers are left out.
 func jsonTypes(t *testing.T, root string) []string {
 	t.Helper()
 	var out []string

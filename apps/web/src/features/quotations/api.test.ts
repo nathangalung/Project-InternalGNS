@@ -50,7 +50,10 @@ describe("quotations api", () => {
     ])
     const [path, form] = vi.mocked(postForm).mock.calls[0]
     expect(path).toBe("/quotations/rfq")
-    expect((form as FormData).get("file")).toBe(file)
+    // Bun copies the File into FormData.
+    const sent = (form as FormData).get("file") as File
+    expect(sent.name).toBe(file.name)
+    expect(await sent.text()).toBe("x")
   })
 
   it("names the PDF after a filesystem-safe number", async () => {
@@ -103,32 +106,43 @@ describe("quotations api", () => {
     ],
     [
       "change status",
-      () => api.changeStatus(5, "rejected", "Harga"),
+      () => api.changeStatus(5, "rejected", 4, "Harga"),
       {
         path: "/quotations/5/status",
         method: "PATCH",
         body: { status: "rejected", note: "Harga" },
+        headers: { "If-Match": "4" },
       },
     ],
     [
       "send with a note",
-      () => api.send(5, "Kirim"),
-      { path: "/quotations/5/send", method: "POST", body: { note: "Kirim" } },
+      () => api.send(5, 4, "Kirim"),
+      {
+        path: "/quotations/5/send",
+        method: "POST",
+        body: { note: "Kirim" },
+        headers: { "If-Match": "4" },
+      },
     ],
     [
       "send without a note",
-      () => api.send(5),
-      { path: "/quotations/5/send", method: "POST", body: undefined },
+      () => api.send(5, 4),
+      { path: "/quotations/5/send", method: "POST", body: undefined, headers: { "If-Match": "4" } },
     ],
     [
       "revise with a note",
-      () => api.revise(5, "Ubah qty"),
-      { path: "/quotations/5/revise", method: "POST", body: { note: "Ubah qty" } },
+      () => api.revise(5, 4, "Ubah qty"),
+      {
+        path: "/quotations/5/revise",
+        method: "POST",
+        body: { note: "Ubah qty" },
+        headers: { "If-Match": "4" },
+      },
     ],
     [
       "revise without a note",
-      () => api.revise(5),
-      { path: "/quotations/5/revise", method: "POST", body: {} },
+      () => api.revise(5, 4),
+      { path: "/quotations/5/revise", method: "POST", body: {}, headers: { "If-Match": "4" } },
     ],
     [
       "switch contact",

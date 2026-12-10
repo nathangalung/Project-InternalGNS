@@ -36,7 +36,6 @@ func TestHandler_QueryParamTextIsValidated(t *testing.T) {
 }
 
 // Unparsable unitId is 400.
-// The filter is rejected instead of ignored.
 func TestHandler_List_InvalidUnitIDIsBadRequest(t *testing.T) {
 	srv := newSrv(t)
 	tests := []struct {
@@ -55,8 +54,7 @@ func TestHandler_List_InvalidUnitIDIsBadRequest(t *testing.T) {
 	}
 }
 
-// Missing parents answer 404.
-// That holds for every item sub-collection.
+// Missing parent items answer 404.
 func TestHandler_SubCollections_MissingParentIsNotFound(t *testing.T) {
 	srv := newSrv(t)
 	tests := []struct {
@@ -75,8 +73,7 @@ func TestHandler_SubCollections_MissingParentIsNotFound(t *testing.T) {
 	}
 }
 
-// Blank names rejected, others trimmed.
-// Whitespace-only names are refused and stored names are trimmed.
+// Blank names refused, others trimmed.
 func TestHandler_Name_WhitespaceOnlyRejected(t *testing.T) {
 	srv := newSrv(t)
 	tests := []struct {

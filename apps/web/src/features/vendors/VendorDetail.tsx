@@ -21,16 +21,16 @@ import { formatRupiah } from "@/lib/format"
 import { impaLabel } from "@/lib/impa"
 import { listCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog, seesCost } from "@/lib/rbac"
-import { storeUrlError as typedStoreUrlError } from "@/lib/store-link"
+import { storeUrlError as typedStoreUrlError, vendorReachError } from "@/lib/store-link"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import { validateAsset } from "@/lib/upload-validation"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import { digitsOnly, optionalEmailError, optionalPhoneError } from "@/lib/validation"
-import type { VendorContactInfo, VendorRow } from "@/types/api"
-import { buildContactInfo, vendorFormErrors } from "./contact-info"
+import type { VendorRow } from "@/types/api"
 import { vendorItemsSchema } from "./list-search"
 import VendorQuotations from "./VendorQuotations"
+import { vendorFormErrors } from "./vendor-form"
 
 type VendorDetailProps = {
   vendor: VendorRow
@@ -50,32 +50,48 @@ function vendorInitials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase()
 }
 
-function getContactField(
-  contactInfo: VendorContactInfo | null | undefined,
-  key: "email" | "phone",
-): string {
-  return contactInfo?.[key] ?? ""
-}
-
 const labelCls =
   "mb-2 block text-[10px] font-bold uppercase leading-[15px] tracking-[1px] text-[#4A4455]"
 
-// Shared field shell.
-//
-// Height and radius vary per use, so they stay out of here.
+const optionalCls = "font-normal italic"
+
+// Field shell, height and radius vary.
 const inputBase = `w-full border-[1.5px] bg-[#F2F4F6] px-4 py-3 text-sm font-medium text-[#191C1E] outline-none transition-[border-color] duration-150 ${ui.fieldFocus}`
 
-const inputCls = `${inputBase} h-11 rounded-md border-transparent`
+// Single-line field, red when invalid.
+function fieldCls(invalid: boolean): string {
+  return `${inputBase} h-11 rounded-md ${invalid ? "border-[#DC2626]" : "border-transparent"}`
+}
+
+const gridCls = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-6"
+
+const REACH_HINT = "Isi minimal satu: Nomor Telepon, Email atau Link Toko."
+
+// Joins the ids that apply.
+function describedBy(...ids: (string | false | null | undefined)[]): string | undefined {
+  return ids.filter(Boolean).join(" ") || undefined
+}
+
+function FieldError({ id, message }: { id: string; message?: string | null }) {
+  if (!message) return null
+  return (
+    <div id={id} className="mt-1.5 text-xs text-[#DC2626]">
+      {message}
+    </div>
+  )
+}
 
 const logoBoxCls =
   "flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg p-0 text-[20px] font-extrabold tracking-[0.5px] text-white"
 
 export default function VendorDetail({ vendor }: VendorDetailProps) {
   const nav = useNavTrail(fallback)
-  const initialEmail = getContactField(vendor.contactInfo, "email")
-  const initialPhone = getContactField(vendor.contactInfo, "phone")
+  const initialContact = vendor.contactName ?? ""
+  const initialEmail = vendor.email ?? ""
+  const initialPhone = vendor.phone ?? ""
 
   const [name, setName] = useState(vendor.name)
+  const [contactName, setContactName] = useState(initialContact)
   const [phone, setPhone] = useState(initialPhone)
   const [email, setEmail] = useState(initialEmail)
   const [address, setAddress] = useState(vendor.location ?? "")
@@ -89,6 +105,8 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
 
   const nameId = useId()
   const nameErrorId = useId()
+  const contactId = useId()
+  const contactErrorId = useId()
   const phoneId = useId()
   const phoneErrorId = useId()
   const emailId = useId()
@@ -96,6 +114,8 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
   const addressId = useId()
   const storeUrlId = useId()
   const storeUrlErrorId = useId()
+  const addressErrorId = useId()
+  const reachId = useId()
   const statusLabelId = useId()
   const statusHintId = useId()
 
@@ -123,22 +143,22 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
   const itemsTotal = vendorItems?.total ?? 0
   usePageWithin(itemsList, vendorItems?.total)
 
-  // Form state hydrates once from the state initializers above. The route
-  // remounts on a different vendor, so a background refetch of the same vendor
-  // never overwrites in-progress edits.
+  // Hydrates once, refetch keeps in-progress edits.
 
   const dirty =
     name !== vendor.name ||
+    contactName !== initialContact ||
     phone !== initialPhone ||
     email !== initialEmail ||
     address !== (vendor.location ?? "") ||
     storeUrl !== (vendor.storeUrl ?? "") ||
     isActive !== vendor.isActive
 
-  // A server message wins until the input changes.
+  // Server message wins until input changes.
   const phoneError = fieldErrors.phone || (canWrite ? optionalPhoneError(phone) : null)
   const emailError = fieldErrors.email || (canWrite ? optionalEmailError(email) : null)
   const storeUrlError = fieldErrors.storeUrl || (canWrite ? typedStoreUrlError(storeUrl) : null)
+  const reachError = fieldErrors.reach
 
   const logoBg = logoBackground(vendor.name)
 
@@ -171,6 +191,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
 
   const handleCancel = () => {
     setName(vendor.name)
+    setContactName(initialContact)
     setPhone(initialPhone)
     setEmail(initialEmail)
     setAddress(vendor.location ?? "")
@@ -187,19 +208,24 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
     if (phoneError) errs.phone = phoneError
     if (emailError) errs.email = emailError
     if (storeUrlError) errs.storeUrl = storeUrlError
+    // Only active saves need reach.
+    const reach = vendorReachError({ phone, email, storeUrl }, isActive)
+    if (reach) errs.reach = reach
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs)
       return
     }
     try {
+      // PUT clears absent fields.
       await updateVendor.mutateAsync({
         id: vendor.id,
         input: {
           name: name.trim(),
-          location: address.trim() || undefined,
-          contactInfo: buildContactInfo(vendor.contactInfo, email, phone),
-          // Absent clears it, as PUT replaces the vendor
-          storeUrl: storeUrl.trim() || undefined,
+          contactName: contactName.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+          storeUrl: storeUrl.trim(),
+          location: address.trim(),
           isActive,
         },
       })
@@ -372,135 +398,154 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
           </div>
 
           <div className="flex flex-col gap-6">
-            <div>
-              <label htmlFor={nameId} className={labelCls}>
-                Nama Vendor{" "}
-                {canWrite && (
-                  <span className="text-[#DC2626]" aria-hidden="true">
-                    *
-                  </span>
-                )}
-              </label>
-              <input
-                id={nameId}
-                type="text"
-                value={name}
-                required
-                readOnly={!canWrite}
-                aria-invalid={fieldErrors.name ? true : undefined}
-                aria-describedby={fieldErrors.name ? nameErrorId : undefined}
-                onChange={(e) => {
-                  setName(e.target.value)
-                  setFieldErrors((p) => ({ ...p, name: "" }))
-                }}
-                className={`${inputBase} h-11 rounded-md ${
-                  fieldErrors.name ? "border-[#DC2626]" : "border-transparent"
-                }`}
-              />
-              {fieldErrors.name && (
-                <div id={nameErrorId} className="mt-1.5 text-xs text-[#DC2626]">
-                  {fieldErrors.name}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-6">
+            <div className={gridCls}>
               <div>
-                <label htmlFor={phoneId} className={labelCls}>
-                  No HP
-                </label>
-                <div className="flex h-11 overflow-hidden rounded-md">
-                  <span className="flex shrink-0 items-center whitespace-nowrap bg-[#E6E8EA] px-3 text-sm font-medium text-[#4A4455]">
-                    +62
-                  </span>
-                  <input
-                    id={phoneId}
-                    type="text"
-                    inputMode="numeric"
-                    value={phone}
-                    placeholder={canWrite ? "81234567890" : "-"}
-                    readOnly={!canWrite}
-                    aria-invalid={phoneError ? true : undefined}
-                    aria-describedby={phoneError ? phoneErrorId : undefined}
-                    onChange={(e) => {
-                      setPhone(digitsOnly(e.target.value))
-                      setFieldErrors((p) => ({ ...p, phone: "" }))
-                    }}
-                    className={`${inputBase} h-full min-w-0 flex-1 rounded-none border-transparent`}
-                  />
-                </div>
-                {phoneError && (
-                  <div id={phoneErrorId} className="mt-1.5 text-xs text-[#DC2626]">
-                    {phoneError}
-                  </div>
-                )}
-              </div>
-              <div>
-                <label htmlFor={emailId} className={labelCls}>
-                  Email
+                <label htmlFor={nameId} className={labelCls}>
+                  Nama Vendor{" "}
+                  {canWrite && (
+                    <span className="text-[#DC2626]" aria-hidden="true">
+                      *
+                    </span>
+                  )}
                 </label>
                 <input
-                  id={emailId}
-                  type="email"
-                  value={email}
-                  placeholder={canWrite ? "contact@vendor.com" : "-"}
+                  id={nameId}
+                  type="text"
+                  value={name}
+                  required
                   readOnly={!canWrite}
-                  aria-invalid={emailError ? true : undefined}
-                  aria-describedby={emailError ? emailErrorId : undefined}
+                  aria-invalid={fieldErrors.name ? true : undefined}
+                  aria-describedby={fieldErrors.name ? nameErrorId : undefined}
                   onChange={(e) => {
-                    setEmail(e.target.value)
-                    setFieldErrors((p) => ({ ...p, email: "" }))
+                    setName(e.target.value)
+                    setFieldErrors((p) => ({ ...p, name: "" }))
                   }}
-                  className={inputCls}
+                  className={fieldCls(Boolean(fieldErrors.name))}
                 />
-                {emailError && (
-                  <div id={emailErrorId} className="mt-1.5 text-xs text-[#DC2626]">
-                    {emailError}
-                  </div>
-                )}
+                <FieldError id={nameErrorId} message={fieldErrors.name} />
+              </div>
+              <div>
+                <label htmlFor={contactId} className={labelCls}>
+                  Nama Narahubung {canWrite && <span className={optionalCls}>(Opsional)</span>}
+                </label>
+                <input
+                  id={contactId}
+                  type="text"
+                  value={contactName}
+                  maxLength={255}
+                  placeholder={canWrite ? "Nama orang yang dihubungi" : "-"}
+                  readOnly={!canWrite}
+                  aria-invalid={fieldErrors.contactName ? true : undefined}
+                  aria-describedby={fieldErrors.contactName ? contactErrorId : undefined}
+                  onChange={(e) => {
+                    setContactName(e.target.value)
+                    setFieldErrors((p) => ({ ...p, contactName: "" }))
+                  }}
+                  className={fieldCls(Boolean(fieldErrors.contactName))}
+                />
+                <FieldError id={contactErrorId} message={fieldErrors.contactName} />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              {canWrite && (
+                <p
+                  id={reachId}
+                  aria-live="polite"
+                  className={`m-0 text-xs leading-4 ${reachError ? "text-[#DC2626]" : "text-[#4A4455]"}`}
+                >
+                  {reachError || REACH_HINT}
+                </p>
+              )}
+              <div className={gridCls}>
+                <div>
+                  <label htmlFor={phoneId} className={labelCls}>
+                    Nomor Telepon
+                  </label>
+                  <input
+                    id={phoneId}
+                    type="tel"
+                    inputMode="numeric"
+                    value={phone}
+                    placeholder={canWrite ? "081234567890" : "-"}
+                    readOnly={!canWrite}
+                    aria-invalid={phoneError || reachError ? true : undefined}
+                    aria-describedby={describedBy(phoneError && phoneErrorId, canWrite && reachId)}
+                    onChange={(e) => {
+                      setPhone(digitsOnly(e.target.value))
+                      setFieldErrors((p) => ({ ...p, phone: "", reach: "" }))
+                    }}
+                    className={fieldCls(Boolean(phoneError || reachError))}
+                  />
+                  <FieldError id={phoneErrorId} message={phoneError} />
+                </div>
+                <div>
+                  <label htmlFor={emailId} className={labelCls}>
+                    Email
+                  </label>
+                  <input
+                    id={emailId}
+                    type="email"
+                    value={email}
+                    placeholder={canWrite ? "contact@vendor.com" : "-"}
+                    readOnly={!canWrite}
+                    aria-invalid={emailError || reachError ? true : undefined}
+                    aria-describedby={describedBy(emailError && emailErrorId, canWrite && reachId)}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      setFieldErrors((p) => ({ ...p, email: "", reach: "" }))
+                    }}
+                    className={fieldCls(Boolean(emailError || reachError))}
+                  />
+                  <FieldError id={emailErrorId} message={emailError} />
+                </div>
+                <div>
+                  <label htmlFor={storeUrlId} className={labelCls}>
+                    Link Toko
+                  </label>
+                  <input
+                    id={storeUrlId}
+                    type="url"
+                    value={storeUrl}
+                    placeholder={canWrite ? "https://toko.com/nama-vendor" : "-"}
+                    readOnly={!canWrite}
+                    aria-invalid={storeUrlError || reachError ? true : undefined}
+                    aria-describedby={describedBy(
+                      storeUrlError && storeUrlErrorId,
+                      canWrite && reachId,
+                    )}
+                    onChange={(e) => {
+                      setStoreUrl(e.target.value)
+                      setFieldErrors((p) => ({ ...p, storeUrl: "", reach: "" }))
+                    }}
+                    className={`${fieldCls(Boolean(storeUrlError || reachError))} font-sans`}
+                  />
+                  <FieldError id={storeUrlErrorId} message={storeUrlError} />
+                </div>
               </div>
             </div>
 
             <div>
               <label htmlFor={addressId} className={labelCls}>
-                Alamat Rinci
+                Alamat {canWrite && <span className={optionalCls}>(Opsional)</span>}
               </label>
               <textarea
                 id={addressId}
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(e) => {
+                  setAddress(e.target.value)
+                  setFieldErrors((p) => ({ ...p, location: "" }))
+                }}
                 rows={3}
                 readOnly={!canWrite}
                 placeholder={canWrite ? "Alamat lengkap kantor pusat atau operasional" : "-"}
-                className={`${inputBase} h-auto min-h-24 resize-y rounded-md border-transparent font-sans`}
-              />
-            </div>
-
-            <div>
-              <label htmlFor={storeUrlId} className={labelCls}>
-                Link Toko
-              </label>
-              <input
-                id={storeUrlId}
-                type="url"
-                value={storeUrl}
-                placeholder={canWrite ? "https://toko.com/nama-vendor" : "-"}
-                readOnly={!canWrite}
-                aria-invalid={storeUrlError ? true : undefined}
-                aria-describedby={storeUrlError ? storeUrlErrorId : undefined}
-                onChange={(e) => {
-                  setStoreUrl(e.target.value)
-                  setFieldErrors((p) => ({ ...p, storeUrl: "" }))
-                }}
-                className={`${inputBase} h-11 rounded-md font-sans ${
-                  storeUrlError ? "border-[#DC2626]" : "border-transparent"
+                aria-invalid={fieldErrors.location ? true : undefined}
+                aria-describedby={fieldErrors.location ? addressErrorId : undefined}
+                className={`${inputBase} h-auto min-h-24 resize-y rounded-md font-sans ${
+                  fieldErrors.location ? "border-[#DC2626]" : "border-transparent"
                 }`}
               />
-              {storeUrlError && (
-                <div id={storeUrlErrorId} className="mt-1.5 text-xs text-[#DC2626]">
-                  {storeUrlError}
-                </div>
-              )}
+              <FieldError id={addressErrorId} message={fieldErrors.location} />
             </div>
           </div>
 

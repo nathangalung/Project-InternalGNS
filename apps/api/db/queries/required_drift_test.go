@@ -9,9 +9,6 @@ import (
 )
 
 // storeGetKey finds store.Get literals.
-// Every store.Get("pkg.name") literal must be a RequiredKey. This replaces
-// the hand-maintained ledger's blind spot: adding a query and forgetting to
-// list it fails here instead of panicking in a handler on the first request.
 var storeGetKey = regexp.MustCompile(`store\.Get\("([a-z0-9_]+\.[a-z0-9_]+)"`)
 
 func TestRequiredKeys_CoverAllStoreGetCallSites(t *testing.T) {
@@ -59,9 +56,6 @@ func TestRequiredKeys_CoverAllStoreGetCallSites(t *testing.T) {
 }
 
 // Registry matches store and code.
-// A block missing from RequiredKeys escapes the boot check, and a key no
-// code reads is dead SQL that still has to keep preparing against the
-// schema. Both directions fail here rather than drifting silently.
 func TestRequiredKeys_MatchStoreAndCallSites(t *testing.T) {
 	store, err := Load()
 	if err != nil {

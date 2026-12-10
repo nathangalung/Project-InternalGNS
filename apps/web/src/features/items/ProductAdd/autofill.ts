@@ -4,12 +4,7 @@ import type { ProductAddFormData, VendorOption } from "./helpers"
 // A vendor from the search.
 type SearchedVendor = { id: number; name: string }
 
-// Linked vendors, then the rest.
-//
-// The item's own vendors come first, cheapest first and unpriced last, since
-// they carry a harga beli. Any other active vendor found by the search
-// follows, so a vendor the item was never linked to can still be picked;
-// the server links it when the quotation is saved.
+// Linked vendors first, server links the rest.
 export function mergeVendorOptions(
   linked: VendorOption[],
   searched: SearchedVendor[],
@@ -25,12 +20,7 @@ export function mergeVendorOptions(
   return [...priced, ...others]
 }
 
-// Linked vendors plus saved ones.
-//
-// The line's saved vendor stays pickable before the item's vendors load. A
-// vendor the item links wins over its saved copy. A saved link names the
-// saved product only, so once the product changes the saved vendor goes by
-// vendorId and the server links it to the new product.
+// Saved vendor stays pickable before items load.
 export function withSavedVendors(
   linked: VendorOption[],
   saved: VendorOption[],
@@ -49,9 +39,7 @@ function rupiah(v: string): string {
   return Number.isFinite(n) ? String(Math.round(n)) : ""
 }
 
-// Form fields a recommendation sets.
-// Only what it knows: no vendor leaves the vendor empty, and an item never
-// sold leaves harga jual for the user.
+// Only fields the recommendation knows.
 export function recommendationFields(rec: LineRecommendation): Partial<ProductAddFormData> {
   const out: Partial<ProductAddFormData> = {}
   if (rec.vendorName && rec.vendorId !== undefined) {
@@ -67,13 +55,7 @@ export function recommendationFields(rec: LineRecommendation): Partial<ProductAd
 // Form fields at pick time.
 export type AutofillBase = Pick<ProductAddFormData, "namaVendor" | "hargaBeli" | "hargaJual">
 
-// Fill only untouched fields.
-//
-// A recommendation can land after the user already chose a vendor or typed
-// a price (a slow request, or retries). Each field it brings is applied only
-// while it still holds the value it had when the product was picked; the
-// vendor's ids move with its name. applied says which prices were set, so
-// only those change the price-confirmation baseline.
+// Late recommendations fill only untouched fields.
 export function applyUntouched(
   form: ProductAddFormData,
   base: AutofillBase,

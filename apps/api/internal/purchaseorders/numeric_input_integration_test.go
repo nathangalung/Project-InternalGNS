@@ -25,7 +25,6 @@ func requireCheckViolation(t *testing.T, err error) {
 }
 
 // Database refuses NaN, negative costs.
-// NaN also slips past the priced-line guard, since NaN <= 0 is false.
 func TestDB_POLineNumbersChecked(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -42,7 +41,7 @@ func TestDB_POLineNumbersChecked(t *testing.T) {
 			_, poID := acceptedQuotationWithPO(t, tx)
 			req := itemsWith(purchaseorders.UpdateItemsLine{})
 			c.spoil(&req.Items[0])
-			_, err := purchaseorders.NewRepo(tx, testutil.Store(t)).UpdateItems(ctx, poID, req, seedUserID, nil)
+			_, err := purchaseorders.NewRepo(tx, testutil.Store(t)).UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, purchaseorders.NewRepo(tx, testutil.Store(t)), poID))
 			requireCheckViolation(t, err)
 		})
 	}
@@ -80,8 +79,6 @@ func putItems(t *testing.T, req purchaseorders.UpdateItemsRequest) *http.Respons
 }
 
 // Line edits refuse bad numbers.
-// NaN passes the >= 0 CHECKs and the priced-line guard, and a negative harga
-// beli books a profit nobody made.
 func TestHandler_UpdateItems_RefusesBadNumbers(t *testing.T) {
 	addr := "Jl. Pelabuhan Raya No. 12"
 	days := func(n int) *int { return &n }
@@ -130,7 +127,6 @@ func TestHandler_UpdateItems_RefusesBadNumbers(t *testing.T) {
 }
 
 // Qty 0 lines stay allowed.
-// CLAUDE.md keeps it: a line can be zeroed while another carries the order.
 func TestHandler_UpdateItems_AllowsZeroQtyLine(t *testing.T) {
 	req := itemsWith(purchaseorders.UpdateItemsLine{})
 	zero := req.Items[0]

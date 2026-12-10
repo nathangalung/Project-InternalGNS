@@ -2,10 +2,7 @@ import type { Page } from "@playwright/test"
 import { rupiah } from "./support/sales"
 import { expect, test } from "./support/seed"
 
-// Quotation Terakhir on detail pages.
-//
-// A quotation sent to a client shows on its product, vendor and client
-// pages, linked to every record it names; a draft never does.
+// Sent quotations show, drafts never.
 
 function section(page: Page) {
   return page.getByRole("region", { name: "Quotation Terakhir" })
@@ -20,7 +17,7 @@ test("a sent quotation shows on its product, vendor and client pages", async ({ 
   await seed.send(created.id)
   const sent = await seed.getQuotation(created.id)
 
-  // Product: who bought it, through which vendor, at what price.
+  // Product shows buyer, vendor and price.
   await page.goto(`/products/${item.id}`)
   const product = section(page)
   const productRow = product.getByRole("row", { name: new RegExp(sent.quotationNo) })
@@ -40,7 +37,7 @@ test("a sent quotation shows on its product, vendor and client pages", async ({ 
   await expect(vendorRow).toContainText(client.name)
   await expect(vendorRow).toContainText(`IMPA ${item.impaCode}`)
 
-  // Client: the quotation itself, with its total and product count.
+  // Client shows total and product count.
   await vendorRow.getByRole("link", { name: client.name }).click()
   await expect(page).toHaveURL(new RegExp(`/clients/${client.id}$`))
   const clientRow = section(page).getByRole("row", { name: new RegExp(sent.quotationNo) })
@@ -93,7 +90,7 @@ test("a product never quoted says so", async ({ page, seed }) => {
 test.describe("as finance input", () => {
   test.use({ session: "finance_input" })
 
-  // Finance input cannot open quotations, so the number reads as plain text.
+  // Finance input sees numbers as text.
   test("finance input sees a client's quotations without quotation links", async ({
     page,
     seed,

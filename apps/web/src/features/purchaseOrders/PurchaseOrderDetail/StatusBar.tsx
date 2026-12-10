@@ -27,11 +27,19 @@ function optionLabel(active: boolean): string {
     : "text-caption font-normal text-[#4A4455]"
 }
 
-// Status control from server transitions.
-//
-// The options are exactly what the server allows from the saved status, so
-// a move it would refuse is never offered. PENDING and UPLOADED follow the
-// PO file and never appear here.
+// What the reader can do here.
+export function statusHint(status: PoStatus, hasMoves: boolean): string {
+  if (status === "DELIVERED" || status === "CANCELLED") {
+    return "Status ini sudah final dan tidak dapat diubah."
+  }
+  if (!hasMoves) return "Status PO ini hanya dapat dilihat."
+  if (status === "PENDING") {
+    return "Status berubah menjadi PO Diunggah setelah berkas PO diunggah."
+  }
+  return "Ubah status PO sesuai dengan kondisi aktual."
+}
+
+// Offers only moves the server allows.
 export default function StatusBar({
   status,
   selected,
@@ -42,19 +50,15 @@ export default function StatusBar({
 }: StatusBarProps) {
   const shown = selected?.to ?? status
   const badge = PO_STATUS_CONFIG[shown]
-  // Terminal status, no transitions.
+  // Terminal status or no role moves.
   const locked = transitions.length === 0
   return (
     <div className={ui.statusBar}>
       <div>
         <div className="text-sm font-bold text-dark-900">Status Purchase Order</div>
-        <div className="mt-0.5 text-caption text-[#4A4455]">
-          {locked
-            ? "Status ini sudah final dan tidak dapat diubah."
-            : "Ubah status PO sesuai dengan kondisi aktual."}
-        </div>
+        <div className="mt-0.5 text-caption text-[#4A4455]">{statusHint(status, !locked)}</div>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
         <DropdownMenu>
           <DropdownMenuTrigger
             className={`${ui.statusTrigger} whitespace-nowrap${locked ? " cursor-default" : ""}`}
@@ -90,9 +94,16 @@ export default function StatusBar({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <button type="button" className={ui.btnPrimary} onClick={onSave} disabled={saving}>
-          {saving ? "Menyimpan..." : "Simpan Data"}
-        </button>
+        {!locked && (
+          <button
+            type="button"
+            className={ui.btnPrimary}
+            onClick={onSave}
+            disabled={saving || selected === null}
+          >
+            {saving ? "Menyimpan..." : "Simpan Data"}
+          </button>
+        )}
       </div>
     </div>
   )

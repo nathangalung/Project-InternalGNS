@@ -13,8 +13,6 @@ import (
 const buyerSnapshotMigration = "00095_invoice_buyer_snapshot.sql"
 
 // Backfill stores the current client.
-// An invoice from before the columns takes its client as it is now, without
-// a row_version bump; one that already has a buyer keeps it.
 func TestMigration00095_BackfillsBuyer(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qid, err := quotations.NewRepo(tx, testutil.Store(t)).Create(ctx, quotations.CreateRequest{

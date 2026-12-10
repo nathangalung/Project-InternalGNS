@@ -21,7 +21,7 @@ func TestRepo_ErrorPaths(t *testing.T) {
 	_, err = r.GetByID(ctx, 1)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
-	_, err = r.GetByQuotation(ctx, 1)
+	_, err = r.GetDetailByQuotation(ctx, 1)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
 	err = r.ChangeStatus(ctx, 1, invoices.ChangeStatusRequest{Status: invoices.StatusSent}, 1)

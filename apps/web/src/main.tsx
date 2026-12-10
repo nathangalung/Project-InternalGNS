@@ -8,9 +8,7 @@ import { MAIN_SCROLL_SELECTOR } from "@/lib/nav-trail"
 import { queryClient } from "@/lib/query-client"
 import { startSession } from "@/lib/session"
 import { routeTree } from "./routeTree.gen"
-// Self-hosted Inter font.
-//
-// No render-blocking external font request.
+// Self-hosted Inter, no blocking request.
 import "@fontsource/inter/400.css"
 import "@fontsource/inter/500.css"
 import "@fontsource/inter/600.css"
@@ -20,11 +18,7 @@ import "./styles/tailwind.css"
 // Before the first route restores.
 startSession()
 
-// Scroll restoration for <main>.
-//
-// The shell scrolls <main>, not the window. The router keeps its scroll per
-// history entry: a back or a crumb back to an entry restores it, and a new
-// navigation starts <main> at the top.
+// The shell scrolls main, not window.
 const router = createRouter({
   routeTree,
   defaultPreload: "intent",
@@ -39,10 +33,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-// No inline Base UI styles.
-//
-// The enforced style-src 'self' refuses a <style> element; the one rule
-// Base UI would inject lives in tailwind.css instead.
+// CSP refuses Base UI inline styles.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <CSPProvider disableStyleElements>

@@ -8,8 +8,7 @@ import (
 	"time"
 )
 
-// Presign returns the proxy path.
-// The path is API-relative, with no public MinIO host.
+// Presign returns an API-relative proxy path.
 func TestPresign_ReturnsProxyPath(t *testing.T) {
 	c := &Client{}
 	u := c.PresignPut(context.Background(), BucketPODocs, "po/1/scan.pdf", time.Minute)
@@ -17,15 +16,14 @@ func TestPresign_ReturnsProxyPath(t *testing.T) {
 	if u != want {
 		t.Fatalf("PresignPut = %q, want %q", u, want)
 	}
-	// Uploads and downloads share the one proxy route.
+	// Uploads and downloads share one proxy route.
 	g := c.PresignGet(context.Background(), BucketPODocs, "po/1/scan.pdf", time.Minute)
 	if g != want {
 		t.Fatalf("PresignGet = %q, want %q", g, want)
 	}
 }
 
-// safeKey allows consecutive dots.
-// It still blocks path traversal (the ".." segment).
+// safeKey allows consecutive dots, blocks traversal.
 func TestSafeKey(t *testing.T) {
 	cases := []struct {
 		key  string
@@ -47,8 +45,7 @@ func TestSafeKey(t *testing.T) {
 	}
 }
 
-// Proxy rejects bad input early.
-// Unknown buckets and traversal keys fail before MinIO is touched.
+// Proxy rejects bad input before touching MinIO.
 func TestHandler_RejectsBadInput(t *testing.T) {
 	h := NewHandler(nil)
 	cases := []struct{ name, q string }{

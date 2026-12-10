@@ -18,9 +18,6 @@ import (
 )
 
 // Route policy across every role.
-// Each row names the roles that reach a route; every other role gets the
-// role refusal. A reached route may still answer 400, 404 or 422: ids do
-// not exist and bodies are empty, so nothing is stored.
 func TestRouter_RoutePolicy(t *testing.T) {
 	r := mkRouter(t)
 	userIDs := rbacUsers(t)
@@ -84,6 +81,7 @@ func TestRouter_RoutePolicy(t *testing.T) {
 		{"PATCH", "/purchase-orders/999999999/client", []string{s, o}},
 		{"PATCH", "/purchase-orders/999999999/delivery-note", []string{s, o}},
 		{"GET", "/purchase-orders/999999999/upload-url", []string{s, o}},
+		{"GET", "/purchase-orders/999999999/download-url", []string{s, o, f, fi}},
 
 		{"GET", "/invoices", []string{s, f, fi}},
 		{"GET", "/invoices/coretax.xlsx", []string{s, f, fi}},
@@ -91,6 +89,7 @@ func TestRouter_RoutePolicy(t *testing.T) {
 		{"POST", "/invoices/999999999/replacement", []string{s, f}},
 		{"PATCH", "/invoices/999999999/dates", []string{s, f}},
 		{"PATCH", "/invoices/999999999/descriptions", []string{s, f}},
+		{"PATCH", "/invoices/999999999/contact", []string{s, f}},
 		{"GET", "/invoices/999999999/attachment/upload-url", []string{s, f}},
 		{"PATCH", "/invoices/999999999/attachment", []string{s, f}},
 		{"GET", "/invoices/999999999/payment-proof/upload-url", []string{s, f, fi}},
@@ -100,10 +99,13 @@ func TestRouter_RoutePolicy(t *testing.T) {
 		{"PUT", "/cash-entries/999999999", []string{s, f, fi}},
 		{"GET", "/cash-entries/export.xlsx", []string{s, f}},
 		{"DELETE", "/cash-entries/999999999", []string{s, f}},
+		{"GET", "/cash-entries/999999999/history", []string{s, f}},
+		{"GET", "/cash-entries/deleted", []string{s, f}},
 
 		{"GET", "/dashboard/summary", all},
 		{"GET", "/dashboard/export.xlsx", []string{s, f}},
 		{"GET", "/dashboard/timeseries?metric=revenue", []string{s, f}},
+		{"GET", "/dashboard/timeseries?metric=expenses", []string{s, f}},
 		{"GET", "/users", []string{s}},
 	}
 	for _, row := range rows {
@@ -142,9 +144,6 @@ func TestRouter_RoutePolicy(t *testing.T) {
 }
 
 // Storage writes across every role.
-// The bucket gate answers its own refusal. Operational input stores no PO
-// document and finance input stores only a payment proof, never an invoice
-// attachment. The gate runs alone, so a reached upload stores nothing.
 func TestAuthorizeBucket_WritePolicy(t *testing.T) {
 	reached := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)

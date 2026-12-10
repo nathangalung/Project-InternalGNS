@@ -46,12 +46,6 @@ type Client struct {
 	LogoObjectKey  *string   `db:"logo_object_key" json:"logoObjectKey,omitempty"`
 }
 
-// UpdateLogoRequest carries a logo key.
-// It persists the MinIO object key of a client logo.
-type UpdateLogoRequest struct {
-	ObjectKey string `json:"objectKey"`
-}
-
 // Contact mirrors company_contacts table.
 type Contact struct {
 	ID          int64     `db:"id"            json:"id"`
@@ -61,7 +55,7 @@ type Contact struct {
 	Phone       *string   `db:"phone"         json:"phone,omitempty"` // digits only
 	Title       *string   `db:"title"         json:"title,omitempty"`
 	CountryCode string    `db:"country_code"  json:"countryCode"` // dial code prefix
-	DialCode    string    `db:"dial_code"     json:"-"`           // printed before phone
+	DialCode    string    `db:"dial_code"     json:"dialCode"`    // printed before phone
 	IsActive    bool      `db:"is_active"     json:"isActive"`
 	CreatedAt   time.Time `db:"created_at"    json:"createdAt"`
 	UpdatedAt   time.Time `db:"updated_at"    json:"updatedAt"`
@@ -122,15 +116,12 @@ type Summary struct {
 type CreateContactRequest struct {
 	Name        string  `json:"name"`
 	Email       *string `json:"email"`
-	Phone       *string `json:"phone"` // 9 to 12 digits
+	Phone       *string `json:"phone"` // 9 to 15 digits
 	Title       *string `json:"title"`
 	CountryCode string  `json:"countryCode,omitempty"` // defaults to IDN
 }
 
-// Update contact body, PATCH semantics.
-// Email and title stay as stored when absent and are cleared by null or a
-// blank string. Phone keeps its replace-on-every-call behaviour, which the
-// client detail form relies on to clear it.
+// UpdateContactRequest patches, null or blank clears.
 type UpdateContactRequest struct {
 	Name        string             `json:"name"`
 	Email       httpx.OptionalText `json:"email"`
@@ -142,9 +133,7 @@ type UpdateContactRequest struct {
 // RecentQuotationCount caps the client's quotation list.
 const RecentQuotationCount = 5
 
-// ClientQuotation is one quotation sent to the client.
-// Status is its status key, which the web labels; ProductCount counts the
-// product lines offered, Tidak Ditawarkan left out.
+// ClientQuotation is a quotation sent to it.
 type ClientQuotation struct {
 	ID           int64     `db:"id"            json:"id"`
 	QuotationNo  string    `db:"quotation_no"  json:"quotationNo"`

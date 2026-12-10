@@ -51,7 +51,6 @@ func doRaw(t *testing.T, method, url, body string, headers map[string]string) *h
 }
 
 // insertContact adds a committed contact.
-// The quotation reset runs first, so the FK never blocks the delete.
 func insertContact(t *testing.T, companyID int64, name string) int64 {
 	t.Helper()
 	pool := testutil.Pool(t)
@@ -76,7 +75,7 @@ func TestHandler_ChangeContact(t *testing.T) {
 	id := mustCreate(t, srv)
 	sibling := insertContact(t, seedCompanyID, "Kontak Pengganti")
 	sent := mustCreate(t, srv)
-	res := doRaw(t, http.MethodPost, srv.URL+idPath(sent, "/send"), `{}`, nil)
+	res := doRaw(t, http.MethodPost, srv.URL+idPath(sent, "/send"), `{}`, seen(t, srv, sent))
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 	foreign := insertContact(t, 2, "Kontak Klien Lain")
@@ -236,12 +235,12 @@ func TestHandler_Revisions(t *testing.T) {
 	})
 
 	t.Run("a revision joins the chain", func(t *testing.T) {
-		sres := doJSON(t, srv, http.MethodPost, idPath(id, "/send"), nil)
+		sres := doJSONWithHeaders(t, srv, http.MethodPost, idPath(id, "/send"), nil, seen(t, srv, id))
 		sres.Body.Close()
 		require.Equal(t, http.StatusNoContent, sres.StatusCode)
 
-		// An empty body is a revise without a note.
-		rres := doRaw(t, http.MethodPost, srv.URL+idPath(id, "/revise"), "", nil)
+		// An empty body revises without a note.
+		rres := doRaw(t, http.MethodPost, srv.URL+idPath(id, "/revise"), "", seen(t, srv, id))
 		require.Equal(t, http.StatusCreated, rres.StatusCode)
 		var created map[string]int64
 		decodeBody(t, rres, &created)
@@ -272,7 +271,7 @@ func TestHandler_Revise_BadInput(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := doRaw(t, http.MethodPost, srv.URL+c.path, c.body, nil)
+			res := doRaw(t, http.MethodPost, srv.URL+c.path, c.body, map[string]string{"If-Match": "1"})
 			e := problemOf(t, res)
 			assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 			assert.Equal(t, http.StatusBadRequest, e.Status)
@@ -296,7 +295,8 @@ func TestHandler_Update_MalformedIfMatch(t *testing.T) {
 func TestHandler_Send_UnknownQuotation(t *testing.T) {
 	srv, _ := resetServer(t)
 
-	res := doJSON(t, srv, http.MethodPost, "/quotations/9999999/send", nil)
+	res := doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/9999999/send", nil,
+		map[string]string{"If-Match": "1"})
 	e := problemOf(t, res)
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 	assert.Equal(t, "Quotation tidak ditemukan. Muat ulang halaman.", e.Detail)
@@ -316,7 +316,7 @@ func TestHandler_Send_KeepsTheNote(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			id := mustCreate(t, srv)
-			res := doRaw(t, http.MethodPost, srv.URL+idPath(id, "/send"), c.body, nil)
+			res := doRaw(t, http.MethodPost, srv.URL+idPath(id, "/send"), c.body, seen(t, srv, id))
 			res.Body.Close()
 			require.Equal(t, http.StatusNoContent, res.StatusCode)
 
@@ -392,7 +392,7 @@ func TestHandler_ChangeContact_Messages(t *testing.T) {
 	foreign := insertContact(t, 2, "Kontak Klien Lain")
 	sibling := insertContact(t, seedCompanyID, "Kontak Pengganti")
 	sent := mustCreate(t, srv)
-	sres := doJSON(t, srv, http.MethodPost, idPath(sent, "/send"), nil)
+	sres := doJSONWithHeaders(t, srv, http.MethodPost, idPath(sent, "/send"), nil, seen(t, srv, sent))
 	sres.Body.Close()
 
 	cases := []struct {
@@ -422,8 +422,6 @@ func TestHandler_ChangeContact_Messages(t *testing.T) {
 }
 
 // Create refusals read in Indonesian.
-// The client and contact checks live in fn_create_quotation, so their typed
-// raises are what the user reads.
 func TestHandler_Create_DatabaseRefusals(t *testing.T) {
 	srv, ctx := resetServer(t)
 	pool := testutil.Pool(t)

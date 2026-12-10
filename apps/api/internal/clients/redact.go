@@ -2,10 +2,7 @@ package clients
 
 import "github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 
-// Client access per role.
-//
-// A client's total purchase and its quotation totals are selling figures,
-// which operational input does not see; a blanked field drops its key.
+// Selling figures, hidden from operational input.
 
 func (c *Client) redact(role string) {
 	if !roles.SeesSelling(role) {

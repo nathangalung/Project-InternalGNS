@@ -32,7 +32,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Rebuild at the configured level with request-id stamping now that config loaded.
+	// Rebuild with the configured level and request-id.
 	logger = app.NewLogger(os.Stdout, cfg.SlogLevel())
 	slog.SetDefault(logger)
 
@@ -44,9 +44,7 @@ func main() {
 		logger.Error("build server", "error", err)
 		os.Exit(1)
 	}
-	// Released after Shutdown returns, so draining handlers keep their
-	// connections. RegisterOnShutdown would close it at the start of the
-	// drain instead, failing every in-flight request on each deploy.
+	// Close after Shutdown so draining handlers finish.
 	defer srv.Close()
 
 	if *bootstrap {
@@ -64,9 +62,7 @@ func main() {
 
 	<-ctx.Done()
 	logger.Info("shutting down")
-	// Drain budget must exceed the longest handler timeout (60s, the export
-	// and PDF routes) and stay under the compose stop_grace_period (80s).
-	// See compose.prod.yml api service and app/middleware.go.
+	// Above 60s handlers, under 80s stop grace.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 70*time.Second)
 	defer cancel()
 	if err := srv.HTTP.Shutdown(shutdownCtx); err != nil {
@@ -74,9 +70,7 @@ func main() {
 	}
 }
 
-// probeReadyz backs the container healthcheck.
-// It GETs the local readiness endpoint.
-// Returns 0 when ready, 1 otherwise, without loading config or the DB.
+// probeReadyz backs the container healthcheck, 0 ready.
 func probeReadyz() int {
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {

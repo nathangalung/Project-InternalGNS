@@ -9,8 +9,6 @@ import (
 )
 
 // Logo asset has no transparent border.
-// The templates size and place the image box, so any clear row or column
-// around the mark would leave its visible edges off the letterhead lines.
 func TestLogoAsset_NoTransparentBorder(t *testing.T) {
 	f, err := os.Open("../../templates/assets/Logo_Vertical.png")
 	if err != nil {
@@ -36,9 +34,6 @@ func TestLogoAsset_NoTransparentBorder(t *testing.T) {
 }
 
 // inkRows finds a region's first ink run.
-// It scans x0 to x1 from row y0 down to y1 and returns, in points, the top
-// of the first row holding ink and the bottom of the last row before a
-// blank one, or -1 when the region is blank.
 func inkRows(img image.Image, x0, x1, y0, y1 int) (top, bottom float64) {
 	const px = float64(edgeDPI) / 72
 	top, bottom = -1, -1
@@ -61,17 +56,13 @@ func inkRows(img image.Image, x0, x1, y0, y1 int) (top, bottom float64) {
 }
 
 // Letterhead text centred on the logo.
-// Each side block, from its first line's top ink to its last baseline, has
-// its middle on the logo's, and both blocks start on one line. The baseline
-// is read under words with no descender: 12920 on the left, Website: on
-// the right.
 func TestLatexExports_LetterheadCentredOnLogo(t *testing.T) {
 	const px = float64(edgeDPI) / 72
 	for _, d := range longDocs {
 		t.Run(d.name, func(t *testing.T) {
 			log, dir := compileDir(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			pdf := filepath.Join(dir, "doc.pdf")
 			img := renderPage(t, pdf, 1)
@@ -112,8 +103,6 @@ func TestLatexExports_LetterheadCentredOnLogo(t *testing.T) {
 }
 
 // ruleBelow finds the letterhead rule.
-// It is the first row from y0 down dark across most of the text width, and
-// it returns that row and the first one after it.
 func ruleBelow(img image.Image, y0 int) (top, end int) {
 	b := img.Bounds()
 	full := func(y int) bool {
@@ -138,15 +127,13 @@ func ruleBelow(img image.Image, y0 int) (top, end int) {
 }
 
 // Rule sits nearer the logo.
-// The rule under the letterhead is closer to the logo above it than to the
-// title below it, so it closes the letterhead instead of opening the title.
 func TestLatexExports_RuleNearLogo(t *testing.T) {
 	const px = float64(edgeDPI) / 72
 	for _, d := range longDocs {
 		t.Run(d.name, func(t *testing.T) {
 			log, dir := compileDir(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			img := renderPage(t, filepath.Join(dir, "doc.pdf"), 1)
 			w := img.Bounds().Dx()

@@ -54,7 +54,7 @@ NUMBER_RE = {
     "DN": f"^DN-[0-9]{{5,}}/GNS/{ROMAN_RE}/[0-9]{{4}}$",
 }
 
-# Every loaded number as (type, year, running number).
+# Every loaded number as (type, year, seq).
 SEQS = """(
               SELECT m[1] AS t, m[3]::int AS y, m[2]::int AS s
               FROM (
@@ -67,7 +67,7 @@ SEQS = """(
               WHERE m IS NOT NULL
             ) n"""
 
-# Master tables replace_business_data.sql may carry user rows into.
+# Tables the reimport carries user rows into.
 CARRIED = (
     "company_client",
     "company_contacts",
@@ -182,11 +182,12 @@ def checks(model: Model) -> list[tuple[str, str]]:
                OR i.invoice_no IS DISTINCT FROM 'INV' || substr(p.delivery_note_number, 3)""",
         ),
         (
-            "delivery-note numbers have the new format",
+            # ON_PROGRESS draws its number at first download.
+            "delivery-note numbers have the new format, DELIVERED has one",
             f"""
             SELECT coalesce(delivery_note_number, '(none) on PO ' || id) FROM purchase_orders
             WHERE status IN ('ON_PROGRESS', 'DELIVERED')
-              AND (delivery_note_number IS NULL
+              AND ((delivery_note_number IS NULL AND status = 'DELIVERED')
                    OR delivery_note_number !~ {lit(NUMBER_RE["DN"])}
                    OR delivery_note_number NOT LIKE '%' || {period("delivery_note_date")})""",
         ),

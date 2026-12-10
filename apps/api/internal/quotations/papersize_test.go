@@ -57,7 +57,7 @@ func renderQtexWithLog(t *testing.T, root string, data exportData) (pdf []byte, 
 	}
 
 	for i := 0; i < 2; i++ {
-		cmd := exec.CommandContext(context.Background(), "xelatex",
+		cmd := exec.CommandContext(context.Background(), "lualatex",
 			"-interaction=nonstopmode", "-halt-on-error",
 			"-output-directory="+dir, texPath)
 		cmd.Dir = dir
@@ -65,7 +65,7 @@ func renderQtexWithLog(t *testing.T, root string, data exportData) (pdf []byte, 
 		cmd.Stdout = &out
 		cmd.Stderr = &out
 		if err := cmd.Run(); err != nil {
-			t.Fatalf("xelatex pass %d failed: %v\nlog:\n%s", i+1, err, out.String())
+			t.Fatalf("lualatex pass %d failed: %v\nlog:\n%s", i+1, err, out.String())
 		}
 		if i == 1 {
 			latexLog = out.String()
@@ -80,8 +80,8 @@ func renderQtexWithLog(t *testing.T, root string, data exportData) (pdf []byte, 
 }
 
 func TestQuotationPaperSize(t *testing.T) {
-	if _, err := exec.LookPath("xelatex"); err != nil {
-		t.Skip("xelatex not in PATH")
+	if _, err := exec.LookPath("lualatex"); err != nil {
+		t.Skip("lualatex not in PATH")
 	}
 	if _, err := exec.LookPath("pdfinfo"); err != nil {
 		t.Skip("pdfinfo not in PATH")
@@ -120,8 +120,6 @@ func TestQuotationPaperSize(t *testing.T) {
 				DateLine:      "Jakarta, 8 July 2026",
 				Items:         items,
 				Total:         "Rp 100.000",
-				DiscountPct:   "0",
-				TotalDiscount: "Rp 0",
 				Subtotal:      "Rp 100.000",
 				WithPPN:       true,
 				DPP:           "Rp 90.909",

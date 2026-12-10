@@ -118,9 +118,7 @@ func TestRepo_SearchVendorOffers(t *testing.T) {
 	_ = hits
 }
 
-// Deactivated offer hits read false.
-// Advanced search reads is_active from the catalog, so a deactivated item
-// surfaced by the vendor-offer layer must come back false.
+// Deactivated offer hits read inactive.
 func TestRepo_ItemMetaByIDs(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
@@ -152,9 +150,6 @@ func TestRepo_ItemMetaByIDs(t *testing.T) {
 }
 
 // Unset filter surfaces inactive offers.
-//
-// With isActive unset the vendor-offer layer still reaches a deactivated
-// item, which must be reported as inactive rather than assumed active.
 func TestRepo_SearchVendorOffers_SurfacesInactiveItem(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
@@ -209,10 +204,7 @@ func TestRepo_SearchRequestHistory(t *testing.T) {
 	_ = hits
 }
 
-// Exact SKU outranks its siblings.
-//
-// Stored SKUs keep their case while the query is lowercased, so the exact
-// branch must compare lowercased SKUs to score 1.00 above the 0.92 LIKE hits.
+// Exact SKU match ignores case.
 func TestRepo_SearchVendorOffers_ExactSKUCaseInsensitive(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))

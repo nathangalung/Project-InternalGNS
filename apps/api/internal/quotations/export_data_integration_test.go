@@ -66,7 +66,7 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 	// Every header figure is the stored one.
 	fields := []struct{ name, got, stored string }{
 		{"Total", got.Total, d.Total},
-		{"TotalDiscount", got.TotalDiscount, d.TotalDiscount},
+		{"TotalDiscount", got.Discounts[0].Amount, d.TotalDiscount},
 		{"Subtotal", got.Subtotal, d.Subtotal},
 		{"DPP", got.DPP, d.DppNilaiLain},
 		{"PPN", got.PPN, d.PpnAmount},
@@ -75,7 +75,7 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 	for _, f := range fields {
 		assert.Equal(t, pdfgen.FormatIDRCents(f.stored), f.got, f.name)
 	}
-	// Total, shipping included, minus Diskon Produk is Sub Total.
+	// Total minus Diskon Produk is Sub Total.
 	assert.Equal(t, cents(t, d.TotalProduk)+15037, cents(t, d.Total), "Total carries the shipping line")
 	assert.Equal(t,
 		cents(t, d.Subtotal),
@@ -94,7 +94,7 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 	require.Len(t, got.Items, 4)
 	assert.False(t, got.Items[1].HasOffer, "the unpriced line prints as No Offer")
 	assert.True(t, got.Items[2].HasOffer, "the priced unmatched line is quoted")
-	// The offer names the catalog item, its frozen IMPA code first.
+	// The offer prints its frozen code first.
 	require.NotNil(t, d.Items[0].OfferedImpa)
 	assert.Equal(t, *d.Items[0].OfferedImpa+"~- "+pdfgen.LatexEscape(offeredName), got.Items[0].Offer)
 	assert.Equal(t, "KABEL NYM 3x2.5", got.Items[2].Offer)

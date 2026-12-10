@@ -21,10 +21,7 @@ type DescriptionModalProps = {
   onClose: () => void
 }
 
-// Descriptions, then the invoice PDF.
-//
-// Each line shows its Description as the PDF prints it. A changed one is
-// saved before the download; with no change the invoice just downloads.
+// Changed descriptions save before download.
 export default function DescriptionModal({
   invoiceId,
   rowVersion,

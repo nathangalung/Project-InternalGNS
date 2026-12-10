@@ -12,12 +12,7 @@ import {
   visibleClients,
 } from "./wizardClient"
 
-// Paged client picker.
-//
-// Every active client a page at a time by name; a search pages its hits
-// here. The picked client stays in view on any page, fetched by id when the
-// page does not hold it. A failed lookup shows in the picker, never on the
-// route error boundary, which would discard the document being edited.
+// Lookup failures stay off the error boundary.
 export function useClientPicker(selectedClient: string) {
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
@@ -34,7 +29,7 @@ export function useClientPicker(selectedClient: string) {
     },
     INLINE_LOOKUP,
   )
-  // Every hit up to the API cap, paged here
+  // Every hit up to the API cap.
   const searchQuery = useClientSearch(debouncedSearch, { limit: 200 }, INLINE_LOOKUP)
   const clientsData = clientsQuery.data
   const searchHits = searchQuery.data

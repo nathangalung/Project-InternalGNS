@@ -13,8 +13,6 @@ import (
 const changeClientMigration = "00116_change_client.sql"
 
 // Backfill copies the quotation's contact.
-// A PO on its quotation's client takes the contact the gate read until now,
-// without a row_version bump; a PO on another client keeps its own.
 func TestMigration00116_BackfillsPOContact(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qrepo := quotations.NewRepo(tx, testutil.Store(t))

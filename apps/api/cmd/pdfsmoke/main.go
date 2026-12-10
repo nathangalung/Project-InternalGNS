@@ -1,5 +1,4 @@
 // Command pdfsmoke renders sample PDFs.
-// It renders the quotation, invoice and delivery-note PDFs for one record.
 package main
 
 import (

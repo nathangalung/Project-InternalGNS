@@ -62,10 +62,7 @@ func TestSeedSuperadmin_IdempotentReRun(t *testing.T) {
 	assert.Equal(t, 1, count, "a re-run must not add a second account")
 }
 
-// Two seeded superadmins both activate.
-// Two distinct emails seeded back-to-back must both end up active. Mirrors
-// the boot path that seeds SUPERADMIN_* then SUPERADMIN2_* when both are
-// configured.
+// Two seeded superadmins both end up active.
 func TestSeedSuperadmin_TwoDistinctAccounts(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
@@ -88,16 +85,12 @@ func TestSeedSuperadmin_TwoDistinctAccounts(t *testing.T) {
 	assert.Equal(t, 2, count)
 }
 
-// Unique seed address per test.
-// A fixed fixture address would let a row left by an earlier run satisfy the
-// assertions vacuously.
+// uniqueSeedEmail avoids rows from earlier runs.
 func uniqueSeedEmail(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 10) + "@Local"
 }
 
-// dropSeeded deletes seeded accounts afterwards.
-// A seeded row audits itself, and the audit FKs are ON DELETE RESTRICT, so
-// the self-references are cleared before the delete.
+// dropSeeded clears self-audit references, then deletes.
 func dropSeeded(t *testing.T, emails ...string) {
 	t.Helper()
 	lowered := make([]string, len(emails))
@@ -120,9 +113,7 @@ func dropSeeded(t *testing.T, emails ...string) {
 	})
 }
 
-// Seeded email is case-folded.
-// A mixed-case SUPERADMIN_EMAIL must be stored as users.Repo writes it and
-// as users_email_lower_idx (00045) indexes it.
+// Seeded mixed-case email is stored case-folded.
 func TestSeedSuperadmin_MixedCaseEmailStoredCaseFolded(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
@@ -140,16 +131,7 @@ func TestSeedSuperadmin_MixedCaseEmailStoredCaseFolded(t *testing.T) {
 	assert.Equal(t, lowered, stored, "seed must store the canonical case-folded address")
 }
 
-// Re-seed recognises case-folded rows.
-// The boot-time re-seed must not create a second row after its own was
-// case-folded.
-//
-// Reproduces the reported outage: a mixed-case SUPERADMIN_EMAIL, an admin edit
-// that rewrites the row through normalizeEmail, then a restart. The old
-// statement used ON CONFLICT (email), which can only infer users_email_key --
-// not the expression index on LOWER(email) -- so the re-insert violated
-// users_email_lower_idx, SeedSuperadmin returned an error, NewServer
-// propagated it and the API never started.
+// Re-seed must match its own case-folded row.
 func TestSeedSuperadmin_ReseedMatchesCaseFoldedRow(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
@@ -158,8 +140,7 @@ func TestSeedSuperadmin_ReseedMatchesCaseFoldedRow(t *testing.T) {
 	lowered := strings.ToLower(configured)
 	cfg := users.SeedConfig{Email: configured, Name: "Reseed Admin", Password: "pw-reseed"}
 
-	// A row written before normalizeEmail existed and never backfilled: the
-	// stored casing differs from the configured one only after folding.
+	// Row predating normalizeEmail, differing only by case.
 	_, err := pool.Exec(ctx,
 		`INSERT INTO users (email, name, password_hash, role, is_active, created_by, updated_by)
 		 VALUES ($1, 'Legacy Admin', 'x', 'superadmin', TRUE, NULL, NULL)`, configured)
@@ -168,7 +149,7 @@ func TestSeedSuperadmin_ReseedMatchesCaseFoldedRow(t *testing.T) {
 	require.NoError(t, users.SeedSuperadmin(ctx, pool, cfg),
 		"re-seed over a mixed-case row must be a no-op, not an error")
 
-	// And again once the row has been case-folded, as an admin edit does.
+	// Again after an admin edit case-folds it.
 	_, err = pool.Exec(ctx,
 		`UPDATE users SET email = LOWER(BTRIM(email)), name = 'Renamed By Admin'
 		 WHERE LOWER(email) = $1`, lowered)
@@ -183,9 +164,7 @@ func TestSeedSuperadmin_ReseedMatchesCaseFoldedRow(t *testing.T) {
 	assert.Equal(t, 1, count, "seeding must never duplicate the superadmin")
 }
 
-// Seed failures stop the boot.
-// A seed that cannot open its transaction, or whose row the table refuses,
-// must fail loudly instead of booting with no superadmin.
+// Seed failures stop the boot loudly.
 func TestSeedSuperadmin_StorageFailuresSurface(t *testing.T) {
 	pool := testutil.Pool(t)
 	cancelled, cancel := context.WithCancel(context.Background())

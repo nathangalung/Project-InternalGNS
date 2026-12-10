@@ -1,10 +1,12 @@
 import type { ClientInfo } from "@/features/quotations/types"
+import { formatDate, formatPhone } from "@/lib/format"
 import { deriveInvoiceStatus } from "@/lib/status"
 import type {
   InvoiceBackendRow,
   InvoiceBackendStatus,
   InvoiceDetail,
   InvoiceTransition,
+  UpdateInvoiceRecipientInput,
 } from "@/types/api"
 import type { InvoiceDisplayStatus } from "../types"
 
@@ -15,7 +17,7 @@ export function invoiceDisplayStatus(inv: InvoiceBackendRow): InvoiceDisplayStat
 }
 
 // Stored status to its label.
-export const BACKEND_LABEL: Record<InvoiceBackendStatus, string> = {
+const BACKEND_LABEL: Record<InvoiceBackendStatus, string> = {
   draft: "Draf",
   sent: "Dikirim",
   overdue: "Terlambat",
@@ -31,11 +33,7 @@ export type InvoiceAction = {
   requiresNote: boolean
 }
 
-// Button copy per offered target.
-//
-// Terlambat is derived from the due date, so an "overdue" entry is never
-// turned into a button. A cancel stands alone: Ubah PO opens until the
-// Pengganti is issued, so the PO can be corrected in between.
+// Terlambat is derived, never a button.
 const ACTION_BY_TARGET: Partial<
   Record<InvoiceBackendStatus, { kind: InvoiceActionKind; label: string }>
 > = {
@@ -62,20 +60,14 @@ export function datesLocked(status: InvoiceBackendStatus): boolean {
   return status === "paid" || status === "cancelled"
 }
 
-// API date to input value.
-//
-// Invoice and due dates are DATE columns, so the calendar day is the first
-// ten characters whatever offset the server attached.
+// DATE columns, first ten characters.
 export function toInputDate(iso: string | undefined): string {
   if (!iso) return ""
   const day = iso.slice(0, 10)
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : ""
 }
 
-// Input value to RFC 3339.
-//
-// The API decodes a full timestamp; midnight WIB keeps the same calendar day
-// on the Asia/Jakarta pinned session.
+// Midnight WIB keeps the calendar day.
 export function toApiDate(day: string): string {
   return `${day}T00:00:00+07:00`
 }
@@ -100,10 +92,7 @@ export function datesPatch(
   return out
 }
 
-// Upload key to display name.
-//
-// "invoices/12/1700000000-receipt.pdf" becomes "receipt.pdf", and a proof
-// under "invoices/12/payment/" reads the same way.
+// Strips the folder and timestamp prefix.
 export function fileNameFromKey(objectKey: string | undefined): string {
   if (!objectKey) return ""
   const last = objectKey.split("/").pop() ?? ""
@@ -111,15 +100,20 @@ export function fileNameFromKey(objectKey: string | undefined): string {
   return dash >= 0 ? last.slice(dash + 1) : last
 }
 
-// Client card from the payload.
+// Label for a company recipient.
+export const COMPANY_RECIPIENT = "Email Perusahaan"
+
+// Client card, contact is the stored recipient.
 export function clientInfoOf(inv: InvoiceDetail): ClientInfo {
   return {
-    narahubung: inv.contactName,
-    phone: inv.contactPhone,
-    email: inv.contactEmail ?? inv.companyEmail,
+    narahubung: inv.billToCompany ? COMPANY_RECIPIENT : inv.contactName,
+    phone: formatPhone(inv.contactDialCode, inv.contactPhone),
+    email: inv.contactEmail,
     nomorTKU: inv.companyTkuId,
     npwp: inv.companyNpwp,
     lokasi: inv.companyAddress,
+    country: inv.companyCountryCode,
+    referenceNumber: inv.clientRefNo,
   }
 }
 
@@ -131,10 +125,7 @@ export type HistoryItem = {
   hasProof: boolean
 }
 
-// Timeline rows, oldest first.
-//
-// The server stores transitions only, so creation is synthesised from
-// createdAt and always comes first.
+// Creation is synthesised from createdAt.
 export function historyItems(
   inv: Pick<InvoiceDetail, "createdAt" | "history" | "replacesInvoiceNo">,
 ): HistoryItem[] {
@@ -146,13 +137,19 @@ export function historyItems(
       : "Dibuat sebagai Draf",
     hasProof: false,
   }
-  const moves = (inv.history ?? []).map((e) => ({
-    id: e.id,
-    changedAt: e.changedAt,
-    action: `${BACKEND_LABEL[e.fromStatus] ?? e.fromStatus} → ${BACKEND_LABEL[e.toStatus] ?? e.toStatus}`,
-    note: e.note || undefined,
-    hasProof: e.toStatus === "paid" && Boolean(e.paymentProofKey),
-  }))
+  const moves = (inv.history ?? []).map((e) => {
+    // A note row keeps the status.
+    const noteOnly = e.fromStatus === e.toStatus && Boolean(e.note)
+    return {
+      id: e.id,
+      changedAt: e.changedAt,
+      action: noteOnly
+        ? (e.note ?? "")
+        : `${BACKEND_LABEL[e.fromStatus] ?? e.fromStatus} → ${BACKEND_LABEL[e.toStatus] ?? e.toStatus}`,
+      note: noteOnly ? undefined : e.note || undefined,
+      hasProof: !noteOnly && e.toStatus === "paid" && Boolean(e.paymentProofKey),
+    }
+  })
   return [created, ...moves]
 }
 
@@ -163,4 +160,46 @@ export function cancelReason(inv: Pick<InvoiceDetail, "history">): string | unde
     if (events[i].toStatus === "cancelled") return events[i].note || undefined
   }
   return undefined
+}
+
+// Coretax lines under the status.
+export function coretaxNotes(
+  inv: Pick<InvoiceDetail, "coretaxExportedAt" | "replacesCoretaxExportedAt" | "replacesInvoiceNo">,
+): string[] {
+  const out: string[] = []
+  if (inv.coretaxExportedAt)
+    out.push(`Sudah diekspor ke Coretax pada ${formatDate(inv.coretaxExportedAt)}.`)
+  if (inv.replacesCoretaxExportedAt) {
+    const no = inv.replacesInvoiceNo ?? "invoice sebelumnya"
+    out.push(
+      `Faktur ${no} sudah diekspor ke Coretax, jadi buat faktur pengganti di Coretax dari faktur tersebut.`,
+    )
+  }
+  return out
+}
+
+// Paid day checks, as the API.
+export function paidDateProblem(day: string, invoiceDate: string, today: string): string | null {
+  if (!day) return "Tanggal pembayaran wajib diisi."
+  if (day > today) return "Tanggal pembayaran tidak boleh setelah hari ini."
+  if (invoiceDate && day < invoiceDate)
+    return "Tanggal pembayaran tidak boleh sebelum tanggal invoice."
+  return null
+}
+
+// A contact id, or the company.
+export type RecipientChoice = number | "company"
+
+// The stored recipient as a choice.
+export function recipientChoice(
+  inv: Pick<InvoiceDetail, "billToCompany" | "contactId">,
+): RecipientChoice | undefined {
+  return inv.billToCompany ? "company" : inv.contactId
+}
+
+// A choice as the request body.
+export function recipientInput(choice: RecipientChoice): UpdateInvoiceRecipientInput {
+  return choice === "company"
+    ? { billToCompany: true }
+    : { contactId: choice, billToCompany: false }
 }

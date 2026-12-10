@@ -16,12 +16,7 @@ type fakeClock struct{ t time.Time }
 
 func (c *fakeClock) now() time.Time { return c.t }
 
-// Counter ignores the wall windows.
-// httprate hands every call a window read from the wall clock with the
-// monotonic reading stripped. A backward clock step past a window start
-// makes that window older than the last one, and httprate's own counter
-// then drops every count. The windows here come from the injected clock
-// only, so the wall windows passed in, older or newer, change nothing.
+// Counter ignores wall-clock windows from httprate.
 func TestMonotonicCounter(t *testing.T) {
 	const window = time.Minute
 	t0 := time.Date(2026, 9, 28, 4, 45, 3, 0, time.UTC)
@@ -70,8 +65,6 @@ func TestMonotonicCounter(t *testing.T) {
 }
 
 // Limiter follows the injected clock.
-// Mounted in httprate the counter caps the sixth request in a window and
-// lets requests through again once the window has passed.
 func TestMonotonicCounter_InLimiter(t *testing.T) {
 	clock := &fakeClock{t: time.Date(2026, 9, 28, 4, 45, 3, 0, time.UTC)}
 	h := httprate.LimitBy(5, time.Minute, httprate.Key("k"),

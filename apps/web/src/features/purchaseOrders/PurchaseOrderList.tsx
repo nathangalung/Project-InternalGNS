@@ -39,18 +39,17 @@ type PurchaseOrderListProps = {
 
 export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListProps) {
   const role = useMe().data?.role
-  // Totals are harga jual; uploads are a head's job
+  // Totals are harga jual, uploads head-only
   const showTotal = seesSelling(role)
   const writes = managesPOs(role)
-  // By PO id, so a refetch refreshes the modal row.
+  // By PO id, so refetch refreshes it.
   const [uploadPoId, setUploadPoId] = useState<number | null>(null)
   const [showFilter, setShowFilter] = useState(false)
 
   const list = useListScreen(poListSchema, "/purchase-orders")
   const { debouncedSearch, filters: activeFilters, itemsPerPage, startIndex } = list
   const { clearSearch, patchFilters } = list
-  // A total filter is refused for a role that cannot see totals, so a
-  // shared URL carrying one is read without it.
+  // Drop total filters the role cannot see.
   const hasTotalRange =
     showTotal && (activeFilters.minHarga !== "" || activeFilters.maxHarga !== "")
 
@@ -234,7 +233,7 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
                         className={`${ui.tdCenter} font-bold`}
                         title={row.poNumber ?? PO_NUMBER_MISSING}
                       >
-                        {/* Shown whole; only CSS clips a long one. */}
+                        {/* Shown whole, CSS clips long ones. */}
                         <EntityLink
                           kind="purchaseOrder"
                           quotationId={row.quotationId}

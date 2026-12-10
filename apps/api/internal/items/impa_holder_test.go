@@ -27,9 +27,7 @@ func decodeIMPATaken(t *testing.T, res *http.Response) items.IMPATakenProblem {
 	return p
 }
 
-// The refusal names the holder.
-// Create and update alike carry the active product that owns the code, so
-// the user can pick it or rename it instead of hitting a dead end.
+// The IMPA refusal names the holder.
 func TestHandler_IMPATaken_NamesHolder(t *testing.T) {
 	code := uniqueIMPA(t)
 	unit := defaultUnitID
@@ -59,8 +57,7 @@ func TestHandler_IMPATaken_NamesHolder(t *testing.T) {
 	}
 }
 
-// The holder keeps its own code.
-// Saving the holder with the code it owns is no conflict at all.
+// The holder saves its own code.
 func TestHandler_IMPATaken_HolderItselfSaves(t *testing.T) {
 	code := uniqueIMPA(t)
 	holder := createItem(t, items.CreateItemRequest{Name: uniqueItemName("SENDIRI"), IMPACode: ptrS(code)})
@@ -70,8 +67,7 @@ func TestHandler_IMPATaken_HolderItselfSaves(t *testing.T) {
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 }
 
-// A failed holder read stays a 422.
-// The field message is still true, so the refusal is sent without a holder.
+// A failed holder read stays 422.
 func TestHandler_IMPATaken_HolderReadFails(t *testing.T) {
 	code := uniqueIMPA(t)
 	createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: ptrS(code)})
@@ -120,7 +116,7 @@ func TestRepo_IMPAHolder(t *testing.T) {
 // filedUse puts the item on one document.
 type filedUse func(t *testing.T, ctx context.Context, tx pgx.Tx, d testutil.QuotationHistory)
 
-// onPOLine adds a PO line for the item.
+// onPOLine adds a PO line for it.
 func onPOLine(t *testing.T, ctx context.Context, tx pgx.Tx, d testutil.QuotationHistory) {
 	t.Helper()
 	var po int64
@@ -134,7 +130,7 @@ func onPOLine(t *testing.T, ctx context.Context, tx pgx.Tx, d testutil.Quotation
 	require.NoError(t, err)
 }
 
-// onInvoiceLine adds an invoice line for the item.
+// onInvoiceLine adds an invoice line.
 func onInvoiceLine(t *testing.T, ctx context.Context, tx pgx.Tx, d testutil.QuotationHistory) {
 	t.Helper()
 	var inv int64
@@ -161,10 +157,7 @@ func filedNames(t *testing.T, ctx context.Context, tx pgx.Tx, item int64) []stri
 	return names
 }
 
-// A product is renamed wherever used.
-// Every document past draft keeps its own copy of the name, so a rename
-// changes only the catalog and the drafts that read it, never a filed
-// PO or invoice line.
+// Rename reaches only catalog and drafts.
 func TestHandler_Rename_WhereverUsed(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -203,7 +196,7 @@ func TestHandler_Rename_WhereverUsed(t *testing.T) {
 			after, err := items.NewRepo(tx, testutil.Store(t)).GetByID(ctx, d.Item)
 			require.NoError(t, err)
 			assert.Equal(t, "Nama Benar R"+itoa(d.Item), got.Name)
-			// JSON and the repo place the same instant in different zones.
+			// Same instant, different zones.
 			assert.True(t, after.CreatedAt.Equal(got.CreatedAt) && after.UpdatedAt.Equal(got.UpdatedAt))
 			after.CreatedAt, after.UpdatedAt = got.CreatedAt, got.UpdatedAt
 			assert.Equal(t, after, got)
@@ -256,9 +249,7 @@ func TestHandler_Rename_Fault(t *testing.T) {
 	assertInternalProblem(t, res)
 }
 
-// An import reuses the holder.
-// A row whose IMPA code an active product holds takes that product, whatever
-// its name, and auto-create adds nothing.
+// An import reuses the IMPA holder.
 func TestHandler_MatchRows_HeldIMPAReusesHolder(t *testing.T) {
 	code := uniqueIMPA(t)
 	holder := createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: ptrS(code)})

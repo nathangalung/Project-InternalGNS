@@ -1,11 +1,6 @@
 package quotations
 
-// Quotation status model.
-//
-// Transitions mirrors the table inside fn_change_quotation_status; the
-// mirror test fails when the two disagree. One move lives outside it on
-// purpose: sent -> revision happens only through fn_revise_quotation, which
-// clones the draft in the same transaction.
+// Transitions mirrors fn_change_quotation_status.
 
 // Status is a stored key.
 type Status string
@@ -48,7 +43,6 @@ func move(to Status, requiresNote bool) Transition {
 }
 
 // Transitions lists manual moves.
-// Terminal statuses map to no moves.
 var Transitions = map[Status][]Transition{
 	StatusDraft:     {move(StatusSent, false), move(StatusCancelled, true)},
 	StatusSent:      {move(StatusAccepted, false), move(StatusRejected, true), move(StatusCancelled, true)},
@@ -58,8 +52,7 @@ var Transitions = map[Status][]Transition{
 	StatusCancelled: {},
 }
 
-// AllowedTransitions copies the offered moves.
-// Never nil, so JSON encodes [].
+// AllowedTransitions copies the offered moves, never nil.
 func AllowedTransitions(status Status) []Transition {
 	out := make([]Transition, len(Transitions[status]))
 	copy(out, Transitions[status])
@@ -80,7 +73,6 @@ func StatusLabel(status Status) string {
 }
 
 // noteRequired reports a mandatory reason.
-// Every move into the target shares the rule.
 func noteRequired(to Status) bool {
 	for _, ts := range Transitions {
 		for _, t := range ts {

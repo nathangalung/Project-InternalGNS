@@ -95,10 +95,7 @@ func refreshTokenCount(t *testing.T, ctx context.Context, tx pgx.Tx, userID int6
 	return n
 }
 
-// Closed between reads: same verdict.
-// An account deactivated after its row was read gets the neutral verdict,
-// not an error that would tell it apart from a wrong password, and pays
-// the backoff an account would after the same misses.
+// Account closed between reads gets neutral verdict.
 func TestService_Login_AccountClosedBetweenReads(t *testing.T) {
 	ctx, tx, u := faultAccount(t)
 	svc := svcOn(tx, storeWith(t, map[string]string{"users.lock_status": noLockRow}))
@@ -111,9 +108,7 @@ func TestService_Login_AccountClosedBetweenReads(t *testing.T) {
 	assert.Equal(t, []time.Duration{0, 0, 0, 0, 0, 250 * time.Millisecond}, *got)
 }
 
-// Bookkeeping never overturns the verdict.
-// A miss whose counter cannot be written is still the neutral 401, not a
-// 500 that only failing accounts would see.
+// Failed miss bookkeeping still answers neutral 401.
 func TestService_Login_FailedBookkeepingKeepsVerdict(t *testing.T) {
 	ctx, tx, u := faultAccount(t)
 	svc := svcOn(tx, failing(t, "users.record_failed_login"))
@@ -122,15 +117,12 @@ func TestService_Login_FailedBookkeepingKeepsVerdict(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrInvalidCredentials)
 }
 
-// Storage failures are errors.
-// Never a credential verdict, and no session is left behind.
+// Storage failures surface as errors, no session.
 func TestService_Login_StorageFailuresSurface(t *testing.T) {
 	tests := []struct {
 		name string
 		key  string
-		// outer fails outside login's transaction.
-		// It reports a failure outside the login's own transaction, which
-		// aborts the test transaction too.
+		// outer also aborts the test transaction.
 		outer bool
 	}{
 		{"lock status", "users.lock_status", true},
@@ -154,9 +146,7 @@ func TestService_Login_StorageFailuresSurface(t *testing.T) {
 	}
 }
 
-// Failed refresh keeps the token.
-// Everything the refresh did rolls back, so the client can retry the same
-// token once the database recovers instead of being signed out.
+// Failed refresh rolls back, token stays retryable.
 func TestService_Refresh_StorageFailureKeepsTheToken(t *testing.T) {
 	for _, key := range []string{"auth.refresh_lock_owner", "auth.refresh_redeem", "users.get_by_id", "auth.refresh_insert"} {
 		t.Run(key, func(t *testing.T) {
@@ -189,9 +179,7 @@ func TestService_Refresh_RefusalLookupFailureSurfaces(t *testing.T) {
 	assert.NotErrorIs(t, err, auth.ErrReusedRefresh)
 }
 
-// Failed replay blast ends nothing.
-// The refresh revocation and the version bump are one unit, so a failed
-// blast is an error and the live session is left as it was.
+// Failed replay blast leaves the session live.
 func TestService_Refresh_ReplayBlastFailureSurfaces(t *testing.T) {
 	for _, key := range []string{"auth.refresh_revoke_user", "users.bump_session_version"} {
 		t.Run(key, func(t *testing.T) {
@@ -221,10 +209,7 @@ func replayBlastFails(t *testing.T, key string) {
 	assert.NoError(t, err, "the failed blast must not have revoked the live session")
 }
 
-// Inactive owner burns the token.
-// An account switched off without the admin endpoint (a direct SQL fix)
-// still has live tokens; presenting one is refused and consumes it, so
-// reactivating the account does not revive the session.
+// Inactive owner's token is refused and consumed.
 func TestService_Refresh_InactiveOwnerBurnsTheToken(t *testing.T) {
 	ctx, tx, u := faultAccount(t)
 	svc := svcOn(tx, testutil.Store(t))
@@ -252,9 +237,7 @@ func TestService_RevokeRefresh_StorageFailureSurfaces(t *testing.T) {
 	requireDBFault(t, err)
 }
 
-// Unstorable email is a 422.
-// A NUL byte cannot reach the users table, so the lookup's SQLSTATE 22021
-// must answer as a 422 on the unauthenticated login, not a 500.
+// NUL byte email answers 422, not 500.
 func TestHandler_Login_NulEmailIsNotAServerError(t *testing.T) {
 	srv := authServerOn(t, testutil.Store(t), nil)
 	res := send(t, srv, http.MethodPost, "/auth/login", `{"email":"a\u0000b@test.local","password":"x"}`)

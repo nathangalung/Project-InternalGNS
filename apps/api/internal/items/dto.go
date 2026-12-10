@@ -19,18 +19,10 @@ type Item struct {
 	ImageObjectKey *string   `db:"image_object_key" json:"imageObjectKey,omitempty"`
 }
 
-// UpdateImageRequest carries an image key.
-// It persists the MinIO object key of an item image.
-type UpdateImageRequest struct {
-	ObjectKey string `json:"objectKey"`
-}
-
-// MaxItemImages caps one gallery.
-// fn_item_image_add enforces the same number.
+// MaxItemImages matches fn_item_image_add's cap.
 const MaxItemImages = 8
 
 // ItemImage is one gallery photo.
-// DownloadURL is the authenticated proxy path, fetched as a blob.
 type ItemImage struct {
 	ID          int64  `db:"id"         json:"id"`
 	ObjectKey   string `db:"object_key" json:"objectKey"`
@@ -38,8 +30,7 @@ type ItemImage struct {
 	DownloadURL string `db:"-"          json:"downloadUrl"`
 }
 
-// ItemGallery lists a product's photos.
-// The cover comes first, then the rest in upload order.
+// ItemGallery lists photos, cover first.
 type ItemGallery struct {
 	Max    int         `json:"max"`
 	Images []ItemImage `json:"images"`
@@ -110,14 +101,12 @@ type UpdateItemRequest struct {
 	IsActive      bool    `json:"isActive"`
 }
 
-// RenameItemRequest renames a product.
-// Every other field stays as stored.
+// RenameItemRequest changes only the name.
 type RenameItemRequest struct {
 	Name string `json:"name"`
 }
 
-// IMPAHolder owns a taken code.
-// It is the active product the code belongs to.
+// IMPAHolder is the active product holding it.
 type IMPAHolder struct {
 	ID            int64  `db:"id"              json:"id"`
 	Name          string `db:"name"            json:"name"`
@@ -125,9 +114,7 @@ type IMPAHolder struct {
 	DefaultUnitID *int16 `db:"default_unit_id" json:"defaultUnitId,omitempty"`
 }
 
-// IMPATakenProblem is the taken-code 422.
-// The RFC 7807 body plus the holder, so the web offers to pick or rename it
-// without parsing prose. The holder is absent when it could not be read.
+// IMPATakenProblem is the 422 naming the holder.
 type IMPATakenProblem struct {
 	httperr.Error
 	IMPAHolder *IMPAHolder `json:"impaHolder,omitempty"`
@@ -136,9 +123,7 @@ type IMPATakenProblem struct {
 // IMPATakenCode tags the refusal.
 const IMPATakenCode = "impa_taken"
 
-// Add vendor link body.
-// Relinking a linked vendor updates its offer in place: an absent vendorSku
-// or productUrl keeps the stored one, and null or a blank clears it.
+// AddVendorToItemRequest relinks, keeping absent fields.
 type AddVendorToItemRequest struct {
 	VendorID   int64              `json:"vendorId"`
 	VendorSKU  httpx.OptionalText `json:"vendorSku"`
@@ -159,8 +144,7 @@ type MatchedItemWithVendor struct {
 	CostPrice       *string `db:"cost_price"         json:"costPrice,omitempty"`
 }
 
-// MatchRowInput is one xlsx row.
-// POST /items/match-rows takes one per uploaded row.
+// MatchRowInput is one uploaded xlsx row.
 type MatchRowInput struct {
 	IMPACode string  `json:"impaCode"`
 	Name     string  `json:"name"`
@@ -174,13 +158,17 @@ type MatchRowResult struct {
 	Requested  MatchRowInput          `json:"requested"`
 	Matched    *MatchedItemWithVendor `json:"matched,omitempty"`
 	Confidence float32                `json:"confidence"`
-	Source     string                 `json:"source"` // IMPA_EXACT | LEARNED_EXACT | LEARNED_FUZZY | CATALOG_MATCH | NONE
+	Source     string                 `json:"source"` // HISTORY, IMPA_EXACT, LEARNED_*, CATALOG_*, CREATED, NONE
+	// Review explains a doubtful pick.
+	Review string `json:"review,omitempty"`
 }
 
 type MatchRowsRequest struct {
 	Rows       []MatchRowInput `json:"rows"`
 	MinScore   *float32        `json:"minScore,omitempty"`   // default 0.5, else within (0, 1]
 	AutoCreate bool            `json:"autoCreate,omitempty"` // create catalog item for no-match rows
+	// ClientID ranks its offers first.
+	ClientID *int64 `json:"clientId,omitempty"`
 }
 
 type MatchRowsResponse struct {
@@ -204,16 +192,15 @@ type RequestHistoryHit struct {
 	Score       float32 `db:"score"        json:"score"`
 }
 
-// AdvancedSearchHit is one merged hit.
-// It is the tier-labelled row /items/search-advanced serves.
+// AdvancedSearchHit is one merged, tier-labelled hit.
 type AdvancedSearchHit struct {
 	ID             int64    `json:"id"`
 	Name           string   `json:"name"`
 	IMPACode       *string  `json:"impaCode,omitempty"`
 	DefaultUnitID  *int16   `json:"defaultUnitId,omitempty"`
-	IsActive       bool     `json:"isActive"` // real catalog flag, not derived from the filter
+	IsActive       bool     `json:"isActive"` // real catalog flag, not the filter
 	Score          float32  `json:"score"`
-	Tier           string   `json:"tier"`  // ITEM_AUTO | VENDOR_OFFER | ITEM_SUGGESTED | REQUEST_HISTORY | ITEM_FUZZY
+	Tier           string   `json:"tier"`  // ITEM_AUTO, VENDOR_OFFER, ITEM_SUGGESTED, REQUEST_HISTORY, ITEM_FUZZY
 	Tiers          []string `json:"tiers"` // all tiers that contributed to this hit
 	VendorID       *int64   `json:"vendorId,omitempty"`
 	VendorName     *string  `json:"vendorName,omitempty"`
@@ -222,18 +209,15 @@ type AdvancedSearchHit struct {
 	ImageObjectKey *string  `json:"imageObjectKey,omitempty"`
 }
 
-// AdvancedSearchResponse wraps hits and counts.
-// The counts summarize hits per tier.
+// AdvancedSearchResponse wraps hits and per-tier counts.
 type AdvancedSearchResponse struct {
 	Query  string              `json:"query"`
 	Total  int                 `json:"total"`
 	Hits   []AdvancedSearchHit `json:"hits"`
-	Counts map[string]int      `json:"counts"` // tier → count
+	Counts map[string]int      `json:"counts"` // tier -> count
 }
 
-// Recommendation starts a quotation line.
-// Every field but ItemID is absent when there is nothing to recommend: no
-// active vendor link, or no sent or accepted deal to take a price from.
+// Recommendation holds line defaults, absent when none.
 type Recommendation struct {
 	ItemID          int64   `db:"item_id"           json:"itemId"`
 	VendorProductID *int64  `db:"vendor_product_id" json:"vendorProductId,omitempty"`
@@ -246,8 +230,7 @@ type Recommendation struct {
 // RecentQuotationCount caps the product's quotation list.
 const RecentQuotationCount = 5
 
-// ItemQuotation is one quotation line offering the product.
-// Status is the quotation's status key; the web labels it.
+// ItemQuotation is a quotation line offering it.
 type ItemQuotation struct {
 	LineID        int64     `db:"line_id"        json:"lineId"`
 	QuotationID   int64     `db:"quotation_id"   json:"quotationId"`

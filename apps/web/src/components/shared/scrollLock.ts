@@ -1,10 +1,4 @@
-// Ref-counted scroll lock for modals.
-//
-// The app shell scrolls <main>, not <body>, so the lock targets whichever
-// element actually scrolls. The scrollbar width moves into padding-right so
-// the page does not shift when the bar disappears. Only the first lock
-// applies the styles and only the last release restores them, so closing a
-// stacked modal leaves the page locked for the one beneath it.
+// Ref-counted lock on whichever element scrolls.
 
 type LockTarget = {
   offsetWidth: number

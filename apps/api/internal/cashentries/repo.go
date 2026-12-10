@@ -71,8 +71,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	return out, err
 }
 
-// Summary totals a filter.
-// Paging is ignored: the totals cover every matching entry.
+// Summary totals every matching entry, ignoring paging.
 func (r *Repo) Summary(ctx context.Context, f ListFilter) (Summary, error) {
 	sql, args := conditions(f).Count(r.store.Get("cash_entries.summary_base"))
 	rows, err := r.db.Query(ctx, sql, args...)
@@ -134,16 +133,40 @@ func (r *Repo) missingOrStale(ctx context.Context, id int64) error {
 	return ErrVersionMismatch
 }
 
-// Delete removes one entry.
-func (r *Repo) Delete(ctx context.Context, id int64) error {
-	tag, err := r.db.Exec(ctx, r.store.Get("cash_entries.delete"), id)
+// Delete removes one entry, keeping its history.
+func (r *Repo) Delete(ctx context.Context, id, userID int64) error {
+	var got int64
+	err := r.db.QueryRow(ctx, r.store.Get("cash_entries.delete"), id, userID).Scan(&got)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("delete cash entry: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
 	return nil
+}
+
+// History lists one entry's changes, oldest first.
+func (r *Repo) History(ctx context.Context, id int64) ([]HistoryEntry, error) {
+	rows, err := r.db.Query(ctx, r.store.Get("cash_entries.history"), id)
+	if err != nil {
+		return nil, fmt.Errorf("cash entry history: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByName[HistoryEntry])
+}
+
+// Deleted pages deletes, newest first.
+func (r *Repo) Deleted(ctx context.Context, limit, offset int) ([]HistoryEntry, int64, error) {
+	var total int64
+	if err := r.db.QueryRow(ctx, r.store.Get("cash_entries.deleted_count")).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count deleted cash entries: %w", err)
+	}
+	rows, err := r.db.Query(ctx, r.store.Get("cash_entries.deleted"), limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list deleted cash entries: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByName[HistoryEntry])
+	return out, total, err
 }
 
 // Categories lists those in use.

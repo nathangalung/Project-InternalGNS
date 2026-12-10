@@ -1,9 +1,7 @@
 import { toNum } from "@/lib/format"
 
-// YYYY-MM to month index.
-//
-// The 0-based month index for the given year; -1 for a different year.
-export function mapToMonthIndex(month: string, baseYear: number): number {
+// 0-based month index, -1 other year.
+function mapToMonthIndex(month: string, baseYear: number): number {
   const [y, m] = month.split("-").map(Number)
   if (y !== baseYear) return -1
   return m - 1
@@ -32,9 +30,7 @@ export function dayLabels(year: number, month: number): string[] {
   return Array.from({ length: daysInMonth(year, month) }, (_, i) => String(i + 1))
 }
 
-// Daily buckets by day index.
-//
-// Maps YYYY-MM-DD buckets into a day-indexed array for one month.
+// YYYY-MM-DD buckets to day-indexed array.
 export function buildDailySeries(
   points: { month: string; value: string }[] | undefined,
   year: number,
@@ -57,12 +53,23 @@ export function yearRange(year: number): { from: string; to: string } {
   return { from: `${year}-01-01`, to: `${year + 1}-01-01` }
 }
 
-// Inclusive-from, exclusive-to month range.
-//
-// The month is 0-based.
+// Month range, exclusive end, 0-based month.
 export function monthRange(year: number, month: number): { from: string; to: string } {
   const mm = String(month + 1).padStart(2, "0")
   const from = `${year}-${mm}-01`
   const to = month === 11 ? `${year + 1}-01-01` : `${year}-${String(month + 2).padStart(2, "0")}-01`
   return { from, to }
+}
+
+// Round axis ticks from 0 past the peak.
+export function niceTicks(values: number[], minStep = 1): number[] {
+  const peak = Math.max(...values, 0)
+  if (peak <= 0) return [0, 1, 2, 3, 4].map((i) => i * minStep)
+  // About five steps of 1, 2 or 5.
+  const raw = peak / 5
+  const mag = 10 ** Math.floor(Math.log10(raw))
+  const unit = [1, 2, 5, 10].find((u) => u * mag >= raw) ?? 10
+  const step = Math.max(unit * mag, minStep)
+  const n = Math.ceil(peak / step)
+  return Array.from({ length: n + 1 }, (_, i) => i * step)
 }

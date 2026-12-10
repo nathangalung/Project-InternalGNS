@@ -148,7 +148,7 @@ export default function QuotationReviewCard({ quotationId }: QuotationReviewCard
       }
       setDraft(null)
     } catch (e) {
-      // Saved by someone else: the reloaded row is the one to edit.
+      // Someone else saved, edit reloaded row.
       if (isVersionConflict(e)) setDraft(null)
       setErrMsg(errorMessage(e, "Gagal menyimpan permintaan."))
     }

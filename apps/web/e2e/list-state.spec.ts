@@ -2,17 +2,11 @@ import type { Page } from "@playwright/test"
 import type { SalesSeed } from "./support/sales"
 import { expect, test } from "./support/seed"
 
-// List state in the URL.
-//
-// A list keeps its search, filters, page and page size in its URL, so
-// Kembali, a crumb, the back button and a reload open it as it was left,
-// scrolled where the reader was. The menu opens it in its default state.
+// List state lives in the URL.
 
 const SEARCH = "Cari penawaran, klien, atau nomor..."
 
-// Twelve drafts and one cancelled.
-//
-// The Draf filter leaves twelve, three pages at five a page.
+// Draf filter leaves twelve, three pages.
 async function seedQuotations(seed: SalesSeed) {
   const client = await seed.client()
   const item = await seed.item()
@@ -87,7 +81,7 @@ test.describe("list state", () => {
   // Short enough that five rows scroll main.
   test.use({ viewport: { width: 1280, height: 520 } })
 
-  // The quotation page goes back by its crumb; the product page has Kembali.
+  // Quotation uses its crumb, product Kembali.
   test("Kembali returns to the same filters, search, page and scroll", async ({ page, seed }) => {
     for (let i = 0; i < 12; i++) await seed.item()
     const search = page.getByPlaceholder("Cari kode IMPA, nama, kategori produk...")
@@ -182,7 +176,7 @@ test.describe("list state", () => {
     await page.getByPlaceholder(SEARCH).fill(seed.prefix)
     await expect(rows(page, client.name)).toHaveCount(10)
 
-    // The search write is still waiting when the row opens.
+    // Search write still pending when row opens.
     await page.getByPlaceholder(SEARCH).fill(`${seed.prefix} `)
     await rows(page, client.name)
       .first()

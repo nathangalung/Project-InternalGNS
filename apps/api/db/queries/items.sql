@@ -16,9 +16,7 @@ FROM items
 WHERE id = $1;
 
 -- name: items.create
--- IMPA codes are stored trimmed and upper-cased, so the import lookup and
--- the one-active-owner index agree on what counts as the same code.
--- A retired unit is refused as the default (00122).
+-- Retired unit refused as default (00122).
 WITH unit_ok AS (SELECT fn_refuse_retired_unit($3::SMALLINT, NULL, 'defaultUnitId'))
 INSERT INTO items (name, impa_code, default_unit_id, description, is_active, created_by, updated_by)
 SELECT $1, NULLIF(UPPER(BTRIM($2)), ''), $3::SMALLINT, $4, COALESCE($5::BOOLEAN, TRUE), $6::BIGINT, $6::BIGINT
@@ -27,7 +25,7 @@ RETURNING id, name, impa_code, default_unit_id, description,
           is_active, created_at, updated_at, image_object_key;
 
 -- name: items.update
--- A product keeps a retired default it has, but picks no other (00122).
+-- Keeps a retired default, picks no other.
 UPDATE items
    SET name             = $2,
        impa_code        = NULLIF(UPPER(BTRIM($3)), ''),
@@ -43,8 +41,7 @@ RETURNING id, name, impa_code, default_unit_id, description,
           is_active, created_at, updated_at, image_object_key;
 
 -- name: items.impa_holder
--- The active item holding a code, never $2 itself (0 on create), by the
--- expression uq_items_impa_code_active indexes.
+-- Active code holder other than $2.
 SELECT i.id, i.name, i.impa_code, i.default_unit_id
 FROM items i
 WHERE UPPER(i.impa_code) = UPPER(BTRIM($1::text)) AND i.is_active AND i.id <> $2::bigint
@@ -52,9 +49,7 @@ ORDER BY i.id
 LIMIT 1;
 
 -- name: items.rename
--- Renames an item, keeping every other field. Documents past draft keep
--- their own copy of the name, so only drafts follow. No row back means
--- the item is missing.
+-- Name only, documents past draft keep theirs.
 UPDATE items i
    SET name = $2, updated_by = $3, updated_at = NOW()
  WHERE i.id = $1
@@ -79,15 +74,7 @@ SELECT fn_item_image_delete($1, $2, $3);
 SELECT fn_item_image_set_cover($1, $2, $3);
 
 -- name: items.add_vendor
--- Links only an active vendor: an inactive one is filtered out of every
--- vendor list, so the link would be saved but never shown. No row back means
--- the vendor is missing or inactive; items.vendor_active tells which.
--- Relinking updates the offer in place: $7 and $8 say whether the SKU and
--- the URL were sent, an unsent one keeps the stored value, and a sent null
--- or blank clears it. $9 says the same of the price: an unsent one keeps the
--- stored price (a new link starts at 0) and a blank one stores 0. The quote
--- stamp moves only with a sent price that differs, so updating the SKU or
--- the URL alone neither zeroes the price nor dates a quote.
+-- Active vendors only, unsent fields keep values.
 WITH ins AS (
     INSERT INTO vendor_products
         (vendor_id, item_id, vendor_sku, cost_price, product_url, last_quoted_at, created_by, updated_by)
@@ -122,34 +109,118 @@ FROM ins
 JOIN vendors v ON v.id = ins.vendor_id;
 
 -- name: items.search_catalog
--- Name layer of search-advanced. $4 is the isActive filter; NULL keeps
--- active and inactive items alike.
--- $1=query, $2=min score, $3=limit, $4=is_active
+-- Name layer, NULL $4 keeps all items.
 SELECT * FROM fn_search_items($1, $2, $3, $4::boolean);
 
 -- name: items.active_flags_by_ids
--- Advanced-search enrichment: real is_active plus catalog identity per merged
--- hit. The vendor-offer and request-history layers carry no item name, so we
--- backfill name/impa/unit for hits those layers produced. Every hit takes
--- its image key from here, so search results show the same thumbnails.
--- $1=item ids
+-- Backfills identity and image for merged hits.
 SELECT id, is_active, name, impa_code, default_unit_id, image_object_key
 FROM items
 WHERE id = ANY($1);
 
--- name: items.match_request_batch
--- Best match per import row in one statement. Called row by row the import
--- spent about 110 ms per line; laterally over an array the planner answers
--- each call from bitmap scans on the trigram indexes (see migration 00055).
--- idx is the 1-based position in $1.
-SELECT b.ord AS idx, m.item_id, m.confidence, m.source
-FROM unnest($1::text[]) WITH ORDINALITY AS b(req_text, ord)
-CROSS JOIN LATERAL fn_match_request(b.req_text, 1) m;
+-- name: items.match_history
+-- Past offer for the same request text.
+WITH req AS (
+    SELECT b.ord, b.code,
+           UPPER(BTRIM(REGEXP_REPLACE(b.req_text, '\s+', ' ', 'g'), ' .,:')) AS k
+    FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS b(req_text, code, ord)
+    WHERE BTRIM(b.req_text) <> ''
+),
+hist AS (
+    SELECT UPPER(BTRIM(REGEXP_REPLACE(qi.requested_name, '\s+', ' ', 'g'), ' .,:')) AS k,
+           qi.requested_impa, qi.offered_item_id AS item_id, i.impa_code AS item_impa, qi.vendor_product_id,
+           qi.id, q.company_client_id, q.status, q.updated_at
+    FROM quotation_items qi
+    JOIN quotations q ON q.id = qi.quotation_id
+    JOIN items i ON i.id = qi.offered_item_id AND i.is_active = TRUE
+    WHERE qi.item_type = 'product'
+      AND qi.is_available = TRUE
+      AND qi.requested_name IS NOT NULL
+      AND (q.status <> 'draft' OR qi.vendor_product_id IS NOT NULL)
+)
+SELECT DISTINCT ON (r.ord) r.ord AS idx, h.item_id
+FROM req r
+JOIN hist h ON h.k = r.k
+ AND (r.code = '' OR h.requested_impa IS NULL OR h.requested_impa = r.code)
+ -- Exact code holder beats a past offer.
+ AND (r.code = '' OR h.item_impa = r.code
+      OR (h.item_impa IS NULL AND NOT EXISTS (
+          SELECT 1 FROM items x WHERE x.impa_code = r.code AND x.is_active = TRUE)))
+ORDER BY r.ord,
+         (h.company_client_id IS NOT DISTINCT FROM $3::bigint) DESC,
+         (h.status = 'accepted') DESC,
+         (h.status <> 'draft') DESC,
+         (h.vendor_product_id IS NOT NULL) DESC,
+         h.updated_at DESC, h.id DESC;
+
+-- name: items.match_history_near
+-- Near request text, this client only.
+WITH req AS (
+    SELECT b.ord, b.code, b.nums,
+           UPPER(BTRIM(REGEXP_REPLACE(b.req_text, '\s+', ' ', 'g'), ' .,:')) AS k
+    FROM unnest($1::text[], $2::text[], $4::text[]) WITH ORDINALITY AS b(req_text, code, nums, ord)
+    WHERE BTRIM(b.req_text) <> ''
+),
+hist AS (
+    SELECT UPPER(BTRIM(REGEXP_REPLACE(qi.requested_name, '\s+', ' ', 'g'), ' .,:')) AS k,
+           COALESCE((SELECT string_agg(DISTINCT m[1], ' ' ORDER BY m[1])
+                     FROM regexp_matches(qi.requested_name, '([0-9]{2,})', 'g') AS m), '') AS nums,
+           qi.requested_impa, qi.offered_item_id AS item_id, i.impa_code AS item_impa, qi.vendor_product_id,
+           qi.id, q.status, q.updated_at
+    FROM quotation_items qi
+    JOIN quotations q ON q.id = qi.quotation_id
+    JOIN items i ON i.id = qi.offered_item_id AND i.is_active = TRUE
+    WHERE q.company_client_id = $3::bigint
+      AND qi.item_type = 'product'
+      AND qi.is_available = TRUE
+      AND qi.requested_name IS NOT NULL
+      AND (q.status <> 'draft' OR qi.vendor_product_id IS NOT NULL)
+)
+SELECT DISTINCT ON (r.ord) r.ord AS idx, h.item_id
+FROM req r
+JOIN hist h ON h.nums = r.nums
+ AND (starts_with(h.k, r.k || ' ') OR starts_with(r.k, h.k || ' ') OR similarity(h.k, r.k) >= 0.85)
+ AND (r.code = '' OR h.requested_impa IS NULL OR h.requested_impa = r.code)
+ -- Exact code holder beats a past offer.
+ AND (r.code = '' OR h.item_impa = r.code
+      OR (h.item_impa IS NULL AND NOT EXISTS (
+          SELECT 1 FROM items x WHERE x.impa_code = r.code AND x.is_active = TRUE)))
+ORDER BY r.ord,
+         (h.status = 'accepted') DESC,
+         similarity(h.k, r.k) DESC,
+         (h.status <> 'draft') DESC,
+         (h.vendor_product_id IS NOT NULL) DESC,
+         h.updated_at DESC, h.id DESC;
+
+-- name: items.match_candidates
+-- Name candidates for the Go number check.
+SELECT b.ord AS idx, c.item_id, c.item_name, c.confidence, c.source,
+       EXISTS (
+           SELECT 1 FROM vendor_products vp
+           JOIN vendors v ON v.id = vp.vendor_id AND v.is_active = TRUE
+           WHERE vp.item_id = c.item_id AND vp.is_active = TRUE
+       ) AS has_vendor
+FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS b(req_text, nums, lead, ord)
+CROSS JOIN LATERAL (
+    SELECT m.item_id, m.item_name::text AS item_name, m.confidence, m.source
+    FROM fn_match_request(b.req_text, 10) m
+    UNION ALL
+    (SELECT i.id, i.name::text,
+            GREATEST(word_similarity(b.req_text, i.name), word_similarity(i.name, b.req_text))::real,
+            'CATALOG_NUMBER'
+     FROM items i
+     WHERE b.lead <> ''
+       AND i.is_active = TRUE
+       AND i.name ILIKE '%' || b.lead || '%'
+       AND NOT EXISTS (
+           SELECT 1 FROM unnest(string_to_array(b.nums, ' ')) n
+           WHERE i.name !~ ('(^|[^0-9])' || n || '([^0-9]|$)'))
+     ORDER BY 3 DESC, 1
+     LIMIT 10)
+) c;
 
 -- name: items.split_rows
--- Each import row's code and text as fn_impa_split stores them: the text
--- loses its own code, and a code it marks IMPA fills an empty code. idx is
--- the 1-based position in $1.
+-- Splits each row as fn_impa_split stores it.
 SELECT r.ord AS idx, COALESCE(s.name, '') AS name, COALESCE(s.code, '') AS code
 FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS r(name, code, ord)
 CROSS JOIN LATERAL fn_impa_split(r.name, r.code) s
@@ -171,11 +242,7 @@ WHERE vp.item_id = $1 AND v.is_active = TRUE
 ORDER BY vp.cost_price ASC NULLS LAST;
 
 -- name: items.find_by_impa_bulk
--- Exact active IMPA hit per import row, one statement per chunk.
--- UPPER(impa_code) is the expression uq_items_impa_code_active indexes, so
--- rows stored before normalisation still match. ORDER BY keeps the pick
--- stable should an inactive duplicate ever be reactivated around the index.
--- idx is the 1-based position in $1; a code with no active item has no row.
+-- Exact active IMPA hit per import row.
 SELECT b.ord AS idx, m.id AS item_id
 FROM unnest($1::text[]) WITH ORDINALITY AS b(code, ord)
 CROSS JOIN LATERAL (
@@ -189,9 +256,7 @@ CROSS JOIN LATERAL (
 SELECT is_active FROM vendors WHERE id = $1;
 
 -- name: items.match_with_vendor_by_ids
--- One row per active item in $1, priced by its cheapest active vendor. The
--- LATERAL keeps one link per item, so no item repeats; an inactive or
--- missing id has no row.
+-- Active items priced by cheapest active vendor.
 SELECT
     i.id              AS item_id,
     i.name            AS item_name,
@@ -204,9 +269,7 @@ SELECT
     vp.cost_price::text AS cost_price
 FROM items i
 LEFT JOIN units u ON u.id = i.default_unit_id
--- The vendor filter sits inside the LATERAL: filtering after LIMIT 1 would
--- pick a deactivated vendor's cheaper price and then drop the vendor,
--- leaving the row with no price at all.
+-- Filter vendors before LIMIT, not after.
 LEFT JOIN LATERAL (
     SELECT vp_inner.id, vp_inner.vendor_id, vp_inner.cost_price
     FROM vendor_products vp_inner
@@ -230,9 +293,7 @@ SELECT
 FROM fn_suggest_selling_prices($1, $2);
 
 -- name: items.search_vendor_offers
--- VENDOR_OFFER layer: search by vendor SKU and vendor name.
--- Returns matched item id w/ score 0..1. Powers "find product by vendor offer".
--- $1=query, $2=limit, $3=item is_active, NULL for both
+-- VENDOR_OFFER layer: vendor SKU and name.
 WITH q AS (
     SELECT
         lower(trim($1::text)) AS nq,
@@ -258,9 +319,7 @@ WITH q AS (
     CROSS JOIN q
     WHERE vp.is_active = TRUE
       AND (
-        -- Bare lower(vendor_sku) so idx_vendor_products_sku_trgm stays
-        -- reachable; COALESCE would hide the indexed expression. NULL LIKE
-        -- yields NULL, which WHERE treats as no match, same as '' did.
+        -- Bare column keeps the trigram index usable.
         lower(vp.vendor_sku) LIKE q.pat
         OR lower(v.name) LIKE q.pat
         OR similarity(COALESCE(vp.vendor_sku,''), q.nq) > 0.30
@@ -279,9 +338,7 @@ ORDER BY item_id, score DESC
 LIMIT $2;
 
 -- name: items.search_request_history
--- REQUEST_HISTORY layer: search past klien request texts (item_request_matches).
--- Returns matched item_id from cached confirmed matches.
--- $1=query, $2=limit, $3=item is_active, NULL for both
+-- REQUEST_HISTORY layer: confirmed past request matches.
 WITH q AS (
     SELECT
         lower(trim($1::text)) AS nq,
@@ -303,8 +360,7 @@ JOIN items i ON i.id = irm.matched_item_id AND ($3::boolean IS NULL OR i.is_acti
 CROSS JOIN q
 WHERE irm.matched_item_id IS NOT NULL
   AND (
-    -- Bare request_text keeps idx_item_request_matches_trgm reachable;
-    -- ILIKE and word_similarity are both case-insensitive.
+    -- Bare column keeps the trigram index usable.
     irm.request_text ILIKE q.pat
     OR word_similarity(q.nq, irm.request_text) > 0.30
   )
@@ -312,16 +368,13 @@ ORDER BY score DESC, irm.match_count DESC
 LIMIT $2;
 
 -- name: items.recommend
--- Line defaults per item: vendor, harga beli and harga jual. The rules are
--- in fn_recommend_lines. $1=client id or NULL, $2=item ids.
+-- Line defaults, rules in fn_recommend_lines.
 SELECT item_id, vendor_product_id, vendor_id, vendor_name,
        cost_price::text, selling_price::text
 FROM fn_recommend_lines($1, $2);
 
 -- name: items.recent_quotations
--- The product's newest quotation lines: quotations that reached the client
--- (every status but draft and cancelled), newest quotation first. Lines
--- marked Tidak Ditawarkan were not offered and stay out. $2 = limit.
+-- Newest offered lines past draft, not cancelled.
 SELECT qi.id AS line_id, q.id AS quotation_id, q.quotation_no, q.created_at AS quotation_date, q.status,
        q.company_client_id AS client_id, q.company_client_name AS client_name, q.contact_name,
        v.id AS vendor_id, v.name AS vendor_name,

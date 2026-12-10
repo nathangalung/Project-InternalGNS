@@ -9,16 +9,14 @@ Feature: Quotation edges and access
     Given an authenticated user with id 1
     And the quotation domain is empty
 
-  # The shipping address is the delivery place; the vessel stands in
-  # only when the quotation has none.
+  # The vessel stands in without an address.
   Scenario: The PDF prints the delivery place and the shipping days
     Given a draft quotation for vessel "MV GLOBAL STAR" shipped in 5 days
     When the user downloads the quotation PDF
     Then the PDF prints "DELIVERY PLACE : Tanjung Priok"
     And the PDF prints "DELIVERY TIME : 5 days"
 
-  # PUT replaces the header: a field left out is cleared, so the edit
-  # screen must send vessel and notes back (Q-11).
+  # PUT clears any header field left out.
   Scenario Outline: An edit keeps only the vessel and notes it sends
     Given a draft quotation for vessel "MV GLOBAL STAR" shipped in 5 days
     When the user edits the quotation <sending> vessel and notes
@@ -112,8 +110,7 @@ Feature: Quotation edges and access
       | operational | GET    | /quotations/{id}               | 200  |
       | superadmin  | GET    | /quotations/{id}/requests      | 200  |
 
-  # Tidak Ditawarkan stores harga jual 0, and operational input sets no
-  # selling figure: it marks only a line no head has priced yet.
+  # Input marks only lines no head priced.
   Scenario: Operational input leaves a priced line on offer
     Given an existing draft quotation
     When a "operational_input" user marks the first line Tidak Ditawarkan

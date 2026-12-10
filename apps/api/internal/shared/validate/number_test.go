@@ -8,9 +8,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// Decimal inputs refuse NaN.
-// strconv.ParseFloat takes "NaN" and "Inf" without error, and Postgres sorts
-// NaN above every number, so a plain >= 0 check passes both.
+// Decimal inputs refuse NaN and Inf.
 func TestNonNegativeAndPositive(t *testing.T) {
 	cases := []struct {
 		in          string
@@ -25,7 +23,7 @@ func TestNonNegativeAndPositive(t *testing.T) {
 		{"1e3", true, true},
 		{"-1", false, false},
 		{"-0.01", false, false},
-		// Stored to the sen: 0.004 is 0.00, 0.005 rounds up to 0.01.
+		// 0.004 stores as 0.00, 0.005 as 0.01.
 		{"0.004", true, false},
 		{"0.005", true, true},
 		{"NaN", false, false},

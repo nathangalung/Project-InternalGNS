@@ -1,7 +1,7 @@
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, describe, expect, it } from "vitest"
-import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList } from "./combobox"
+import { Combobox, ComboboxContent, ComboboxItem, ComboboxList } from "./combobox"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,9 +10,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "./dropdown-menu"
-import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip"
 import "@/test/renderHook"
 
 let root: Root | null = null
@@ -60,10 +58,9 @@ describe("ui primitives", () => {
     expect(chosen?.textContent).toBe("kg")
   })
 
-  it("combobox lists matching items under the field input", async () => {
+  it("combobox lists its items", async () => {
     await mount(
       <Combobox items={["Jakarta", "Surabaya"]} defaultOpen>
-        <ComboboxInput aria-label="Kota" />
         <ComboboxContent>
           <ComboboxList>
             {(item: string) => (
@@ -75,7 +72,6 @@ describe("ui primitives", () => {
         </ComboboxContent>
       </Combobox>,
     )
-    expect(slot("combobox-input").className).toContain("bg-dark-200")
     expect(document.querySelectorAll('[data-slot="combobox-item"]')).toHaveLength(2)
   })
 
@@ -93,22 +89,5 @@ describe("ui primitives", () => {
     )
     expect(slot("dropdown-menu-content").className).toContain("w-[162px]")
     expect(document.querySelector('[role="menuitem"]')?.textContent).toBe("Dikirim")
-  })
-
-  it("popover and tooltip render their panels", async () => {
-    await mount(
-      <TooltipProvider>
-        <Popover defaultOpen>
-          <PopoverTrigger>Filter</PopoverTrigger>
-          <PopoverContent>Isi</PopoverContent>
-        </Popover>
-        <Tooltip defaultOpen>
-          <TooltipTrigger>Nilai</TooltipTrigger>
-          <TooltipContent>Rp 1.000</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>,
-    )
-    expect(slot("popover-content").textContent).toBe("Isi")
-    expect(slot("tooltip-content").className).toContain("bg-dark-900")
   })
 })

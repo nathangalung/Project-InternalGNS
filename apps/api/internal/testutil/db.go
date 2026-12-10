@@ -27,11 +27,7 @@ var (
 	sharedPool   *pgxpool.Pool
 )
 
-// DSN returns the test DSN.
-//
-// Only TEST_DATABASE_URL is read. DATABASE_URL points at the dev or
-// production database, and the suites truncate, so a fallback would let a
-// plain `go test` wipe live data.
+// DSN reads only TEST_DATABASE_URL, never DATABASE_URL.
 func DSN() string {
 	return os.Getenv("TEST_DATABASE_URL")
 }
@@ -42,9 +38,6 @@ func isTestDatabaseName(name string) bool {
 }
 
 // Pool builds a singleton pool.
-//
-// An unreachable postgres skips, because not every machine runs one. A bad
-// DSN, a failed migration or a failed seed is a real defect and fails.
 func Pool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	if DSN() == "" {
@@ -57,8 +50,7 @@ func Pool(t testing.TB) *pgxpool.Pool {
 			poolFatalErr = err
 			return
 		}
-		// Match the app pool: pin the business zone so date-derived assertions
-		// do not depend on the server default.
+		// Pin WIB like the app pool.
 		cfg.ConnConfig.RuntimeParams["timezone"] = "Asia/Jakarta"
 		cfg.MaxConns = 8
 		p, err := pgxpool.NewWithConfig(ctx, cfg)

@@ -16,15 +16,12 @@ import (
 // testOrigin is the listed SPA.
 const testOrigin = "http://app.test"
 
-// newHandler wires production cookie rules.
-// The zero Cookies marks every cookie Secure, as production does.
+// newHandler marks every cookie Secure, like production.
 func newHandler(svc *auth.Service) *auth.Handler {
 	return auth.NewHandler(svc, session.Cookies{}, session.NewOrigins([]string{testOrigin}))
 }
 
-// cookieCall posts a guarded auth call.
-// It carries the listed Origin, the CSRF header and, when token is set, the
-// refresh cookie; mutate may strip or alter any of them.
+// cookieCall posts a CSRF-guarded auth call.
 func cookieCall(t *testing.T, srv *httptest.Server, path, token string, mutate func(*http.Request)) *http.Response {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPost, srv.URL+path, nil)
@@ -53,8 +50,7 @@ func refreshCookieOf(t *testing.T, res *http.Response) *http.Cookie {
 	return nil
 }
 
-// assertIssued checks the issued cookie.
-// It returns the token it carries.
+// assertIssued returns the issued cookie's token.
 func assertIssued(t *testing.T, res *http.Response) string {
 	t.Helper()
 	c := refreshCookieOf(t, res)
@@ -90,8 +86,7 @@ func assertNoCookie(t *testing.T, res *http.Response) {
 	assert.Nil(t, refreshCookieOf(t, res), "unexpected %v", res.Header.Values("Set-Cookie"))
 }
 
-// assertTokenNotInBody checks the body.
-// The refresh token travels in the cookie only.
+// assertTokenNotInBody keeps the token cookie-only.
 func assertTokenNotInBody(t *testing.T, body []byte, token string) {
 	t.Helper()
 	require.NotEmpty(t, token)

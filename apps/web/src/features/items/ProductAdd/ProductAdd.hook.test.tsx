@@ -54,7 +54,7 @@ async function focusProduct() {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(unitsApi.list).mockResolvedValue([])
-  // The server filters as the real list does.
+  // Server filters like the real list.
   items.list.mockImplementation(async (params = {}) => {
     const rows = params.isActive ? [ACTIVE] : [ACTIVE, RETIRED]
     return { rows, total: rows.length }
@@ -63,10 +63,7 @@ beforeEach(() => {
 afterEach(unmount)
 
 describe("ProductAdd closed", () => {
-  // The edit pages keep it mounted.
-  //
-  // A closed dialog holds no queries, so a live save's invalidation
-  // refetches nothing behind it.
+  // Closed dialog holds no queries.
   it("loads nothing while closed", async () => {
     await mount(
       <QueryClientProvider client={throwingQueryClient()}>
@@ -188,7 +185,7 @@ describe("ProductAdd saved line", () => {
     expect(saveButton().disabled).toBe(true)
   })
 
-  // The save links the vendor and sets its link at once.
+  // Save links vendor and sets its link.
   it("takes a link for a vendor the product is not linked to yet", async () => {
     items.listVendors.mockResolvedValue([])
     const onSuccess = await openLine(
@@ -222,8 +219,7 @@ describe("ProductAdd saved line", () => {
     )
   })
 
-  // A stored PO line may have no unit.
-  // The role cannot pick one, so harga beli must not wait for it.
+  // Stored PO line may have no unit.
   it("lets a purchase-only role change harga beli on a line with no unit", async () => {
     items.listVendors.mockResolvedValue([link])
     const onSuccess = await openLine(
@@ -325,7 +321,7 @@ describe("ProductAdd taken IMPA code", () => {
     expect(hasButton("Pakai Produk Ini")).toBe(true)
   })
 
-  // Filed documents keep their own copy of the name.
+  // Filed documents keep their own name.
   it.each<[string, boolean, boolean]>([
     ["a catalog writer", true, true],
     ["a role that may not write the catalog", false, false],

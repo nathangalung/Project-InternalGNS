@@ -1,16 +1,20 @@
--- Canonical current body of fn_change_invoice_status (deployed by migration 00103).
-CREATE OR REPLACE FUNCTION public.fn_change_invoice_status(p_invoice_id bigint, p_target text, p_user_id bigint, p_note text DEFAULT NULL::text, p_proof_key text DEFAULT NULL::text)
+-- Canonical current body of fn_change_invoice_status (deployed by migration 00128).
+CREATE OR REPLACE FUNCTION public.fn_change_invoice_status(p_invoice_id bigint, p_target text, p_user_id bigint, p_note text DEFAULT NULL::text, p_proof_key text DEFAULT NULL::text, p_paid_date date DEFAULT NULL::date)
  RETURNS void
  LANGUAGE plpgsql
 AS $function$
 DECLARE
   v_current VARCHAR(20);
   v_po_id   BIGINT;
+  v_inv_day DATE;
+  v_paid_at TIMESTAMPTZ;
+  v_paid    DATE := COALESCE(p_paid_date, CURRENT_DATE);
   v_note    TEXT := NULLIF(btrim(p_note), '');
   v_proof   TEXT := NULLIF(btrim(p_proof_key), '');
   v_allowed BOOLEAN := FALSE;
 BEGIN
-  SELECT status, po_id INTO v_current, v_po_id
+  SELECT status, po_id, invoice_date, paid_at
+    INTO v_current, v_po_id, v_inv_day, v_paid_at
   FROM invoices
   WHERE id = p_invoice_id
   FOR UPDATE;
@@ -30,10 +34,21 @@ BEGIN
       USING ERRCODE = 'P0014';
   END IF;
 
+  IF p_paid_date IS NOT NULL AND p_target <> 'paid' THEN
+    RAISE EXCEPTION 'Tanggal pembayaran hanya diisi saat invoice ditandai Dibayar.'
+      USING ERRCODE = 'P0014', COLUMN = 'paidDate';
+  END IF;
+
   IF v_current = p_target THEN
     -- A proof is stored only by the paid move itself.
     IF p_target = 'paid' AND v_proof IS NOT NULL THEN
       RAISE EXCEPTION 'Invoice sudah ditandai Dibayar. Muat ulang halaman. Bukti pembayaran tidak tersimpan.'
+        USING ERRCODE = 'P0012';
+    END IF;
+    -- A retry with the stored date is a no-op.
+    IF p_target = 'paid' AND p_paid_date IS NOT NULL
+       AND p_paid_date IS DISTINCT FROM v_paid_at::date THEN
+      RAISE EXCEPTION 'Invoice sudah ditandai Dibayar. Muat ulang halaman. Tanggal pembayaran tidak tersimpan.'
         USING ERRCODE = 'P0012';
     END IF;
     RETURN;
@@ -75,9 +90,19 @@ BEGIN
       USING ERRCODE = 'P0014';
   END IF;
 
+  -- Paid on a WIB day, never ahead or before issue.
+  IF p_target = 'paid' AND v_paid > CURRENT_DATE THEN
+    RAISE EXCEPTION 'Tanggal pembayaran tidak boleh setelah hari ini.'
+      USING ERRCODE = 'P0014', COLUMN = 'paidDate';
+  END IF;
+  IF p_target = 'paid' AND v_paid < v_inv_day THEN
+    RAISE EXCEPTION 'Tanggal pembayaran tidak boleh sebelum tanggal invoice.'
+      USING ERRCODE = 'P0014', COLUMN = 'paidDate';
+  END IF;
+
   UPDATE invoices
   SET status            = p_target,
-      paid_at           = CASE WHEN p_target = 'paid' THEN NOW() ELSE paid_at END,
+      paid_at           = CASE WHEN p_target = 'paid' THEN v_paid::timestamp AT TIME ZONE 'Asia/Jakarta' ELSE paid_at END,
       payment_proof_key = CASE WHEN p_target = 'paid' THEN v_proof ELSE payment_proof_key END,
       updated_by        = p_user_id
   WHERE id = p_invoice_id;

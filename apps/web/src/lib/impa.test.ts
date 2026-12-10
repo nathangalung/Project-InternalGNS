@@ -5,7 +5,7 @@ type ImpaCase = { input: string; code: string; valid: boolean; note?: string }
 
 type ImpaTable = { message: string; cases: ImpaCase[] }
 
-// The API's IMPA table, read by glob as validation.test.ts reads its own.
+// The API's IMPA table, read by glob.
 const tables = import.meta.glob<ImpaTable>(
   "../../../api/internal/shared/validate/testdata/impa_rules.json",
   { eager: true, import: "default" },

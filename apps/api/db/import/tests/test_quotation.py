@@ -101,7 +101,7 @@ def test_normalize_line_amount_wins_over_qty_times_price() -> None:
 
 
 def test_normalize_line_amount_and_cost_amount_correct_the_qty() -> None:
-    # Q-528 row 19: 3 requested, 1 available; both amounts are for one unit.
+    # Q-528 row 19: amounts are per unit.
     ln = normalize_line(
         _line(qty=3.0, sell=5400000.0, sell_amount=5400000.0, cost=3000000.0,
               cost_amount=3000000.0),
@@ -434,7 +434,7 @@ def test_build_workbook_binds_a_revision_sheet_to_its_data_sheet(tmp_path: Path)
 
 
 def test_build_workbook_drops_a_stale_revision_sheet(tmp_path: Path) -> None:
-    # Q-655: "Print revisi" still holds Q-502's lines under Q-655's header.
+    # Q-655: "Print revisi" holds Q-502's lines.
     path = _with_revision_sheet(tmp_path, "Plasma Cutting CALDWELL CUT 100GE", "Headlamp LED")
     (data,) = build_workbook(path, tmp_path)[0]
     (excluded,) = data["excluded_sheets"]
@@ -568,7 +568,7 @@ def test_apply_print_line_set_matches_repeated_text_once_each() -> None:
 
 
 def test_apply_print_line_set_keeps_a_price_list_with_a_zero_total() -> None:
-    # Q-965127: option prices with no amounts, so PRINT totals Rp 0.
+    # Q-965127: option prices, so totals Rp 0.
     lines = [_rec_line("Compressor A", 1500000.0), _rec_line("Compressor B", 1400000.0)]
     pr = PrintInfo(
         totals=PrintTotals(gross=0.0),

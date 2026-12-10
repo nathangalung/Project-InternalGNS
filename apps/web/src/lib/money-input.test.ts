@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { moneyFromStored, moneyShown, moneyTyped } from "./money-input"
 
 describe("money input", () => {
-  // Typed or pasted text, the value kept, what the input shows.
+  // Typed text, value kept, what shows.
   it.each([
     ["200.000", "200000", "200.000"],
     ["200.000,50", "200000.50", "200.000,50"],
@@ -24,7 +24,7 @@ describe("money input", () => {
     expect(moneyShown(canonical)).toBe(shown)
   })
 
-  // A typed value survives a round trip through the input.
+  // Typed value survives a round trip.
   it.each(["200.000", "200.000,50", "12,", "0,5"])("keeps %s while typing", (shown) => {
     expect(moneyShown(moneyTyped(shown))).toBe(shown)
   })

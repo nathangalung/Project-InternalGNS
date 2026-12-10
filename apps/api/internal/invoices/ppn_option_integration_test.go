@@ -15,10 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Without PPN all the way through.
-// A quotation made without PPN carries no tax base and no PPN, its grand
-// total is the subtotal, and the PO and the invoice it makes follow it.
-// Switching PPN back on in the header prices the 12% again.
+// Without PPN flows from quotation to invoice.
 func TestPPNOption_FollowsQuotationToInvoice(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -42,7 +39,7 @@ func TestPPNOption_FollowsQuotationToInvoice(t *testing.T) {
 	assert.False(t, d.PPNEnabled)
 	assert.Equal(t, "0.00", d.PpnAmount)
 	assert.Equal(t, "0.00", d.DppNilaiLain)
-	// 2 x 100.000 less 10%, plus the shipping charge
+	// 2 x 100.000 less 10%, plus shipping
 	assert.Equal(t, "230000.00", d.GrandTotal)
 
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "sent", nil, seedUserID))
@@ -56,8 +53,8 @@ func TestPPNOption_FollowsQuotationToInvoice(t *testing.T) {
 
 	attachPOFile(ctx, t, porepo, po.ID)
 	testutil.EnterPONumber(t, ctx, tx, po.ID)
-	require.NoError(t, porepo.ChangeStatus(ctx, po.ID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, porepo.ChangeStatus(ctx, po.ID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, porepo.Transition(ctx, po.ID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, porepo.Transition(ctx, po.ID, purchaseorders.StatusDelivered, "", seedUserID))
 
 	irepo := invoices.NewRepo(tx, store)
 	inv, err := irepo.GetDetailByQuotation(ctx, qid)

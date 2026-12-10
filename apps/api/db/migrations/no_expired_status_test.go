@@ -27,8 +27,6 @@ func downSQL(t *testing.T, name string) string {
 }
 
 // Expired quotations become sent.
-// Down restores the status and the job; Up then moves an expired row back
-// to sent without a row_version bump and drops its system history row.
 func TestMigration00100_ExpiredBecomesSent(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, err := tx.Exec(ctx, downSQL(t, noExpiredMigration))

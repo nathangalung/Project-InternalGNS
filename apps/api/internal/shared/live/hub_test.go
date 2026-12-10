@@ -59,9 +59,7 @@ func TestHub_UnsubscribeCloses(t *testing.T) {
 	h.Publish(live.Event{QuotationID: 1, Kind: "line"})
 }
 
-// A slow viewer never blocks.
-// Events only tell a page to reload, so one pending event is enough; the
-// rest are dropped instead of stalling the publisher.
+// A slow viewer never blocks the publisher.
 func TestHub_SlowSubscriberDoesNotBlock(t *testing.T) {
 	h := live.NewHub()
 	ch, stop := h.Subscribe(1)

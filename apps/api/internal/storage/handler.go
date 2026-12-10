@@ -18,17 +18,14 @@ import (
 // maxUploadBytes caps one upload.
 const maxUploadBytes = 25 << 20 // 25 MB
 
-// objectStore narrows Client for proxying.
-// Named so the proxy's refusal rules can be tested without a live MinIO.
+// objectStore lets refusal rules test without MinIO.
 type objectStore interface {
 	PutObject(ctx context.Context, bucket, objectKey string, r io.Reader, size int64, contentType string) error
 	GetObject(ctx context.Context, bucket, objectKey string) (io.ReadCloser, string, int64, error)
 	ObjectExists(ctx context.Context, bucket, objectKey string) (bool, error)
 }
 
-// Handler proxies asset bytes.
-// The bytes pass through the (authenticated) API so MinIO can stay on the
-// internal network with no public host.
+// Handler proxies bytes so MinIO stays internal.
 type Handler struct {
 	store objectStore
 }
@@ -40,11 +37,6 @@ func NewHandler(c *Client) *Handler {
 	return &Handler{store: c}
 }
 
-// newHandlerWithStore wraps a fake store.
-func newHandlerWithStore(s objectStore) *Handler {
-	return &Handler{store: s}
-}
-
 func allowedBucket(b string) bool {
 	for _, x := range AllBuckets {
 		if x == b {
@@ -54,10 +46,7 @@ func allowedBucket(b string) bool {
 	return false
 }
 
-// safeKey rejects unsafe keys.
-// That means empty, absolute, or traversal keys. The ".." check is per
-// segment, not a substring match, so legitimate filenames containing
-// consecutive dots (e.g. "report..final.pdf") are still accepted.
+// safeKey rejects empty, absolute or traversal keys.
 func safeKey(k string) bool {
 	if k == "" || strings.HasPrefix(k, "/") {
 		return false
@@ -71,7 +60,6 @@ func safeKey(k string) bool {
 }
 
 // Put streams bodies into MinIO.
-// PUT /storage/object?bucket=&key=
 func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	bucket := r.URL.Query().Get("bucket")
 	key := r.URL.Query().Get("key")
@@ -79,8 +67,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.BadRequest("invalid bucket or key"))
 		return
 	}
-	// Enforce the per-bucket extension allowlist so the proxy cannot be used
-	// to plant arbitrary content types (the presign path already does this).
+	// Enforce the per-bucket extension allowlist.
 	if err := ValidateAssetFileName(bucket, key); err != nil {
 		httperr.Render(w, httperr.BadRequest("file type not allowed"))
 		return
@@ -93,8 +80,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 {
 		limit = maxUploadBytes
 	}
-	// An unknown length makes minio-go buffer a whole ~512 MiB part, so a
-	// few chunked uploads could exhaust memory; the browser always sends one.
+	// Unknown length would buffer 512 MiB parts.
 	if r.ContentLength < 0 {
 		httperr.Render(w, httperr.Error{
 			Type: "about:blank", Title: "Length Required", Status: http.StatusLengthRequired,
@@ -102,14 +88,12 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// A declared length past the cap is refused before any byte is read.
+	// Over-cap declared length is refused before reading.
 	if r.ContentLength > limit {
 		renderTooLarge(w, limit)
 		return
 	}
-	// The key comes from the client, so a PUT is a create, never a replace:
-	// otherwise any role holding the bucket could overwrite another record's
-	// stored document with its own bytes.
+	// PUT only creates, never replaces an object.
 	exists, err := h.store.ObjectExists(r.Context(), bucket, key)
 	if err != nil {
 		renderStoreErr(r.Context(), w, "stat", bucket, key, err, "upload failed")
@@ -119,8 +103,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Conflict("object already exists"))
 		return
 	}
-	// The length is now known and within the cap, and net/http stops the
-	// body at the declared length, so no read can pass the cap.
+	// net/http stops the body at declared length.
 	if err := h.store.PutObject(r.Context(), bucket, key, r.Body, r.ContentLength, r.Header.Get("Content-Type")); err != nil {
 		renderStoreErr(r.Context(), w, "put", bucket, key, err, "upload failed")
 		return
@@ -129,7 +112,6 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 }
 
 // Get streams an object back.
-// GET /storage/object?bucket=&key=
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	bucket := r.URL.Query().Get("bucket")
 	key := r.URL.Query().Get("key")
@@ -151,10 +133,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rc.Close()
-	// Derive the type from the allow-listed extension, not the stored (and
-	// therefore attacker-influenced) content type, and force a download so a
-	// document can never execute as HTML on the API origin. Images embedded
-	// via <img> still render; only direct navigation is neutralized.
+	// Type from extension, forced download, never HTML.
 	ct := mime.TypeByExtension(strings.ToLower(path.Ext(key)))
 	if ct == "" {
 		ct = "application/octet-stream"
@@ -174,9 +153,7 @@ func renderTooLarge(w http.ResponseWriter, limit int64) {
 		fmt.Sprintf("Ukuran berkas melebihi batas %d MB. Pilih berkas yang lebih kecil.", limit>>20)))
 }
 
-// renderStoreErr logs the cause.
-// The body stays generic; the log line names the operation and object under
-// the request context, so request_id joins it to its access-log line.
+// renderStoreErr logs the cause, body stays generic.
 func renderStoreErr(ctx context.Context, w http.ResponseWriter, op, bucket, key string, err error, detail string) {
 	if httperr.RenderCanceled(ctx, w, err) {
 		return

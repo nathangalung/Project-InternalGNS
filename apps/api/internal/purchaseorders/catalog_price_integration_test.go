@@ -14,8 +14,6 @@ import (
 )
 
 // A changed harga beli updates the catalog.
-// The vendor link takes the price and its quote date moves; saving the PO
-// again with the same price leaves the catalog alone.
 func TestHandler_UpdateItems_SyncsCatalogPrice(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := acceptedQuotationWithPO(t, tx)

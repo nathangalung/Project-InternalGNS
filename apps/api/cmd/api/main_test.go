@@ -20,10 +20,7 @@ import (
 // Marks the child API process.
 const childEnv = "GNS_API_SMOKE_CHILD"
 
-// TestMain runs main as child.
-// The smoke re-executes this test binary with childEnv set, so main runs
-// exactly as the container runs it: flags, config from the environment,
-// signals and exit codes.
+// TestMain runs main as a child.
 func TestMain(m *testing.M) {
 	if os.Getenv(childEnv) == "1" {
 		main()
@@ -58,8 +55,7 @@ func (e bootEnv) list() []string {
 	}
 }
 
-// child builds one binary run.
-// It runs in an empty directory so a developer's .env cannot leak in.
+// child runs in an empty directory.
 func child(t *testing.T, env bootEnv, out *bytes.Buffer, args ...string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], args...)
@@ -114,7 +110,6 @@ func freeAddr(t *testing.T) string {
 }
 
 // newEnv prepares a test boot.
-// The superadmin the boot seeds is deleted afterwards.
 func newEnv(t *testing.T) bootEnv {
 	t.Helper()
 	pool := testutil.Pool(t)
@@ -167,8 +162,6 @@ func TestBoot_Bootstrap(t *testing.T) {
 }
 
 // Server boots, serves, then drains.
-// The container healthcheck runs the same binary with -healthcheck, so it
-// has to agree with the server while it is up and after it is gone.
 func TestBoot_ServeAndShutdown(t *testing.T) {
 	env := newEnv(t)
 	var out bytes.Buffer

@@ -1,12 +1,7 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
 
-// Modal shell guarantees.
-//
-// The shared Modal on the Base UI dialog, driven by keyboard and pointer in
-// a real browser: focus trap both ways, Escape, backdrop click, focus return
-// to the opener, and the scroll lock on <main>. Stacking is covered by
-// Modal.hook.test.tsx, since no screen opens two modals at once.
+// Modal focus, Escape, backdrop and scroll lock.
 
 async function openFilter(page: Page, by: "keyboard" | "mouse") {
   await page.goto("/clients")
@@ -45,7 +40,7 @@ test("keyboard focus stays inside the modal in both directions", async ({ page }
 
 test("Escape closes the modal, unlocks main and returns focus", async ({ page }) => {
   const { opener, dialog } = await openFilter(page, "keyboard")
-  // aria-hidden while the modal is open, so not by role
+  // aria-hidden while open, so not by role.
   const main = page.locator("main")
   await expect(main).toHaveCSS("overflow-y", "hidden")
   await page.keyboard.press("Escape")

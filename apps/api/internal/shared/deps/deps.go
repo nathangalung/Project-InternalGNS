@@ -12,8 +12,6 @@ import (
 )
 
 // PdfSettings carries hardcoded PDF defaults.
-// SignerName signs invoices by hand; QuotationSignerName prints under the
-// scanned signature on quotations.
 type PdfSettings struct {
 	SignerName          string
 	QuotationSignerName string
@@ -32,22 +30,17 @@ type CoretaxSettings struct {
 // Deps holds shared application dependencies.
 type Deps struct {
 	// Pool serves reads.
-	// Tx opens a transaction for multi-write handlers.
 	Pool          db.Executor
-	Tx            db.TxBeginner
 	Queries       queries.Store
 	TemplatesRoot string
 	Pdf           PdfSettings
 	Coretax       CoretaxSettings
 	Storage       *storage.Client
-	// Objects stats uploads before attach.
-	// Nil when storage is not configured, never a nil client.
+	// Objects stats uploads, nil without storage.
 	Objects ObjectStore
-	// Cookies issues the refresh cookie.
-	// Handlers that end the caller's own session expire it.
+	// Cookies issues and expires the refresh cookie.
 	Cookies session.Cookies
-	// Live fans out quotation changes.
-	// Nil when live updates are off; the stream route then answers 503.
+	// Live fans out changes, nil means 503.
 	Live *live.Hub
 }
 

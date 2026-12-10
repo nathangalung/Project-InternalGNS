@@ -62,9 +62,7 @@ function writeFilters(f: QuotationListFilters): QuotationFilterSearch {
 // No filter applied.
 export const QUOTATION_FILTERS = readFilters({})
 
-// Search, filters, page and sort.
-//
-// Statuses go by key, so the URL carries no Indonesian label.
+// Statuses go by key, not label.
 export const quotationListSchema: ListSchema<
   QuotationListFilters,
   SortableRowKey,

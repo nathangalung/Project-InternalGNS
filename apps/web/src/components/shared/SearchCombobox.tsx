@@ -24,25 +24,19 @@ type SearchComboboxProps<T> = {
   readOnly?: boolean
   // Icon inside the field, absolutely placed
   leading?: ReactNode
-  // Clear button label; omit for none
+  // Clear button label, omit for none
   clearLabel?: string
   panelClassName?: string
   // No-match content
   empty: ReactNode
   // Loading content, announced politely
   status?: ReactNode
-  // List open state, when the caller owns it
+  // Open state, when caller owns it
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }
 
-// Search picker on Base UI.
-//
-// The field the unit, country and vendor pickers share: the value is one of
-// the listed items, typing drops it and searches again, and the list opens
-// only while there is a query, as the hand-built panels did. The caller owns
-// the filtering (a server search passes its hits), so Base UI's own filter is
-// off. A typed query survives a blur without a pick instead of being wiped.
+// Caller filters, Base UI filter is off.
 export default function SearchCombobox<T>({
   items,
   value,
@@ -95,7 +89,7 @@ export default function SearchCombobox<T>({
         setOpen(true)
       }}
       onValueChange={(item, details) => {
-        // Escape on a closed list clears; keep the pick and let the modal close.
+        // Keep pick, let Escape close modal.
         if (details.reason === "escape-key") {
           details.cancel()
           details.allowPropagation()

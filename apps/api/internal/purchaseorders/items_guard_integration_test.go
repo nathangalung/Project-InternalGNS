@@ -14,8 +14,6 @@ import (
 )
 
 // Edits keep a priced product.
-// An edit that empties or unprices the product lines would deliver into a
-// Rp 0 invoice, so fn_update_po_items refuses it as the quotation does.
 func TestHandler_UpdateItems_RequiresPricedProduct(t *testing.T) {
 	addr := "Jl. Pelabuhan Raya No. 12"
 	cost := "50000"
@@ -43,7 +41,7 @@ func TestHandler_UpdateItems_RequiresPricedProduct(t *testing.T) {
 			detail: "PO harus memiliki minimal satu baris produk.",
 		},
 		{name: "blank price", req: priced(""), detail: "Semua baris produk harus memiliki harga jual."},
-		// A zero or negative price stops at the handler; see RefusesBadNumbers.
+		// Bad prices stop at the handler.
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,8 +60,6 @@ func TestHandler_UpdateItems_RequiresPricedProduct(t *testing.T) {
 }
 
 // Work needs a priced product.
-// Lines that reached the table another way still cannot start work or be
-// delivered, so no Rp 0 invoice is issued.
 func TestRepo_ChangeStatus_RequiresPricedProduct(t *testing.T) {
 	const msg = "PO harus memiliki minimal satu baris produk dan setiap baris produk harus memiliki harga jual. Lengkapi melalui Ubah PO."
 	lines := []struct {
@@ -87,7 +83,7 @@ func TestRepo_ChangeStatus_RequiresPricedProduct(t *testing.T) {
 				_, err := tx.Exec(ctx, line.sql, poID)
 				require.NoError(t, err)
 
-				err = purchaseorders.NewRepo(tx, testutil.Store(t)).ChangeStatus(ctx, poID, mv.to, seedUserID)
+				err = purchaseorders.NewRepo(tx, testutil.Store(t)).Transition(ctx, poID, mv.to, "", seedUserID)
 				require.ErrorIs(t, err, purchaseorders.ErrInvalidTransition)
 				assert.Equal(t, msg, err.Error())
 			})
@@ -96,8 +92,6 @@ func TestRepo_ChangeStatus_RequiresPricedProduct(t *testing.T) {
 }
 
 // Work needs a nonzero quantity.
-// One qty 0 line is allowed, but when every product line is 0 the PO
-// would deliver into a Rp 0 invoice.
 func TestRepo_ChangeStatus_RequiresQuantity(t *testing.T) {
 	const msg = "Jumlah semua baris produk masih 0. Isi jumlah minimal satu baris produk melalui Ubah PO."
 	moves := []struct {
@@ -113,7 +107,7 @@ func TestRepo_ChangeStatus_RequiresQuantity(t *testing.T) {
 			_, err := tx.Exec(ctx, `UPDATE purchase_order_items SET qty = 0 WHERE po_id = $1 AND item_type = 'product'`, poID)
 			require.NoError(t, err)
 
-			err = purchaseorders.NewRepo(tx, testutil.Store(t)).ChangeStatus(ctx, poID, mv.to, seedUserID)
+			err = purchaseorders.NewRepo(tx, testutil.Store(t)).Transition(ctx, poID, mv.to, "", seedUserID)
 			require.ErrorIs(t, err, purchaseorders.ErrInvalidTransition)
 			assert.Equal(t, msg, err.Error())
 		})
@@ -123,14 +117,14 @@ func TestRepo_ChangeStatus_RequiresQuantity(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
 		_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
 		repo := purchaseorders.NewRepo(tx, testutil.Store(t))
-		req := itemsWith(purchaseorders.UpdateItemsLine{ShipDestination: strPtr("Kapal Uji")})
+		req := itemsWith(sourced(purchaseorders.UpdateItemsLine{ShipDestination: strPtr("Kapal Uji")}, "500"))
 		zero := req.Items[0]
 		zero.Qty = "0"
 		req.Items = append(req.Items, zero)
-		_, err := repo.UpdateItems(ctx, poID, req, seedUserID, nil)
+		_, err := repo.UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, repo, poID))
 		require.NoError(t, err)
 
-		require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+		require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
 		var qty, subtotal string
 		require.NoError(t, tx.QueryRow(ctx, `
 			SELECT ii.qty::text, (ii.qty * ii.unit_price)::text
@@ -140,4 +134,32 @@ func TestRepo_ChangeStatus_RequiresQuantity(t *testing.T) {
 		assert.Equal(t, "0.00", qty)
 		assert.Equal(t, "0.0000", subtotal)
 	})
+}
+
+// The backstop wants every line sourced.
+func TestRepo_ChangeStatus_RequiresVendorAndCost(t *testing.T) {
+	const msg = "Setiap baris produk harus memiliki vendor dan harga beli. Lengkapi melalui Ubah PO."
+	spoils := map[string]string{
+		"no vendor":     `UPDATE purchase_order_items SET vendor_product_id = NULL WHERE po_id = $1 AND item_type = 'product'`,
+		"no harga beli": `UPDATE purchase_order_items SET cost_price = NULL WHERE po_id = $1 AND item_type = 'product'`,
+		"harga beli 0":  `UPDATE purchase_order_items SET cost_price = 0 WHERE po_id = $1 AND item_type = 'product'`,
+	}
+	for name, spoil := range spoils {
+		for _, from := range []purchaseorders.Status{purchaseorders.StatusUploaded, purchaseorders.StatusOnProgress} {
+			t.Run(name+" from "+string(from), func(t *testing.T) {
+				ctx, tx := testutil.BeginTx(t)
+				_, poID := poAt(t, tx, from)
+				_, err := tx.Exec(ctx, spoil, poID)
+				require.NoError(t, err)
+
+				to := purchaseorders.StatusOnProgress
+				if from == purchaseorders.StatusOnProgress {
+					to = purchaseorders.StatusDelivered
+				}
+				err = purchaseorders.NewRepo(tx, testutil.Store(t)).Transition(ctx, poID, to, "", seedUserID)
+				require.ErrorIs(t, err, purchaseorders.ErrInvalidTransition)
+				assert.Equal(t, msg, err.Error())
+			})
+		}
+	}
 }

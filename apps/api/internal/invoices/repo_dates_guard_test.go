@@ -12,8 +12,6 @@ import (
 )
 
 // Filed invoices keep their dates.
-// Moving them would move booked revenue and the date already reported to
-// Coretax.
 func TestRepo_UpdateDates_RejectsFiledInvoice(t *testing.T) {
 	cases := []struct {
 		name string
@@ -56,8 +54,7 @@ func TestRepo_UpdateDates_RejectsFiledInvoice(t *testing.T) {
 	}
 }
 
-// Due never precedes invoice (INV-9).
-// A refusal names the first reason in order: filed, misordered, stale.
+// Due never precedes invoice date (INV-9).
 func TestRepo_UpdateDates_DateOrder(t *testing.T) {
 	stale := int32(999)
 	cases := []struct {

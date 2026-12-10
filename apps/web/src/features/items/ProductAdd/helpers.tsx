@@ -1,9 +1,6 @@
 import { ui } from "@/lib/ui"
 
-export { CheckIcon as CheckmarkIcon } from "@/components/document/icons"
-
 // Request and offer fields.
-// The code is its own field; the offer's is the picked product's.
 export type ProductAddFormData = {
   requestedKodeImpa: string
   requestedNama: string
@@ -37,7 +34,7 @@ export type ProductAddInitialData = {
   requestedItemId?: number
   vendorId?: number
   vendorProductId?: number
-  // Link Produk typed for this line, not saved yet
+  // Typed Link Produk, not saved yet
   productUrl?: string
 }
 
@@ -64,7 +61,20 @@ export type CatalogItem = {
 
 export type NewVendorForm = {
   nama: string
+  narahubung: string
+  telepon: string
+  email: string
+  link: string
   harga: string
+}
+
+export const EMPTY_VENDOR_FORM: NewVendorForm = {
+  nama: "",
+  narahubung: "",
+  telepon: "",
+  email: "",
+  link: "",
+  harga: "",
 }
 
 export type DropdownKey = "product" | "productRequest" | "vendor"

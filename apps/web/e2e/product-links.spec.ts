@@ -2,12 +2,7 @@ import type { Page } from "@playwright/test"
 import type { SalesSeed, SeedItem } from "./support/sales"
 import { expect, test } from "./support/seed"
 
-// Product links on every document.
-//
-// Every document's product table links a catalog line to its product page.
-// A free-text line names no catalog item, so it stays plain text. Only an
-// offered line reaches the PO and the invoice, so a quotation that goes on
-// marks its free-text request Tidak Ditawarkan.
+// Catalog lines link, free text stays plain.
 
 type Seeded = { item: SeedItem; freeText: string; quotationId: number }
 
@@ -27,8 +22,7 @@ async function mixedQuotation(seed: SalesSeed, freeTextOffered = true): Promise<
   return { item, freeText, quotationId: q.id }
 }
 
-// Catalog link, then follow.
-// freeTextShown says whether the free-text line is on this document.
+// freeTextShown: free-text line on this document.
 async function expectProductLinks(
   page: Page,
   { item, freeText }: Seeded,
@@ -36,7 +30,7 @@ async function expectProductLinks(
 ): Promise<void> {
   const table = page.getByRole("heading", { name: "Detail Produk" }).locator("xpath=..")
   if (freeTextShown) {
-    // A free-text line offers what was asked, so both columns name it.
+    // Free-text line names both columns.
     await expect(table.getByRole("cell", { name: freeText })).toHaveCount(2)
   } else {
     await expect(table.getByText(freeText)).toHaveCount(0)

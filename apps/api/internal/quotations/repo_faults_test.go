@@ -13,8 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// badScanExec corrupts one query.
-// The rows arrive, but no field matches, so the scan fails.
+// badScanExec corrupts one query's scan.
 type badScanExec struct {
 	inner quotations.Executor
 	at    int
@@ -50,7 +49,6 @@ func TestRepo_QueryFailuresPropagate(t *testing.T) {
 		{"list revisions", func() error { _, err := r.ListRevisions(ctx, 1); return err }},
 		{"revise", func() error { _, err := r.Revise(ctx, 1, nil, 1); return err }},
 		{"list requests", func() error { _, err := r.ListItemRequests(ctx, 1); return err }},
-		{"get request", func() error { _, err := r.GetItemRequest(ctx, 1); return err }},
 		{"create request", func() error {
 			_, err := r.CreateItemRequest(ctx, 1, quotations.ItemRequestCreate{LineNo: 1, RequestText: "X"}, 1)
 			return err
@@ -72,28 +70,14 @@ func TestRepo_QueryFailuresPropagate(t *testing.T) {
 func TestRepo_SecondQueryFailures(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
-	id, err := quotations.NewRepo(tx, store).Create(ctx, sampleCreate(), seedUserID)
+	_, err := quotations.NewRepo(tx, store).Create(ctx, sampleCreate(), seedUserID)
 	require.NoError(t, err)
-	failSecond := func() *quotations.Repo {
-		return quotations.NewRepo(&testutil.CountingExec{Inner: tx, FailAfter: 1}, store)
-	}
-
-	t.Run("list data after count", func(t *testing.T) {
-		_, err := failSecond().List(ctx, quotations.ListFilter{Limit: 10})
-		assert.ErrorIs(t, err, testutil.ErrFake)
-	})
-	t.Run("row version after legacy update", func(t *testing.T) {
-		_, err := failSecond().Update(ctx, id, quotations.UpdateRequest{
-			DiscountPct: "0", Items: sampleCreate().Items,
-		}, seedUserID, nil)
-		assert.ErrorIs(t, err, testutil.ErrFake)
-	})
+	_, err = quotations.NewRepo(&testutil.CountingExec{Inner: tx, FailAfter: 1}, store).
+		List(ctx, quotations.ListFilter{Limit: 10})
+	assert.ErrorIs(t, err, testutil.ErrFake)
 }
 
-// Late detail reads surface.
-// The edit claims and the contact's channels are read after the header,
-// lines and history; a failure there fails the detail instead of serving it
-// without them. The fifth read is the last one.
+// Late detail reads fail the detail.
 func TestRepo_GetDetail_LateReadFaults(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -117,7 +101,7 @@ func TestRepo_ScanFailuresPropagate(t *testing.T) {
 	store := testutil.Store(t)
 	id, err := quotations.NewRepo(tx, store).Create(ctx, sampleCreate(), seedUserID)
 	require.NoError(t, err)
-	rid, err := quotations.NewRepo(tx, store).CreateItemRequest(ctx, id, sampleItemRequest(), seedUserID)
+	_, err = quotations.NewRepo(tx, store).CreateItemRequest(ctx, id, sampleItemRequest(), seedUserID)
 	require.NoError(t, err)
 	corrupt := func(at int) *quotations.Repo {
 		return quotations.NewRepo(&badScanExec{inner: tx, at: at}, store)
@@ -133,7 +117,6 @@ func TestRepo_ScanFailuresPropagate(t *testing.T) {
 		{"detail history", func() error { _, err := corrupt(3).GetDetail(ctx, id); return err }},
 		{"list rows", func() error { _, err := corrupt(1).List(ctx, quotations.ListFilter{Limit: 10}); return err }},
 		{"list requests", func() error { _, err := corrupt(1).ListItemRequests(ctx, id); return err }},
-		{"get request", func() error { _, err := corrupt(1).GetItemRequest(ctx, rid.ID); return err }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
@@ -47,7 +48,7 @@ func TestHandler_Logo_UploadAttachDownload(t *testing.T) {
 	assert.Equal(t, storage.BucketVendorLogos, bucket)
 	assert.Equal(t, presign.ObjectKey, key)
 
-	attach := doJSON(t, srv, http.MethodPatch, vendorPath(id, "/logo"), vendors.UpdateLogoRequest{ObjectKey: presign.ObjectKey})
+	attach := doJSON(t, srv, http.MethodPatch, vendorPath(id, "/logo"), assetproxy.KeyRequest{ObjectKey: presign.ObjectKey})
 	attach.Body.Close()
 	require.Equal(t, http.StatusNoContent, attach.StatusCode)
 
@@ -83,7 +84,7 @@ func TestHandler_Logo_MissingVendor(t *testing.T) {
 		{"upload bad type", http.MethodGet, "/vendors/999999999/logo/upload-url?fileName=a.exe", nil},
 		{"download url", http.MethodGet, "/vendors/999999999/logo/download-url", nil},
 		{"attach", http.MethodPatch, "/vendors/999999999/logo",
-			vendors.UpdateLogoRequest{ObjectKey: "vendors/999999999/a.png"}},
+			assetproxy.KeyRequest{ObjectKey: "vendors/999999999/a.png"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

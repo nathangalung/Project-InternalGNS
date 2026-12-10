@@ -20,8 +20,7 @@ import (
 
 const advanceTerms = "Payment in Advance (Before Delivery)"
 
-// deliverWithTerms invoices a quotation.
-// The quotation carries the given payment terms; nil leaves them unset.
+// deliverWithTerms invoices a quotation, nil terms unset.
 func deliverWithTerms(t *testing.T, tx pgx.Tx, terms *string) (int64, int64, int64) {
 	t.Helper()
 	return deliverQuotation(t, tx, quotations.CreateRequest{
@@ -48,9 +47,7 @@ func dueAfter(t *testing.T, det invoices.InvoiceDetail) int {
 	return 0
 }
 
-// Invoices take the quotation's terms.
-// A day count sets the due date; any other terms are kept as written with
-// the 30 day default, and blank terms are none.
+// Invoices copy the quotation's payment terms.
 func TestInvoice_PaymentTermsSnapshot(t *testing.T) {
 	str := func(s string) *string { return &s }
 	cases := []struct {
@@ -58,16 +55,22 @@ func TestInvoice_PaymentTermsSnapshot(t *testing.T) {
 		terms     *string
 		wantTerms *string
 		wantDays  int
+		// Terms named no count, 30 used.
+		defaulted bool
 	}{
-		{"seven days", str("7 days"), str("7 days"), 7},
-		{"one day", str("1 days"), str("1 days"), 1},
-		{"net with a capital", str("Net 45 Days"), str("Net 45 Days"), 45},
-		{"indonesian", str("14 hari"), str("14 hari"), 14},
-		{"trimmed", str("  30 Days  "), str("30 Days"), 30},
-		{"advance payment", str(advanceTerms), str(advanceTerms), 30},
-		{"cash", str("TRANSFER - CASH"), str("TRANSFER - CASH"), 30},
-		{"blank", str("   "), nil, 30},
-		{"none", nil, nil, 30},
+		{"seven days", str("7 days"), str("7 days"), 7, false},
+		{"one day", str("1 days"), str("1 days"), 1, false},
+		{"net with a capital", str("Net 45 Days"), str("Net 45 Days"), 45, false},
+		{"indonesian", str("14 hari"), str("14 hari"), 14, false},
+		{"trimmed", str("  30 Days  "), str("30 Days"), 30, false},
+		{"words after the count", str("14 days after delivery"), str("14 days after delivery"), 14, false},
+		{"net without unit", str("NET30"), str("NET30"), 30, false},
+		{"working days", str("14 working days"), str("14 working days"), 20, false},
+		{"hari kerja", str("30 hari kerja"), str("30 hari kerja"), 42, false},
+		{"advance payment", str(advanceTerms), str(advanceTerms), 30, true},
+		{"cash", str("TRANSFER - CASH"), str("TRANSFER - CASH"), 30, true},
+		{"blank", str("   "), nil, 30, true},
+		{"none", nil, nil, 30, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -77,12 +80,12 @@ func TestInvoice_PaymentTermsSnapshot(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantTerms, det.PaymentTerms)
 			assert.Equal(t, tc.wantDays, dueAfter(t, det))
+			assert.Equal(t, tc.defaulted, det.DueDateDefaulted)
 		})
 	}
 }
 
-// Pengganti takes the terms too.
-// The replacement is dated on its own issue, so its due date runs from it.
+// Pengganti copies terms, due from its date.
 func TestInvoice_PaymentTermsPengganti(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	terms := "7 days"
@@ -100,9 +103,7 @@ func TestInvoice_PaymentTermsPengganti(t *testing.T) {
 	assert.Equal(t, 7, dueAfter(t, pengganti))
 }
 
-// The PDF prints invoice terms.
-// An invoice issued before the snapshot has none and prints the configured
-// terms it always printed.
+// Pre-snapshot invoices print the configured terms.
 func TestExport_PDF_PaymentTerms(t *testing.T) {
 	cases := []struct {
 		name, terms string
@@ -133,8 +134,8 @@ func TestExport_PDF_PaymentTerms(t *testing.T) {
 			defer res.Body.Close()
 			body, err := io.ReadAll(res.Body)
 			require.NoError(t, err)
-			if _, err := exec.LookPath("xelatex"); err != nil {
-				t.Skip("xelatex not installed; the PDF text is not checked")
+			if _, err := exec.LookPath("lualatex"); err != nil {
+				t.Skip("lualatex not installed; the PDF text is not checked")
 			}
 			require.Equal(t, http.StatusOK, res.StatusCode, string(body))
 			// A wrapped value reads as one line.

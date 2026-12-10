@@ -16,10 +16,7 @@ import { isInlineFormError } from "@/lib/form-errors"
 import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
 
-// Users plus me, for self-edits.
-//
-// Editing your own name or role must reach the sidebar and route guards,
-// which read the cached me query.
+// Self-edits refresh the cached me query.
 function refreshAfterUserEdit(qc: QueryClient) {
   return Promise.all([
     qc.invalidateQueries({ queryKey: queryKeys.users.all }),
@@ -65,9 +62,7 @@ export function useUpdateUser() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, input }: UpdateUserVars) => usersApi.update(id, input),
-    // Session-ending self-edit skips refetch.
-    //
-    // The caller logs out instead.
+    // Session-ending self-edit logs out instead.
     onSuccess: (_user, { endsOwnSession }) =>
       endsOwnSession ? undefined : refreshAfterUserEdit(qc),
     onError: (err) => {
@@ -81,19 +76,12 @@ export function useUpdateUser() {
   })
 }
 
-// Self-service password change.
-//
-// No cache work here: success ends the session, and the caller clears the
-// auth state, which also empties the query cache.
+// No cache work, logout clears it.
 export function useChangeOwnPassword() {
   return useMutation({ mutationFn: changeOwnPassword })
 }
 
-// Sign out with a notice.
-//
-// Clears tokens and the query cache locally without POSTing /auth/logout,
-// since the server has already revoked every session and the call would only
-// trip the refresh cycle.
+// Local sign-out, server already revoked sessions.
 export function useEndOwnSession() {
   const navigate = useNavigate()
   return useCallback(

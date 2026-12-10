@@ -44,10 +44,6 @@ func TestRepo_SecondQueryFaults(t *testing.T) {
 			_, err := repo.Completeness(context.Background(), poID)
 			return err
 		}, "query vendor completeness"},
-		{"row version after an unguarded edit", func(repo *purchaseorders.Repo, poID int64) error {
-			_, err := repo.UpdateItems(context.Background(), poID, itemsAt("1000"), seedUserID, nil)
-			return err
-		}, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -80,15 +76,13 @@ func TestRepo_Completeness_NotFound(t *testing.T) {
 	assert.ErrorIs(t, err, purchaseorders.ErrNotFound)
 }
 
-// Nil lines send an array.
-// A nil slice goes out as an empty array, not as JSON null, so the function
-// refuses it for having no product line rather than for its shape.
+// Nil lines send an empty array.
 func TestRepo_UpdateItems_NilItemsSendsEmptyArray(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
-	_, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{DiscountPct: "0"}, seedUserID, nil)
+	_, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{DiscountPct: "0"}, seedUserID, poVersion(t, ctx, repo, poID))
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, "P0014", pgErr.Code)

@@ -16,10 +16,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// KPI buckets follow WIB boundaries.
-//
-// The rows sit on the instants the buckets turn over, so a summary that
-// cut months or years in UTC would move them into the wrong bucket.
+// KPI buckets turn over in WIB.
 func TestRepo_Summary_CountsByWIBBoundary(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
@@ -49,7 +46,7 @@ func TestRepo_Summary_CountsByWIBBoundary(t *testing.T) {
 	after, err := repo.Summary(ctx)
 	require.NoError(t, err)
 
-	// The second before this month is last year only in January.
+	// Last month is last year in January.
 	lastYear := int64(1)
 	if beforeMonth.Year() < now.Year() {
 		lastYear = 2

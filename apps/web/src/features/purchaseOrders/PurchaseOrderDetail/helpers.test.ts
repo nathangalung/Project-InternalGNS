@@ -74,8 +74,7 @@ describe("isPoFileLocked", () => {
 })
 
 describe("poClientEditable", () => {
-  // The server's linesLocked: delivered with its invoice cancelled and no
-  // Pengganti yet reopens the client too.
+  // Reopened delivered PO reopens client too.
   it.each([
     ["PENDING", false, true],
     ["UPLOADED", false, true],
@@ -197,7 +196,7 @@ describe("uploadRules", () => {
     ["PENDING", true, false, false, false, true],
     ["UPLOADED", true, false, false, false, true],
     ["ON_PROGRESS", false, false, false, true, true],
-    // Reached work with no file (PO-13): details stay fixable
+    // No file at work: details stay fixable
     ["DELIVERED", false, false, true, false, true],
     ["DELIVERED", true, false, true, false, true],
     ["DELIVERED", true, true, true, false, false],
@@ -229,8 +228,7 @@ describe("poBreakdown", () => {
   it("reads every figure from the PO, not the quotation", () => {
     expect(poBreakdown(po)).toEqual({
       total: 1050000,
-      discountPct: 10,
-      nominalDiskon: 100000,
+      discounts: [{ label: "Diskon Produk 10%", amount: 100000 }],
       subTotal: 950000,
       dppNilaiLain: 870833.33,
       ppn12: 104500,
@@ -268,6 +266,13 @@ describe("completenessIssues", () => {
       name: "PT Samudra, Tbk",
       message: "Data klien PT Samudra, Tbk belum lengkap: Narahubung aktif",
       missing: [{ code: "contact_inactive", label: "Narahubung aktif" }],
+    },
+    {
+      kind: "vendor",
+      id: 3,
+      name: "CV Bahari",
+      message: "Data vendor CV Bahari belum lengkap: Link Toko, Telepon atau Email",
+      missing: [{ code: "vendor_reach", label: "Link Toko, Telepon atau Email" }],
     },
     {
       kind: "shipping",
@@ -369,5 +374,23 @@ describe("previewKind", () => {
     [undefined, "none"],
   ] as const)("reads %s as %s", (name, kind) => {
     expect(previewKind(name)).toBe(kind)
+  })
+})
+
+describe("poBreakdown steps", () => {
+  it("shows one row per filed step", () => {
+    const po = {
+      discountPct: "0.00",
+      discountSteps: [
+        { kind: "pct", value: "5.00", amount: "50000.00" },
+        { kind: "nominal", value: "10000.00", amount: "10000.00" },
+      ],
+      poTotalDiscount: "60000.00",
+      poSubtotal: "940000.00",
+    } as PurchaseOrderRow
+    expect(poBreakdown(po).discounts).toEqual([
+      { label: "Diskon Produk 5%", amount: 50000 },
+      { label: "Diskon Produk", amount: 10000 },
+    ])
   })
 })

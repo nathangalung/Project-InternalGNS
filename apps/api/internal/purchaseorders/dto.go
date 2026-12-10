@@ -1,6 +1,10 @@
 package purchaseorders
 
-import "time"
+import (
+	"time"
+
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
+)
 
 type Status string
 
@@ -14,8 +18,7 @@ const (
 
 type PurchaseOrder struct {
 	ID int64 `db:"id"                  json:"id"`
-	// The client's own PO number.
-	// Nil until a user enters it; ON_PROGRESS and DELIVERED require it.
+	// Client's own PO number, nil until entered.
 	PoNumber        *string    `db:"po_number"           json:"poNumber,omitempty"`
 	QuotationID     int64      `db:"quotation_id"        json:"quotationId"`
 	QuotationNo     string     `db:"quotation_no"        json:"quotationNo"`
@@ -29,13 +32,18 @@ type PurchaseOrder struct {
 	Notes           *string    `db:"notes"               json:"notes,omitempty"`
 	FileURL         *string    `db:"file_url"            json:"objectKey,omitempty"`
 	DiscountPct     string     `db:"discount_pct"        json:"discountPct,omitempty"`
-	// Follows the quotation: with PPN 12% or without
-	PPNEnabled        bool    `db:"ppn_enabled" json:"ppnEnabled"`
+	// Set means steps, percent 0.
+	DiscountSteps []validate.DiscountStep `db:"discount_steps" json:"discountSteps,omitempty"`
+	// PPN 12% or none, set in Ubah PO.
+	PPNEnabled bool `db:"ppn_enabled" json:"ppnEnabled"`
+	// Shipping billed with PPN or without.
+	ShippingPPN bool `db:"shipping_ppn" json:"shippingPpn"`
+	// The PO's own terms and client reference.
+	PaymentTerms      *string `db:"payment_terms" json:"paymentTerms,omitempty"`
+	ClientRefNo       *string `db:"client_ref_no" json:"clientRefNo,omitempty"`
 	QuotationTotal    *string `db:"quotation_total"     json:"quotationTotal,omitempty"`
 	QuotationSubtotal *string `db:"quotation_subtotal"  json:"quotationSubtotal,omitempty"`
-	// Money figures from v_po_totals.
-	// The view mirrors fn_create_invoice: PoSubtotal is the invoice DPP and
-	// the tax figures round per line.
+	// From v_po_totals, matching fn_create_invoice.
 	PoSubtotal      string    `db:"po_subtotal"         json:"poSubtotal,omitempty"`
 	PoTotalProduk   string    `db:"po_total_produk"     json:"poTotalProduk,omitempty"`
 	PoTotalProfit   string    `db:"po_total_profit"     json:"poTotalProfit,omitempty"`
@@ -47,33 +55,26 @@ type PurchaseOrder struct {
 	CreatedAt       time.Time `db:"created_at"          json:"createdAt"`
 	UpdatedAt       time.Time `db:"updated_at"          json:"updatedAt"`
 
-	// Issued when work starts.
-	// Set at ON_PROGRESS; nil until then.
+	// Issued at first download or DELIVERED.
 	DeliveryNoteNumber *string `db:"delivery_note_number" json:"deliveryNoteNumber,omitempty"`
 	// Day the number issued, WIB.
-	// Nil before ON_PROGRESS and on legacy rows with no status history.
 	DeliveryNoteDate *time.Time `db:"delivery_note_date" json:"deliveryNoteDate,omitempty"`
-	// Delivery note first issued.
-	// The number on the original DO, set by a re-import only.
+	// Original DO number, set by re-import only.
 	LegacyDnNo *string `db:"legacy_dn_no" json:"legacyDnNo,omitempty"`
-	// Invoice issued at DELIVERED.
-	// A live one wins over a cancelled one; nil before delivery.
+	// Live invoice wins over a cancelled one.
 	InvoiceNo *string `db:"invoice_no" json:"invoiceNo,omitempty"`
-	// Ubah PO is refused.
-	// Cancelled, or delivered unless its invoice is cancelled and not yet
-	// replaced (fn_po_lines_locked).
+	// Ubah PO is refused (fn_po_lines_locked).
 	LinesLocked bool `db:"lines_locked" json:"linesLocked"`
 
-	// The PO's own narahubung.
-	// Copied from the quotation on acceptance, then changed with the client.
-	// Read by id, so a deactivated contact keeps its name and channels.
+	// The PO's own narahubung, read by id.
 	ContactID    *int64  `db:"contact_id"    json:"contactId,omitempty"`
 	ContactName  *string `db:"contact_name"  json:"contactName,omitempty"`
 	ContactEmail *string `db:"contact_email" json:"contactEmail,omitempty"`
 	ContactPhone *string `db:"contact_phone" json:"contactPhone,omitempty"`
+	// Contact country, printed before phone.
+	ContactDialCode *string `db:"contact_dial_code" json:"contactDialCode,omitempty"`
 
-	// Moves the caller may offer.
-	// Each starts from Status.
+	// Moves the caller may offer from Status.
 	AllowedTransitions []Transition `db:"-" json:"allowedTransitions"`
 }
 
@@ -98,20 +99,15 @@ type PurchaseOrderItem struct {
 	ShipDestination *string `db:"ship_destination"   json:"shipDestination,omitempty"`
 	ShippingDays    *int    `db:"shipping_days"      json:"shippingDays,omitempty"`
 	IsAvailable     bool    `db:"is_available"       json:"isAvailable"`
-	// Supplying vendor of the line.
-	// Read from the line's own vendor link, so a vendor picked in the edit
-	// shows, and the detail screen does not fetch one vendor per item.
+	// Supplying vendor from the line's own link.
 	VendorProductID *int64  `db:"vendor_product_id" json:"vendorProductId,omitempty"`
 	VendorID        *int64  `db:"vendor_id"         json:"vendorId,omitempty"`
 	VendorName      *string `db:"vendor_name"       json:"vendorName,omitempty"`
-	// Where the vendor sells this product (Link Produk)
+	// Where the vendor sells this product.
 	ProductURL *string `db:"product_url"       json:"productUrl,omitempty"`
-	// Notes cell on the delivery note.
-	// Nil until a save. An empty note prints nothing.
+	// Delivery note Notes cell, nil until saved.
 	DnNote *string `db:"dn_note" json:"dnNote,omitempty"`
-	// The note before any save.
-	// "Kirim ke:" and the line's own destination when it is not the
-	// delivery note's Address. Worked out on read, never stored.
+	// Note before any save, never stored.
 	DnNoteDefault string `db:"-" json:"dnNoteDefault,omitempty"`
 	// The vendor's own shop (Link Toko)
 	VendorStoreURL *string `db:"vendor_store_url" json:"vendorStoreUrl,omitempty"`
@@ -120,7 +116,6 @@ type PurchaseOrderItem struct {
 type ChangeStatusRequest struct {
 	Status Status `json:"status"`
 	// Required for CANCELLED.
-	// Kept in the history otherwise.
 	Note string `json:"note,omitempty"`
 }
 
@@ -144,8 +139,7 @@ type UpdateNotesRequest struct {
 	Notes string `json:"notes"`
 }
 
-// Delivery note row notes.
-// Only the rows sent change. An empty note prints nothing.
+// UpdateDeliveryNoteRequest changes only the rows sent.
 type UpdateDeliveryNoteRequest struct {
 	Notes []DeliveryNoteLineNote `json:"notes"`
 }
@@ -161,9 +155,7 @@ type UpdateDetailsRequest struct {
 	PoDate   string `json:"poDate"` // YYYY-MM-DD
 }
 
-// ChangeClientRequest moves the PO.
-// The contact must be the new client's own; none leaves the PO without one.
-// The same client with another contact only changes the contact.
+// ChangeClientRequest moves the PO to another client.
 type ChangeClientRequest struct {
 	ClientID  int64  `json:"clientId"`
 	ContactID *int64 `json:"contactId,omitempty"`
@@ -171,18 +163,25 @@ type ChangeClientRequest struct {
 
 // PO direct edit payload.
 type UpdateItemsRequest struct {
-	DiscountPct     string            `json:"discountPct"`
-	Notes           *string           `json:"notes,omitempty"`
-	ShippingAddress *string           `json:"shippingAddress,omitempty"`
-	ShippingDays    *int              `json:"shippingDays,omitempty"`
-	ShippingCost    *string           `json:"shippingCost,omitempty"`
-	Items           []UpdateItemsLine `json:"items"`
+	DiscountPct string `json:"discountPct"`
+	// Absent means percent mode
+	DiscountSteps   []validate.DiscountStep `json:"discountSteps,omitempty"`
+	Notes           *string                 `json:"notes,omitempty"`
+	ShippingAddress *string                 `json:"shippingAddress,omitempty"`
+	ShippingDays    *int                    `json:"shippingDays,omitempty"`
+	ShippingCost    *string                 `json:"shippingCost,omitempty"`
+	// Absent keeps the stored choice
+	ShippingPPN *bool `json:"shippingPpn,omitempty"`
+	// Absent keeps, set by price setters.
+	PPNEnabled *bool `json:"ppnEnabled,omitempty"`
+	// Absent keeps, blank clears.
+	PaymentTerms *string           `json:"paymentTerms,omitempty"`
+	ClientRefNo  *string           `json:"clientRefNo,omitempty"`
+	Items        []UpdateItemsLine `json:"items"`
 }
 
 type UpdateItemsLine struct {
-	// The stored PO line, absent on a new one.
-	// A role that sets no price edits stored lines only, and each keeps its
-	// stored harga jual.
+	// The stored PO line, absent on new.
 	ID              *int64  `json:"id,omitempty"`
 	QuotationItemID *int64  `json:"quotationItemId,omitempty"`
 	OfferedItemID   *int64  `json:"offeredItemId,omitempty"`
@@ -190,19 +189,14 @@ type UpdateItemsLine struct {
 	ItemCode        *string `json:"itemCode,omitempty"`
 	Qty             string  `json:"qty"`
 	UnitID          *int16  `json:"unitId,omitempty"`
-	SellingPrice    string  `json:"sellingPrice,omitempty"` // a role that sets no price omits it
+	SellingPrice    string  `json:"sellingPrice,omitempty"` // Omitted by a role setting no price.
 	CostPrice       *string `json:"costPrice,omitempty"`
 	IsAvailable     *bool   `json:"isAvailable,omitempty"`
 	ShipDestination *string `json:"shipDestination,omitempty"`
-	// Supplier of the line.
-	// VendorProductID must be a link for OfferedItemID. A link the PO
-	// already stores is kept as is; any other needs an active vendor.
-	// VendorID is read only without it, and links a vendor the item has
-	// none to yet.
+	// VendorProductID must link OfferedItemID.
 	VendorProductID *int64 `json:"vendorProductId,omitempty"`
 	VendorID        *int64 `json:"vendorId,omitempty"`
-	// ProductURL sets the line vendor's Link Produk; absent keeps it,
-	// blank clears it
+	// Absent keeps the Link Produk, blank clears.
 	ProductURL *string `json:"productUrl,omitempty"`
 }
 
@@ -225,7 +219,6 @@ type ListResult struct {
 }
 
 // DeliveryNoteNumberResponse names the issued note.
-// Asked before the first download, so the file carries the number.
 type DeliveryNoteNumberResponse struct {
 	DeliveryNoteNumber string `json:"deliveryNoteNumber"`
 }

@@ -32,8 +32,6 @@ func sisterClient(t *testing.T, ctx context.Context, tx pgx.Tx, active bool) (in
 }
 
 // Moving a draft to another client.
-// The snapshot and contact follow, the reference, lines and prices stay,
-// and the history names both clients.
 func TestRepo_UpdateClient_MovesDraft(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	id := createWith(t, ctx, repo, offered())
@@ -71,7 +69,6 @@ func TestRepo_UpdateClient_MovesDraft(t *testing.T) {
 }
 
 // No contact leaves the draft without one.
-// The same client writes no history row.
 func TestRepo_UpdateClient_NoContactSameClient(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 	id := createWith(t, ctx, repo, offered())
@@ -237,8 +234,6 @@ func TestHandler_ChangeClient_Body(t *testing.T) {
 }
 
 // A client change is a header change.
-// Another editor's header claim refuses it; a saved change reaches the
-// open editors.
 func TestHandler_ClientChangeIsLive(t *testing.T) {
 	pool := testutil.Pool(t)
 	hub := live.NewHub()
@@ -289,7 +284,6 @@ func TestHandler_ClientChangeIsLive(t *testing.T) {
 }
 
 // committedSister adds a committed client.
-// The quotation reset runs first, so the FK never blocks the delete.
 func committedSister(t *testing.T) int64 {
 	t.Helper()
 	pool := testutil.Pool(t)
@@ -306,7 +300,6 @@ func committedSister(t *testing.T) int64 {
 }
 
 // waitListening probes until LISTEN delivers.
-// LISTEN starts asynchronously, so a notice sent before it is lost.
 func waitListening(t *testing.T, ctx context.Context, pool *pgxpool.Pool, events <-chan live.Event, id int64) {
 	t.Helper()
 	probe := `{"quotationId": ` + strconv.FormatInt(id, 10) + `, "kind": "probe", "userId": 0}`

@@ -31,6 +31,8 @@ func TestHandler_ErrorPaths(t *testing.T) {
 		{"update", http.MethodPut, "/cash-entries/1", valid(), version},
 		{"delete", http.MethodDelete, "/cash-entries/1", nil, nil},
 		{"export", http.MethodGet, "/cash-entries/export.xlsx", nil, nil},
+		{"history", http.MethodGet, "/cash-entries/1/history", nil, nil},
+		{"deleted", http.MethodGet, "/cash-entries/deleted", nil, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, _, _ := call(t, srv, c.method, c.path, c.body, c.header)

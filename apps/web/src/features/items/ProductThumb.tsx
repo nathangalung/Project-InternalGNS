@@ -7,8 +7,7 @@ type ProductThumbProps = {
   imageObjectKey?: string
 }
 
-// Catalog list thumbnail.
-// The product photo, or its initials while loading or without one.
+// Photo, or initials while loading.
 export default function ProductThumb({ id, name, imageObjectKey }: ProductThumbProps) {
   const src = useItemImage(id, imageObjectKey)
   return <EntityLogo name={name} src={src || undefined} />

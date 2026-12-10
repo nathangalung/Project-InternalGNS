@@ -3,18 +3,11 @@ import { CheckIcon } from "@/components/document/icons"
 import { dropdown, field } from "@/lib/ui"
 import { cn, type WithClassName } from "@/lib/utils"
 
-// Select primitives, ca-select look.
-//
-// The trigger is the grey ca-select-btn field; the list is the dropdown
-// panel, anchored 4px below the trigger at its width (not overlapping it,
-// as Base UI does by default), with a check on the chosen row.
+// Select anchored 4px below, not overlapping.
 
 const Select = SelectPrimitive.Root
 
-// Focus look kept while open.
-//
-// Base UI moves focus into the list, so the trigger's focus border would
-// drop the moment it opens; the hand-built trigger kept it.
+// Keep trigger focus look while open.
 const openRing =
   "data-popup-open:border-primary-600 data-popup-open:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]"
 
@@ -52,11 +45,7 @@ function SelectTrigger({
   )
 }
 
-// Panel stays under its field.
-//
-// The hand-built panels always opened downward; without this Base UI flips a
-// panel above the field when the viewport runs short (a 320px phone). The
-// panel shrinks to the room below and scrolls instead.
+// Never flip above, shrink and scroll instead.
 const stayBelow = { side: "none" } as const
 
 type PositionProps = Pick<

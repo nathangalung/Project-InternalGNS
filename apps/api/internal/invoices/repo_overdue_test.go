@@ -10,9 +10,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Terlambat follows the due date.
-// Asking for it only confirms what the due date already says: past due is a
-// no-op, not yet due is refused.
+// Terlambat only confirms the due date.
 func TestRepo_ChangeStatus_OverdueIsDerived(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -21,7 +19,7 @@ func TestRepo_ChangeStatus_OverdueIsDerived(t *testing.T) {
 		want       error
 		wantStored invoices.Status
 	}{
-		{name: "past-due draft stays draft", pastDue: true, want: nil, wantStored: invoices.StatusDraft},
+		{name: "past-due draft is never overdue", pastDue: true, want: invoices.ErrOverdueDerived, wantStored: invoices.StatusDraft},
 		{name: "past-due sent stays sent", path: []invoices.Status{invoices.StatusSent}, pastDue: true, want: nil, wantStored: invoices.StatusSent},
 		{name: "sent before due is refused", path: []invoices.Status{invoices.StatusSent}, want: invoices.ErrOverdueDerived, wantStored: invoices.StatusSent},
 		{name: "draft before due is refused", want: invoices.ErrOverdueDerived, wantStored: invoices.StatusDraft},

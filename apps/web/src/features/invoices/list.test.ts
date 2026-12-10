@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest"
 import type { InvoiceBackendRow } from "@/types/api"
 import type { InvoiceFilterValues } from "./InvoiceFilter"
-import { canExportCoretax, detailSearch, invoiceListParams, rowFromBackend } from "./list"
+import {
+  canExportCoretax,
+  detailSearch,
+  invoiceListParams,
+  reexportBulkText,
+  reexportOneText,
+  rowFromBackend,
+} from "./list"
 
 function invoice(over: Partial<InvoiceBackendRow> = {}): InvoiceBackendRow {
   const status = over.status ?? "sent"
@@ -34,6 +41,7 @@ const noFilter: InvoiceFilterValues = {
   statuses: [],
   minHarga: "",
   maxHarga: "",
+  awaiting: false,
 }
 
 describe("invoiceListParams", () => {
@@ -82,6 +90,15 @@ describe("invoiceListParams", () => {
       minTotal: "1000",
     })
     expect(p.maxTotal).toBeUndefined()
+  })
+
+  it("lists the Menunggu Pengganti queue as cancelled only", () => {
+    const f = { ...noFilter, statuses: ["DIBAYAR" as const], awaiting: true }
+    expect(invoiceListParams("", f, 10, 0)).toMatchObject({
+      awaitingReplacement: "true",
+      effectiveStatus: "cancelled",
+    })
+    expect(invoiceListParams("", noFilter, 10, 0).awaitingReplacement).toBeUndefined()
   })
 
   it("sends a maximum total", () => {
@@ -152,5 +169,21 @@ describe("canExportCoretax", () => {
     for (const status of ["draft", "sent", "paid", "overdue"] as const) {
       expect(canExportCoretax(rowFromBackend(invoice({ status })))).toBe(true)
     }
+  })
+})
+
+describe("Coretax re-export copy", () => {
+  it("names the invoice and its export day", () => {
+    const row = rowFromBackend(invoice({ coretaxExportedAt: "2026-11-02T03:00:00Z" }))
+    expect(row.coretaxExportedAt).toBe("2026-11-02T03:00:00Z")
+    expect(reexportOneText(row.invoiceNo, "2026-11-02T03:00:00Z")).toBe(
+      "Invoice INV-3 sudah diekspor ke Coretax pada 02 Nov 2026. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan unduh?",
+    )
+  })
+
+  it("counts the workbook's exported invoices", () => {
+    expect(reexportBulkText(2)).toBe(
+      "2 invoice dalam ekspor ini sudah pernah diekspor ke Coretax. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan ekspor?",
+    )
   })
 })

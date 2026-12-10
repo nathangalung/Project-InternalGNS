@@ -1,10 +1,17 @@
 import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
 import { resolveUnit, type UnitIndex } from "@/features/units/match"
-import { computeTaxBreakdown, lineNet, sumRupiah } from "@/lib/format"
+import {
+  computeTaxBreakdown,
+  discountShares,
+  lineNet,
+  type StepValue,
+  sumRupiah,
+} from "@/lib/format"
 import { normalizeImpa } from "@/lib/impa"
 import { isValidAddress, optionalAddressError } from "@/lib/validation"
 import type { QuotationDetail } from "@/types/api"
 import { toWizardProduct } from "./adapters"
+import { type DiscountLine, filedLines, fromApiSteps, linesTotal, previewLines } from "./discount"
 import { type LineProblem, parseQty, qtyIssue } from "./lines"
 
 // One wizard product line.
@@ -25,7 +32,7 @@ export type ProductItem = {
   hargaJual: number
   // Requested but not offered (Tidak Ditawarkan)
   noOffer?: boolean
-  // Link Produk to save with the line; absent keeps the stored one
+  // Absent keeps the stored link.
   productUrl?: string
 }
 
@@ -43,11 +50,7 @@ export type WizardGates = {
   hasContent: boolean
 }
 
-// Step gating for both wizards.
-//
-// The shipping address is optional on a quotation and required at the PO,
-// so only a started one must be valid, unless the caller requires one. Days
-// need a valid address.
+// Address optional on quotation, required at PO.
 export function wizardGates(input: {
   shippingAddress: string
   shippingTime: string
@@ -68,25 +71,21 @@ export function wizardGates(input: {
   }
 }
 
-// Validity days to send.
-//
-// Only a blank field is left out. Any typed number goes as typed, so the
-// server refuses 0 or less with a field error instead of storing no
-// validity, which would keep a sent quotation from ever expiring.
+// Typed numbers go as typed for validation.
 export function validityInput(typed: string): number | undefined {
   const t = typed.trim()
   return t ? Number(t) : undefined
 }
 
-// The PDF summary rows.
-//
-// total holds every line, shipping included, and subTotal is total less
-// the product discount.
+// total includes shipping, subTotal minus discount.
 export type WizardSummary = {
-  totalProdukQty: number
   totalHargaBeli: number
+  // Product lines before the discount
+  productGross: number
   total: number
   nominalDiskon: number
+  // One row per discount step
+  discounts: DiscountLine[]
   subTotal: number
   dpp: number
   ppn: number
@@ -94,29 +93,39 @@ export type WizardSummary = {
   profit: number
 }
 
-// Preview totals, never stored.
-//
-// The saved figures come from the server; this mirrors them while editing.
+// Mirrors server totals while editing.
 export function wizardSummary(
   products: ProductItem[],
   discountPct: number,
   shippingCost: string,
   withPPN = true,
+  shippingPpn = true,
+  discountSteps: StepValue[] | null = null,
 ): WizardSummary {
-  // A Tidak Ditawarkan line is not sold, so it adds nothing.
+  // Tidak Ditawarkan lines add nothing.
   const offered = products.filter((p) => !p.noOffer)
   const totalHargaBeli = offered.reduce((sum, p) => sum + p.hargaBeli * p.jumlah, 0)
-  // Discounted and taxed per line, as the server stores the totals.
-  const nets = offered.map((p) => lineNet(p.jumlah, p.hargaJual, discountPct))
+  // Per line, as the server stores.
+  const gross = offered.map((p) => lineNet(p.jumlah, p.hargaJual))
+  const grossTotal = sumRupiah(gross)
+  const steps = discountSteps ? previewLines(discountSteps, grossTotal) : null
+  // shortcut: preview caps, server refuses above.
+  const shares = steps ? discountShares(Math.min(linesTotal(steps), grossTotal), gross) : null
+  const nets = shares
+    ? gross.map((g, i) => sumRupiah([g, -shares[i]]))
+    : offered.map((p) => lineNet(p.jumlah, p.hargaJual, discountPct))
   const productNet = sumRupiah(nets)
-  const nominalDiskon = sumRupiah(offered.map((p, i) => lineNet(p.jumlah, p.hargaJual) - nets[i]))
+  const nominalDiskon = sumRupiah(gross.map((g, i) => g - nets[i]))
   const shipping = Number(shippingCost) || 0
-  const tax = computeTaxBreakdown([...nets, shipping], withPPN)
+  const tax = shippingPpn
+    ? computeTaxBreakdown([...nets, shipping], withPPN)
+    : computeTaxBreakdown(nets, withPPN, shipping)
   return {
-    totalProdukQty: offered.reduce((sum, p) => sum + p.jumlah, 0),
     totalHargaBeli,
+    productGross: grossTotal,
     total: sumRupiah([tax.subtotal, nominalDiskon]),
     nominalDiskon,
+    discounts: steps ?? filedLines(discountPct, nominalDiskon, undefined),
     subTotal: tax.subtotal,
     dpp: tax.dppNilaiLain,
     ppn: tax.ppnAmount,
@@ -125,9 +134,7 @@ export function wizardSummary(
   }
 }
 
-// Product form into the lines.
-//
-// Replaces the edited line in place, or appends one after the highest id.
+// Replaces in place, or appends.
 export function upsertProduct(
   products: ProductItem[],
   editing: ProductItem | null,
@@ -145,10 +152,7 @@ export function nextLineId(products: { id: number }[]): number {
   return products.reduce((m, p) => Math.max(m, p.id), 0) + 1
 }
 
-// Line fields from the form.
-//
-// The qty is kept as typed, 0 and negatives included, so each editor flags
-// what its own server rule refuses.
+// Qty kept as typed for validation.
 export function productFields(data: ProductAddFormData): Omit<ProductItem, "id" | "noOffer"> {
   const nama = data.nama.trim()
   return {
@@ -169,12 +173,9 @@ export function productFields(data: ProductAddFormData): Omit<ProductItem, "id" 
   }
 }
 
-// Why a line's unit fails.
-// Null when the unit is a known code or alias (PC, EA and ROLL name PCS,
-// PCS and RLS). A line with any other unit, or a retired one, cannot be
-// saved until a current unit is picked for it.
+// Unknown or retired units block saving.
 export function unitIssue(satuan: string, unitByText: UnitIndex): string | null {
-  // Same lookup as the submit, so a passing line always sends a unit id.
+  // Same lookup as the submit.
   const unit = resolveUnit(unitByText, satuan)
   if (unit?.isActive) return null
   if (unit) return `Satuan ${unit.code} sudah tidak dipakai.`
@@ -209,6 +210,8 @@ export type WizardSeed = {
   selectedClient: string
   selectedContactId: number | undefined
   discountPct: number
+  // Stacked steps, else null
+  discountSteps: StepValue[] | null
   products: ProductItem[]
   shippingAddress: string
   shippingTime: string
@@ -219,11 +222,11 @@ export type WizardSeed = {
   clientRefNo: string
   // Taxed at 12%, or sold without PPN
   ppnEnabled: boolean
+  // Shipping taxed with the products
+  shippingPpn: boolean
 }
 
-// Stored quotation into steps.
-//
-// unitNameById resolves each line's unit code from its id.
+// unitNameById resolves each unit code.
 export function seedFromDetail(d: QuotationDetail, unitNameById: Map<number, string>): WizardSeed {
   const ship = d.items.find((it) => it.itemType === "shipping")
   const cost = Number(ship?.sellingPrice)
@@ -232,6 +235,7 @@ export function seedFromDetail(d: QuotationDetail, unitNameById: Map<number, str
     selectedClient: String(d.companyClientId),
     selectedContactId: d.contactId || undefined,
     discountPct: Number(d.discountPct) || 0,
+    discountSteps: fromApiSteps(d.discountSteps),
     products: d.items
       .filter((it) => it.itemType === "product")
       .map((it, i) =>
@@ -248,5 +252,6 @@ export function seedFromDetail(d: QuotationDetail, unitNameById: Map<number, str
     jatuhTempo: Number.isFinite(termDays) && termDays > 0 ? String(termDays) : "",
     clientRefNo: d.clientRefNo ?? "",
     ppnEnabled: d.ppnEnabled,
+    shippingPpn: d.shippingPpn,
   }
 }

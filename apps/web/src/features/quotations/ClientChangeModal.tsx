@@ -12,18 +12,14 @@ type ClientChangeModalProps = {
   contactId?: number
   // What changes and what stays
   note: string
-  // A PO may keep its client and take another narahubung
+  // A PO may keep its client.
   allowSame?: boolean
-  // Saves; resolves to a refusal message, or null once saved
+  // Resolves to a refusal, or null.
   onSave: (clientId: number, contactId: number | undefined) => Promise<string | null>
   onClose: () => void
 }
 
-// Ganti Klien dialog.
-//
-// The wizard's paged picker, then the new client's narahubung, completed on
-// the spot when it has no email or phone. The caller saves; a refusal stays
-// in the dialog with the choice kept.
+// Ganti Klien, refusals stay in dialog.
 export default function ClientChangeModal({
   clientId,
   contactId,
@@ -39,8 +35,7 @@ export default function ClientChangeModal({
   const picker = useClientPicker(selectedClient)
   const { contacts, contactsPending, currentClient } = picker
 
-  // A new client starts on its own contact.
-  // Only once its contacts are in, so the stored pick is not lost meanwhile.
+  // Wait for contacts, keeping the pick.
   const clientContactId = currentClient?.contactId
   useEffect(() => {
     if (contactsPending) return

@@ -14,7 +14,6 @@ import (
 )
 
 // Pairs agree with fn_change_po_status.
-// Each pair runs on its own PO in a rolled-back transaction.
 func TestTransitions_MatchTheDatabase(t *testing.T) {
 	for _, from := range purchaseorders.StatusOrder {
 		for _, to := range purchaseorders.StatusOrder {
@@ -179,7 +178,7 @@ func TestRepo_UpdateFile_StatusGuard(t *testing.T) {
 			replacement := purchaseorders.UpdateFileRequest{
 				FileName: "revisi.pdf", FileSize: 2048, ObjectKey: "po/test/2-revisi.pdf",
 			}
-			// A savepoint keeps the tx usable after the refusal.
+			// A savepoint survives the refusal.
 			sp, err := tx.Begin(ctx)
 			require.NoError(t, err)
 			err = purchaseorders.NewRepo(sp, testutil.Store(t)).UpdateFile(ctx, poID, replacement, seedUserID)
@@ -234,7 +233,7 @@ func TestRepo_UpdateItems_CancelledIsLocked(t *testing.T) {
 	_, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0",
 		Items:       []purchaseorders.UpdateItemsLine{},
-	}, seedUserID, nil)
+	}, seedUserID, poVersion(t, ctx, repo, poID))
 	require.ErrorIs(t, err, purchaseorders.ErrLocked)
 	assert.Equal(t, "PO yang dibatalkan tidak dapat diubah.", err.Error())
 }

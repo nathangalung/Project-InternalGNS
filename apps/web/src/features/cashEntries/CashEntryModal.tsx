@@ -6,6 +6,7 @@ import { isVersionConflict } from "@/lib/errors"
 import { formErrors } from "@/lib/form-errors"
 import { chip, ui } from "@/lib/ui"
 import type { CashEntryRow } from "@/types/api"
+import { CashHistory } from "./CashHistory"
 import {
   type CashFieldErrors,
   type CashForm,
@@ -20,6 +21,8 @@ import { useCashCategories, useSaveCashEntry } from "./hooks"
 type CashEntryModalProps = {
   // Absent when adding
   entry?: CashEntryRow
+  // Heads read Riwayat
+  showHistory?: boolean
   onClose: () => void
 }
 
@@ -31,7 +34,7 @@ const STALE =
 const fieldError = "text-[12px] text-error"
 
 // Add or edit one entry.
-export default function CashEntryModal({ entry, onClose }: CashEntryModalProps) {
+export default function CashEntryModal({ entry, showHistory, onClose }: CashEntryModalProps) {
   const [form, setForm] = useState<CashForm>(() =>
     entry ? cashFormFromRow(entry) : emptyCashForm(todayInJakarta()),
   )
@@ -157,7 +160,7 @@ export default function CashEntryModal({ entry, onClose }: CashEntryModalProps) 
             Jumlah <span className="text-primary-700">*</span>
           </label>
           <div className={ui.prefixWrap}>
-            <span className={ui.prefixLabel}>IDR</span>
+            <span className={ui.prefixLabel}>Rp</span>
             <MoneyInput
               id={`${id}-amount`}
               className={ui.prefixInput}
@@ -226,6 +229,8 @@ export default function CashEntryModal({ entry, onClose }: CashEntryModalProps) 
           )}
         </div>
       </div>
+
+      {entry && showHistory && <CashHistory entryId={entry.id} />}
     </Modal>
   )
 }

@@ -37,7 +37,7 @@ func TestRunRefreshPurgeLoop(t *testing.T) {
 				runRefreshPurgeLoop(ctx, repo, time.Hour)
 			}()
 
-			// The startup sweep runs before the first tick.
+			// The startup sweep precedes the first tick.
 			deadline := time.After(2 * time.Second)
 			for repo.calls.Load() < tt.wantCalls {
 				select {
@@ -59,7 +59,6 @@ func TestRunRefreshPurgeLoop(t *testing.T) {
 }
 
 // Cancelled context sweeps nothing.
-// A context cancelled up front must not run a sweep at all.
 func TestRunRefreshPurgeLoop_CancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -71,7 +70,6 @@ func TestRunRefreshPurgeLoop_CancelledContext(t *testing.T) {
 }
 
 // The sweep repeats every interval.
-// A long-running instance must keep purging, not only at startup.
 func TestRunRefreshPurgeLoop_RepeatsEachInterval(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	repo := &fakePurger{}
@@ -107,8 +105,6 @@ func (p cancellingPurger) PurgeExpired(context.Context) (int64, error) {
 }
 
 // Shutdown mid-sweep logs nothing.
-// A purge cut short by shutdown is expected, so it must not page anyone
-// with an error line.
 func TestRunRefreshPurgeLoop_ShutdownMidSweepIsSilent(t *testing.T) {
 	logs := captureLogs(t)
 	ctx, cancel := context.WithCancel(t.Context())

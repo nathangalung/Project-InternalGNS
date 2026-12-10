@@ -19,40 +19,32 @@ type RequestInput = {
   body?: unknown
   signal?: AbortSignal
   headers?: Record<string, string>
-  // False for credential calls: a 401 is an answer, not an expired session
+  // Credential calls: a 401 is an answer.
   authed?: boolean
-  // Outlives the page, for a send on pagehide
+  // Outlives the page, for pagehide sends.
   keepalive?: boolean
 }
 
 type FetchInit = RequestInit & { authed?: boolean }
 
-// One request, one token.
-//
-// Credentialed, so a response that revokes the session can expire the
-// refresh cookie cross-origin; the cookie itself only travels to the auth
-// routes.
+// Credentialed so revocation can expire cookie.
 function send(path: string, init: FetchInit, token: string | null): Promise<Response> {
   const headers = new Headers(init.headers)
   if (token) headers.set("authorization", `Bearer ${token}`)
   return fetch(`${API_BASE}${path}`, { ...init, headers, credentials: "include" })
 }
 
-// fetchAuthed: API call with JWT.
-//
-// The access token comes from memory. On a 401 it refreshes once and replays
-// the request once; a second 401 is the answer. A failed refresh ends the
-// session. Credential calls (authed: false) never refresh.
+// Refreshes once on 401, then replays once.
 async function fetchAuthed(path: string, init: FetchInit): Promise<Response> {
   const sent = init.authed === false ? null : getAccessToken()
   const res = await send(path, init, sent)
   if (res.status !== 401 || init.authed === false) return res
-  // Drain the first response body so the connection can be reused.
+  // Drain body so connection is reused.
   void res.body?.cancel()
   const token = await refreshSession(sent)
   if (!token) {
     endSession()
-    // The drained body cannot be re-read, so surface a typed error.
+    // Drained body cannot be read again.
     throw new ApiError(401, null, "Sesi berakhir, silakan masuk kembali.")
   }
   return send(path, init, token)
@@ -83,10 +75,7 @@ async function parseResponse(res: Response): Promise<unknown> {
   return text ? JSON.parse(text) : null
 }
 
-// Problem body, or null.
-//
-// Error bodies are read leniently: a proxy's HTML error page, an empty body
-// or JSON that is not RFC 7807 becomes null instead of reaching the toast.
+// Non RFC 7807 bodies become null.
 export function parseProblem(text: string): ProblemDetail | null {
   if (!text) return null
   try {
@@ -130,18 +119,13 @@ export async function apiRequest<T>(input: RequestInput): Promise<T> {
 }
 
 // Authed event stream.
-//
-// The open response, for lib/event-stream to read; a refusal throws like
-// any request.
 export async function openStream(path: string, signal: AbortSignal): Promise<Response> {
   const res = await fetchAuthed(path, { signal, headers: { accept: "text/event-stream" } })
   if (!res.ok) throw await failure(res)
   return res
 }
 
-// Authed multipart POST.
-//
-// No content type is set, so the browser writes the multipart boundary.
+// No content type, browser sets boundary.
 export async function postForm<T>(path: string, form: FormData): Promise<T> {
   const res = await fetchAuthed(path, { method: "POST", body: form })
   if (!res.ok) throw await failure(res)
@@ -162,10 +146,7 @@ export type PaginatedList<T> = { rows: T[]; total: number }
 
 type QueryValue = string | number | boolean | undefined | null | (string | number)[]
 
-// Flat params to query string.
-//
-// Skips empty strings, undefined and null. Arrays are CSV-joined.
-// Booleans/numbers stringify.
+// Skips empty values, arrays become CSV.
 export function buildQuery(params: Record<string, QueryValue>): string {
   const search = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) {
@@ -183,9 +164,7 @@ export function buildQuery(params: Record<string, QueryValue>): string {
   return search.toString()
 }
 
-// Rows plus X-Total-Count total.
-//
-// Falls back to rows.length when the header is absent.
+// Total from X-Total-Count, else rows.length.
 export async function apiList<T>(input: RequestInput): Promise<PaginatedList<T>> {
   const res = await doFetch(input)
   if (!res.ok) throw await failure(res)
@@ -196,21 +175,14 @@ export async function apiList<T>(input: RequestInput): Promise<PaginatedList<T>>
   return { rows, total: Number.isFinite(total) ? total : rows.length }
 }
 
-// Most human RFC 7807 message.
-//
-// `detail` is prose meant for the user, so it always wins. `fields` is keyed by
-// API field name, which is an identifier and not Indonesian, so only its
-// values are shown, never `key: value`, which reads as debug output in a
-// toast.
+// Shows detail, else field values only.
 export function extractErrorMessage(problem: ProblemDetail | null, fallback: string): string {
   if (!problem) return fallback
   if (problem.detail) return problem.detail
   return joinFieldMessages(problem.fields) || problem.title || fallback
 }
 
-// Field messages as sentences.
-// Like httperr: a shared message prints once, and each joined one ends with
-// a stop, never a semicolon. Blank when no field has text.
+// Joins field messages like httperr does.
 export function joinFieldMessages(fields: Record<string, string> | undefined): string {
   const parts = [
     ...new Set(
@@ -230,11 +202,7 @@ const TRANSFER_FALLBACK: Record<TransferKind, string> = {
   download: "Gagal mengunduh berkas.",
 }
 
-// Failed transfer, in Indonesian.
-//
-// The storage proxy writes English details, so only the document routes'
-// 409 and 422, which are written for the user, pass through. An upload 409
-// is a key clash, and a 400 is usually a refused file type.
+// Proxy details are English, so mapped.
 export function transferFailureMessage(
   kind: TransferKind,
   status: number,
@@ -277,12 +245,7 @@ function pickerForFilename(filename: string): PickerType {
   return PICKER_ANY
 }
 
-// Ask where, then fetch and save.
-//
-// The save dialog opens first, while the click still counts as a user
-// gesture: Chrome refuses it once that lapses, about five seconds, and a PDF
-// render can take longer. A cancelled dialog fetches nothing, and a failed
-// fetch removes the empty file the dialog created.
+// Dialog first, before the gesture lapses.
 async function downloadBinary(
   path: string,
   filename: string,
@@ -313,9 +276,7 @@ export const downloadXlsx = (path: string, filename: string) =>
 export const downloadFile = (path: string, filename: string) =>
   downloadBinary(path, filename, pickerForFilename(filename))
 
-// Authed asset file PUT.
-//
-// Uploads to an API asset path, which proxies it to MinIO.
+// Authed asset upload via API proxy.
 export async function uploadAsset(path: string, file: File): Promise<void> {
   const res = await fetchAuthed(path, {
     method: "PUT",
@@ -325,9 +286,7 @@ export async function uploadAsset(path: string, file: File): Promise<void> {
   if (!res.ok) throw await transferFailure(res, "upload")
 }
 
-// Authed asset object URL.
-//
-// Fetches the asset as a blob object URL for <img src>. The caller revokes it.
+// Asset as blob URL, caller revokes.
 export async function fetchObjectUrl(path: string): Promise<string> {
   const res = await fetchAuthed(path, { method: "GET" })
   if (!res.ok) throw await transferFailure(res, "download")
@@ -335,9 +294,7 @@ export async function fetchObjectUrl(path: string): Promise<string> {
   return URL.createObjectURL(blob)
 }
 
-// Where a download goes.
-// A picked file, a plain link download, or nothing when the dialog is
-// cancelled.
+// Picked file, link download, or cancelled.
 type SaveTarget =
   | { kind: "picked"; handle: FileSystemFileHandle }
   | { kind: "link" }
@@ -348,10 +305,7 @@ type SavePicker = (opts: {
   types?: PickerType[]
 }) => Promise<FileSystemFileHandle>
 
-// Open the save dialog.
-//
-// Uses the File System Access API where supported. A refusal other than a
-// cancel, such as a lapsed gesture, falls back to a link download.
+// Picker where supported, else link download.
 async function chooseTarget(filename: string, pickerType: PickerType): Promise<SaveTarget> {
   const picker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker
   if (typeof picker !== "function") return { kind: "link" }
@@ -371,17 +325,14 @@ async function discardTarget(target: SaveTarget): Promise<void> {
   try {
     await handle.remove?.()
   } catch {
-    // The empty file stays; the failure itself is reported.
+    // Empty file stays, failure is reported.
   }
 }
 
-// How long a link download's blob lives.
-// A browser that asks where to save reads the blob only once the reader
-// confirms the dialog, so it must outlive browsing to a folder and renaming.
+// Outlives folder browsing in save dialog.
 export const LINK_BLOB_TTL_MS = 10 * 60 * 1000
 
-// Write the blob out.
-// A picked file that cannot be written falls back to a link download.
+// Unwritable picked file falls back to link.
 async function writeTarget(target: SaveTarget, blob: Blob, filename: string): Promise<void> {
   if (target.kind === "cancelled") return
   if (target.kind === "picked") {
@@ -402,15 +353,4 @@ async function writeTarget(target: SaveTarget, blob: Blob, filename: string): Pr
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), LINK_BLOB_TTL_MS)
-}
-
-// Save a blob locally.
-//
-// For a blob already in hand: the dialog where supported, else a link.
-export async function saveBlob(
-  blob: Blob,
-  filename: string,
-  pickerType: PickerType = PICKER_PDF,
-): Promise<void> {
-  await writeTarget(await chooseTarget(filename, pickerType), blob, filename)
 }

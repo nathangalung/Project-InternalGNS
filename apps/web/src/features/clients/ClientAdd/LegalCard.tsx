@@ -18,7 +18,7 @@ export default function LegalCard({
   npwpError,
 }: LegalCardProps) {
   const id = useId()
-  // A foreign buyer's tax id may hold letters; an Indonesian NPWP is digits.
+  // Foreign tax ids may hold letters.
   const indonesian = form.kodeNegara === "" || form.kodeNegara.toUpperCase() === "IDN"
   return (
     <div

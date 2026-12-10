@@ -6,11 +6,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/nathangalung/internalgns/apps/api/internal/clients"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 )
 
-// Attach binds keys to records.
-// It covers MD-14.
+// Attach binds keys to records (MD-14).
 func TestHandler_UpdateLogo_RejectsForeignKey(t *testing.T) {
 	srv := newSrv(t)
 	cases := []struct {
@@ -26,7 +25,7 @@ func TestHandler_UpdateLogo_RejectsForeignKey(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			res := doJSON(t, srv, http.MethodPatch, "/clients/1/logo",
-				clients.UpdateLogoRequest{ObjectKey: c.key})
+				assetproxy.KeyRequest{ObjectKey: c.key})
 			defer res.Body.Close()
 			assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, "client logo key %q", c.key)
 		})

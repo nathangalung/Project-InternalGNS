@@ -18,7 +18,7 @@ import { passwordIsValid } from "@/features/users/password"
 import { useNavTrail } from "@/hooks/useNavTrail"
 import { formErrors, isInlineFormError } from "@/lib/form-errors"
 import { listCrumb } from "@/lib/nav-trail"
-import { ui } from "@/lib/ui"
+import { controlHeight, ui } from "@/lib/ui"
 import { EMAIL_ERROR, isValidEmail } from "@/lib/validation"
 import type { Role, UserRow } from "@/types/api"
 
@@ -40,7 +40,7 @@ type Field = (typeof FIELDS)[number]
 
 const labelClass = "mb-2 block text-overline font-bold uppercase tracking-[1.1px] text-[#4A4455]"
 
-const inputClass = `h-11 w-full rounded-md border-[1.5px] bg-[#F2F4F6] px-4 py-3 font-sans text-[14px] font-medium text-[#191C1E] outline-none transition-colors duration-150 ${ui.fieldFocus}`
+const inputClass = `${controlHeight} w-full rounded-md border-[1.5px] bg-[#F2F4F6] px-4 py-3 font-sans text-[14px] font-medium text-[#191C1E] outline-none transition-colors duration-150 ${ui.fieldFocus}`
 
 const fieldErrorClass = "mt-1.5 text-[12px] text-[#B91C1C]"
 
@@ -284,7 +284,7 @@ export default function UserDetail({ user }: UserDetailProps) {
                 <span className={labelClass}>Kata Sandi</span>
                 <button
                   type="button"
-                  className={`${ui.btnOutline} h-11 w-full`}
+                  className={`${ui.btnOutline} ${controlHeight} w-full`}
                   onClick={() => setShowChangeOwn(true)}
                 >
                   Ubah Kata Sandi

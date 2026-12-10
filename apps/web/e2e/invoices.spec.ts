@@ -16,10 +16,7 @@ import {
   wibDay,
 } from "./support/finance"
 
-// Invoice work as finance.
-//
-// Finance is the role the page exists for. Each test files its own invoice
-// through a delivered PO; the client is deactivated afterwards.
+// Each test files its own invoice.
 
 const test = base.extend<{ admin: string; client: SeedClient; invoice: SeedInvoice }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright needs the destructured argument
@@ -55,11 +52,7 @@ async function openInvoice(page: Page, inv: Pick<SeedInvoice, "quotationId" | "i
   await expect(page.getByRole("heading", { name: `Invoice ${inv.invoiceNo}` })).toBeVisible()
 }
 
-// Stand in for the rendered PDF.
-//
-// Headless Chromium has no save dialog, so the anchor fallback runs. The CI
-// browser job has no xelatex; the pdf layout job renders the real file. The
-// real request still runs, so the API's own CORS headers stay.
+// Stub the PDF, CI has no lualatex.
 async function stubInvoicePdf(page: Page, invoiceId: number): Promise<void> {
   await page.addInitScript(() => {
     Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
@@ -105,9 +98,9 @@ test("finance reads the header from the invoice alone (INV-1)", async ({
   await openInvoice(page, invoice)
   const header = page.locator("main")
   await expect(header.getByText(`No. PO: ${invoice.poNumber}`)).toBeVisible()
-  // The header and the Ringkasan Klien card both link the client.
+  // Header and Ringkasan Klien both link.
   await expect(header.getByRole("link", { name: client.name })).toHaveCount(2)
-  // The finance head reads the quotation and the PO from here.
+  // Finance head reads the quotation and PO.
   await expect(header.getByRole("link", { name: invoice.quotationNo }).first()).toBeVisible()
   await expect(page.getByText("Tali Tambat E2E")).toBeVisible()
   expect(forbidden).toEqual([])
@@ -175,7 +168,7 @@ test("a draft is sent, then paid with a proof, and locks (INV-2, INV-4, INV-8)",
     expect(stored.status).toBe("paid")
     expect(stored.paidAt).toBeTruthy()
     expect(stored.paymentProofKey).toMatch(new RegExp(`^invoices/${invoice.id}/payment/`))
-    // The lock is the server's, not only the disabled inputs.
+    // The server enforces the lock too.
     const moved = await patchInvoiceDates(admin, invoice.id, wibDay(), wibDay(30))
     expect(moved.status).toBe(422)
   })
@@ -232,7 +225,7 @@ test("a past-due invoice reads Terlambat and still takes a payment", async ({
   await expect(
     bar.getByText("Terlambat ditentukan otomatis dari tanggal jatuh tempo."),
   ).toBeVisible()
-  // Terlambat is derived, never a step to pick.
+  // Terlambat is derived, never picked.
   await expectActions(page, ["Tandai Dibayar", "Batalkan Invoice"])
 
   await bar.getByRole("button", { name: "Tandai Dibayar" }).click()
@@ -310,7 +303,7 @@ test("a cancelled invoice without a Pengganti offers one (INV-10)", async ({
   await confirm(page, "Terbitkan Invoice Pengganti", "Terbitkan Pengganti")
   await expect(page.getByText(/^Invoice pengganti .+ diterbitkan\.$/)).toBeVisible()
   await expect(statusBar(page).getByText(`Menggantikan ${invoice.invoiceNo}`)).toBeVisible()
-  // A Pengganti keeps the number it replaces with Rev.n.
+  // A Pengganti keeps the number plus Rev.n.
   await expect(
     page.getByRole("heading", { name: `Invoice ${invoice.invoiceNo} Rev.1`, exact: true }),
   ).toBeVisible()
@@ -333,10 +326,7 @@ test("a cancelled invoice still downloads its PDF", async ({ page, admin, invoic
   expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe("%PDF-")
 })
 
-// The save dialog comes first.
-// It opens on the click itself, before the PDF is fetched: a browser refuses
-// it once the click lapses (about five seconds in Chrome), and a PDF render
-// can take longer.
+// Dialog must open within the click.
 test("the save dialog opens before the PDF is fetched", async ({ page, admin, invoice }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __save?: { bytes: string } }
@@ -373,7 +363,7 @@ test("the save dialog opens before the PDF is fetched", async ({ page, admin, in
   await setInvoiceStatus(admin, invoice.id, "cancelled", "Dibatalkan lewat API")
   await openInvoice(page, invoice)
   await page.getByRole("button", { name: "Unduh PDF" }).click()
-  // The real render behind the route can be slow.
+  // The real render can be slow.
   await expect.poll(async () => (await saved())?.bytes ?? "", { timeout: 30_000 }).toContain("%PDF")
   expect(dialogFirst).toBe(true)
 })
@@ -386,7 +376,7 @@ test("a Coretax refusal names the invoice and links to it", async ({
   invoice,
 }) => {
   await moveClientNpwp(admin, client.id, "0999888777666555")
-  // No native save dialog in a headless run.
+  // Headless run has no save dialog.
   await page.addInitScript(() => {
     Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
   })
@@ -497,7 +487,7 @@ test.describe("invoice descriptions", () => {
     await expect(dialog).toBeHidden()
     expect(await savedDescriptions(admin, invoice.id)).toEqual(["Warna oranye, panjang 50 m"])
 
-    // The reprint shows the saved text and saves nothing.
+    // Reprint shows saved text, saves nothing.
     await page.getByRole("button", { name: "Unduh PDF" }).click()
     await expect(texts.nth(0)).toHaveValue("Warna oranye, panjang 50 m")
     const again = page.waitForEvent("download")
@@ -505,7 +495,7 @@ test.describe("invoice descriptions", () => {
     await again
     await expect(dialog).toBeHidden()
 
-    // A cleared description prints nothing, never the destination.
+    // A cleared description prints nothing.
     await page.getByRole("button", { name: "Unduh PDF" }).click()
     await texts.nth(0).fill("")
     const cleared = page.waitForEvent("download")

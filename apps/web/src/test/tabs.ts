@@ -1,11 +1,6 @@
 import { vi } from "vitest"
 
-// Browser session fakes.
-//
-// One FakeLocks and one channel bus stand for a browser profile; each module
-// instance of lib/session loaded after vi.resetModules() is one tab in it.
-// fakeAuthServer keeps the one refresh cookie jar every tab shares and
-// rotates it the way the API does, refusing a cookie presented twice.
+// One profile, each module instance a tab.
 
 export class FakeLocks {
   private tails = new Map<string, Promise<unknown>>()
@@ -40,7 +35,7 @@ export class FakeChannel {
     FakeChannel.open.push(this)
   }
 
-  // Delivers to every other instance, never to itself.
+  // Delivers to every other instance only.
   postMessage(data: unknown): void {
     this.sent.push(data)
     for (const peer of FakeChannel.open) {
@@ -69,20 +64,17 @@ export function installBrowser(opts: { locks?: boolean; channel?: boolean } = {}
 // Lets queued deliveries run.
 export const flush = () => new Promise((resolve) => setTimeout(resolve, 5))
 
-export const json = (body: unknown, init: ResponseInit = {}) =>
+const json = (body: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(body), {
     ...init,
     headers: { "content-type": "application/json", ...init.headers },
   })
 
-export type AuthCall = { path: string; init: RequestInit; cookie: string | null }
+type AuthCall = { path: string; init: RequestInit; cookie: string | null }
 
 type Other = (path: string, init: RequestInit) => Response | Promise<Response>
 
-// API fake with one cookie jar.
-//
-// Refresh rotates the jar's cookie after a short delay, so two refreshes that
-// overlap present the same cookie and the second is refused as a reuse.
+// Overlapping refreshes reuse a cookie, refused.
 export function fakeAuthServer(other: Other = () => json({})) {
   const state = { cookie: "r1" as string | null, next: 1, reused: 0 }
   const redeemed = new Set<string>()

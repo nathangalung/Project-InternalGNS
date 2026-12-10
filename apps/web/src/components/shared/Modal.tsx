@@ -17,19 +17,11 @@ type ModalProps = {
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
-  // Width override (default matches the legacy ca-modal 672px).
+  // Width override, default 672px.
   className?: string
 }
 
-// Shared modal shell.
-//
-// The Base UI dialog in the legacy ca-modal look. Base UI traps focus and
-// turns Escape and a backdrop click into a close request. The app keeps
-// three guarantees of its own on top: the modal stack, so only the topmost
-// of several open modals honours Escape or an outside click; the scroll
-// lock on <main>, which is what scrolls in the app shell (Base UI locks the
-// document); and focus return to the opener, since callers unmount the
-// modal outright instead of closing it. The modal is open while mounted.
+// Open while mounted, callers unmount it.
 export default function Modal({ title, onClose, children, footer, className }: ModalProps) {
   const popupRef = useRef<HTMLDivElement>(null)
   const tokenRef = useRef<symbol | null>(null)

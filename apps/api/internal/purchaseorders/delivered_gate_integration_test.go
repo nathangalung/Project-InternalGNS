@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -18,7 +17,6 @@ import (
 )
 
 // completePOInProgress builds a gate-clean PO.
-// It is ON_PROGRESS and Completeness reports nothing.
 func completePOInProgress(t *testing.T, tx pgx.Tx) int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -47,24 +45,28 @@ func deliver(t *testing.T, srv *httptest.Server, poID int64) *http.Response {
 }
 
 // Delivery runs the gate again.
-// Edits in ON_PROGRESS can clear the shipping address, and finance can blank
-// the client's NPWP, after the promotion passed; the invoice and delivery
-// note would then go out without them.
 func TestHandler_DeliveredGate_ReopenedGaps(t *testing.T) {
 	cases := []struct {
 		name  string
 		spoil func(t *testing.T, tx pgx.Tx, srv *httptest.Server, poID int64)
 		code  purchaseorders.GapCode
 	}{
-		{"shipping address cleared", func(t *testing.T, tx pgx.Tx, srv *httptest.Server, poID int64) {
-			po, err := purchaseorders.NewRepo(tx, testutil.Store(t)).GetByID(context.Background(), poID)
+		// Ubah PO refuses this, so only a stray write.
+		{"shipping address cleared", func(t *testing.T, tx pgx.Tx, _ *httptest.Server, poID int64) {
+			_, err := tx.Exec(context.Background(), `UPDATE purchase_order_items SET ship_destination = NULL
+				WHERE po_id = $1`, poID)
 			require.NoError(t, err)
-			res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
-				itemsWith(purchaseorders.UpdateItemsLine{}),
-				map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))})
-			res.Body.Close()
-			require.Equal(t, http.StatusOK, res.StatusCode)
 		}, purchaseorders.GapShippingAddress},
+		{"a line loses its vendor", func(t *testing.T, tx pgx.Tx, _ *httptest.Server, poID int64) {
+			_, err := tx.Exec(context.Background(), `UPDATE purchase_order_items SET vendor_product_id = NULL
+				WHERE po_id = $1 AND item_type = 'product'`, poID)
+			require.NoError(t, err)
+		}, purchaseorders.GapLineVendor},
+		{"a line loses its harga beli", func(t *testing.T, tx pgx.Tx, _ *httptest.Server, poID int64) {
+			_, err := tx.Exec(context.Background(), `UPDATE purchase_order_items SET cost_price = 0
+				WHERE po_id = $1 AND item_type = 'product'`, poID)
+			require.NoError(t, err)
+		}, purchaseorders.GapLineCost},
 		{"client NPWP blanked", func(t *testing.T, tx pgx.Tx, _ *httptest.Server, poID int64) {
 			_, err := tx.Exec(context.Background(), `UPDATE company_client SET npwp = NULL
 				WHERE id = (SELECT company_client_id FROM purchase_orders WHERE id = $1)`, poID)
@@ -75,6 +77,12 @@ func TestHandler_DeliveredGate_ReopenedGaps(t *testing.T) {
 				WHERE id = (SELECT company_client_id FROM purchase_orders WHERE id = $1)`, poID)
 			require.NoError(t, err)
 		}, purchaseorders.GapClientNpwp},
+		{"vendor reach cleared", func(t *testing.T, tx pgx.Tx, _ *httptest.Server, poID int64) {
+			_, err := tx.Exec(context.Background(), `UPDATE vendors SET store_url = NULL, phone = NULL, email = NULL
+				WHERE id IN (SELECT vp.vendor_id FROM purchase_order_items poi
+				JOIN vendor_products vp ON vp.id = poi.vendor_product_id WHERE poi.po_id = $1)`, poID)
+			require.NoError(t, err)
+		}, purchaseorders.GapVendorReach},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -96,6 +104,18 @@ func TestHandler_DeliveredGate_ReopenedGaps(t *testing.T) {
 			assert.Equal(t, purchaseorders.StatusOnProgress, po.Status, "no invoice is issued")
 		})
 	}
+
+	t.Run("a linked vendor without address or contact delivers", func(t *testing.T) {
+		_, tx, srv := txServer(t)
+		poID := completePOInProgress(t, tx)
+		_, err := tx.Exec(context.Background(), `UPDATE vendors SET location = NULL, phone = NULL, email = NULL
+			WHERE id IN (SELECT vp.vendor_id FROM purchase_order_items poi
+			JOIN vendor_products vp ON vp.id = poi.vendor_product_id WHERE poi.po_id = $1)`, poID)
+		require.NoError(t, err)
+		res := deliver(t, srv, poID)
+		res.Body.Close()
+		assert.Equal(t, http.StatusNoContent, res.StatusCode)
+	})
 
 	t.Run("a complete PO delivers", func(t *testing.T) {
 		_, tx, srv := txServer(t)

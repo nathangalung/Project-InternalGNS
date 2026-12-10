@@ -12,8 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Update answers like a read.
-// The response carries the client's main contact, as GET does.
+// Update returns the main contact like GET.
 func TestRepo_Update_KeepsMainContact(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))

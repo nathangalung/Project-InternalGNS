@@ -19,7 +19,6 @@ import (
 )
 
 // committedDraft stores a bare draft.
-// The stream only checks that the quotation exists.
 func committedDraft(t *testing.T) int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -43,9 +42,6 @@ func committedDraft(t *testing.T) int64 {
 }
 
 // Stream outlives the server timeouts.
-// The production server reads and writes with deadlines far shorter than a
-// stream's lifetime; the stream must still flush its first frame through
-// every middleware and keep the connection past both deadlines.
 func TestRouter_EventStreamOutlivesServerTimeouts(t *testing.T) {
 	const timeout = 500 * time.Millisecond
 	hub := live.NewHub()
@@ -73,7 +69,7 @@ func TestRouter_EventStreamOutlivesServerTimeouts(t *testing.T) {
 	t.Cleanup(func() { _ = res.Body.Close() })
 	require.Equal(t, http.StatusOK, res.StatusCode)
 
-	// Lines arrive on a channel, closed when the stream ends.
+	// Lines arrive until the stream ends.
 	lines := make(chan string, 16)
 	go func() {
 		defer close(lines)
@@ -100,7 +96,7 @@ func TestRouter_EventStreamOutlivesServerTimeouts(t *testing.T) {
 	waitFor("event: ready")
 	waitFor("data: {}")
 
-	// Past both deadlines the stream is still open.
+	// Past both deadlines, still open.
 	time.Sleep(3 * timeout)
 	select {
 	case line, open := <-lines:
@@ -109,7 +105,7 @@ func TestRouter_EventStreamOutlivesServerTimeouts(t *testing.T) {
 	default:
 	}
 
-	// A change still arrives on the open stream.
+	// A change still arrives.
 	hub.Publish(live.Event{QuotationID: id, Kind: "lines", UserID: 1})
 	waitFor("event: lines")
 }

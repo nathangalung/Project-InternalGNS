@@ -1,7 +1,4 @@
-// Escape ownership stack for modals.
-//
-// Each mounted Modal pushes a token and only the topmost one reacts to Escape,
-// so a single keypress never dismisses stacked modals at once.
+// Only the topmost modal handles Escape.
 const stack: symbol[] = []
 
 export function pushModal(): symbol {
@@ -10,8 +7,6 @@ export function pushModal(): symbol {
   return token
 }
 
-// Removes a modal by identity.
-//
 // Modals may unmount out of order.
 export function popModal(token: symbol): void {
   const index = stack.lastIndexOf(token)
@@ -27,12 +22,7 @@ export function modalStackDepth(): number {
   return stack.length
 }
 
-// What a close request does.
-//
-// Escape and an outside click belong to the topmost modal only: a lower
-// modal sees a click on the upper one as outside itself, and both hear the
-// same keydown, so a lower one cancels them. The close button and any other
-// request close the modal that raised it, as the hand-built shell did.
+// Escape and outside click: topmost only.
 export type CloseDecision = "ignore" | "cancel" | "close"
 
 export function closeDecision(open: boolean, reason: string, isTop: boolean): CloseDecision {

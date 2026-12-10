@@ -9,12 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
 	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
 	"github.com/nathangalung/internalgns/apps/api/internal/units"
 )
@@ -37,18 +36,27 @@ type exportItem struct {
 	No   int
 	Qty  string
 	Unit string
-	// The request's IMPA code has its own column, its name the next one.
+	// The request code has its own column.
 	RequestCode string
 	Request     string
-	// The offer prints its code first, as the note and invoice do.
+	// The offer prints its code first.
 	Offer     string
 	HasOffer  bool
 	UnitPrice string
 	Amount    string
 }
 
+// pdfMarks names documents not on offer.
+var pdfMarks = map[Status]string{
+	StatusDraft:     "DRAF",
+	StatusCancelled: "DIBATALKAN",
+	StatusRejected:  "DITOLAK",
+}
+
 type exportData struct {
-	QuotationNo   string
+	QuotationNo string
+	// Mark flags a document not on offer.
+	Mark          string
 	ClientRefNo   string
 	CompanyName   string
 	AttnName      string
@@ -57,9 +65,7 @@ type exportData struct {
 	DateLine      string
 	Items         []exportItem
 	Total         string
-	HasDiscount   bool
-	DiscountPct   string
-	TotalDiscount string
+	Discounts     []pdfgen.DiscountRow
 	Subtotal      string
 	WithPPN       bool
 	DPP           string
@@ -74,9 +80,8 @@ type exportData struct {
 
 // ExportPDF streams the quotation PDF.
 func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -121,11 +126,7 @@ func (h *ExportHandler) buildData(ctx context.Context, d QuotationDetail) (expor
 	return buildExportData(d, unitsByID, contactEmail, contactPhone, h.settings.QuotationSignerName, time.Now()), nil
 }
 
-// documentDate is the printed date.
-// It is the last send, a draft to sent move; create writes only drafts,
-// so a NULL to sent row is the creation log of a row inserted as sent
-// (the import) and is stamped at the load, not the send. A draft is
-// dated now; a row with no send keeps its creation date.
+// documentDate is the last send date.
 func documentDate(d QuotationDetail, now time.Time) time.Time {
 	var sent time.Time
 	for _, h := range d.History {
@@ -148,10 +149,7 @@ func buildExportData(
 	d QuotationDetail, unitsByID map[int16]string, contactEmail, contactPhone, signerName string,
 	now time.Time,
 ) exportData {
-	// Every total is the stored header, so the app, the PDF and the
-	// invoice agree. A Tidak Ditawarkan line, or any unpriced one, prints
-	// No Offer and adds nothing to total_produk; an unpriced offered line
-	// cannot be sent (fn_change_quotation_status).
+	// Totals come from the stored header.
 	items := make([]exportItem, 0, len(d.Items))
 	// fn_create_quotation writes at most one shipping line.
 	deliveryTime := ""
@@ -170,27 +168,30 @@ func buildExportData(
 			if it.ShipDestination != nil {
 				shipTo = strings.TrimSpace(*it.ShipDestination)
 			}
-			// A line kept only for its address is no charge.
+			// An address-only line is no charge.
 			if !isPriced(it.SellingPrice) {
 				continue
 			}
 		}
 
+		offer := offerText(it)
+		if shipping && d.PPNEnabled && !d.ShippingPPN {
+			offer += pdfgen.UntaxedShipping
+		}
 		items = append(items, exportItem{
 			No:          len(items) + 1,
 			Qty:         pdfgen.FormatQty(it.Qty),
 			Unit:        pdfgen.LatexEscape(unitCode),
 			RequestCode: pdfgen.LatexBreakable(pdfgen.StrDeref(it.RequestedImpa)),
 			Request:     pdfgen.LatexBreakable(it.RequestedName),
-			Offer:       offerText(it),
+			Offer:       offer,
 			HasOffer:    shipping || (it.IsAvailable && isPriced(it.SellingPrice)),
 			UnitPrice:   pdfgen.FormatIDRCents(it.SellingPrice),
 			Amount:      pdfgen.FormatIDRCents(it.TotalSelling),
 		})
 	}
 
-	// The shipping address is the delivery place; the vessel stands in
-	// when the quotation has none.
+	// The vessel stands in without an address.
 	delivery := shipTo
 	if delivery == "" && d.VesselName != nil {
 		delivery = *d.VesselName
@@ -210,6 +211,7 @@ func buildExportData(
 
 	return exportData{
 		QuotationNo:   pdfgen.LatexEscape(d.QuotationNo),
+		Mark:          pdfMarks[d.Status],
 		ClientRefNo:   pdfgen.LatexEscape(pdfgen.StrDeref(d.ClientRefNo)),
 		CompanyName:   pdfgen.LatexBreakable(d.CompanyClientName),
 		AttnName:      pdfgen.LatexEscape(attn),
@@ -218,9 +220,7 @@ func buildExportData(
 		DateLine:      pdfgen.JakartaDateLine(documentDate(d, now).In(tz.Jakarta())),
 		Items:         items,
 		Total:         pdfgen.FormatIDRCents(d.Total),
-		HasDiscount:   !pdfgen.IsZero(d.TotalDiscount),
-		DiscountPct:   pdfgen.FormatPct(d.DiscountPct),
-		TotalDiscount: pdfgen.FormatIDRCents(d.TotalDiscount),
+		Discounts:     pdfgen.DiscountRows(d.DiscountSteps, d.DiscountPct, d.TotalDiscount),
 		Subtotal:      pdfgen.FormatIDRCents(d.Subtotal),
 		WithPPN:       d.PPNEnabled,
 		DPP:           pdfgen.FormatIDRCents(d.DppNilaiLain),
@@ -254,11 +254,7 @@ func (h *ExportHandler) unitsLookup(ctx context.Context) (map[int16]string, erro
 	return out, nil
 }
 
-// contactComm reads the ATTN details.
-// They are the chosen contact's own, even once it is deactivated, so the
-// block always describes the one person it names. With no contact, or one
-// that is gone, none are printed rather than another person's. The phone
-// prints with the dial code of the contact's country.
+// contactComm reads the chosen contact's ATTN details.
 func (h *ExportHandler) contactComm(ctx context.Context, d QuotationDetail) (string, string, error) {
 	if d.ContactID == nil {
 		return "", "", nil

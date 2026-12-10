@@ -14,10 +14,6 @@ import (
 )
 
 // Line edits round-trip (PO-02).
-// The edit wizard once dropped the discount, the notes and each line's
-// destination and availability. PUT /items replaces all of them
-// wholesale, so notes left out are cleared: the web resends the stored
-// notes for that reason, and this pins the contract it relies on.
 func TestHandler_UpdateItems_RoundTrip(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -62,8 +58,6 @@ func TestHandler_UpdateItems_RoundTrip(t *testing.T) {
 }
 
 // Note numbers are distinct (PO-07).
-// Two POs of one client download their notes; the stored numbers must
-// differ, and each is what the PO reports.
 func TestRepo_DeliveryNoteNumbersAreDistinct(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, first := poAt(t, tx, purchaseorders.StatusOnProgress)

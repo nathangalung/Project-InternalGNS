@@ -7,11 +7,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 )
 
-// Buckets follow the routes.
-// Every role is asserted on every bucket. Finance roles read catalog images
-// and PO documents only; finance input also stores no client logo.
-// Operational roles never see invoice files, and only the heads store a PO
-// document. The key here is one any writer could store.
+// Every role is checked against every bucket.
 func TestBucketAccess(t *testing.T) {
 	const (
 		s  = roles.Superadmin
@@ -28,7 +24,7 @@ func TestBucketAccess(t *testing.T) {
 		{BucketClientLogos, "clients/7/1-logo.png", all, []string{s, o, oi, f}},
 		{BucketVendorLogos, "vendors/7/1-logo.png", all, []string{s, o, oi}},
 		{BucketItemImages, "items/7/1-photo.webp", all, []string{s, o, oi}},
-		{BucketPODocs, "po/7/1-po.pdf", all, []string{s, o}},
+		{BucketPODocs, "po/7/1-po.pdf", []string{s, o, f, fi}, []string{s, o}},
 		{BucketInvoiceAttachments, "invoices/7/payment/1-proof.pdf", []string{s, f, fi}, []string{s, f, fi}},
 		{"nonexistent-bucket", "x/7/1-a.pdf", nil, nil},
 	}
@@ -44,9 +40,7 @@ func TestBucketAccess(t *testing.T) {
 	}
 }
 
-// Finance input stores proofs only.
-// It may add the payment proof of an invoice, never its attachment, and a
-// key only resembling a proof folder is refused. The heads store either.
+// Finance input stores payment proofs only.
 func TestCanWriteObject_InvoiceKeys(t *testing.T) {
 	cases := []struct {
 		key  string
@@ -80,9 +74,7 @@ func TestCanWriteObject_InvoiceKeys(t *testing.T) {
 	}
 }
 
-// Buckets take their own types.
-// Logos and item images are pictures; PO documents and invoice attachments
-// also take PDFs and workbooks. The check ignores case.
+// Each bucket accepts its own file types.
 func TestValidateAssetFileName(t *testing.T) {
 	cases := []struct {
 		bucket, name string

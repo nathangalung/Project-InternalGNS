@@ -20,8 +20,7 @@ import (
 
 const newOwnPassword = "Sendiri-pw3#"
 
-// Refusals of a self-service change.
-// Each one leaves the current password in place.
+// Refused self-service changes keep the old password.
 func TestService_ChangeOwnPassword_Refusals(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -50,9 +49,7 @@ func TestService_ChangeOwnPassword_Refusals(t *testing.T) {
 	}
 }
 
-// Storage failures are errors.
-// A failure inside the claim-and-write transaction also leaves the old
-// password working.
+// Storage failures keep the old password working.
 func TestService_ChangeOwnPassword_StorageFailuresSurface(t *testing.T) {
 	tests := []struct {
 		key   string
@@ -76,9 +73,7 @@ func TestService_ChangeOwnPassword_StorageFailuresSurface(t *testing.T) {
 	}
 }
 
-// A deactivation beats self-service change.
-// The change verified the password, then the account was switched off
-// before its claim: that is a dead session, not a password conflict.
+// Concurrent deactivation wins over password change.
 func TestService_ChangeOwnPassword_LosesToAConcurrentDeactivation(t *testing.T) {
 	svc, u := committedUser(t)
 
@@ -103,8 +98,7 @@ func TestService_ChangeOwnPassword_LosesToAConcurrentDeactivation(t *testing.T) 
 	assert.Equal(t, u.PasswordHash, hash, "the refused change must not write")
 }
 
-// authServerOn mounts routes on store.
-// A zero userID leaves the request anonymous.
+// authServerOn mounts routes, zero userID is anonymous.
 func authServerOn(t *testing.T, store queries.Store, userID func() int64) *httptest.Server {
 	t.Helper()
 	_, tx, u := faultAccount(t)
@@ -184,8 +178,7 @@ func TestHandler_ChangeOwnPassword_Refusals(t *testing.T) {
 	}
 }
 
-// Session endpoints answer 500.
-// The detail stays generic: the SQL error text never reaches the client.
+// Session endpoints answer generic 500 on failure.
 func TestHandler_SessionEndpoints_StorageFailure(t *testing.T) {
 	tests := []struct {
 		name string
@@ -210,7 +203,7 @@ func TestHandler_SessionEndpoints_StorageFailure(t *testing.T) {
 			res := cookieCall(t, srv, tc.path, sess.RefreshToken, nil)
 			defer res.Body.Close()
 			assert.Equal(t, http.StatusInternalServerError, res.StatusCode)
-			// An outage is no verdict: the cookie stays for a retry.
+			// An outage keeps the cookie for retry.
 			assertNoCookie(t, res)
 			assert.Equal(t, "internal server error", problemDetail(t, res))
 		})

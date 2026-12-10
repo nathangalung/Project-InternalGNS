@@ -1,10 +1,6 @@
 import { expect, test } from "./fixtures"
 
-// Pickers from the keyboard.
-//
-// The Base UI select and combobox pickers in a real browser: arrow keys and
-// Enter pick, Escape closes only the list, and the empty row is Indonesian.
-// Relies on the PCS unit and IDN country master rows, as products.spec does.
+// Base UI pickers by keyboard.
 
 test("the unit picker in Filter Produk is driven by the keyboard", async ({ page }) => {
   await page.goto("/products")

@@ -46,20 +46,43 @@ describe("vendors api", () => {
     ["recent quotations", () => api.listRecentQuotations(4), { path: "/vendors/4/quotations" }],
     [
       "create",
-      () => api.create({ name: "CV B", contactInfo: { email: "b@x.id" } }),
+      () =>
+        api.create({
+          name: "CV B",
+          contactName: "Budi",
+          email: "b@x.id",
+          storeUrl: "https://b.example",
+        }),
       {
         path: "/vendors",
         method: "POST",
-        body: { name: "CV B", contactInfo: { email: "b@x.id" } },
+        body: { name: "CV B", contactName: "Budi", email: "b@x.id", storeUrl: "https://b.example" },
       },
     ],
     [
       "update",
-      () => api.update(4, { name: "CV B", isActive: true, contactInfo: {} }),
+      () =>
+        api.update(4, {
+          name: "CV B",
+          isActive: true,
+          contactName: "",
+          phone: "081234567890",
+          email: "",
+          storeUrl: "",
+          location: "",
+        }),
       {
         path: "/vendors/4",
         method: "PUT",
-        body: { name: "CV B", isActive: true, contactInfo: {} },
+        body: {
+          name: "CV B",
+          isActive: true,
+          contactName: "",
+          phone: "081234567890",
+          email: "",
+          storeUrl: "",
+          location: "",
+        },
       },
     ],
     ["delete for good", () => api.remove(4), { path: "/vendors/4", method: "DELETE" }],

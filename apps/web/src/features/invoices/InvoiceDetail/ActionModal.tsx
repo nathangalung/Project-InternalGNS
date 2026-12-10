@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from "react"
 import Modal from "@/components/shared/Modal"
+import { todayInJakarta } from "@/lib/date-range"
 import { ui } from "@/lib/ui"
+import { paidDateProblem } from "./helpers"
 
 export type ActionModalKind = "send" | "pay" | "cancel" | "replace"
 
@@ -8,9 +10,13 @@ type ActionModalProps = {
   kind: ActionModalKind
   invoiceNo: string
   pending: boolean
+  // Earliest paid day, YYYY-MM-DD.
+  invoiceDate?: string
+  // Finance input must attach proof.
+  proofRequired?: boolean
   onClose: () => void
   // Resolves on success only.
-  onConfirm: (input: { note: string; proof?: File }) => Promise<void>
+  onConfirm: (input: { note: string; proof?: File; paidDate?: string }) => Promise<void>
 }
 
 const PROOF_ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls"
@@ -22,25 +28,30 @@ const COPY: Record<ActionModalKind, { title: string; submit: string }> = {
   replace: { title: "Terbitkan Invoice Pengganti", submit: "Terbitkan Pengganti" },
 }
 
-// Confirmation for one status step.
-//
-// Stays open while the request runs and closes only after it succeeds; a
-// failure is toasted by the mutation and leaves the input in place.
+// Failures keep the modal and input.
 export default function ActionModal({
   kind,
   invoiceNo,
   pending,
+  invoiceDate = "",
+  proofRequired = false,
   onClose,
   onConfirm,
 }: ActionModalProps) {
   const noteId = useId()
   const proofId = useId()
+  const paidId = useId()
+  const [today] = useState(todayInJakarta)
+  const [paidDate, setPaidDate] = useState(today)
   const [note, setNote] = useState("")
   const [proof, setProof] = useState<File | undefined>()
   const [touched, setTouched] = useState(false)
   const noteRef = useRef<HTMLTextAreaElement>(null)
+  const proofRef = useRef<HTMLInputElement>(null)
 
   const noteMissing = kind === "cancel" && note.trim() === ""
+  const paidProblem = kind === "pay" ? paidDateProblem(paidDate, invoiceDate, today) : null
+  const proofMissing = kind === "pay" && proofRequired && !proof
   const copy = COPY[kind]
 
   async function submit() {
@@ -49,9 +60,9 @@ export default function ActionModal({
       noteRef.current?.focus()
       return
     }
-    if (pending) return
+    if (paidProblem || proofMissing || pending) return
     try {
-      await onConfirm({ note: note.trim(), proof })
+      await onConfirm({ note: note.trim(), proof, paidDate: kind === "pay" ? paidDate : undefined })
       onClose()
     } catch {
       // Toasted by the mutation.
@@ -90,22 +101,66 @@ export default function ActionModal({
           <>
             <p>
               Invoice <strong className="text-dark-900">{invoiceNo}</strong> akan ditandai Dibayar.
-              Tanggal pembayaran dicatat otomatis saat disimpan. Setelah itu status dan tanggal
-              invoice tidak dapat diubah lagi.
+              Setelah itu status, tanggal, dan lampiran invoice tidak dapat diubah lagi.
             </p>
             <div className={ui.field}>
-              <label htmlFor={proofId} className={ui.fieldLabel}>
-                Bukti Pembayaran (opsional)
+              <label htmlFor={paidId} className={ui.fieldLabel}>
+                Tanggal Pembayaran
               </label>
               <input
+                id={paidId}
+                type="date"
+                value={paidDate}
+                min={invoiceDate || undefined}
+                max={today}
+                disabled={pending}
+                onChange={(e) => setPaidDate(e.target.value)}
+                aria-invalid={touched && paidProblem !== null}
+                aria-describedby={touched && paidProblem ? `${paidId}-error` : undefined}
+                className={`${ui.fieldInput} h-11 min-w-0 font-sans`}
+              />
+              {touched && paidProblem && (
+                <p id={`${paidId}-error`} className="text-caption text-[#B91C1C]">
+                  {paidProblem}
+                </p>
+              )}
+            </div>
+            <div className={ui.field}>
+              <label htmlFor={proofId} className={ui.fieldLabel}>
+                {proofRequired ? "Bukti Pembayaran" : "Bukti Pembayaran (opsional)"}
+              </label>
+              <input
+                ref={proofRef}
                 id={proofId}
                 type="file"
+                tabIndex={-1}
                 accept={PROOF_ACCEPT}
                 disabled={pending}
                 onChange={(e) => setProof(e.target.files?.[0])}
-                className={`block w-full min-w-0 text-sm text-dark-900 file:mr-3 file:rounded-md file:border-0 file:bg-primary-50 file:px-4 file:py-2 file:text-sm file:font-bold file:text-primary-700 ${ui.focusRing}`}
+                aria-invalid={touched && proofMissing}
+                aria-describedby={touched && proofMissing ? `${proofId}-error` : undefined}
+                className="sr-only"
               />
+              <div className="flex min-w-0 items-center gap-3">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => proofRef.current?.click()}
+                  aria-describedby={touched && proofMissing ? `${proofId}-error` : undefined}
+                  className={`${ui.btnOutline} shrink-0 whitespace-nowrap px-4`}
+                >
+                  Pilih Berkas
+                </button>
+                <span className="min-w-0 truncate text-sm text-dark-900" title={proof?.name}>
+                  {proof?.name ?? "Belum ada berkas dipilih"}
+                </span>
+              </div>
               <p className="text-caption text-dark-500">PDF, gambar, atau Excel, maksimal 20 MB.</p>
+              {touched && proofMissing && (
+                <p id={`${proofId}-error`} className="text-caption text-[#B91C1C]">
+                  Lampirkan bukti pembayaran untuk menandai invoice Dibayar.
+                </p>
+              )}
             </div>
           </>
         )}

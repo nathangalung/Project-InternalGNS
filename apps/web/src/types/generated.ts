@@ -69,6 +69,29 @@ export type CashEntryRow = {
 };
 
 // From cashentries/dto.go
+export type CashEntryValues = {
+    entryDate: string;
+    direction: CashDirection;
+    category: string;
+    amount: string;
+    description: string;
+};
+
+// From cashentries/dto.go
+export type CashHistoryAction = "create" | "delete" | "update";
+
+// From cashentries/dto.go
+export type CashHistoryEntry = {
+    id: number;
+    entryId: number;
+    action: CashHistoryAction;
+    before?: CashEntryValues;
+    after?: CashEntryValues;
+    changedAt: string;
+    changedByName: string;
+};
+
+// From cashentries/dto.go
 export type CashSummary = {
     totalIn: string;
     totalOut: string;
@@ -80,6 +103,7 @@ export type ChangeInvoiceStatusInput = {
     status: InvoiceBackendStatus;
     note?: string;
     paymentProofKey?: string;
+    paidDate?: string;
 };
 
 // From auth/dto.go
@@ -163,6 +187,7 @@ export type ContactRow = {
     phone?: string;
     title?: string;
     countryCode: string;
+    dialCode: string;
     isActive: boolean;
     createdAt: string;
     updatedAt: string;
@@ -234,10 +259,12 @@ export type CreateUserInput = {
 // From vendors/dto.go
 export type CreateVendorInput = {
     name: string;
-    location?: string | null;
-    contactInfo?: VendorContactInfo | null;
-    isActive?: boolean | null;
+    contactName?: string;
+    phone?: string;
+    email?: string;
     storeUrl?: string;
+    location?: string;
+    isActive?: boolean;
 };
 
 // From dashboard/dto.go
@@ -260,6 +287,7 @@ export type DashboardSummary = {
     totalInvoicesPaid: number;
     invoicesDueSoon: number;
     invoicesOverdue: number;
+    invoicesAwaitingReplacement: number;
     quotationStatuses: DashboardStatusCount[];
     poStatuses: DashboardStatusCount[];
     invoiceStatuses: DashboardStatusCount[];
@@ -269,6 +297,16 @@ export type DashboardSummary = {
 export type DashboardTimeseriesPoint = {
     month: string;
     value: string;
+};
+
+// From validate/discount.go
+export type DiscountKind = "nominal" | "pct";
+
+// From validate/discount.go
+export type DiscountStep = {
+    kind: DiscountKind;
+    value: string;
+    amount?: string;
 };
 
 // From invoices/dto.go
@@ -302,6 +340,8 @@ export type InvoiceBackendRow = {
     paidAt?: string;
     paymentProofKey?: string;
     ppnEnabled: boolean;
+    shippingPpn: boolean;
+    coretaxExportedAt?: string;
 };
 
 // From invoices/dto.go
@@ -325,14 +365,21 @@ export type InvoiceDetail = InvoiceBackendRow & {
     companyEmail?: string;
     companyCountryCode: string;
     companyTkuId?: string;
+    contactId?: number;
+    billToCompany: boolean;
     contactName?: string;
     contactEmail?: string;
     contactPhone?: string;
+    contactDialCode?: string;
     paymentTerms?: string;
+    clientRefNo?: string;
     discountPct?: string;
+    discountSteps?: DiscountStep[];
     replacesInvoiceId?: number;
     replacesInvoiceNo?: string;
     replacedByInvoiceId?: number;
+    replacesCoretaxExportedAt?: string;
+    dueDateDefaulted: boolean;
     allowedTransitions: InvoiceTransition[];
     canReplace: boolean;
     history: InvoiceStatusEvent[];
@@ -370,6 +417,11 @@ export type InvoiceLineDescriptionInput = {
 };
 
 // From invoices/dto.go
+export type InvoiceRecipientSaved = {
+    rowVersion: number;
+};
+
+// From invoices/dto.go
 export type InvoiceStatusEvent = {
     id: number;
     fromStatus: InvoiceBackendStatus;
@@ -387,6 +439,7 @@ export type InvoiceSummary = {
     sent: number;
     paid: number;
     overdue: number;
+    awaitingReplacement: number;
 };
 
 // From invoices/transitions.go
@@ -514,6 +567,7 @@ export type MatchRowResult = {
     matched?: MatchedItemWithVendor;
     confidence: number;
     source: string;
+    review?: string;
 };
 
 // From items/dto.go
@@ -521,6 +575,7 @@ export type MatchRowsInput = {
     rows: MatchRowInput[];
     minScore?: number;
     autoCreate?: boolean;
+    clientId?: number;
 };
 
 // From items/dto.go
@@ -609,7 +664,7 @@ export type PoFileInput = {
 };
 
 // From purchaseorders/completeness.go
-export type PoGapCode = "client_address" | "client_npwp" | "client_number" | "contact_inactive" | "contact_name" | "contact_reach" | "line_price" | "lines_qty" | "no_products" | "po_number" | "shipping_address" | "vendor_location" | "vendor_reach";
+export type PoGapCode = "client_address" | "client_npwp" | "client_number" | "contact_inactive" | "contact_name" | "contact_reach" | "line_cost" | "line_price" | "line_vendor" | "lines_qty" | "no_products" | "po_number" | "shipping_address" | "vendor_reach";
 
 // From purchaseorders/completeness.go
 export type PoIncompleteProblem = ProblemDetail & {
@@ -679,10 +734,15 @@ export type PoTransition = {
 // From purchaseorders/dto.go
 export type PoUpdateItemsInput = {
     discountPct: string;
+    discountSteps?: DiscountStep[];
     notes?: string;
     shippingAddress?: string;
     shippingDays?: number;
     shippingCost?: string;
+    shippingPpn?: boolean;
+    ppnEnabled?: boolean;
+    paymentTerms?: string;
+    clientRefNo?: string;
     items: PoItemInput[];
 };
 
@@ -761,7 +821,11 @@ export type PurchaseOrderRow = {
     notes?: string;
     objectKey?: string;
     discountPct?: string;
+    discountSteps?: DiscountStep[];
     ppnEnabled: boolean;
+    shippingPpn: boolean;
+    paymentTerms?: string;
+    clientRefNo?: string;
     quotationTotal?: string;
     quotationSubtotal?: string;
     poSubtotal?: string;
@@ -783,6 +847,7 @@ export type PurchaseOrderRow = {
     contactName?: string;
     contactEmail?: string;
     contactPhone?: string;
+    contactDialCode?: string;
     allowedTransitions: PoTransition[];
 };
 
@@ -811,6 +876,7 @@ export type QuotationCreateInput = {
     paymentTerms?: string;
     validityDays?: number;
     discountPct: string;
+    discountSteps?: DiscountStep[];
     shippingAddress?: string;
     shippingDays?: number;
     shippingCost?: string;
@@ -818,6 +884,7 @@ export type QuotationCreateInput = {
     notes?: string;
     status?: QuotationStatus;
     ppnEnabled?: boolean;
+    shippingPpn?: boolean;
 };
 
 // From quotations/dto.go
@@ -833,6 +900,7 @@ export type QuotationDetail = QuotationHeader & {
     canRevise: boolean;
     contactEmail?: string;
     contactPhone?: string;
+    contactDialCode?: string;
     locks: QuotationEditLock[];
 };
 
@@ -860,6 +928,7 @@ export type QuotationHeader = {
     paymentTerms?: string;
     validityDays?: number;
     discountPct?: string;
+    discountSteps?: DiscountStep[];
     totalProduk?: string;
     total?: string;
     totalDiscount?: string;
@@ -869,6 +938,7 @@ export type QuotationHeader = {
     grandTotal?: string;
     notes?: string;
     ppnEnabled: boolean;
+    shippingPpn: boolean;
     rowVersion: number;
     createdAt: string;
     updatedAt: string;
@@ -881,11 +951,13 @@ export type QuotationHeaderInput = {
     paymentTerms?: string;
     validityDays?: number;
     discountPct: string;
+    discountSteps?: DiscountStep[];
     shippingAddress?: string;
     shippingDays?: number;
     shippingCost?: string;
     notes?: string;
     ppnEnabled?: boolean;
+    shippingPpn?: boolean;
 };
 
 // From quotations/dto.go
@@ -1108,12 +1180,14 @@ export type QuotationUpdateInput = {
     paymentTerms?: string;
     validityDays?: number;
     discountPct: string;
+    discountSteps?: DiscountStep[];
     shippingAddress?: string;
     shippingDays?: number;
     shippingCost?: string;
     items: QuotationItemInput[];
     notes?: string;
     ppnEnabled?: boolean;
+    shippingPpn?: boolean;
 };
 
 // From items/dto.go
@@ -1166,6 +1240,12 @@ export type UpdateInvoiceDescriptionsInput = {
     lines: InvoiceLineDescriptionInput[];
 };
 
+// From invoices/dto.go
+export type UpdateInvoiceRecipientInput = {
+    contactId?: number;
+    billToCompany: boolean;
+};
+
 // From items/dto.go
 export type UpdateItemInput = {
     name: string;
@@ -1186,10 +1266,12 @@ export type UpdateUserInput = {
 // From vendors/dto.go
 export type UpdateVendorInput = {
     name: string;
-    location?: string | null;
-    contactInfo?: VendorContactInfo | null;
-    isActive: boolean;
+    contactName?: string;
+    phone?: string;
+    email?: string;
     storeUrl?: string;
+    location?: string;
+    isActive: boolean;
 };
 
 // From users/dto.go
@@ -1201,13 +1283,6 @@ export type UserRow = {
     isActive: boolean;
     createdAt: string;
     updatedAt: string;
-};
-
-// From vendors/dto.go
-export type VendorContactInfo = {
-    email?: string;
-    phone?: string;
-    sku?: string;
 };
 
 // From vendors/dto.go
@@ -1241,7 +1316,9 @@ export type VendorRow = {
     id: number;
     name: string;
     location?: string;
-    contactInfo?: VendorContactInfo;
+    contactName?: string;
+    phone?: string;
+    email?: string;
     isActive: boolean;
     createdAt: string;
     updatedAt: string;

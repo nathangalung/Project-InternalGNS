@@ -14,10 +14,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Saves store a code once.
-// Create, update and rename keep the code in its field as six digits and
-// out of the name; a name marking a free code moves it into an empty
-// field, and one another product holds stays in the name.
+// Saves keep the code out of names.
 func TestHandler_SavesStoreCodeOnce(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	srv := mountedSrv(t, tx)
@@ -89,16 +86,14 @@ func TestHandler_SavesRefuseBadCode(t *testing.T) {
 	}
 }
 
-// Code queries find the holder.
-// Search by code, marked or bare, never returns another product whose
-// name or code merely resembles it.
+// Code queries find only the holder.
 func TestHandler_SearchAdvanced_CodeFindsHolderOnly(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 	code := uniqueIMPA(t)
 	holder, err := repo.Create(ctx, items.CreateItemRequest{Name: uniqueItemName("PEMILIK"), IMPACode: &code}, seedUserID)
 	require.NoError(t, err)
-	// One digit off, which trigram similarity used to find.
+	// One digit off, once found by trigram.
 	near := code[:5] + string('0'+(code[5]-'0'+1)%10)
 	_, err = repo.Create(ctx, items.CreateItemRequest{Name: uniqueItemName("TETANGGA"), IMPACode: &near}, seedUserID)
 	require.NoError(t, err)

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
@@ -30,7 +31,7 @@ func TestHandler_DBFailureIsGenericProblem(t *testing.T) {
 		{"delete contact", http.MethodDelete, "/clients/1/contacts/1", nil},
 		{"logo upload url", http.MethodGet, "/clients/1/logo/upload-url?fileName=a.png", nil},
 		{"logo download url", http.MethodGet, "/clients/1/logo/download-url", nil},
-		{"logo attach", http.MethodPatch, "/clients/1/logo", clients.UpdateLogoRequest{ObjectKey: "clients/1/a.png"}},
+		{"logo attach", http.MethodPatch, "/clients/1/logo", assetproxy.KeyRequest{ObjectKey: "clients/1/a.png"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -53,7 +54,7 @@ func TestHandler_SecondQueryFailure(t *testing.T) {
 		{"list data after count", http.MethodGet, "/clients/?q=PT", nil},
 		{"contacts after parent", http.MethodGet, "/clients/" + id + "/contacts", nil},
 		{"logo key after parent", http.MethodPatch, "/clients/" + id + "/logo",
-			clients.UpdateLogoRequest{ObjectKey: "clients/" + id + "/a.png"}},
+			assetproxy.KeyRequest{ObjectKey: "clients/" + id + "/a.png"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

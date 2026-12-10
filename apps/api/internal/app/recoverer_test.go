@@ -13,9 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Panics log as JSON.
-// chi's Recoverer printed a coloured stack to stderr with no request_id and
-// answered a bare 500; the log pipeline could not join it to its request.
+// Panics log as JSON with request_id.
 func TestRecoverer_LogsAndRendersProblem(t *testing.T) {
 	var buf bytes.Buffer
 	prev := slog.Default()
@@ -55,7 +53,6 @@ func TestRecoverer_LogsAndRendersProblem(t *testing.T) {
 }
 
 // An aborted handler keeps aborting.
-// net/http uses http.ErrAbortHandler to drop a connection on purpose.
 func TestRecoverer_RepanicsAbort(t *testing.T) {
 	h := recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic(http.ErrAbortHandler)

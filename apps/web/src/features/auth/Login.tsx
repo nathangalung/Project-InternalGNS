@@ -4,9 +4,7 @@ import { errorMessage } from "@/lib/errors"
 
 const logoImg = "/logo.png"
 
-// Loose shape check only.
-// Sign-in is a lookup, so the server's 401 is the verdict. The shared write
-// rule would lock out accounts made under the older, looser one.
+// Loose check, the server's 401 decides.
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const EMAIL_SHAPE_ERROR = "Format email tidak valid."
 
@@ -55,12 +53,12 @@ export default function Login({ onLogin }: LoginProps) {
     e.preventDefault()
     if (!validateEmail(email)) return
     if (!password || submitting) return
-    // A failed login is throttled server-side and can take seconds.
+    // Server throttling can take seconds.
     setSubmitting(true)
     try {
       await onLogin(email, password)
     } catch (err) {
-      // The server's 401 and 429 details are already Indonesian.
+      // Server 401 and 429 details are Indonesian.
       setPasswordError(errorMessage(err, "Gagal masuk"))
     } finally {
       setSubmitting(false)

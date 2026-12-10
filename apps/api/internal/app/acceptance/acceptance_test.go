@@ -58,9 +58,7 @@ func newSuite(t *testing.T) *suite {
 	return s
 }
 
-// userFor returns role accounts.
-// The auth middleware reads the role from the live account, so each role
-// needs a real row, not just a claim.
+// userFor returns a real account per role.
 func (s *suite) userFor(role string) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -148,7 +146,6 @@ func (sc *scenario) send(method, path string, body []byte) error {
 }
 
 // sendTo sends empty JSON writes.
-// A request that got past the gate stops at validation and stores nothing.
 func (sc *scenario) sendTo(method, path string) error {
 	var body []byte
 	if method != http.MethodGet {

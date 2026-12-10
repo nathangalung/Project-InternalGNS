@@ -1,11 +1,6 @@
-// Form field rules.
-//
-// Phone and email mirror apps/api/internal/shared/validate, which is the
-// source of truth; its testdata/contact_rules.json runs against both copies,
-// so change the Go rule and that table first. The address rule has no server
-// counterpart and is a form rule only.
+// Mirrors validate, contact_rules.json tests both.
 
-export const PHONE_ERROR = "Nomor telepon harus 9 sampai 12 digit angka."
+export const PHONE_ERROR = "Nomor telepon harus 9 sampai 15 digit angka."
 
 export const EMAIL_ERROR = "Format email tidak valid."
 
@@ -13,7 +8,7 @@ export const ADDRESS_ERROR = "Alamat harus minimal 20 karakter dan mengandung hu
 
 // Matches company_contacts_phone_check.
 const PHONE_MIN_DIGITS = 9
-const PHONE_MAX_DIGITS = 12
+const PHONE_MAX_DIGITS = 15
 
 // The Go rule, verbatim.
 const EMAIL_PATTERN =
@@ -30,7 +25,7 @@ export function isValidPhone(s: string): boolean {
   return n >= PHONE_MIN_DIGITS && n <= PHONE_MAX_DIGITS
 }
 
-// Checked as given; trim first.
+// Checked as given, trim first.
 export function isValidEmail(s: string): boolean {
   return EMAIL_PATTERN.test(s)
 }
@@ -52,21 +47,14 @@ export function optionalEmailError(s: string): string | null {
   return t === "" || isValidEmail(t) ? null : EMAIL_ERROR
 }
 
-// Optional address, checked once filled.
-//
-// The quotation may go out without one; the PO gate asks for it before the
-// work starts.
+// Optional until the PO gate.
 export function optionalAddressError(s: string): string | null {
   return s.trim() === "" || isValidAddress(s) ? null : ADDRESS_ERROR
 }
 
 export const NPWP_ERROR = "NPWP harus 16 digit angka."
 
-// Optional NPWP, checked once filled.
-//
-// Mirrors validate.ClientNPWP: an Indonesian client's NPWP is the 16 digits
-// Coretax files, with dots, dashes or spaces allowed between them; a foreign
-// buyer keeps its own tax id. A blank country is Indonesia.
+// Mirrors validate.ClientNPWP, blank country is Indonesia.
 export function optionalNpwpError(s: string, countryCode: string): string | null {
   const t = s.trim()
   const indonesian = countryCode === "" || countryCode.toUpperCase() === "IDN"

@@ -6,10 +6,7 @@ const (
 	ContactPickMessage = "Pilih narahubung."
 )
 
-// ClientChoice checks a client pick.
-// The client is an id; the contact is optional, but an id when sent. The
-// database checks that both exist, are active and belong together. It
-// returns nil when both pass.
+// ClientChoice checks client and optional contact.
 func ClientChoice(clientID int64, contactID *int64) map[string]string {
 	f := Fields{}
 	if clientID <= 0 {

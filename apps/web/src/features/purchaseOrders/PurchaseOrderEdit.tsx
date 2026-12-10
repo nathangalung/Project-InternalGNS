@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import NavTrail from "@/components/shared/NavTrail"
 import StateMessage from "@/components/shared/StateMessage"
 import { useMe } from "@/features/auth/hooks"
+import { documentContact } from "@/features/clients/clientCard"
 import { fromClientRow } from "@/features/clients/helpers"
 import { useClient } from "@/features/clients/hooks"
 import ProductAdd from "@/features/items/ProductAdd"
 import DiscountModal from "@/features/quotations/DiscountModal"
+import { fromApiSteps, toApiSteps } from "@/features/quotations/discount"
 import Step2Product from "@/features/quotations/Step2Product"
 import Step3Shipping from "@/features/quotations/Step3Shipping"
 import Step4Summary, { type SummaryNotice } from "@/features/quotations/Step4Summary"
@@ -14,7 +16,7 @@ import { useUnits } from "@/features/units/hooks"
 import { unitIndex } from "@/features/units/match"
 import { useNavTrail } from "@/hooks/useNavTrail"
 import { isVersionConflict } from "@/lib/errors"
-import { formatNumber as formatRp, toNum } from "@/lib/format"
+import { formatRupiah as formatRp, type StepValue, toNum } from "@/lib/format"
 import { listCrumb, pageCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog, setsPrices } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
@@ -27,6 +29,7 @@ import {
   poLinesToEdit,
   poLinesToFix,
   poNeedsAddress,
+  poPastGate,
   poSaveNotices,
   upsertPoLine,
 } from "./adapters"
@@ -43,9 +46,7 @@ type PurchaseOrderEditProps = {
   startLine?: number
 }
 
-// Steps without a client step.
-//
-// The client is fixed on a PO.
+// No client step, client is fixed.
 const steps = [
   { n: 1, label: "PRODUK" },
   { n: 2, label: "PENGIRIMAN" },
@@ -70,14 +71,13 @@ const arrowIcon = (
 
 export default function PurchaseOrderEdit({ po, startStep, startLine }: PurchaseOrderEditProps) {
   const poLabel = poCrumbLabel(po.poNumber, po.quotationNo)
-  // Opened without a trail: the list, then this PO.
+  // No trail: the list, then this PO.
   const trailFallback = useMemo(
     () => [listCrumb("/purchase-orders"), pageCrumb(`/purchase-orders/${po.quotationId}`, poLabel)],
     [po.quotationId, poLabel],
   )
   const nav = useNavTrail(trailFallback)
-  // A role that sets no harga jual edits harga beli, vendor and qty of the
-  // stored lines only
+  // No-harga-jual role edits purchase data only
   const role = useMe().data?.role
   const pricing = setsPrices(role)
   const [step, setStep] = useState(1)
@@ -103,6 +103,8 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   const [editingId, setEditingId] = useState<number | null>(null)
   const [showDiscountModal, setShowDiscountModal] = useState(false)
   const [discountPct, setDiscountPct] = useState(0)
+  // Stacked steps, else null
+  const [discountSteps, setDiscountSteps] = useState<StepValue[] | null>(null)
   const [products, setProducts] = useState<PoEditLine[]>([])
   const [prodPageSize, setProdPageSize] = useState(5)
   const [prodPage, setProdPage] = useState(1)
@@ -111,6 +113,10 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   const [shippingAddress, setShippingAddress] = useState("")
   const [shippingTime, setShippingTime] = useState("")
   const [shippingCost, setShippingCost] = useState("")
+  const [shippingPpn, setShippingPpn] = useState(true)
+  const [ppnEnabled, setPpnEnabled] = useState(true)
+  const [paymentTerms, setPaymentTerms] = useState("")
+  const [clientRefNo, setClientRefNo] = useState("")
 
   const unitNameById = useMemo(() => {
     const m = new Map<number, string>()
@@ -127,6 +133,11 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
         poLinesToEdit(items, (id) => (id !== undefined ? (unitNameById.get(id) ?? "") : "")),
       )
       setDiscountPct(toNum(source.discountPct))
+      setDiscountSteps(fromApiSteps(source.discountSteps))
+      setShippingPpn(source.shippingPpn)
+      setPpnEnabled(source.ppnEnabled)
+      setPaymentTerms(source.paymentTerms ?? "")
+      setClientRefNo(source.clientRefNo ?? "")
       const ship = items.find((it) => it.itemType === "shipping")
       setShippingAddress(ship?.shipDestination ?? "")
       setShippingTime(ship?.shippingDays ? String(ship.shippingDays) : "")
@@ -149,10 +160,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
     }
   })
 
-  // A failed load says so.
-  //
-  // The form waits for lines and units, so without this a 4xx on either
-  // left it empty with Lanjut disabled and no reason given.
+  // Else a failed load leaves Lanjut disabled.
   const unitsFailed = unitsError && !unitsData
   const itemsFailed = itemsError && !poItems
   const loadFailed = !hydrated && (unitsFailed || itemsFailed)
@@ -162,23 +170,19 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
     if (itemsFailed) void refetchItems()
   }
 
-  // Once, when the PO, lines and units are all in.
+  // Once PO, lines and units load.
   useEffect(() => {
     if (hydrated || !poItems || !unitsData) return
     hydrate(po, poItems)
   }, [hydrated, po, poItems, unitsData, hydrate])
 
-  // Cost follows the days only.
-  //
-  // Typing an address must not wipe the stored days and cost: every
-  // keystroke before the 20th is a short address.
+  // Typing an address keeps days and cost.
   function changeTime(v: string) {
     setShippingTime(v)
     if (v.trim() === "") setShippingCost("")
   }
 
-  // The quotation's rules: the address is optional until the PO gate, and
-  // past it the PO keeps the address its lines rely on.
+  // Address optional until the PO gate.
   const addressRequired = poNeedsAddress(po.status, products)
   const { isAlamatOk, isWaktuFilled, hasContent } = wizardGates({
     shippingAddress,
@@ -191,7 +195,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   })
 
   // Why Simpan stays disabled
-  const fixLines = poLinesToFix(products, unitByText, pricing)
+  const fixLines = poLinesToFix(products, unitByText, pricing, poPastGate(po.status))
   const saveNotices: SummaryNotice[] = poSaveNotices(
     po.status,
     products,
@@ -209,21 +213,30 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
     fixLines.length > 0 ||
     saveNotices.length > 0
 
-  const currentClient = clientRow ? fromClientRow(clientRow) : undefined
+  // The PO's own narahubung, never the client's.
+  const poContact = documentContact(po)
+  const currentClient = clientRow
+    ? {
+        ...fromClientRow(clientRow),
+        narahubung: po.contactName ?? "",
+        phone: poContact?.phone,
+        email: poContact?.email,
+      }
+    : undefined
   const editingProduct = products.find((p) => p.id === editingId) ?? null
 
-  // Preview only; the saved PO totals come from the server.
+  // Preview only, server stores the totals.
   const {
-    totalProdukQty: summaryTotalProdukQty,
     totalHargaBeli: summaryTotalHargaBeli,
     total: summaryTotal,
-    nominalDiskon,
+    discounts,
+    productGross,
     subTotal: summarySubTotal,
     dpp: summaryDpp,
     ppn: summaryPpn,
     grandTotal: summaryGrandTotal,
     profit: summaryProfit,
-  } = wizardSummary(products, discountPct, shippingCost, po.ppnEnabled)
+  } = wizardSummary(products, discountPct, shippingCost, ppnEnabled, shippingPpn, discountSteps)
 
   async function handleSave() {
     // The summary names each reason
@@ -231,11 +244,17 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
     const shipDays = Number(shippingTime)
     const input: PoUpdateItemsInput = {
       discountPct: String(discountPct),
-      // The server overwrites notes, so the stored ones go back
+      discountSteps: toApiSteps(discountSteps),
+      // Server overwrites notes, so resend them.
       notes: po.notes,
       shippingAddress: shippingAddress.trim() || undefined,
       shippingDays: Number.isFinite(shipDays) && shipDays > 0 ? shipDays : undefined,
       shippingCost: shippingCost || undefined,
+      shippingPpn: pricing ? shippingPpn : undefined,
+      // Input roles keep the stored header.
+      ppnEnabled: pricing ? ppnEnabled : undefined,
+      paymentTerms: pricing ? paymentTerms : undefined,
+      clientRefNo: pricing ? clientRefNo : undefined,
       items: products.map((p) => lineToInput(p, unitByText)),
     }
     try {
@@ -378,15 +397,20 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
                 setIsRowDropdownOpen={setIsRowDropdownOpen}
                 setShowDiscountModal={setShowDiscountModal}
                 discountPct={discountPct}
+                discountSteps={discountSteps}
                 formatRp={formatRp}
                 summaryTotalHargaBeli={summaryTotalHargaBeli}
                 summaryTotal={summaryTotal}
-                nominalDiskon={nominalDiskon}
+                discounts={discounts}
+                summaryProfit={summaryProfit}
                 summarySubTotal={summarySubTotal}
                 summaryDpp={summaryDpp}
                 summaryPpn={summaryPpn}
                 summaryGrandTotal={summaryGrandTotal}
-                withPPN={po.ppnEnabled}
+                withPPN={ppnEnabled}
+                shippingPpn={shippingPpn}
+                shippingCost={shippingCost}
+                setWithPPN={pricing ? setPpnEnabled : undefined}
                 onImportProducts={(newProds) => setProducts((prev) => [...prev, ...newProds])}
                 allowZeroQty
               />
@@ -405,26 +429,29 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
                 addressRequired={addressRequired}
                 isWaktuFilled={isWaktuFilled}
                 formatRp={formatRp}
+                withPPN={ppnEnabled}
+                shippingPpn={shippingPpn}
+                setShippingPpn={pricing ? setShippingPpn : undefined}
               />
             )}
             {step === 3 && (
               <Step4Summary
                 pricing={pricing}
+                poHeader={{ clientRefNo, setClientRefNo, paymentTerms, setPaymentTerms }}
                 currentClient={currentClient}
                 shippingAddress={shippingAddress}
                 shippingTime={shippingTime}
                 shippingCost={shippingCost}
                 products={products}
-                discountPct={discountPct}
                 formatRp={formatRp}
-                summaryTotalProdukQty={summaryTotalProdukQty}
                 summaryTotalHargaBeli={summaryTotalHargaBeli}
                 summaryTotal={summaryTotal}
-                nominalDiskon={nominalDiskon}
+                discounts={discounts}
                 summarySubTotal={summarySubTotal}
                 summaryDpp={summaryDpp}
                 summaryPpn={summaryPpn}
-                withPPN={po.ppnEnabled}
+                withPPN={ppnEnabled}
+                shippingPpn={shippingPpn}
                 summaryProfit={summaryProfit}
                 summaryGrandTotal={summaryGrandTotal}
                 linesToFix={fixLines}
@@ -441,8 +468,11 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
         open={showDiscountModal}
         onOpenChange={setShowDiscountModal}
         initialDiscount={discountPct}
-        onSuccess={(val) => {
+        initialSteps={discountSteps}
+        productTotal={productGross}
+        onSuccess={(val, steps) => {
           setDiscountPct(val)
+          setDiscountSteps(steps)
           setShowDiscountModal(false)
         }}
       />

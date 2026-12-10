@@ -6,9 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Misses count per address.
-// Each address keeps its own tally, and a full counter drops
-// the address missed least recently, which then reads zero again.
+// Misses count per address, LRU evicts.
 func TestMissCounter(t *testing.T) {
 	tests := []struct {
 		name   string

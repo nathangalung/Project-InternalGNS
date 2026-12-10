@@ -14,8 +14,6 @@ import (
 )
 
 // quotationStatuses spans every quotation status.
-// Draft and cancelled never reached the client; the newest five of the rest
-// are positions 8, 7, 6, 5 and 4.
 var quotationStatuses = []string{"draft", "sent", "accepted", "cancelled", "revision", "rejected", "accepted", "sent", "sent"}
 
 // Last quotations of one product.
@@ -79,8 +77,7 @@ func TestHandler_RecentQuotations(t *testing.T) {
 	}
 }
 
-// Failed reads stay generic.
-// The parent read and the list read each fail as a 500 that leaks nothing.
+// Failed reads answer a generic 500.
 func TestHandler_RecentQuotations_Faults(t *testing.T) {
 	id := createItem(t, items.CreateItemRequest{Name: uniqueItemName("RIWAYAT GAGAL")}).ID
 	cases := []struct {

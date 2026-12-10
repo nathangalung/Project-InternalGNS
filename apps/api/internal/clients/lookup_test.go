@@ -33,7 +33,7 @@ func TestRepo_GetByIDs(t *testing.T) {
 
 // No ids, no query.
 func TestRepo_GetByIDs_EmptySkipsQuery(t *testing.T) {
-	// FakeExec fails every call, so success proves nothing ran.
+	// FakeExec fails every call if reached.
 	repo := clients.NewRepo(testutil.FakeExec{}, testutil.Store(t))
 	got, err := repo.GetByIDs(context.Background(), nil)
 	require.NoError(t, err)

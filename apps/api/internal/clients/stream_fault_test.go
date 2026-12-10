@@ -18,9 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Broken streams stay generic.
-// A result stream that drops after the query started is a 500 that leaks
-// nothing, never a page built from the rows read so far.
+// Broken result streams answer a generic 500.
 func TestHandler_BrokenStreams(t *testing.T) {
 	id := itoa(newClient(t))
 	cases := []struct {
@@ -56,8 +54,6 @@ func TestRepo_BrokenStreams(t *testing.T) {
 }
 
 // Contact gone at save is ErrNotFound.
-// The handler reads the contact first, so only the repo sees an update
-// that matches no row.
 func TestRepo_UpdateContact_Missing(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, err := clients.NewRepo(tx, testutil.Store(t)).UpdateContact(ctx, 999999999, 999999999,
@@ -65,9 +61,7 @@ func TestRepo_UpdateContact_Missing(t *testing.T) {
 	assert.ErrorIs(t, err, clients.ErrNotFound)
 }
 
-// Save fails after the read.
-// The stored contact loads, then the update itself fails: a 500, not a 404
-// or a field error.
+// Update failing after read is 500.
 func TestHandler_UpdateContact_SaveFault(t *testing.T) {
 	clientID := newClient(t)
 	c := seedContact(t, clientID)
@@ -78,8 +72,7 @@ func TestHandler_UpdateContact_SaveFault(t *testing.T) {
 	assertInternalProblem(t, res)
 }
 
-// Recent quotation totals per role.
-// Operational input sees the quotations but never their grand total.
+// Operational input never sees grand totals.
 func TestHandler_RecentQuotations_ByRole(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	d := testutil.SeedQuotationHistory(t, ctx, tx, "sent")

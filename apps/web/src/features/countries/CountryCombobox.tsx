@@ -20,11 +20,7 @@ type CountryComboboxProps = {
   disabled?: boolean
 }
 
-// Country code picker, searchable.
-//
-// A select-style trigger that opens the dropdown panel with a search field
-// on top (Base UI's input-inside-popup combobox), listing "IDN - Indonesia"
-// rows, five at a time, matched on name or code.
+// Searchable country picker, five rows shown.
 export default function CountryCombobox({
   code,
   onCodeChange,

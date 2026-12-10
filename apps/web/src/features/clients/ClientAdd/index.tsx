@@ -22,7 +22,7 @@ export type { ClientAddFormData } from "./helpers"
 type ClientAddProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  // created is the saved row, for callers that select it.
+  // Saved row, for callers that select it.
   onSuccess?: (data: ClientAddFormData, created: ClientRow) => void
 }
 
@@ -31,7 +31,7 @@ export default function ClientAdd({ open, onOpenChange, onSuccess }: ClientAddPr
   const [form, setForm] = useState<ClientAddFormData>(INITIAL_FORM)
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  // Server refusal of a taken email, until the input changes.
+  // Taken email refusal, until input changes.
   const [emailTaken, setEmailTaken] = useState("")
   // Saved before a failed contact call.
   const [createdClient, setCreatedClient] = useState<ClientRow | null>(null)
@@ -39,13 +39,13 @@ export default function ClientAdd({ open, onOpenChange, onSuccess }: ClientAddPr
   const createContact = useCreateContact()
   const uploadLogo = useUploadClientLogo()
   const isSaving = createClient.isPending || createContact.isPending
-  // A saved client keeps its company and legal fields.
+  // Saved client keeps company and legal fields.
   const isClientSaved = createdClient !== null
 
   if (!open) return null
 
   const isNamaPerusahaanFilled = form.namaPerusahaan.trim().length > 0
-  // Alamat is optional; a filled one must still be valid.
+  // Optional, but a filled one must validate.
   const alamatError = isNamaPerusahaanFilled ? optionalAddressError(form.alamat) : null
   const isCompanyReady = isNamaPerusahaanFilled && alamatError === null
 
@@ -53,9 +53,9 @@ export default function ClientAdd({ open, onOpenChange, onSuccess }: ClientAddPr
 
   const phoneError = isNamaKontakFilled ? optionalPhoneError(form.nomorTelepon) : null
   const emailError = isNamaKontakFilled ? emailTaken || optionalEmailError(form.email) : null
-  // One way to reach them, and no filled field the API would refuse.
+  // One channel, nothing the API refuses.
   const hasContactWay = form.nomorTelepon.trim() !== "" || form.email.trim() !== ""
-  // NPWP is optional; an Indonesian one must be 16 digits.
+  // Optional, Indonesian NPWP is 16 digits.
   const npwpError = isNamaKontakFilled ? optionalNpwpError(form.npwp, form.kodeNegara) : null
   const isContactValid =
     isNamaKontakFilled &&
@@ -77,7 +77,7 @@ export default function ClientAdd({ open, onOpenChange, onSuccess }: ClientAddPr
         createContact: (companyId, input) => createContact.mutateAsync({ companyId, input }),
         onCreated: setCreatedClient,
       })
-      // The client exists now; a failed upload only toasts.
+      // Client exists, failed upload only toasts.
       if (logoFile) uploadLogo.mutate({ id: created.id, file: logoFile })
       onSuccess?.(form, created)
       setForm(INITIAL_FORM)
@@ -85,7 +85,7 @@ export default function ClientAdd({ open, onOpenChange, onSuccess }: ClientAddPr
       setCreatedClient(null)
       onOpenChange(false)
     } catch (err) {
-      // A taken email sits on the email input.
+      // Taken email shows on its input.
       const taken = contactEmailError(err)
       if (taken) {
         setEmailTaken(taken)

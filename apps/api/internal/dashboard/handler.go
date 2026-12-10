@@ -77,9 +77,7 @@ func (h *Handler) Timeseries(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, points)
 }
 
-// parseRange returns inclusive-from exclusive-to.
-// The default window is the last defaultMonths months ending with the
-// current WIB month, so the new month shows from 00:00 WIB on the 1st.
+// parseRange returns [from, to) in WIB months.
 func parseRange(now time.Time, rawFrom, rawTo string) (time.Time, time.Time, error) {
 	to := firstOfNextMonth(now.In(tz.Jakarta()))
 	from := to.AddDate(0, -defaultMonths, 0)
@@ -104,8 +102,7 @@ func parseRange(now time.Time, rawFrom, rawTo string) (time.Time, time.Time, err
 	return from, to, nil
 }
 
-// firstOfNextMonth marks exclusive upper bound.
-// Only the calendar date matters: the bound is sent as a SQL date.
+// firstOfNextMonth gives the exclusive upper bound.
 func firstOfNextMonth(t time.Time) time.Time {
 	y, m, _ := t.Date()
 	return time.Date(y, m+1, 1, 0, 0, 0, 0, time.UTC)
@@ -119,7 +116,7 @@ func canViewFinancial(role string) bool {
 // Finance-only timeseries metrics.
 func isFinancialMetric(metric string) bool {
 	switch metric {
-	case "revenue", "profit", "ppn", "invoice":
+	case "revenue", "expenses", "profit", "ppn", "invoice":
 		return true
 	default:
 		return false

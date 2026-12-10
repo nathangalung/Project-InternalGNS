@@ -84,8 +84,7 @@ func (s *scenarioState) poHasDeliveryNoteNumber() error {
 	return nil
 }
 
-// Dalam Progres issues no number.
-// Only the first download does.
+// Only the first download issues a number.
 func (s *scenarioState) poHasNoDeliveryNoteNumber() error {
 	if dn, err := s.readDeliveryNoteNumber(); err == nil {
 		return fmt.Errorf("want no delivery note number, got %s", dn)
@@ -93,8 +92,7 @@ func (s *scenarioState) poHasNoDeliveryNoteNumber() error {
 	return nil
 }
 
-// Re-promotion reuses the number.
-// A revert and re-promotion must not consume a second number.
+// Re-promotion never takes a second number.
 func (s *scenarioState) deliveryNoteNumberUnchanged() error {
 	dn, err := s.readDeliveryNoteNumber()
 	if err != nil {
@@ -163,8 +161,7 @@ func (s *scenarioState) acceptedQuotationOffering(itemID int64, requested string
 	})
 }
 
-// Documents print the offered item.
-// The request text never names the line.
+// Documents print the offered item, not request.
 func (s *scenarioState) firstLineNamedAfterItem(itemID int64) error {
 	var want string
 	if err := testutil.Pool(s.t).QueryRow(context.Background(),
@@ -197,7 +194,6 @@ func (s *scenarioState) catalogItemHasNoCode(itemID int64) error {
 	return nil
 }
 
-// Matched lines never borrow codes.
 // The requested code stays with the request.
 func (s *scenarioState) firstLineHasNoCode() error {
 	var rows []purchaseorders.PurchaseOrderItem

@@ -3,6 +3,7 @@ import MoneyInput from "@/components/shared/MoneyInput"
 import { optionalCls } from "@/features/clients/ClientAdd/helpers"
 import { ui } from "@/lib/ui"
 import { optionalAddressError } from "@/lib/validation"
+import PpnSwitch from "./PpnSwitch"
 import { qe, qep } from "./wizard-styles"
 
 type Step3ShippingProps = {
@@ -12,7 +13,7 @@ type Step3ShippingProps = {
   setShippingTime: (s: string) => void
   shippingCost: string
   setShippingCost: (s: string) => void
-  // Empty or valid; the address is optional
+  // Empty or valid, address is optional
   isAlamatOk: boolean
   // A PO in progress asks for it
   addressRequired?: boolean
@@ -20,8 +21,13 @@ type Step3ShippingProps = {
   formatRp: (n: number) => string
   // Another user holds the header
   readOnly?: boolean
-  // False for a role that sets no harga jual: the charge is left to a head
+  // False for non-pricing roles.
   pricing?: boolean
+  // The document carries PPN.
+  withPPN?: boolean
+  shippingPpn?: boolean
+  // Absent when not this page's choice.
+  setShippingPpn?: (on: boolean) => void
 }
 
 const fieldLabel = "mb-2 block text-[11px] font-bold uppercase tracking-[0.5px] text-[#4B5563]"
@@ -40,6 +46,9 @@ export default function Step3Shipping({
   addressRequired = false,
   readOnly = false,
   pricing = true,
+  withPPN = true,
+  shippingPpn = true,
+  setShippingPpn,
 }: Step3ShippingProps) {
   const id = useId()
   const addressError = optionalAddressError(shippingAddress)
@@ -116,6 +125,23 @@ export default function Step3Shipping({
               disabled={readOnly || !isWaktuFilled}
               className={fieldInput}
             />
+            {withPPN && setShippingPpn && (
+              <div className="mt-3 flex items-center gap-3">
+                <PpnSwitch
+                  on={shippingPpn}
+                  onChange={setShippingPpn}
+                  disabled={readOnly}
+                  label="Ongkir Kena PPN"
+                  id={`${id}-ongkir-ppn`}
+                />
+                <label
+                  htmlFor={`${id}-ongkir-ppn`}
+                  className="cursor-pointer text-xs font-semibold text-[#4B5563]"
+                >
+                  Ongkir Kena PPN
+                </label>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -124,16 +150,8 @@ export default function Step3Shipping({
         <div className={qep.summaryCard}>
           <h3 className={qep.summaryTitle}>Ringkasan Pengiriman</h3>
           <div className={qep.summaryRow}>
-            <span className="text-[0.6875rem] font-medium tracking-[0.06em] text-dark-500">
-              Biaya Pengiriman
-            </span>
-            <span className="text-base font-bold leading-6 tracking-tight text-[#111827]">
-              Rp {formatRp(Number(shippingCost) || 0)}
-            </span>
-          </div>
-          <div className={qep.summaryRow}>
             <span className={qep.summaryLabel}>TOTAL PENGIRIMAN</span>
-            <span className={qep.summaryValueGrand}>Rp {formatRp(Number(shippingCost) || 0)}</span>
+            <span className={qep.summaryValueGrand}>{formatRp(Number(shippingCost) || 0)}</span>
           </div>
         </div>
       )}

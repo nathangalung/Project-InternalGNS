@@ -24,8 +24,7 @@ _HEADER = {
     "attn": re.compile(r"^\s*Attn\.?\s*:\s*(.*?)(?:\s{2,}|$)", re.IGNORECASE),
     "email": re.compile(r"^\s*Email\s*:\s*(\S+@\S+)", re.IGNORECASE),
 }
-# The row number can be lost in the text layer; such a row still has a
-# quantity, a known unit and a price.
+# The row number may be missing.
 _ROW = re.compile(r"^\s{0,8}(?:(\d{1,3})\s+)?(\d+(?:[.,]\d+)?)\s+(\S+)\s+(.*\S)\s*$")
 _MONEY = re.compile(r"(-?)Rp\.?\s*(\d[\d.]*|-)")
 _NO_QUOTE = re.compile(r"\bno\s*(quote|offer)\b", re.IGNORECASE)

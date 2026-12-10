@@ -58,9 +58,6 @@ export default function Header({
             </h1>
             <div className={ui.metaRow}>
               <span className={ui.metaText}>Dibuat pada: {createdAt}</span>
-              <span className={ui.metaSep} aria-hidden="true">
-                |
-              </span>
               <span className={`${ui.metaText} [overflow-wrap:anywhere]`}>
                 Dari Quotation{" "}
                 <EntityLink kind="quotation" id={quotationId}>
@@ -68,39 +65,19 @@ export default function Header({
                 </EntityLink>
               </span>
               {deliveryNoteNumber && (
-                <>
-                  <span className={ui.metaSep} aria-hidden="true">
-                    |
-                  </span>
-                  <span className={`${ui.metaText} [overflow-wrap:anywhere]`}>
-                    Surat Jalan {deliveryNoteNumber}
-                  </span>
-                </>
+                <span className={`${ui.metaText} [overflow-wrap:anywhere]`}>
+                  Surat Jalan {deliveryNoteNumber}
+                </span>
               )}
-              {legacyDnNo && (
-                <>
-                  <span className={ui.metaSep} aria-hidden="true">
-                    |
-                  </span>
-                  <LegacyNo value={legacyDnNo} separated={false} />
-                </>
-              )}
+              {legacyDnNo && <LegacyNo value={legacyDnNo} />}
               {invoiceNo && (
-                <>
-                  <span className={ui.metaSep} aria-hidden="true">
-                    |
-                  </span>
-                  <span className={`${ui.metaText} [overflow-wrap:anywhere]`}>
-                    Invoice{" "}
-                    <EntityLink kind="invoice" quotationId={quotationId}>
-                      {invoiceNo}
-                    </EntityLink>
-                  </span>
-                </>
+                <span className={`${ui.metaText} [overflow-wrap:anywhere]`}>
+                  Invoice{" "}
+                  <EntityLink kind="invoice" quotationId={quotationId}>
+                    {invoiceNo}
+                  </EntityLink>
+                </span>
               )}
-              <span className={ui.metaSep} aria-hidden="true">
-                |
-              </span>
               <StatusBadge bg={badge.bg} color={badge.color}>
                 {PO_LABEL[status]}
               </StatusBadge>
@@ -108,7 +85,7 @@ export default function Header({
           </div>
         </div>
         <div className={ui.detailActions}>
-          {/* A read-only role gets neither the button nor a reason */}
+          {/* Read-only role gets no button */}
           {(onEdit || editLockReason) && (
             <button
               type="button"

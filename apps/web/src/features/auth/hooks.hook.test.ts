@@ -7,7 +7,7 @@ import { renderQueryHook, until } from "@/test/query"
 import { renderHook } from "@/test/renderHook"
 import { fakeAuthServer, header, installBrowser } from "@/test/tabs"
 import * as api from "./api"
-import { clearAuthState, isAuthenticatedSync, useAuth, useMe } from "./hooks"
+import { clearAuthState, useAuth, useMe } from "./hooks"
 
 vi.mock("./api")
 
@@ -25,14 +25,12 @@ describe("useAuth", () => {
   it("starts signed out", () => {
     const { result } = renderHook(() => useAuth(), undefined)
     expect(result.current.isAuthenticated).toBe(false)
-    expect(isAuthenticatedSync()).toBe(false)
   })
 
   it("signs in: holds the token in memory only and re-renders", () => {
     const { result } = renderHook(() => useAuth(), undefined)
     act(() => result.current.login("t"))
     expect(result.current.isAuthenticated).toBe(true)
-    expect(isAuthenticatedSync()).toBe(true)
     expect(getAccessToken()).toBe("t")
     expect(sessionStorage.length).toBe(0)
     expect(localStorage.length).toBe(0)

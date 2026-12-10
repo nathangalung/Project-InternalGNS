@@ -13,13 +13,9 @@ import (
 )
 
 // indonesian spots copy a user reads.
-// Operator errors and log lines stay English and may use a semicolon.
 var indonesian = regexp.MustCompile(`(?i)\b(yang|dan|tidak|atau|sudah|belum|harus|dengan|untuk|baris|berkas|ubah|paling|status saat ini)\b`)
 
-// Go copy reads as sentences.
-// The owner asked for no semicolon and no dash in anything a user reads:
-// no string under internal carries a dash, and no Indonesian one a
-// semicolon.
+// No dash anywhere, no Indonesian semicolon.
 func TestCopy_NoSemicolonOrDash(t *testing.T) {
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()

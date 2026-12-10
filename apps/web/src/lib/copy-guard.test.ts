@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-// Copy reads as plain sentences.
-//
-// The owner asked for no semicolon and no dash in anything a user reads.
-// The source has no statement semicolons (Biome), so a semicolon outside a
-// comment is copy unless it ends a type member, sits in a for clause or
-// ends an HTML entity; a dash is never code.
+// No semicolon or dash in copy.
 
 const files = import.meta.glob<string>(
   [

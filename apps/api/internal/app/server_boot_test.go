@@ -54,9 +54,7 @@ func openPool(t *testing.T, zone string) *pgxpool.Pool {
 	return p
 }
 
-// Boot refuses wrong session zone.
-// Invoice dates and document numbers read CURRENT_DATE, so a session left
-// in UTC would stamp yesterday's date for the first seven hours of a WIB day.
+// Boot refuses a wrong session zone.
 func TestBuildServer_RefusesWrongSessionZone(t *testing.T) {
 	pool := openPool(t, "UTC")
 	_, _, err := buildServer(context.Background(), bootConfig(), pool)
@@ -128,9 +126,7 @@ func TestBuildServer_SecondSuperadmin(t *testing.T) {
 	})
 }
 
-// Storage optional, never silently broken.
-// Missing keys boot without the asset routes; keys pointing at an
-// unreachable store fail the boot instead of serving 502s later.
+// Unreachable storage fails boot, missing keys skip.
 func TestBuildServer_Storage(t *testing.T) {
 	pool := openPool(t, "Asia/Jakarta")
 

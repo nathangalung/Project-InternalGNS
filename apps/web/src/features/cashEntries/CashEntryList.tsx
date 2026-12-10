@@ -19,6 +19,7 @@ import type { CashEntryRow } from "@/types/api"
 import * as cashApi from "./api"
 import CashEntryFilter from "./CashEntryFilter"
 import CashEntryModal from "./CashEntryModal"
+import { DeletedCashEntries } from "./CashHistory"
 import { CASH_FILTERS, cashParams, DIRECTION_LABEL } from "./helpers"
 import { useCashEntries, useCashSummary, useDeleteCashEntry } from "./hooks"
 import { cashListSchema } from "./list-search"
@@ -30,11 +31,12 @@ const BADGE = {
 
 // Kas Lain, money beyond sales and purchases.
 export default function CashEntryList() {
-  // Deleting and exporting are for the finance head
+  // Only the finance head deletes or exports
   const isHead = managesInvoices(useMe().data?.role)
   const [showFilter, setShowFilter] = useState(false)
   const [editing, setEditing] = useState<CashEntryRow | "new" | null>(null)
   const [deleting, setDeleting] = useState<CashEntryRow | null>(null)
+  const [showDeleted, setShowDeleted] = useState(false)
   const remove = useDeleteCashEntry()
 
   const list = useListScreen(cashListSchema, "/cash-entries")
@@ -92,6 +94,15 @@ export default function CashEntryList() {
                 onClick={() => void exportXlsx()}
               >
                 Ekspor Excel
+              </button>
+            )}
+            {isHead && (
+              <button
+                type="button"
+                className={`${ui.btnOutline} min-w-[160px] whitespace-nowrap`}
+                onClick={() => setShowDeleted(true)}
+              >
+                Catatan Terhapus
               </button>
             )}
             <button
@@ -205,9 +216,12 @@ export default function CashEntryList() {
         <CashEntryModal
           key={editing === "new" ? "new" : editing.id}
           entry={editing === "new" ? undefined : editing}
+          showHistory={isHead}
           onClose={() => setEditing(null)}
         />
       )}
+
+      {showDeleted && <DeletedCashEntries onClose={() => setShowDeleted(false)} />}
 
       {showFilter && (
         <CashEntryFilter
@@ -240,7 +254,7 @@ export default function CashEntryList() {
           <p className="m-0 pb-4 text-sm text-[#4A4455]">
             {DIRECTION_LABEL[deleting.direction]} {formatRupiah(deleting.amount)} pada{" "}
             {formatDate(deleting.entryDate)}, {deleting.description}. Catatan yang dihapus tidak
-            dapat dikembalikan.
+            dapat dikembalikan, tetapi tetap tampil di Catatan Terhapus.
           </p>
         </Modal>
       )}

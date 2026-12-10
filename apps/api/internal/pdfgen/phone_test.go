@@ -3,10 +3,6 @@ package pdfgen
 import "testing"
 
 // Phones print with the country code.
-// A contact keeps its local number and its country, so the printed number
-// is the dial code, then the number without its trunk 0. A number typed
-// with its own + stays as typed, and a country with no dial code prints
-// the number alone.
 func TestInternationalPhone(t *testing.T) {
 	cases := []struct {
 		name, dial, phone, want string

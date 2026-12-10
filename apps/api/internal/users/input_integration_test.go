@@ -20,9 +20,7 @@ func emailOfLen(n int) string {
 	return strings.Repeat("e", n-len(domain)) + domain
 }
 
-// Unstorable text is a 422.
-// Both columns are VARCHAR(255), which counts characters, not bytes, so a
-// multibyte name at the limit still fits.
+// VARCHAR(255) counts characters, so multibyte fits.
 func TestHandler_Create_TextColumnBounds(t *testing.T) {
 	testutil.RequireDB(t)
 	c := testutil.NewCleaner(t)
@@ -104,9 +102,7 @@ func TestHandler_Update_TextColumnBounds(t *testing.T) {
 	assert.Equal(t, u.Email, got.Email)
 }
 
-// assertUnprocessable checks the 422 problem.
-// A non-empty field must carry the only field message; an empty one means
-// the column refused the value, which the shared mapping words for itself.
+// assertUnprocessable checks the 422 problem field.
 func assertUnprocessable(t *testing.T, res *http.Response, field string) {
 	t.Helper()
 	assert.Equal(t, "application/problem+json", res.Header.Get("Content-Type"))

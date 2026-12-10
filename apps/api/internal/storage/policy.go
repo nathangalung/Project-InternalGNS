@@ -25,23 +25,17 @@ var (
 	finance  = []string{roles.Superadmin, roles.Finance, roles.FinanceInput}
 )
 
-// bucketReaders mirrors the resource RBAC.
-// Logos, item images and PO documents follow master data and
-// /purchase-orders, which every role reads; invoice attachments and payment
-// proofs follow /invoices.
+// bucketReaders mirrors the read RBAC per bucket.
 var bucketReaders = map[string][]string{
 	BucketClientLogos:        allRoles,
 	BucketVendorLogos:        allRoles,
 	BucketItemImages:         allRoles,
 	BucketInvoiceAttachments: finance,
-	BucketPODocs:             allRoles,
+	// The client PO carries harga jual.
+	BucketPODocs: {roles.Superadmin, roles.Operational, roles.Finance, roles.FinanceInput},
 }
 
-// bucketWriters mirrors the write RBAC.
-// The finance roles only read /items, /vendors and purchase orders. The
-// finance head keeps client writes, logo included; finance input changes
-// only NPWP and TKU, so it stores no logo. Only the heads store a PO
-// document, since operational input never touches a PO's file.
+// bucketWriters mirrors the write RBAC per bucket.
 var bucketWriters = map[string][]string{
 	BucketClientLogos:        {roles.Superadmin, roles.Operational, roles.OperationalInput, roles.Finance},
 	BucketVendorLogos:        opsWrite,
@@ -55,9 +49,7 @@ func CanReadBucket(role, bucket string) bool {
 	return slices.Contains(bucketReaders[bucket], role)
 }
 
-// CanWriteObject checks role write access.
-// Finance input records payment, so beyond the bucket writers it stores a
-// payment proof and nothing else of an invoice.
+// CanWriteObject also lets finance input store proofs.
 func CanWriteObject(role, bucket, key string) bool {
 	if slices.Contains(bucketWriters[bucket], role) {
 		return true
@@ -65,9 +57,7 @@ func CanWriteObject(role, bucket, key string) bool {
 	return role == roles.FinanceInput && bucket == BucketInvoiceAttachments && isPaymentProofKey(key)
 }
 
-// isPaymentProofKey matches a proof key.
-// The name sits directly in invoices/<id>/payment/, the folder
-// OwnerFolder gives a proof, so no attachment key passes.
+// isPaymentProofKey matches keys directly in invoices/<id>/payment/.
 func isPaymentProofKey(key string) bool {
 	rest, ok := strings.CutPrefix(key, "invoices/")
 	if !ok {
@@ -113,17 +103,12 @@ func ValidateAssetFileName(bucket, fileName string) error {
 	return nil
 }
 
-// ValidateOwnedKey binds keys to records.
-// Attach endpoints take the key from the request body, so without this a
-// caller could point a record at any object in the bucket, or at a traversal
-// path outside it. BuildObjectKey is what produces a conforming key.
+// ValidateOwnedKey binds an attached key to record.
 func ValidateOwnedKey(bucket, prefix string, id int64, key string) error {
 	return ValidateFolderKey(bucket, OwnerFolder(prefix, id, ""), key)
 }
 
-// ValidateFolderKey binds keys to folders.
-// The name must sit directly in the folder: a key in a sub-folder belongs to
-// another asset of the same record. BuildFolderKey produces a conforming key.
+// ValidateFolderKey requires the name directly in folder.
 func ValidateFolderKey(bucket, folder, key string) error {
 	if !safeKey(key) {
 		return fmt.Errorf("storage: unsafe object key %q", key)

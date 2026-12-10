@@ -13,11 +13,10 @@ import (
 
 const sisterName = "PT Saudara Holding QATDD"
 
-// seedContact is the master seed's narahubung of client 1.
+// seedContact is client 1's seed narahubung.
 const seedContact int64 = 1
 
 // sisterOfHolding adds a client and contact.
-// Its quotations go first at teardown, so the client row can follow.
 func (s *scenarioState) sisterOfHolding() error {
 	ctx := context.Background()
 	pool := testutil.Pool(s.t)

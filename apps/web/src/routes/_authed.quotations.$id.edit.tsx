@@ -18,7 +18,6 @@ function QuotationEditRoute() {
   const { id } = Route.useParams()
   const { step, line } = Route.useSearch()
 
-  // Keyed so switching quotations remounts the wizard with fresh state, while a
-  // background refetch of the same quotation keeps entered steps.
+  // Keyed so refetches keep entered steps.
   return <QuotationEdit key={id} quotationId={id} startStep={step} startLine={line} />
 }

@@ -136,6 +136,7 @@ func TestHandler_Summary_OperationalStripsFinancial(t *testing.T) {
 	assert.Zero(t, s.TotalInvoicesPaid)
 	assert.Zero(t, s.InvoicesDueSoon)
 	assert.Zero(t, s.InvoicesOverdue)
+	assert.Zero(t, s.InvoicesAwaitingReplacement)
 }
 
 func TestHandler_Timeseries_OperationalForbidsFinancial(t *testing.T) {

@@ -1,4 +1,4 @@
--- Canonical current body of fn_change_quotation_status (deployed by migration 00112).
+-- Canonical current body of fn_change_quotation_status (deployed by migration 00126).
 -- Validates the transition under a FOR UPDATE lock, blocks finalizing a
 -- quotation with unpriced products (ERRCODE P0100), records history,
 -- freezes the offered names when the quotation leaves draft, and creates
@@ -8,12 +8,13 @@ CREATE OR REPLACE FUNCTION public.fn_change_quotation_status(p_quotation_id bigi
  LANGUAGE plpgsql
 AS $function$
 DECLARE
+  v_parent     BIGINT;
   v_old_status VARCHAR(20);
   v_valid      BOOLEAN;
   v_incomplete INTEGER;
   v_validity   SMALLINT;
 BEGIN
-  SELECT status, validity_days INTO v_old_status, v_validity
+  SELECT status, validity_days, parent_id INTO v_old_status, v_validity, v_parent
   FROM quotations
   WHERE id = p_quotation_id
   FOR UPDATE;
@@ -114,6 +115,24 @@ BEGIN
 
   IF p_new_status = 'accepted' THEN
     PERFORM fn_create_purchase_order(p_quotation_id, p_user_id);
+  END IF;
+
+  -- Cancelled revision returns parent to sent.
+  IF v_old_status = 'draft' AND p_new_status = 'cancelled' AND v_parent IS NOT NULL THEN
+    PERFORM 1 FROM quotations WHERE id = v_parent AND status = 'revision' FOR UPDATE;
+    IF FOUND AND NOT EXISTS (
+      SELECT 1 FROM quotations
+      WHERE parent_id = v_parent
+        AND id <> p_quotation_id
+        AND status IN ('draft','sent','revision','accepted')
+    ) THEN
+      UPDATE quotations SET status = 'sent', updated_by = p_user_id WHERE id = v_parent;
+      INSERT INTO quotation_status_history
+        (quotation_id, from_status, to_status, note, changed_by)
+      VALUES
+        (v_parent, 'revision', 'sent', 'Revisi dibatalkan. Quotation kembali berstatus Dikirim.', p_user_id);
+      PERFORM fn_quotation_notify(v_parent, 'status', NULL, p_user_id);
+    END IF;
   END IF;
 
   IF v_old_status = 'draft' THEN

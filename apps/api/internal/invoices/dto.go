@@ -1,6 +1,10 @@
 package invoices
 
-import "time"
+import (
+	"time"
+
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
+)
 
 type Status string
 
@@ -15,15 +19,13 @@ const (
 type Invoice struct {
 	ID        int64  `db:"id"                    json:"id"`
 	InvoiceNo string `db:"invoice_no"            json:"invoiceNo"`
-	// Number first issued under.
-	// Set by a re-import only; nil for app-created invoices.
+	// Original number, set only by re-import.
 	LegacyNo        *string `db:"legacy_no"            json:"legacyNo,omitempty"`
 	QuotationID     int64   `db:"quotation_id"          json:"quotationId"`
 	QuotationNo     string  `db:"quotation_no"          json:"quotationNo"`
 	PoID            *int64  `db:"po_id"                 json:"poId,omitempty"`
 	CompanyClientID int64   `db:"company_client_id"     json:"companyClientId"`
-	// Buyer as invoiced.
-	// Snapshotted by fn_create_invoice; a client edit never restates it.
+	// Buyer as invoiced, client edits never restate.
 	CompanyName         string     `db:"company_name"          json:"companyName"`
 	CompanyNpwp         *string    `db:"company_npwp"          json:"companyNpwp,omitempty"`
 	CompanyAddress      *string    `db:"company_address"       json:"companyAddress,omitempty"`
@@ -45,14 +47,15 @@ type Invoice struct {
 	AttachmentObjectKey *string    `db:"attachment_object_key"   json:"attachmentObjectKey,omitempty"`
 	PaidAt              *time.Time `db:"paid_at"                 json:"paidAt,omitempty"`
 	PaymentProofKey     *string    `db:"payment_proof_key"       json:"paymentProofKey,omitempty"`
-	// Follows the PO: with PPN 12% or without
+	// Follows the PO, PPN 12% or none.
 	PPNEnabled bool `db:"ppn_enabled" json:"ppnEnabled"`
+	// Shipping billed with PPN or without.
+	ShippingPPN bool `db:"shipping_ppn" json:"shippingPpn"`
+	// First Coretax export, nil when never.
+	CoretaxExportedAt *time.Time `db:"coretax_exported_at" json:"coretaxExportedAt,omitempty"`
 }
 
-// InvoiceDetail backs the invoice screen.
-// It carries the client, quotation and PO header fields the page prints, so
-// finance never has to call the quotation or purchase-order endpoints its
-// role forbids.
+// InvoiceDetail carries headers finance cannot read elsewhere.
 type InvoiceDetail struct {
 	Invoice
 	VesselName         *string    `db:"vessel_name"          json:"vesselName,omitempty"`
@@ -61,31 +64,33 @@ type InvoiceDetail struct {
 	CompanyEmail       *string    `db:"company_email"        json:"companyEmail,omitempty"`
 	CompanyCountryCode string     `db:"company_country_code" json:"companyCountryCode"`
 	CompanyTkuID       *string    `db:"company_tku_id"       json:"companyTkuId,omitempty"`
-	ContactName        *string    `db:"contact_name"         json:"contactName,omitempty"`
-	ContactEmail       *string    `db:"contact_email"        json:"contactEmail,omitempty"`
-	ContactPhone       *string    `db:"contact_phone"        json:"contactPhone,omitempty"`
-	// Terms the quotation agreed.
-	// Snapshotted by fn_create_invoice; nil on invoices made before 00110.
+	// Stored recipient: a contact, or the company.
+	ContactID       *int64  `db:"contact_id"      json:"contactId,omitempty"`
+	BillToCompany   bool    `db:"bill_to_company" json:"billToCompany"`
+	ContactName     *string `db:"contact_name"         json:"contactName,omitempty"`
+	ContactEmail    *string `db:"contact_email"        json:"contactEmail,omitempty"`
+	ContactPhone    *string `db:"contact_phone"        json:"contactPhone,omitempty"`
+	ContactDialCode *string `db:"contact_dial_code" json:"contactDialCode,omitempty"`
+	// Terms filed at issue, nil before 00110.
 	PaymentTerms *string `db:"payment_terms"        json:"paymentTerms,omitempty"`
-	// Product discount percent.
-	// Derived from total_discount over the product gross; nil without a
-	// discount or on lines older than the gross snapshot.
-	DiscountPct         *string `db:"discount_pct"           json:"discountPct,omitempty"`
-	ReplacesInvoiceID   *int64  `db:"replaces_invoice_id"    json:"replacesInvoiceId,omitempty"`
-	ReplacesInvoiceNo   *string `db:"replaces_invoice_no"    json:"replacesInvoiceNo,omitempty"`
-	ReplacedByInvoiceID *int64  `db:"replaced_by_invoice_id" json:"replacedByInvoiceId,omitempty"`
+	// The PO's reference, else the quotation's.
+	ClientRefNo *string `db:"client_ref_no" json:"clientRefNo,omitempty"`
+	// Derived from total_discount over product gross.
+	DiscountPct *string `db:"discount_pct"           json:"discountPct,omitempty"`
+	// Set when billed with steps.
+	DiscountSteps       []validate.DiscountStep `db:"discount_steps" json:"discountSteps,omitempty"`
+	ReplacesInvoiceID   *int64                  `db:"replaces_invoice_id"    json:"replacesInvoiceId,omitempty"`
+	ReplacesInvoiceNo   *string                 `db:"replaces_invoice_no"    json:"replacesInvoiceNo,omitempty"`
+	ReplacedByInvoiceID *int64                  `db:"replaced_by_invoice_id" json:"replacedByInvoiceId,omitempty"`
+	// Replaced invoice already went to Coretax.
+	ReplacesCoretaxExportedAt *time.Time `db:"replaces_coretax_exported_at" json:"replacesCoretaxExportedAt,omitempty"`
+	// Terms named no days, due got 30.
+	DueDateDefaulted bool `db:"due_date_defaulted" json:"dueDateDefaulted"`
 
 	// Moves, Pengganti and timeline.
 	AllowedTransitions []Transition         `db:"-" json:"allowedTransitions"`
 	CanReplace         bool                 `db:"-" json:"canReplace"`
 	History            []StatusHistoryEntry `db:"-" json:"history"`
-}
-
-// UpdateAttachmentRequest carries an attachment key.
-// It persists the MinIO object key of a payment receipt or similar
-// attachment.
-type UpdateAttachmentRequest struct {
-	ObjectKey string `json:"objectKey"`
 }
 
 // Invoice line snapshot row.
@@ -109,9 +114,7 @@ type InvoiceItem struct {
 	PpnRate         *string `db:"ppn_rate"           json:"ppnRate,omitempty"`
 	PpnAmount       *string `db:"ppn_amount"         json:"ppnAmount,omitempty"`
 	ShipDestination *string `db:"ship_destination"   json:"shipDestination,omitempty"`
-	// Description cell on the PDF.
-	// Nil until a save, so the line prints its destination. An empty one
-	// prints nothing.
+	// PDF Description, nil prints the destination.
 	Description    *string `db:"description"        json:"description,omitempty"`
 	GoodsOrService *string `db:"goods_or_service"   json:"goodsOrService,omitempty"`
 }
@@ -123,14 +126,17 @@ type Summary struct {
 	Sent    int64 `db:"sent"    json:"sent"`
 	Paid    int64 `db:"paid"    json:"paid"`
 	Overdue int64 `db:"overdue" json:"overdue"`
+	// Delivered POs whose invoice awaits a Pengganti.
+	AwaitingReplacement int64 `db:"awaiting_replacement" json:"awaitingReplacement"`
 }
 
-// ChangeStatusRequest moves an invoice.
-// A cancel needs Note.
+// ChangeStatusRequest moves an invoice, cancel needs Note.
 type ChangeStatusRequest struct {
 	Status          Status  `json:"status"`
 	Note            *string `json:"note,omitempty"`
 	PaymentProofKey *string `json:"paymentProofKey,omitempty"`
+	// Paid day, today WIB when absent.
+	PaidDate *time.Time `json:"paidDate,omitempty"`
 }
 
 // StatusHistoryEntry mirrors invoice_status_history.
@@ -159,10 +165,14 @@ type ListFilter struct {
 	DueTo             *time.Time
 	MinTotal          *string
 	MaxTotal          *string
-	SortBy            string
-	SortDir           string
-	Limit             int
-	Offset            int
+	// Cancelled invoices still awaiting a Pengganti.
+	AwaitingReplacement bool
+	// Live invoices already exported to Coretax.
+	CoretaxExported bool
+	SortBy          string
+	SortDir         string
+	Limit           int
+	Offset          int
 }
 
 type ListResult struct {
@@ -175,14 +185,12 @@ type DatesUpdatedResponse struct {
 	RowVersion int32 `json:"rowVersion"`
 }
 
-// UpdateDescriptionsRequest saves line descriptions.
-// Only the lines sent change.
+// UpdateDescriptionsRequest saves only the lines sent.
 type UpdateDescriptionsRequest struct {
 	Lines []LineDescription `json:"lines"`
 }
 
-// LineDescription is one line's text.
-// An empty description clears the line, which then prints nothing.
+// LineDescription is one line's text, empty clears.
 type LineDescription struct {
 	LineID      int64  `json:"lineId"`
 	Description string `json:"description"`
@@ -190,5 +198,16 @@ type LineDescription struct {
 
 // DescriptionsUpdatedResponse carries the new version.
 type DescriptionsUpdatedResponse struct {
+	RowVersion int32 `json:"rowVersion"`
+}
+
+// UpdateRecipientRequest picks who is billed.
+type UpdateRecipientRequest struct {
+	ContactID     *int64 `json:"contactId,omitempty"`
+	BillToCompany bool   `json:"billToCompany"`
+}
+
+// RecipientUpdatedResponse carries the new version.
+type RecipientUpdatedResponse struct {
 	RowVersion int32 `json:"rowVersion"`
 }

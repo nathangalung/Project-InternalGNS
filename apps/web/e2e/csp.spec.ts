@@ -2,16 +2,11 @@ import { expect, test } from "./fixtures"
 import { sitePolicy, takeViolations, violations } from "./support/csp"
 import { apiURL } from "./support/env"
 
-// Content policy canaries.
-//
-// Only the CSP preview (bun run e2e:csp) serves the header. These prove the
-// run is live: the served policy is production's, enforced, and a planted
-// inline script is both refused and reported to the guard every other test
-// fails on.
+// Proves the CSP preview is live.
 const underPolicy = process.env.E2E_CSP === "enforce"
 const policy = sitePolicy(new URL(apiURL).origin)
 
-test("compose.prod.yml enforces the content policy", () => {
+test("the Caddyfile enforces the content policy", () => {
   expect(policy.enforced).toBe(true)
 })
 
@@ -43,7 +38,7 @@ test.describe("served under the production policy", () => {
     await expect.poll(() => violations().some((v) => v.includes("script-src"))).toBe(true)
   })
 
-  // The PO file preview frames a blob URL; nothing else may be framed.
+  // Only blob URLs may be framed.
   test("a blob frame loads and a frame from another origin is refused", async ({ page }) => {
     await page.goto("/login")
     await expect(page.getByRole("button", { name: "Masuk" })).toBeVisible()

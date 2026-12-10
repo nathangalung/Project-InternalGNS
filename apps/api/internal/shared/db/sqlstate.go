@@ -1,10 +1,6 @@
 package db
 
-// SQLSTATE codes the API handles.
-// The P00xx codes are raised by our own plpgsql functions with USING ERRCODE;
-// each value must match the ERRCODE in db/functions, which is why they are
-// named once here instead of repeated as literals in repos and httperr.
-// https://www.postgresql.org/docs/current/errcodes-appendix.html
+// SQLSTATE codes must match db/functions ERRCODEs.
 const (
 	// SQLStateRaiseException is a bare RAISE.
 	SQLStateRaiseException = "P0001"

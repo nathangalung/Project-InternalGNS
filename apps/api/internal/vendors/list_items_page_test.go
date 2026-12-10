@@ -15,8 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
 
-// seedVendorWithItems links fresh items.
-// n fresh active items go to a fresh vendor.
+// seedVendorWithItems links n new items.
 func seedVendorWithItems(t *testing.T, n int) (vendorID int64, itemIDs []int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -31,7 +30,7 @@ func seedVendorWithItems(t *testing.T, n int) (vendorID int64, itemIDs []int64) 
 
 	for i := range n {
 		var id int64
-		// Equal names force the id tiebreak to decide the page order.
+		// Equal names make the id decide order.
 		require.NoError(t, pool.QueryRow(ctx,
 			`INSERT INTO items (name, created_by, updated_by) VALUES ($1, $2, $2) RETURNING id`,
 			fmt.Sprintf("Paging Item %d", tag), seedUserID).Scan(&id))

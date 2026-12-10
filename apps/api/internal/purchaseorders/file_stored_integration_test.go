@@ -45,8 +45,6 @@ func objectsServer(t *testing.T, exec db.Executor, objects deps.ObjectStore) *ht
 }
 
 // Attach needs the uploaded object.
-// A valid key only says where an upload would land; a PO must never move
-// to UPLOADED on a file that never arrived.
 func TestHandler_UpdateFile_ObjectMustExist(t *testing.T) {
 	cases := []struct {
 		name     string

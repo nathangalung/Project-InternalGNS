@@ -16,18 +16,10 @@ import (
 	"unicode"
 )
 
-// renderSem bounds concurrent xelatex runs.
-// A burst of exports cannot then exhaust the host. Sized to half the CPU
-// budget, clamped to [2, 8]. Shared across renderers.
-// PDF_RENDER_CONCURRENCY overrides the computed value.
+// renderSem bounds concurrent lualatex runs.
 var renderSem = make(chan struct{}, renderConcurrency())
 
-// renderConcurrency sizes the xelatex semaphore.
-//
-// GOMAXPROCS, not NumCPU: since Go 1.25 it accounts for the cgroup CPU limit,
-// so inside a container with a limit set this is the container's budget.
-// NumCPU still reports every core on the host, which on a shared VPS would let
-// one export burst spawn enough xelatex processes to OOM the box.
+// renderConcurrency uses GOMAXPROCS, which respects cgroups.
 func renderConcurrency() int {
 	if v := os.Getenv("PDF_RENDER_CONCURRENCY"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
@@ -44,11 +36,10 @@ func renderConcurrency() int {
 	}
 }
 
-// Renderer compiles LaTeX to PDF.
-// It runs xelatex over the templates.
+// Renderer compiles templates with lualatex.
 type Renderer struct {
 	templatesRoot string
-	xelatexBinary string
+	latexBinary   string
 	timeout       time.Duration
 }
 
@@ -56,16 +47,14 @@ type Renderer struct {
 func NewRenderer(templatesRoot string) *Renderer {
 	return &Renderer{
 		templatesRoot: templatesRoot,
-		xelatexBinary: "xelatex",
+		latexBinary:   "lualatex",
 		timeout:       45 * time.Second,
 	}
 }
 
-// Render fills and compiles templates.
-// xelatex runs twice for accurate page refs.
+// Render fills and compiles a template.
 func (r *Renderer) Render(ctx context.Context, name string, data any) ([]byte, error) {
-	// Bound each render by the renderer's own timeout, independent of the
-	// request deadline, and wire it (previously the field was unused).
+	// Own timeout, independent of the request.
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 
@@ -98,7 +87,7 @@ func (r *Renderer) Render(ctx context.Context, name string, data any) ([]byte, e
 		return nil, err
 	}
 
-	// Acquire a render slot, or fail if the deadline passes while waiting.
+	// Wait for a slot until the deadline.
 	select {
 	case renderSem <- struct{}{}:
 		defer func() { <-renderSem }()
@@ -145,7 +134,7 @@ func (r *Renderer) copyAssets(dir string) error {
 }
 
 func (r *Renderer) runLatex(ctx context.Context, dir, texPath string) error {
-	cmd := exec.CommandContext(ctx, r.xelatexBinary,
+	cmd := exec.CommandContext(ctx, r.latexBinary,
 		"-interaction=nonstopmode",
 		"-halt-on-error",
 		"-output-directory="+dir,
@@ -157,9 +146,9 @@ func (r *Renderer) runLatex(ctx context.Context, dir, texPath string) error {
 	cmd.Stderr = &stdout
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return fmt.Errorf("xelatex: %w", ctx.Err())
+			return fmt.Errorf("lualatex: %w", ctx.Err())
 		}
-		return errors.New("xelatex failed: " + truncate(stdout.String(), 4000))
+		return errors.New("lualatex failed: " + truncate(stdout.String(), 4000))
 	}
 	return nil
 }
@@ -171,8 +160,7 @@ func truncate(s string, n int) string {
 	return s[:n] + "...(truncated)"
 }
 
-// LatexEscape escapes user text.
-// The result is safe to include in LaTeX.
+// LatexEscape escapes user text for LaTeX.
 func LatexEscape(s string) string {
 	r := strings.NewReplacer(
 		"\\", `\textbackslash{}`,
@@ -192,9 +180,10 @@ func LatexEscape(s string) string {
 	return r.Replace(s)
 }
 
-// ProductLabel names a product cell.
-// A line with an IMPA code prints it first, "790269 - Lampu", the code tied
-// to its hyphen; one without prints its name only. The name may wrap.
+// UntaxedShipping marks untaxed shipping, own line.
+const UntaxedShipping = `\newline\mbox{(Tanpa PPN)}`
+
+// ProductLabel prints the IMPA code first.
 func ProductLabel(name string, code *string) string {
 	if code == nil || *code == "" {
 		return LatexBreakable(name)
@@ -202,14 +191,10 @@ func ProductLabel(name string, code *string) string {
 	return LatexBreakable(*code) + "~- " + LatexBreakable(name)
 }
 
-// breakRun caps unbroken tokens.
-// Twenty characters fit the narrowest table cell at the table font size.
+// breakRun fits the narrowest table cell.
 const breakRun = 20
 
-// LatexBreakable wraps long tokens.
-// A run of more than breakRun non-space characters, such as a part number,
-// gets an invisible break point after each character so it wraps inside a
-// p{} cell instead of running off the page. Shorter text is LatexEscape.
+// LatexBreakable lets long tokens wrap in cells.
 func LatexBreakable(s string) string {
 	var b strings.Builder
 	run := make([]rune, 0, len(s))
@@ -219,7 +204,7 @@ func LatexBreakable(s string) string {
 		} else {
 			for i, r := range run {
 				if i > 0 {
-					b.WriteString(`\discretionary{}{}{}`)
+					b.WriteString(`\allowbreak{}`)
 				}
 				b.WriteString(LatexEscape(string(r)))
 			}
@@ -238,9 +223,7 @@ func LatexBreakable(s string) string {
 	return b.String()
 }
 
-// FormatIDRCents prints rupiah.
-// "Rp2.000.000" like the web's formatRupiah: no space, no ",00", and a
-// figure with real sen (a PPN, say) keeps both digits so rows add up.
+// FormatIDRCents prints rupiah like formatRupiah.
 func FormatIDRCents(numericStr string) string {
 	s := strings.TrimSpace(numericStr)
 	if s == "" {
@@ -275,7 +258,6 @@ func FormatIDRCents(numericStr string) string {
 }
 
 // FormatQty trims trailing zeros.
-// e.g. "5.00" -> "5", "1.500" -> "1.5", "" -> "0".
 func FormatQty(numericStr string) string {
 	s := strings.TrimSpace(numericStr)
 	if s == "" {
@@ -291,8 +273,7 @@ func FormatQty(numericStr string) string {
 	return s
 }
 
-// JakartaDateLine formats the date line.
-// It returns "Jakarta, D Month YYYY" in English.
+// JakartaDateLine formats "Jakarta, D Month YYYY".
 func JakartaDateLine(t time.Time) string {
 	months := []string{"January", "February", "March", "April", "May", "June",
 		"July", "August", "September", "October", "November", "December"}

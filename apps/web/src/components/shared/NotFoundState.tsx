@@ -3,7 +3,7 @@ import { ui } from "@/lib/ui"
 import StateMessage from "./StateMessage"
 
 // Back link targets.
-export type BackPath =
+type BackPath =
   | "/"
   | "/clients"
   | "/vendors"

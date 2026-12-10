@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
@@ -28,7 +26,7 @@ func NewHandler(repo *Repo) *Handler {
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	if key := badQueryParam(q); key != "" {
+	if key := httpx.BadQueryParam(q); key != "" {
 		httperr.Render(w, httperr.BadRequest("invalid text in query parameter "+key))
 		return
 	}
@@ -74,9 +72,8 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	v, err := h.repo.GetByID(r.Context(), id)
@@ -102,8 +99,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
 		return
 	}
-	trimContactEmail(req.ContactInfo)
-	if fields := requestFields(req.ContactInfo, &req.StoreURL); fields != nil {
+	if fields := requestFields(req.contact(), req.IsActive == nil || *req.IsActive); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
@@ -118,9 +114,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -133,8 +128,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
 		return
 	}
-	trimContactEmail(req.ContactInfo)
-	if fields := requestFields(req.ContactInfo, &req.StoreURL); fields != nil {
+	if fields := requestFields(req.contact(), req.IsActive); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
@@ -152,14 +146,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, v)
 }
 
-// Delete removes an unused vendor.
-// It serves DELETE /vendors/{id}. A vendor a quotation or PO line uses is
-// a 409 in_use naming where, and the logo object is left to
-// cmd/orphan-blobs.
+// Delete removes an unused vendor, else 409.
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	name, usage, err := h.repo.Delete(r.Context(), id)
@@ -174,16 +164,15 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	// The row is gone, so the log keeps who and what.
+	// Row is gone, so log who.
 	slog.InfoContext(r.Context(), "permanent delete", "user_id", deps.CurrentUserID(r.Context()),
 		"entity", "vendor", "id", id, "name", name)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	limit, offset := paginate.Parse(r)
@@ -208,12 +197,10 @@ func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, res.Rows)
 }
 
-// RecentQuotations lists the vendor's newest quotations.
-// GET /vendors/{id}/quotations; the newest RecentQuotationCount lines.
+// RecentQuotations serves GET /vendors/{id}/quotations.
 func (h *Handler) RecentQuotations(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	if _, err := h.repo.GetByID(r.Context(), id); err != nil {

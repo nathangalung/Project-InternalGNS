@@ -1,9 +1,4 @@
-// Package session carries refresh cookies.
-//
-// The refresh token travels only in an HttpOnly cookie scoped to the auth
-// routes of the API host. The endpoints that read it (refresh, logout) sit
-// behind Guard, which demands a listed Origin and a custom header, so a
-// cross-site page can neither send the cookie nor skip the CORS preflight.
+// Package session guards the HttpOnly refresh cookie.
 package session
 
 import (
@@ -25,8 +20,6 @@ const (
 	// CookiePath scopes it to auth.
 	CookiePath = "/api/v1/auth"
 	// CSRFHeader forces a CORS preflight.
-	// A cross-origin page cannot add a custom header without one, and the
-	// preflight only passes for a listed origin.
 	CSRFHeader = "X-GNS-CSRF"
 	csrfValue  = "1"
 )
@@ -37,26 +30,18 @@ const (
 	DetailCSRFMissing   = "Permintaan ditolak karena header keamanan tidak ada."
 )
 
-// Cookies issues the refresh cookie.
-// The zero value always marks it Secure.
+// Cookies issues the Secure refresh cookie.
 type Cookies struct {
-	// Development allows plain-http loopback.
-	// It is true only when ENV is development, and even then only a request
-	// that reached the API over plain http on a loopback host gets a cookie
-	// without Secure. Production sits behind Traefik, where r.TLS is nil, so
-	// the environment is what keeps Secure on there.
+	// Development drops Secure on plain-http loopback only.
 	Development bool
 }
 
-// Set issues the refresh token.
-// It is a session cookie: no Max-Age or Expires, since the server-side
-// refresh expiry is the limit. No Domain, so it stays host-only.
+// Set issues a host-only session cookie.
 func (c Cookies) Set(w http.ResponseWriter, r *http.Request, token string) {
 	http.SetCookie(w, c.cookie(r, token))
 }
 
-// Clear expires the refresh cookie.
-// Name, Path and Secure match Set, or the browser keeps the original.
+// Clear expires the cookie, matching Set's attributes.
 func (c Cookies) Clear(w http.ResponseWriter, r *http.Request) {
 	ck := c.cookie(r, "") //nolint:gosec // G124: Secure follows cookie(), HttpOnly and SameSite are fixed
 	ck.MaxAge = -1
@@ -93,8 +78,7 @@ func loopbackHost(hostport string) bool {
 	return err == nil && ip.IsLoopback()
 }
 
-// Read returns the refresh token.
-// Empty when the cookie is absent.
+// Read returns the refresh token or "".
 func Read(r *http.Request) string {
 	ck, err := r.Cookie(CookieName)
 	if err != nil {
@@ -105,10 +89,7 @@ func Read(r *http.Request) string {
 
 var errBadOrigin = errors.New("not a scheme://host[:port] origin")
 
-// ParseOrigin canonicalizes one origin.
-// It accepts only http or https with a host and nothing after it, so a
-// wildcard, a path or a trailing slash is refused rather than never
-// matching what a browser sends.
+// ParseOrigin canonicalizes one bare http(s) origin.
 func ParseOrigin(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if strings.Contains(s, "*") {
@@ -126,15 +107,12 @@ func ParseOrigin(s string) (string, error) {
 	return u.Scheme + "://" + strings.ToLower(u.Host), nil
 }
 
-// Origins holds allowed origins.
-// The zero value allows nothing.
+// Origins holds allowed origins, none by default.
 type Origins struct {
 	set map[string]struct{}
 }
 
-// NewOrigins builds the allowed set.
-// Entries ParseOrigin refuses (a wildcard among them) are dropped, so they
-// match nothing; config validation reports them at startup.
+// NewOrigins builds the set, dropping invalid entries.
 func NewOrigins(list []string) Origins {
 	o := Origins{set: make(map[string]struct{}, len(list))}
 	for _, s := range list {
@@ -145,9 +123,7 @@ func NewOrigins(list []string) Origins {
 	return o
 }
 
-// Allowed reports a listed origin.
-// A browser sends the origin already serialized in lowercase, so the match
-// is exact.
+// Allowed reports an exact listed origin.
 func (o Origins) Allowed(origin string) bool {
 	_, ok := o.set[origin]
 	return ok
@@ -158,9 +134,7 @@ func (o Origins) AllowFunc(_ *http.Request, origin string) bool {
 	return o.Allowed(origin)
 }
 
-// Guard protects cookie-authenticated routes.
-// A missing, null or unlisted Origin is refused first, then a request
-// without the CSRF header.
+// Guard requires a listed Origin and CSRFHeader.
 func Guard(o Origins) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

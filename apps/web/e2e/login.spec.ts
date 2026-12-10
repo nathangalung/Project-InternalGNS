@@ -5,11 +5,7 @@ import { baseURL } from "./support/env"
 import { createUser, resetPassword, type SeedUser, setUser, uniqueTag } from "./support/finance"
 import { isolateIp, signedInContext, submitLogin } from "./support/session"
 
-// Form login and logout.
-//
-// Every test signs in from its own client address and, when it needs a real
-// account, a throwaway user, so no failed attempt can throttle or lock the
-// accounts the other specs share.
+// Own address and user avoid lockouts.
 
 const WRONG = "Email atau kata sandi salah."
 const THROTTLED = "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
@@ -53,11 +49,7 @@ test("a malformed email is caught before any request", async ({ page }) => {
   expect(sent).toBe(false)
 })
 
-// Sign-in is a lookup.
-//
-// Accounts made under the older rule can hold an address the shared write
-// rule refuses, such as a one-letter top-level label. The form must still
-// send it and show the server's answer.
+// Sign-in sends addresses the write rule refuses.
 test("an address the write rule refuses still reaches the server", async ({ page }) => {
   const email = `${uniqueTag().toLowerCase()}@x.c`
   await page.getByLabel("Email").fill(email)
@@ -69,7 +61,7 @@ test("an address the write rule refuses still reaches the server", async ({ page
 test("the eleventh attempt in a minute is throttled with a readable message (AU-7)", async ({
   page,
 }) => {
-  // An unknown address, so the per-account backoff never takes part.
+  // Unknown address skips per-account backoff.
   const email = `${uniqueTag().toLowerCase()}@globalsakti.com`
   for (let i = 0; i < 10; i++) {
     expect((await submitLogin(page, email, "Salah123!")).status()).toBe(401)
@@ -80,10 +72,7 @@ test("the eleventh attempt in a minute is throttled with a readable message (AU-
   await expect(page.getByText(/Unexpected token|JSON/)).toHaveCount(0)
 })
 
-// Nine misses, over two addresses.
-//
-// The rate limit allows ten per address and account per minute; the
-// account counter sees all nine, and from the fifth on each attempt pays a growing delay.
+// Nine misses over two addresses.
 async function missNineTimes(user: SeedUser) {
   for (const [ip, tries] of [
     [ownIp(), 5],
@@ -100,10 +89,7 @@ async function missNineTimes(user: SeedUser) {
   }
 }
 
-// One submit's status and time.
-//
-// Read from the browser's own request timing, so the figure is the wait the
-// API imposed and not the test's scheduling.
+// Browser timing measures the API delay.
 async function timedLogin(page: Page, email: string, password: string) {
   const res = await submitLogin(page, email, password)
   return { status: res.status(), ms: res.request().timing().responseStart }
@@ -115,7 +101,7 @@ test("repeated misses slow the next attempt but never lock the owner out", async
 }) => {
   test.slow()
   await missNineTimes(user)
-  // Nine misses cost the next attempt four seconds; a hard lock would 401.
+  // Next attempt waits four seconds, no 401.
   const { status, ms } = await timedLogin(page, user.email, user.password)
   expect(status).toBe(200)
   expect(ms).toBeGreaterThan(3_500)
@@ -143,7 +129,7 @@ test("an expired access token is renewed without a trip to the login page", asyn
 }) => {
   const { context, page } = await signedInContext(browser, user)
   try {
-    // The first invoice list goes out with a token the API refuses.
+    // First invoice list sends a refused token.
     let forged = false
     await page.route(
       (url) => apiPath(url.href) === "/invoices",
@@ -180,14 +166,14 @@ test("signing out ends the session and its refresh cookie", async ({ browser, us
 
     await page.getByRole("button", { name: "Keluar" }).click()
     await expect(page).toHaveURL(/\/login$/)
-    // The logout answer expires the cookie in the browser.
+    // Logout expires the cookie.
     await expect
       .poll(async () => (await context.cookies()).some((c) => c.name === "gns_refresh"))
       .toBe(false)
     await page.goto("/invoices")
     await expect(page).toHaveURL(/\/login$/)
 
-    // Replayed by hand, the old cookie is dead on the server too.
+    // The old cookie is dead server-side.
     const res = await call("/auth/refresh", {
       method: "POST",
       ip: ownIp(),

@@ -2,7 +2,6 @@ package items
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -35,7 +34,7 @@ func Routes(d deps.Deps) chi.Router {
 	r.Post("/{id}/rename", h.Rename)
 	r.Get("/{id}/vendors", h.ListVendorsForItem)
 	r.Post("/{id}/vendors", h.AddVendor)
-	// The harga jual history is for the price setters and the finance head.
+	// Harga jual history is for price setters.
 	r.With(rolegate.Deny(roles.OperationalInput, roles.FinanceInput)).Get("/{id}/price-history", h.PriceHistory)
 	r.Get("/{id}/quotations", h.RecentQuotations)
 
@@ -54,22 +53,23 @@ func Routes(d deps.Deps) chi.Router {
 // imageAsset describes image routes.
 func imageAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetproxy.Descriptor {
 	return assetproxy.Descriptor{
-		Storage:     sc,
-		Objects:     objects,
-		Bucket:      storage.BucketItemImages,
-		KeyPrefix:   "items",
-		NotFoundMsg: "item not found",
-		NoAssetMsg:  "no image attached",
-		UploadTTL:   imageUploadExpiry,
-		DownloadTTL: imageDownloadExpiry,
+		Storage:       sc,
+		Objects:       objects,
+		Bucket:        storage.BucketItemImages,
+		KeyPrefix:     "items",
+		OwnerNotFound: ErrNotFound,
+		NotFoundMsg:   "item not found",
+		NoAssetMsg:    "no image attached",
+		UploadTTL:     imageUploadExpiry,
+		DownloadTTL:   imageDownloadExpiry,
 		Exists: func(ctx context.Context, id int64) error {
 			_, err := repo.GetByID(ctx, id)
-			return assetErr(err)
+			return err
 		},
 		CurrentAsset: func(ctx context.Context, id int64) (assetproxy.Asset, error) {
 			item, err := repo.GetByID(ctx, id)
 			if err != nil {
-				return assetproxy.Asset{}, assetErr(err)
+				return assetproxy.Asset{}, err
 			}
 			var key string
 			if item.ImageObjectKey != nil {
@@ -77,18 +77,10 @@ func imageAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetp
 			}
 			return assetproxy.Asset{Key: key}, nil
 		},
-		// An attached key joins the gallery; CurrentAsset is the cover.
+		// Attached keys join the gallery.
 		SetKey: func(ctx context.Context, id int64, key string, actor int64) error {
 			_, err := repo.AddImage(ctx, id, key, actor)
-			return assetErr(err)
+			return err
 		},
 	}
-}
-
-// assetErr maps onto shared sentinels.
-func assetErr(err error) error {
-	if errors.Is(err, ErrNotFound) {
-		return assetproxy.ErrNotFound
-	}
-	return err
 }

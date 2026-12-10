@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/items"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
@@ -25,9 +26,9 @@ func TestHandler_DBFailureIsGenericProblem(t *testing.T) {
 		{"add vendor", http.MethodPost, "/items/1/vendors", map[string]any{"vendorId": 1}},
 		{"image upload url", http.MethodGet, "/items/1/image/upload-url?fileName=a.jpg", nil},
 		{"image download url", http.MethodGet, "/items/1/image/download-url", nil},
-		{"image add", http.MethodPost, "/items/1/images", items.UpdateImageRequest{ObjectKey: "items/1/a.jpg"}},
+		{"image add", http.MethodPost, "/items/1/images", assetproxy.KeyRequest{ObjectKey: "items/1/a.jpg"}},
 		{"photo list", http.MethodGet, "/items/1/images", nil},
-		// The pool cannot begin, so the import refuses to run unguarded.
+		// Import refuses to run without a tx.
 		{"match rows without tx", http.MethodPost, "/items/match-rows",
 			items.MatchRowsRequest{Rows: []items.MatchRowInput{{Name: "Baut"}}}},
 	}
@@ -54,7 +55,7 @@ func TestHandler_SecondQueryFailure(t *testing.T) {
 		{"vendors after parent", http.MethodGet, "/items/" + id + "/vendors", nil},
 		{"price history after parent", http.MethodGet, "/items/" + id + "/price-history", nil},
 		{"image add after parent", http.MethodPost, "/items/" + id + "/images",
-			items.UpdateImageRequest{ObjectKey: "items/" + id + "/a.jpg"}},
+			assetproxy.KeyRequest{ObjectKey: "items/" + id + "/a.jpg"}},
 		{"photo list after parent", http.MethodGet, "/items/" + id + "/images", nil},
 	}
 	for _, c := range cases {
@@ -87,10 +88,11 @@ func TestRepo_MatchRows_FailureNamesStage(t *testing.T) {
 		want   string
 	}{
 		{0, "split rows 0-1"},
-		{1, "match rows 0-1 by IMPA"},
-		{2, "match rows 0-1 by name"},
-		{3, "create row 1"},
-		{4, "price rows 0-1"},
+		{1, "match rows 0-1 by history"},
+		{2, "match rows 0-1 by IMPA"},
+		{3, "match rows 0-1 by name"},
+		{4, "create row 1"},
+		{5, "price rows 0-1"},
 	}
 	for _, c := range cases {
 		t.Run(c.want, func(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 
 // Long tokens get break points.
 func TestLatexBreakable(t *testing.T) {
-	const br = `\discretionary{}{}{}`
+	const br = `\allowbreak{}`
 	long := strings.Repeat("A", breakRun+1)
 	cases := []struct {
 		name, in, want string
@@ -32,13 +32,13 @@ func TestLatexBreakable(t *testing.T) {
 // Q-16: long tokens wrap.
 func TestLatexExports_LongTokenWraps(t *testing.T) {
 	long := "SUPERLONGUNBROKENPARTNUMBERWITHOUTANYSPACESXYZ1234567890ABCDEFGH"
-	// The second row is No Offer, whose filled price cells stay clean too.
+	// The No Offer row stays clean too.
 	items := sampleItems(2)
 	items[0]["Request"] = LatexBreakable(long)
 	items[0]["Offer"] = LatexBreakable(long + " (" + long + ")")
 	log := compileLog(t, "quotation/Quotation.tex.tmpl", quotationData(items))
 	if !producedOutput(log) {
-		t.Skip("xelatex produced no output")
+		t.Skip("lualatex produced no output")
 	}
 	if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 		t.Errorf("overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)
@@ -46,8 +46,6 @@ func TestLatexExports_LongTokenWraps(t *testing.T) {
 }
 
 // Product cells lead with IMPA.
-// A line with a code prints "code - name", one without its name only, and
-// the code keeps its hyphen on its own line.
 func TestProductLabel(t *testing.T) {
 	code, blank := "790269", ""
 	long := strings.Repeat("A", breakRun+1)

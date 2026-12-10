@@ -7,7 +7,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 )
 
-// HTTP handler.
+// Handler serves units over HTTP.
 type Handler struct {
 	repo *Repo
 }
@@ -16,8 +16,7 @@ func NewHandler(repo *Repo) *Handler {
 	return &Handler{repo: repo}
 }
 
-// List handles GET /units.
-// Master data, no pagination needed.
+// List handles GET /units without pagination.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	units, err := h.repo.ListAll(r.Context())
 	if err != nil {

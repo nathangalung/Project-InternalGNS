@@ -1,0 +1,135 @@
+{
+  "comment": "Shared stacked discount cases. discount_test.go (validate.Discount), the quotations integration test (fn_discount_steps_apply) and apps/web/src/lib/format.test.ts (applyDiscountSteps, discountStepError) run every case. Steps compound on the product gross: a pct step takes ROUND(base * pct / 100, 2) of what is left, a nominal step its value. refused names the field a bad list is refused on, over the gross included.",
+  "cases": [
+    {
+      "name": "5% then 5%",
+      "gross": "100000",
+      "steps": [{ "kind": "pct", "value": "5" }, { "kind": "pct", "value": "5" }],
+      "amounts": ["5000.00", "4750.00"],
+      "total": "9750.00"
+    },
+    {
+      "name": "10% then 1jt",
+      "gross": "20000000",
+      "steps": [{ "kind": "pct", "value": "10" }, { "kind": "nominal", "value": "1000000" }],
+      "amounts": ["2000000.00", "1000000.00"],
+      "total": "3000000.00"
+    },
+    {
+      "name": "nominal then pct",
+      "gross": "20000000",
+      "steps": [{ "kind": "nominal", "value": "1000000" }, { "kind": "pct", "value": "10" }],
+      "amounts": ["1000000.00", "1900000.00"],
+      "total": "2900000.00"
+    },
+    {
+      "name": "three steps",
+      "gross": "1000000",
+      "steps": [
+        { "kind": "pct", "value": "10" },
+        { "kind": "nominal", "value": "50000" },
+        { "kind": "pct", "value": "2.5" }
+      ],
+      "amounts": ["100000.00", "50000.00", "21250.00"],
+      "total": "171250.00"
+    },
+    {
+      "name": "each step rounds half up",
+      "gross": "333.33",
+      "steps": [
+        { "kind": "pct", "value": "33.33" },
+        { "kind": "pct", "value": "12.5" },
+        { "kind": "nominal", "value": "0.01" },
+        { "kind": "pct", "value": "0.5" }
+      ],
+      "amounts": ["111.10", "27.78", "0.01", "0.97"],
+      "total": "139.86"
+    },
+    {
+      "name": "total equal to the gross",
+      "gross": "100000",
+      "steps": [{ "kind": "nominal", "value": "40000" }, { "kind": "pct", "value": "100" }],
+      "amounts": ["40000.00", "60000.00"],
+      "total": "100000.00"
+    },
+    {
+      "name": "nominal equal to the gross",
+      "gross": "100000",
+      "steps": [{ "kind": "pct", "value": "50" }, { "kind": "nominal", "value": "50000" }],
+      "amounts": ["50000.00", "50000.00"],
+      "total": "100000.00"
+    },
+    {
+      "name": "total above the gross",
+      "gross": "100000",
+      "steps": [{ "kind": "pct", "value": "50" }, { "kind": "nominal", "value": "50000.01" }],
+      "refused": "discountSteps"
+    },
+    {
+      "name": "no steps",
+      "gross": "100000",
+      "steps": [],
+      "refused": "discountSteps"
+    },
+    {
+      "name": "eleven steps",
+      "gross": "100000",
+      "steps": [
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" },
+        { "kind": "pct", "value": "1" }
+      ],
+      "refused": "discountSteps"
+    },
+    {
+      "name": "pct zero",
+      "gross": "100000",
+      "steps": [{ "kind": "nominal", "value": "1" }, { "kind": "pct", "value": "0" }],
+      "refused": "discountSteps[1].value"
+    },
+    {
+      "name": "pct above 100",
+      "gross": "100000",
+      "steps": [{ "kind": "pct", "value": "100.01" }, { "kind": "nominal", "value": "1" }],
+      "refused": "discountSteps[0].value"
+    },
+    {
+      "name": "pct with three decimals",
+      "gross": "100000",
+      "steps": [{ "kind": "pct", "value": "5.555" }, { "kind": "nominal", "value": "1" }],
+      "refused": "discountSteps[0].value"
+    },
+    {
+      "name": "nominal zero",
+      "gross": "100000",
+      "steps": [{ "kind": "pct", "value": "5" }, { "kind": "nominal", "value": "0" }],
+      "refused": "discountSteps[1].value"
+    },
+    {
+      "name": "nominal negative",
+      "gross": "100000",
+      "steps": [{ "kind": "pct", "value": "5" }, { "kind": "nominal", "value": "-1" }],
+      "refused": "discountSteps[1].value"
+    },
+    {
+      "name": "nominal with three decimals",
+      "gross": "100000",
+      "steps": [{ "kind": "nominal", "value": "0.001" }, { "kind": "pct", "value": "5" }],
+      "refused": "discountSteps[0].value"
+    },
+    {
+      "name": "unknown kind",
+      "gross": "100000",
+      "steps": [{ "kind": "pct", "value": "5" }, { "kind": "flat", "value": "5" }],
+      "refused": "discountSteps[1].kind"
+    }
+  ]
+}

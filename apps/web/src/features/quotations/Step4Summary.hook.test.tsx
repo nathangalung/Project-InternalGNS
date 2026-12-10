@@ -1,12 +1,22 @@
+import { QueryClientProvider } from "@tanstack/react-query"
+import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { button, click, mount, type, unmount } from "@/test/dom"
+import { queryKeys } from "@/lib/query-keys"
+import { button, click, mount as mountDom, type, unmount } from "@/test/dom"
+import { testQueryClient } from "@/test/query"
 import Step4Summary from "./Step4Summary"
 
+// Countries seeded, so no fetch.
+function mount(node: ReactNode): Promise<void> {
+  const qc = testQueryClient()
+  qc.setQueryData(queryKeys.countries.list(), [])
+  return mountDom(<QueryClientProvider client={qc}>{node}</QueryClientProvider>)
+}
+
 const totals = {
-  summaryTotalProdukQty: 0,
   summaryTotalHargaBeli: 0,
   summaryTotal: 0,
-  nominalDiskon: 0,
+  discounts: [],
   summarySubTotal: 0,
   summaryDpp: 0,
   summaryPpn: 0,
@@ -19,7 +29,6 @@ const base = {
   shippingTime: "",
   shippingCost: "",
   products: [],
-  discountPct: 0,
   formatRp: String,
   ...totals,
 }
@@ -147,7 +156,7 @@ describe("Step4Summary client reference", () => {
   }
   const refInput = () => document.querySelector<HTMLInputElement>('input[maxlength="100"]')
 
-  // Printed as Your Ref No.; the client number never stands in.
+  // Client number never stands in.
   it("takes the client's own reference", async () => {
     await mount(<Step4Summary {...base} terms={terms} currentClient={client} />)
     const input = refInput()
@@ -174,14 +183,24 @@ function costLabels(): string[] {
 }
 
 describe("Step4Summary cost rows", () => {
-  // Shipping sits in Total, as on the PDF, with no row of its own.
+  // Shipping sits in Total, as on PDF.
   it("shows the PDF summary rows", async () => {
-    await mount(<Step4Summary {...base} shippingCost="50" discountPct={2.5} nominalDiskon={5} />)
+    await mount(
+      <Step4Summary
+        {...base}
+        shippingCost="50"
+        discounts={[
+          { label: "Diskon Produk 2,5%", amount: 5 },
+          { label: "Diskon Produk", amount: 3 },
+        ]}
+      />,
+    )
     expect(costLabels()).toEqual([
       "Jumlah Produk",
       "Total Harga Beli",
       "Total",
       "Diskon Produk 2,5%",
+      "Diskon Produk",
       "Sub Total",
       "DPP Nilai Lain",
       "PPN 12%",

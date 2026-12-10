@@ -23,6 +23,8 @@ export type InvoiceFilterSearch = {
   dueTo?: string
   min?: string
   max?: string
+  // Cancelled, awaiting a Pengganti.
+  awaiting?: 1
 }
 
 // Filter status by API key.
@@ -52,6 +54,7 @@ function readFilters(raw: Record<string, unknown>): InvoiceFilterValues {
     statuses: csvOf(raw.status, STATUS_KEYS).map((k) => STATUS_BY_KEY[k]),
     minHarga: amount(raw.min) ?? "",
     maxHarga: amount(raw.max) ?? "",
+    awaiting: raw.awaiting === 1 || raw.awaiting === "1" || raw.awaiting === true,
   }
 }
 
@@ -68,15 +71,14 @@ function writeFilters(f: InvoiceFilterValues): InvoiceFilterSearch {
     dueTo: due.to,
     min: amount(f.minHarga),
     max: amount(f.maxHarga),
+    awaiting: f.awaiting ? 1 : undefined,
   })
 }
 
 // No filter applied.
 export const INVOICE_FILTERS = readFilters({})
 
-// Search, filters and page.
-//
-// Statuses go by API key; Dibatalkan is cancelled.
+// Dibatalkan is cancelled.
 export const invoiceListSchema: ListSchema<InvoiceFilterValues, never, InvoiceFilterSearch> = {
   filters: INVOICE_FILTERS,
   readFilters,

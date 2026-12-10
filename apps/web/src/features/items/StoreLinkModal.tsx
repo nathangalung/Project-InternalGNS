@@ -14,10 +14,7 @@ type StoreLinkModalProps = {
   onClose: () => void
 }
 
-// Product link of one vendor link.
-//
-// Sends only the vendor and the link, so the stored harga beli, its quote
-// date and the SKU stay as they are.
+// Sends only vendor and link.
 export default function StoreLinkModal({
   itemId,
   vendorId,

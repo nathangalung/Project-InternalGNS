@@ -74,8 +74,8 @@ func TestExport_PDF_Renders(t *testing.T) {
 	body, err := io.ReadAll(res.Body)
 	require.NoError(t, err)
 
-	if _, err := exec.LookPath("xelatex"); err != nil {
-		assert.Equal(t, http.StatusInternalServerError, res.StatusCode, "no xelatex: %s", body)
+	if _, err := exec.LookPath("lualatex"); err != nil {
+		assert.Equal(t, http.StatusInternalServerError, res.StatusCode, "no lualatex: %s", body)
 		assert.Contains(t, res.Header.Get("Content-Type"), "application/problem+json")
 		return
 	}
@@ -84,9 +84,8 @@ func TestExport_PDF_Renders(t *testing.T) {
 	assert.True(t, bytes.HasPrefix(body, []byte("%PDF-")), "body is not a PDF")
 }
 
-// Stub xelatex writing a fixed PDF.
-// It goes first on PATH, so the write path runs where TeX is absent.
-func stubXelatex(t *testing.T) {
+// stubLatex puts fake lualatex first on PATH.
+func stubLatex(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("bash stub unavailable on windows")
@@ -102,13 +101,13 @@ for arg in "$@"; do
 done
 printf "%%PDF-1.4 stub\n" > "$outdir/doc.pdf"
 `
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "xelatex"), []byte(script), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "lualatex"), []byte(script), 0o755))
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // Rendered bytes reach the client.
 func TestExport_PDF_WritesRenderedBytes(t *testing.T) {
-	stubXelatex(t)
+	stubLatex(t)
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)
 	inv, err := invoices.NewRepo(tx, testutil.Store(t)).GetByID(ctx, invID)
@@ -164,10 +163,9 @@ func (f *failingWriter) Header() http.Header       { return f.header }
 func (f *failingWriter) WriteHeader(code int)      { f.status = code }
 func (f *failingWriter) Write([]byte) (int, error) { return 0, errors.New("client went away") }
 
-// Dropped connections are only logged.
-// The PDF headers are already out, so no error status can follow.
+// Failed writes are only logged, headers sent.
 func TestExport_PDF_WriteFailureIsLogged(t *testing.T) {
-	stubXelatex(t)
+	stubLatex(t)
 	_, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)
 

@@ -1,7 +1,6 @@
 package purchaseorders
 
 // StatusOrder is the display order.
-// Lists, filters and tiles follow it.
 var StatusOrder = []Status{
 	StatusPending, StatusUploaded, StatusOnProgress, StatusDelivered, StatusCancelled,
 }
@@ -15,7 +14,6 @@ var statusLabels = map[Status]string{
 }
 
 // StatusLabel returns the Indonesian label.
-// An unknown value passes through raw.
 func StatusLabel(s Status) string {
 	if l, ok := statusLabels[s]; ok {
 		return l
@@ -35,9 +33,6 @@ func move(to Status, requiresNote bool) Transition {
 }
 
 // Transitions mirrors fn_change_po_status exactly.
-// A test walks every pair against the database. PENDING and UPLOADED
-// follow the PO file, so neither is a manual move between them; DELIVERED
-// and CANCELLED are terminal. A cancel needs a reason.
 var Transitions = map[Status][]Transition{
 	StatusPending:    {move(StatusCancelled, true)},
 	StatusUploaded:   {move(StatusOnProgress, false), move(StatusCancelled, true)},

@@ -14,17 +14,17 @@ import (
 const plainTextMigration = "00103_plain_function_text.sql"
 
 // Shipping names and raises read plainly.
-// Down restores the em dash and the id in a raise; Up renames the stored
-// shipping line without a row_version bump and the raise names no id.
 func TestMigration00103_PlainText(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	_, err := tx.Exec(ctx, downSQL(t, plainTextMigration))
+	// 00134 replaced fn_create_quotation.
+	_, err := tx.Exec(ctx, downSQL(t, discountStepsMigration))
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, downSQL(t, plainTextMigration))
 	require.NoError(t, err)
 
-	// Down recreates the create function as it was then; 00107 added an
-	// overload with the PPN choice, which would make the call ambiguous.
+	// The 00130 overload would make it ambiguous.
 	_, err = tx.Exec(ctx, `DROP FUNCTION fn_create_quotation(bigint, bigint, text, text, text,
-		integer, numeric, text, integer, numeric, jsonb, bigint, text, text, boolean)`)
+		integer, numeric, text, integer, numeric, jsonb, bigint, text, text, boolean, boolean)`)
 	require.NoError(t, err)
 	var qid int64
 	require.NoError(t, tx.QueryRow(ctx, `SELECT fn_create_quotation(1, NULL, NULL, NULL, NULL, 30, 0,

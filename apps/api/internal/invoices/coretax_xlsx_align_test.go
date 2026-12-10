@@ -11,9 +11,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 )
 
-// Written cells centre vertically.
-// Every cell the export writes sits on its row's middle, the headers are
-// bold, and the date keeps its number format.
+// Written cells centre vertically, headers bold.
 func TestBuildCoretaxWorkbook_CellsCentred(t *testing.T) {
 	settings := deps.CoretaxSettings{SellerTIN: "0626381321011000", SellerIDTKU: "0626381321011000000000"}
 	invs := []Invoice{{
@@ -54,7 +52,7 @@ func TestBuildCoretaxWorkbook_CellsCentred(t *testing.T) {
 	}
 
 	written := map[string][]string{coretaxSheetFaktur: {"A1", "C1", "A5"}, coretaxSheetDetail: {"A3"}}
-	// Blank optional fields stay unwritten, as in the DJP template.
+	// Blank optional fields stay unwritten, as DJP's.
 	blank := map[string]bool{"E4": true, "F4": true, "G4": true, "I4": true}
 	for c := range coretaxFakturHeaders {
 		for _, row := range []int{3, 4} {

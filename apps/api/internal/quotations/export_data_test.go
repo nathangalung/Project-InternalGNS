@@ -1,10 +1,13 @@
 package quotations
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
 func qStr(s string) *string { return &s }
@@ -13,8 +16,7 @@ func qInt16(v int16) *int16 { return &v }
 
 func qInt64(v int64) *int64 { return &v }
 
-// productLine builds a product line.
-// The line is priced and catalog-linked.
+// productLine builds a priced, linked product line.
 func productLine(n int16, name, qty, price, total string) QuotationItem {
 	return QuotationItem{
 		LineNumber:    n,
@@ -57,6 +59,7 @@ func header(totalProduk, total, totalDiscount, subtotal, dpp, ppn, grand string)
 		PpnAmount:         ppn,
 		GrandTotal:        grand,
 		PPNEnabled:        true,
+		ShippingPPN:       true,
 		CreatedAt:         time.Date(2026, 9, 23, 3, 0, 0, 0, time.UTC),
 	}
 }
@@ -66,14 +69,9 @@ var qUnits = map[int16]string{19: "SET", 18: "UNIT"}
 // exportNow dates a draft's PDF.
 var exportNow = time.Date(2026, 10, 4, 3, 0, 0, 0, time.UTC)
 
-// Printed totals reconcile with header.
-// They come from the stored header.
+// Printed totals come from the stored header.
 func TestBuildExportData_TotalsFromStoredHeader(t *testing.T) {
-	// 2 x 1.000,50 = 2.001,00 product, 10% discount, 150,25 shipping.
-	// subtotal = 2001,00 + 150,25 - 200,10 = 1.951,15
-	// dpp = 1951,15 * 11 / 12 = 1.788,55  (rounded to 2dp by the DB)
-	// ppn = dpp * 0,12 = 214,63
-	// grand = 1951,15 * 1,11 = 2.165,78
+	// subtotal 1.951,15, dpp 1.788,55, ppn 214,63.
 	d := QuotationDetail{
 		Quotation: header("2001.00", "2151.25", "200.10", "1951.15", "1788.55", "214.63", "2165.78"),
 		Items: []QuotationItem{
@@ -88,8 +86,6 @@ func TestBuildExportData_TotalsFromStoredHeader(t *testing.T) {
 		field, got, want string
 	}{
 		{"Total", got.Total, "Rp2.151,25"},
-		{"DiscountPct", got.DiscountPct, "10"},
-		{"TotalDiscount", got.TotalDiscount, "Rp200,10"},
 		{"Subtotal", got.Subtotal, "Rp1.951,15"},
 		{"DPP", got.DPP, "Rp1.788,55"},
 		{"PPN", got.PPN, "Rp214,63"},
@@ -100,8 +96,8 @@ func TestBuildExportData_TotalsFromStoredHeader(t *testing.T) {
 			t.Errorf("%s = %q, want %q", c.field, c.got, c.want)
 		}
 	}
-	if !got.HasDiscount {
-		t.Error("HasDiscount = false, want true")
+	if want := []pdfgen.DiscountRow{{Pct: "10", Amount: "Rp200,10"}}; !reflect.DeepEqual(got.Discounts, want) {
+		t.Errorf("Discounts = %v, want %v", got.Discounts, want)
 	}
 	if len(got.Items) != 2 {
 		t.Fatalf("items = %d, want 2", len(got.Items))
@@ -115,8 +111,6 @@ func TestBuildExportData_TotalsFromStoredHeader(t *testing.T) {
 }
 
 // Uncharged shipping prints no row.
-// A line kept only for its address must not read as a Rp0 charge, in the
-// item table or in the totals; its delivery days still print.
 func TestBuildExportData_ZeroCostShipping(t *testing.T) {
 	for _, cost := range []string{"0.00", "0"} {
 		t.Run(cost, func(t *testing.T) {
@@ -144,14 +138,12 @@ func TestBuildExportData_ZeroCostShipping(t *testing.T) {
 }
 
 // Unpriced lines print No Offer.
-// A priced line is quoted.
 func TestBuildExportData_NoOfferIsUnpriced(t *testing.T) {
-	// Unpriced lines add nothing to total_produk, so the printed lines
-	// still sum to the stored header. Catalog linking does not matter.
+	// Unpriced lines add nothing to total_produk.
 	linkedUnpriced := productLine(2, "FIRE HOSE COUPLING", "1.00", "0.00", "0.00")
 	pricedUnlinked := productLine(3, "KABEL NYM 3x2.5", "1.00", "500.00", "500.00")
 	pricedUnlinked.OfferedItemID = nil
-	// A Tidak Ditawarkan line never prints a price, even one left on it.
+	// Tidak Ditawarkan never prints a price.
 	notOffered := productLine(4, "TALI TAMBANG", "1.00", "700.00", "0.00")
 	notOffered.IsAvailable = false
 
@@ -179,13 +171,12 @@ func TestBuildExportData_NoOfferIsUnpriced(t *testing.T) {
 	if got.Total != "Rp1.500" {
 		t.Errorf("Total = %q, want Rp1.500", got.Total)
 	}
-	if got.HasDiscount {
-		t.Error("HasDiscount = true with no discount")
+	if len(got.Discounts) != 0 {
+		t.Errorf("Discounts = %v with no discount", got.Discounts)
 	}
 }
 
-// Offer column describes supplied item.
-// It names the catalog item actually supplied.
+// Offer column names the supplied item.
 func TestBuildExportData_OfferShowsOfferedItem(t *testing.T) {
 	offered := productLine(1, "LAMPU LED 12W", "1.00", "1000.00", "1000.00")
 	offered.RequestedImpa = qStr("790268")
@@ -280,9 +271,7 @@ func TestBuildExportData_FooterTerms(t *testing.T) {
 	}
 }
 
-// Delivery place is the address.
-// The shipping line's destination prints; a quotation without one prints
-// its vessel, and one with neither prints nothing.
+// Delivery place is the shipping address.
 func TestBuildExportData_DeliveryPlace(t *testing.T) {
 	withDest := func(dest *string) []QuotationItem {
 		line := shippingLine(2, "0.00")
@@ -314,9 +303,7 @@ func TestBuildExportData_DeliveryPlace(t *testing.T) {
 	}
 }
 
-// Client name gets break points.
-// The To cell wraps, but one long unbroken token still overflows unless
-// the name carries break points; a short name prints exactly as escaped.
+// Long client names get break points.
 func TestBuildExportData_CompanyNameBreaksLongTokens(t *testing.T) {
 	long := "PT.GlobalMaritimeServicesIndonesia & Co"
 	cases := []struct{ name, client, want string }{
@@ -335,10 +322,7 @@ func TestBuildExportData_CompanyNameBreaksLongTokens(t *testing.T) {
 	}
 }
 
-// The PDF dates at sending.
-// A send is the draft to sent move. A draft is dated today; a row with no
-// such move (legacy, or imported straight as sent, whose creation log reads
-// NULL to sent at the import run) keeps its creation date.
+// The PDF is dated at sending.
 func TestBuildExportData_DatedAtLastSend(t *testing.T) {
 	created := time.Date(2026, 9, 1, 2, 0, 0, 0, time.UTC)
 	now := time.Date(2026, 10, 3, 18, 30, 0, 0, time.UTC) // 4 Oct in WIB
@@ -382,5 +366,77 @@ func TestBuildExportData_DatedAtLastSend(t *testing.T) {
 				t.Errorf("DateLine = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// A document not on offer is marked.
+func TestBuildExportData_StatusMark(t *testing.T) {
+	cases := []struct {
+		status Status
+		want   string
+	}{
+		{StatusDraft, "DRAF"},
+		{StatusSent, ""},
+		{StatusRevision, ""},
+		{StatusAccepted, ""},
+		{StatusRejected, "DITOLAK"},
+		{StatusCancelled, "DIBATALKAN"},
+	}
+	for _, c := range cases {
+		t.Run(string(c.status), func(t *testing.T) {
+			d := QuotationDetail{Quotation: header("0", "0", "0", "0", "0", "0", "0")}
+			d.Status = c.status
+			if got := buildExportData(d, qUnits, "", "", "Director", exportNow).Mark; got != c.want {
+				t.Errorf("Mark = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// Untaxed shipping says so on its row.
+func TestBuildExportData_UntaxedShipping(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		ppn, ship bool
+		marked    bool
+	}{
+		{"taxed shipping", true, true, false},
+		{"untaxed shipping", true, false, true},
+		{"no PPN at all", false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := header("1000.00", "1150.00", "0.00", "1150.00", "916.67", "110.00", "1260.00")
+			q.PPNEnabled, q.ShippingPPN = tc.ppn, tc.ship
+			d := QuotationDetail{
+				Quotation: q,
+				Items:     []QuotationItem{productLine(1, "ITEM", "1.00", "1000.00", "1000.00"), shippingLine(2, "150.00")},
+			}
+			got := buildExportData(d, qUnits, "", "", "Director", exportNow)
+			if strings.HasSuffix(got.Items[0].Offer, pdfgen.UntaxedShipping) {
+				t.Errorf("product offer %q is marked", got.Items[0].Offer)
+			}
+			if marked := strings.HasSuffix(got.Items[1].Offer, pdfgen.UntaxedShipping); marked != tc.marked {
+				t.Errorf("shipping offer %q marked = %v, want %v", got.Items[1].Offer, marked, tc.marked)
+			}
+		})
+	}
+}
+
+// One row per discount step.
+func TestBuildExportData_DiscountStepRows(t *testing.T) {
+	q := header("2001.00", "2151.25", "245.17", "1906.08", "1747.24", "209.67", "2115.75")
+	q.DiscountPct = "0.00"
+	q.DiscountSteps = []validate.DiscountStep{
+		{Kind: "pct", Value: "5.00", Amount: "100.05"},
+		{Kind: "nominal", Value: "100.10", Amount: "100.10"},
+		{Kind: "pct", Value: "2.50", Amount: "45.02"},
+	}
+	d := QuotationDetail{Quotation: q, Items: []QuotationItem{
+		productLine(1, "PUNCHING TOOL SET", "2.00", "1000.50", "2001.00"),
+	}}
+	got := buildExportData(d, qUnits, "", "", "Director", exportNow)
+	want := []pdfgen.DiscountRow{{Pct: "5", Amount: "Rp100,05"}, {Amount: "Rp100,10"}, {Pct: "2,5", Amount: "Rp45,02"}}
+	if !reflect.DeepEqual(got.Discounts, want) {
+		t.Errorf("Discounts = %v, want %v", got.Discounts, want)
 	}
 }

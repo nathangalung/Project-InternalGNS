@@ -18,8 +18,6 @@ var bodyArg = map[string]int{
 }
 
 // Every response is named.
-// gentypes can only emit a named Go type, so a map or anonymous struct
-// written as a response body reaches the web untyped.
 func TestHandlers_WriteNamedTypes(t *testing.T) {
 	bad, seen := unnamedResponses(t, "./internal/...")
 	assert.Empty(t, bad)
@@ -27,15 +25,13 @@ func TestHandlers_WriteNamedTypes(t *testing.T) {
 }
 
 // The scan catches violations.
-// The fixture writes each unnamed shape once and two named bodies.
 func TestUnnamedResponses_FlagsFixture(t *testing.T) {
 	got, seen := unnamedResponses(t, "./cmd/gentypes/testdata/badresp")
 	assert.Len(t, got, 5, "%v", got)
 	assert.Equal(t, 7, seen)
 }
 
-// unnamedResponses lists offending calls.
-// Test files are left out: they may encode ad hoc request bodies.
+// unnamedResponses lists offending non-test calls.
 func unnamedResponses(t *testing.T, pattern string) (bad []string, seen int) {
 	t.Helper()
 	cfg := &packages.Config{
@@ -87,8 +83,7 @@ func bodyIndex(info *types.Info, call *ast.CallExpr) (int, bool) {
 	return idx, ok
 }
 
-// unnamed flags maps and structs.
-// Pointers, slices and arrays are looked through to their element.
+// unnamed flags maps and anonymous structs.
 func unnamed(t types.Type) bool {
 	for {
 		switch u := types.Unalias(t).(type) {

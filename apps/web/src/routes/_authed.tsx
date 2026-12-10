@@ -12,7 +12,7 @@ import { roleCanOpen } from "@/lib/rbac"
 import { restoreSession } from "@/lib/session"
 
 export const Route = createFileRoute("/_authed")({
-  // A page load restores from the refresh cookie.
+  // Restores from the refresh cookie.
   beforeLoad: async ({ context, location }) => {
     if (!(await restoreSession())) throw redirect({ to: "/login" })
     let me: Awaited<ReturnType<typeof authApi.me>>
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_authed")({
         staleTime: 5 * 60 * 1000,
       })
     } catch (err) {
-      // Only a 401 ends the session; other failures render the error.
+      // Only a 401 ends the session.
       if (!(err instanceof ApiError && err.status === 401)) throw err
       clearAuthState()
       throw redirect({ to: "/login" })
@@ -43,9 +43,6 @@ export const Route = createFileRoute("/_authed")({
 })
 
 // Sidebar plus scrolling main.
-//
-// The page name provider lets links label the crumb they leave behind. The
-// router restores main's scroll by its restoration id (see main.tsx).
 function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-dvh overflow-hidden bg-dark-50">
@@ -60,10 +57,7 @@ function AppShell({ children }: { children: ReactNode }) {
   )
 }
 
-// Shell for authenticated routes.
-//
-// A session that ends while the shell is open (logout in another tab, a
-// refused refresh) leaves for the login page at once, rendering nothing.
+// Leaves at once when the session ends.
 function AuthedLayout() {
   const { isAuthenticated } = useAuth()
   const navigate = useNavigate()

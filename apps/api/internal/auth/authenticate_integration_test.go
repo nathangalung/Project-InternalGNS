@@ -17,7 +17,6 @@ import (
 )
 
 // mkLoggedIn creates a signed-in user.
-// It returns its repo, service and access token.
 func mkLoggedIn(t *testing.T, role users.Role) (context.Context, pgx.Tx, *users.Repo, *auth.Service, users.User, string) {
 	t.Helper()
 	ctx, tx := testutil.BeginTx(t)
@@ -35,8 +34,7 @@ func mkLoggedIn(t *testing.T, role users.Role) (context.Context, pgx.Tx, *users.
 	return ctx, tx, repo, svc, u, resp.Token
 }
 
-// Live tokens resolve current identity.
-// A live token must resolve to the account's current id and role.
+// Live tokens resolve the current identity.
 func TestService_Authenticate_LiveToken(t *testing.T) {
 	ctx, _, _, svc, u, token := mkLoggedIn(t, users.RoleOperational)
 
@@ -46,8 +44,7 @@ func TestService_Authenticate_LiveToken(t *testing.T) {
 	assert.Equal(t, users.RoleOperational, ident.Role)
 }
 
-// Deactivation ends access tokens.
-// AU-1: deactivating a user must end the existing access token at once.
+// AU-1: deactivation ends access tokens at once.
 func TestService_Authenticate_DeactivatedUserRejected(t *testing.T) {
 	ctx, _, repo, svc, u, token := mkLoggedIn(t, users.RoleOperational)
 
@@ -60,9 +57,7 @@ func TestService_Authenticate_DeactivatedUserRejected(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrSessionRevoked)
 }
 
-// AU-2: role changes end tokens.
-// A role change must reach the existing access token, not wait for exp.
-// It ends that token, and the next login carries the new role.
+// AU-2: role change ends the access token.
 func TestService_Authenticate_RoleChangeTakesEffect(t *testing.T) {
 	ctx, _, repo, svc, u, token := mkLoggedIn(t, users.RoleOperational)
 
@@ -81,8 +76,7 @@ func TestService_Authenticate_RoleChangeTakesEffect(t *testing.T) {
 	assert.Equal(t, users.RoleFinance, ident.Role)
 }
 
-// Password reset ends access tokens.
-// AU-11: a password reset must end the target's existing access token.
+// AU-11: password reset ends access tokens.
 func TestService_Authenticate_PasswordResetRevokesToken(t *testing.T) {
 	ctx, _, repo, svc, u, token := mkLoggedIn(t, users.RoleOperational)
 
@@ -92,9 +86,7 @@ func TestService_Authenticate_PasswordResetRevokesToken(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrSessionRevoked)
 }
 
-// Post-reset tokens stay valid.
-// The re-login a reset forces would otherwise bounce straight back to the
-// login screen.
+// Tokens minted after a reset stay valid.
 func TestService_Authenticate_TokenIssuedAfterResetStillValid(t *testing.T) {
 	ctx, _, repo, svc, u, _ := mkLoggedIn(t, users.RoleOperational)
 
@@ -107,9 +99,7 @@ func TestService_Authenticate_TokenIssuedAfterResetStillValid(t *testing.T) {
 	assert.Equal(t, u.ID, ident.UserID)
 }
 
-// Backward clock steps keep sessions.
-// The host clock that mints the token may step back after Postgres wrote
-// the account row; the fresh login must still authenticate.
+// Backward clock steps keep fresh logins valid.
 func TestService_Authenticate_SurvivesBackwardClockStep(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -137,9 +127,7 @@ func TestService_Authenticate_SurvivesBackwardClockStep(t *testing.T) {
 	}
 }
 
-// Versionless tokens are refused.
-// Every access token minted before the version existed lacks the claim; it
-// decodes to 0, which no account holds, so the client must refresh.
+// Versionless tokens decode to 0 and fail.
 func TestService_Authenticate_MissingVersionRefused(t *testing.T) {
 	ctx, _, _, svc, u, _ := mkLoggedIn(t, users.RoleOperational)
 
@@ -159,9 +147,7 @@ func TestService_Authenticate_MissingVersionRefused(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrSessionRevoked)
 }
 
-// Forward mint clocks keep sessions.
-// The clock that checks nbf may step back after the one that stamped it;
-// a token minted seconds "in the future" must still authenticate.
+// Tokens minted slightly ahead still authenticate.
 func TestService_Authenticate_SurvivesClockStepAfterMint(t *testing.T) {
 	ctx, _, _, svc, u, _ := mkLoggedIn(t, users.RoleOperational)
 

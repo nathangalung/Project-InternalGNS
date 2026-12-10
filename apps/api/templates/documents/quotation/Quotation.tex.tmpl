@@ -1,16 +1,13 @@
-% Quotation template, rendered via text/template.
-% Compile: xelatex Quotation.tex
-% Requires Plus Jakarta Sans installed system-wide.
+% Quotation, needs Plus Jakarta Sans installed.
 
-% Computer Modern scales to any size, so \underline in the 13pt title
-% loads its math fonts without a size substitution.
+% Scalable fonts for the underlined 13pt title.
 \RequirePackage{fix-cm}
 
-% Portrait like the delivery note, so all three print alike.
+% Portrait, so all three print alike.
 \documentclass[a4paper]{article}
 
 \usepackage{fontspec}
-% No contextual alternates: they swap a hyphen between digits for a minus.
+% No calt: it turns hyphens into minuses.
 \setmainfont{Plus Jakarta Sans}[
   RawFeature     = -calt,
   BoldFont       = Plus Jakarta Sans Bold,
@@ -18,8 +15,7 @@
   BoldItalicFont = Plus Jakarta Sans Bold Italic,
 ]
 
-% A4 at every length, one margin on all four sides. The running header
-% and the page count print inside it.
+% One margin, header and page count inside.
 \usepackage[a4paper, margin=0.75cm, includehead, includefoot, headheight=9.7pt, headsep=6pt, footskip=14pt]{geometry}
 \usepackage{graphicx}
 \usepackage{longtable}
@@ -47,6 +43,7 @@
 \newcommand{\DocHeadSize}{\fontsize{7}{9}\selectfont}
 \newcommand{\DocPartySize}{\footnotesize}
 \newcommand{\DocCellSize}{\fontsize{7.5}{9}\selectfont}
+\newcommand{\DocVoidSize}{\fontsize{80}{80}\selectfont}
 % Fixed gaps, so nothing stretches.
 \newcommand{\DocTitle}[2]{%
   \par\vspace{11pt}%
@@ -61,13 +58,17 @@
 \hfuzz=2pt
 \hbadness=2000
 
-% Whole words only; English patterns would split Indonesian names.
-% p columns start every cell on the row's first line.
+% No hyphenation, cells start top-aligned.
 \newcolumntype{L}[1]{>{\RaggedRight\arraybackslash\DocCellSize\hyphenpenalty=10000}p{#1}}
 \newcolumntype{C}[1]{>{\centering\arraybackslash\DocCellSize}p{#1}}
 \newcolumntype{R}[1]{>{\RaggedLeft\arraybackslash\DocCellSize}p{#1}}
 \renewcommand{\arraystretch}{1.2}
 
+[[if .Mark]]% Not on offer, marked behind every page.
+\AddToHook{shipout/background}{%
+  \put(0.5\paperwidth,-0.5\paperheight){\rotatebox{20}{\makebox[0pt]{\raisebox{-0.35em}{%
+    \textcolor{red!22}{\DocVoidSize\bfseries [[.Mark]]}}}}}}
+[[end]]
 \fancypagestyle{firstpage}{%
   \fancyhf{}
   \renewcommand{\headrulewidth}{0pt}
@@ -77,7 +78,7 @@
 \fancypagestyle{mainpages}{%
   \fancyhf{}
   \renewcommand{\headrulewidth}{0.4pt}
-  \fancyhead[L]{\footnotesize\textbf{PT. GLOBAL NIAGA SAKTI} \quad|\quad QUOTATION}
+  \fancyhead[L]{\footnotesize\textbf{PT. GLOBAL NIAGA SAKTI} \quad|\quad QUOTATION[[if .Mark]] \textcolor{red}{[[.Mark]]}[[end]]}
   \fancyhead[R]{\footnotesize [[.QuotationNo]] \quad|\quad [[.ClientRefNo]]}
   \fancyfoot[C]{\footnotesize \thepage\ of \pageref{LastPage}}
 }
@@ -85,10 +86,9 @@
 
 \begin{document}
 \thispagestyle{firstpage}
-% Page 1 has no running header, so the letterhead takes its space.
+% Page 1 has no running header.
 \vspace*{-\dimexpr\headheight+\headsep+\topskip+\parskip\relax}\nointerlineskip
-% Each side block ends on its last baseline, so it spans its first
-% line's top to that baseline.
+% Side blocks end on their last baseline.
 \sbox\DocAddrBox{\begin{minipage}[t]{0.28\textwidth}
   \vspace{0pt}
   {\DocHeadSize
@@ -109,8 +109,7 @@
   }\kern-\prevdepth
 \end{minipage}}%
 \sbox\DocLogoBox{\includegraphics[width=\DocLogoWidth]{Logo_Vertical.png}}%
-% The logo holds the top margin. Each side block drops by half of what the
-% logo is taller, so its middle meets the logo's.
+% Centre the side blocks on the logo.
 \setlength{\DocHeadDrop}{\dimexpr(\ht\DocLogoBox-\ht\DocAddrBox-\dp\DocAddrBox)/2\relax}%
 \noindent
 \raisebox{-\DocHeadDrop}{\usebox\DocAddrBox}%
@@ -124,11 +123,11 @@
 \hfill
 \raisebox{-\DocHeadDrop}{\usebox\DocContactBox}
 
-% The rule closes the letterhead, nearer the logo than the title.
+% Rule sits nearer the logo than title.
 \vspace{0.1cm}
 \noindent\rule{\textwidth}{0.8pt}
 
-\DocTitle{\underline{QUOTATION}}{[[.QuotationNo]]}
+\DocTitle{\underline{QUOTATION}[[if .Mark]]\quad\textcolor{red}{[[.Mark]]}[[end]]}{[[.QuotationNo]]}
 
 \noindent
 \begin{minipage}[t]{0.52\textwidth}
@@ -157,7 +156,7 @@
 \vspace{0.3cm}
 \setlength{\tabcolsep}{2pt}
 \setlength{\LTpre}{0pt}
-% The block after the table sets its own gap.
+% The next block sets its own gap.
 \setlength{\LTpost}{0pt}
 % Flush with the text on both sides.
 \setlength{\LTleft}{0pt}
@@ -168,12 +167,11 @@
 \newlength{\QUcol}\setlength{\QUcol}{0.9cm}
 % Six digits.
 \newlength{\QCcol}\setlength{\QCcol}{1.0cm}
-% Whole rupiah: a unit price up to Rp999.999.999.
+% Unit price up to Rp999.999.999.
 \newlength{\QPcol}\setlength{\QPcol}{2.0cm}
 % Whole rupiah: an amount up to Rp9.999.999.999.
 \newlength{\QMcol}\setlength{\QMcol}{2.2cm}
-% Request and offer share what is left equally, so the table spans the
-% text width.
+% Request and offer split the remaining width.
 \newlength{\QFlex}\setlength{\QFlex}{\dimexpr\textwidth-\QNcol-\QQcol-\QUcol-\QCcol-\QPcol-\QMcol-16\tabcolsep-9\arrayrulewidth\relax}
 \newlength{\QLcol}\setlength{\QLcol}{0.5\QFlex}
 \newlength{\QDcol}\setlength{\QDcol}{\dimexpr\QFlex-\QLcol\relax}
@@ -219,11 +217,11 @@
 \hline
 [[end]]
 
-% Same rows as the invoice. Shipping is a line, so Total has it.
+% Invoice rows, Total includes the shipping line.
 \multicolumn{6}{|r|}{\DocCellSize Total} &
   \multicolumn{2}{r|}{\DocCellSize [[.Total]]} \\
-[[if .HasDiscount]]\multicolumn{6}{|r|}{\DocCellSize Diskon Produk [[.DiscountPct]]\%} &
-  \multicolumn{2}{r|}{\DocCellSize -[[.TotalDiscount]]} \\
+[[range .Discounts]]\multicolumn{6}{|r|}{\DocCellSize Diskon Produk[[if .Pct]] [[.Pct]]\%[[end]]} &
+  \multicolumn{2}{r|}{\DocCellSize -[[.Amount]]} \\
 [[end]]\multicolumn{6}{|r|}{\DocCellSize Sub Total} &
   \multicolumn{2}{r|}{\DocCellSize [[.Subtotal]]} \\
 [[if .WithPPN]]\multicolumn{6}{|r|}{\DocCellSize DPP Nilai Lain} &
@@ -237,12 +235,12 @@
 
 \end{longtable}
 
-% Terms and signature stay together, clear of the table.
+% Terms and signature stay together.
 \vspace{0.8cm}
 \noindent
 \begin{minipage}[t]{0.55\textwidth}
   \DocPartySize
-  % A long delivery place wraps at its commas.
+  % A long delivery place wraps at commas.
   \begin{tabularx}{\linewidth}[t]{@{}l@{\;}l@{\;}>{\raggedright\hyphenpenalty=10000\arraybackslash}X@{}}
     DELIVERY PLACE & : & [[if .DeliveryPlace]][[.DeliveryPlace]][[else]]-[[end]] \\[3pt]
     DELIVERY TIME  & : & [[if .DeliveryTime]][[.DeliveryTime]][[else]]-[[end]] \\[3pt]

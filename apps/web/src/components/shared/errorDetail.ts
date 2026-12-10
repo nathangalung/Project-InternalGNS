@@ -5,12 +5,7 @@ export type ErrorCopy = { message: string; detail: string | null }
 const GENERIC = "Halaman tidak dapat dimuat. Coba muat ulang atau hubungi administrator."
 const SERVER = "Server sedang mengalami gangguan. Coba lagi dalam beberapa saat."
 
-// Copy for render errors.
-//
-// Server faults (5xx) and unexpected exceptions never show their raw text,
-// since that is English, internal, and useless to the reader. A 4xx detail is
-// the API's own Indonesian message, so it stays. Development builds keep the
-// raw text of unexpected exceptions for debugging.
+// Hide raw 5xx text, keep 4xx detail.
 export function errorCopy(err: unknown, dev: boolean): ErrorCopy {
   if (err instanceof ApiError) {
     if (err.status >= 500) return { message: SERVER, detail: null }

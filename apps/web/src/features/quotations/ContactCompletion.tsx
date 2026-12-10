@@ -14,10 +14,7 @@ type ContactCompletionProps = {
   contact: ContactRow
 }
 
-// Fills a contact's missing channel.
-//
-// A picked contact with neither email nor phone is completed here, on the
-// spot, instead of sending the user to the client page.
+// Completes a contact lacking email and phone.
 export default function ContactCompletion({ clientId, contact }: ContactCompletionProps) {
   const fid = useId()
   const [email, setEmail] = useState("")
@@ -86,7 +83,7 @@ export default function ContactCompletion({ clientId, contact }: ContactCompleti
             onChange={(e) => setPhone(e.target.value)}
             aria-invalid={phoneError ? true : undefined}
             aria-describedby={phoneError ? `${fid}-phone-error` : undefined}
-            placeholder="81234567890"
+            placeholder="081234567890"
             className={inputCls}
           />
           <FieldError id={`${fid}-phone-error`} message={phoneError} />

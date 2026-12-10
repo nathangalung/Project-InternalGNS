@@ -19,7 +19,6 @@ import (
 const updateEnv = "GNS_UPDATE_FUNCTIONS"
 
 // liveFunctionsSQL lists project functions.
-// Extension functions are excluded.
 const liveFunctionsSQL = `
 SELECT p.proname, pg_get_functiondef(p.oid)
 FROM pg_proc p
@@ -36,9 +35,6 @@ ORDER BY p.proname`
 const regenHint = "regenerate with: make db-functions-dump"
 
 // TestFunctionBodiesMatchDatabase keeps db/functions honest.
-// Editing a function in a migration without refreshing the canonical body here
-// fails this test, so the directory can never drift into stale documentation.
-// testutil.Pool migrates to head first, so a stale database cannot mask drift.
 func TestFunctionBodiesMatchDatabase(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()

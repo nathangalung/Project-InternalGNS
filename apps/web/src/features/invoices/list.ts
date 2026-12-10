@@ -1,5 +1,5 @@
 import { resolveRange } from "@/lib/date-range"
-import { formatRupiah } from "@/lib/format"
+import { formatDate, formatRupiah } from "@/lib/format"
 import type { InvoiceBackendRow, InvoiceBackendStatus } from "@/types/api"
 import type { ListParams } from "./api"
 import { invoiceDisplayStatus } from "./InvoiceDetail/helpers"
@@ -15,11 +15,7 @@ const STATUS_TO_EFFECTIVE: Record<InvoiceDisplayStatus, InvoiceBackendStatus> = 
   DIBATALKAN: "cancelled",
 }
 
-// Every live status.
-//
-// Sent when no status is picked, so the server leaves cancelled invoices out
-// and X-Total-Count matches the rows shown. A cancelled invoice is listed
-// only when Dibatalkan is picked.
+// Default leaves cancelled invoices out.
 const LIVE_EFFECTIVE_STATUSES = "draft,sent,paid,overdue"
 
 function rupiahToDigits(s: string): string {
@@ -55,6 +51,11 @@ export function invoiceListParams(
   if (min && min !== "0") out.minTotal = min
   const max = rupiahToDigits(filters.maxHarga)
   if (max && max !== "0") out.maxTotal = max
+  // The queue lists cancelled invoices only.
+  if (filters.awaiting) {
+    out.awaitingReplacement = "true"
+    out.effectiveStatus = "cancelled"
+  }
   return out
 }
 
@@ -79,13 +80,11 @@ export function rowFromBackend(inv: InvoiceBackendRow): InvoiceRow {
     totalNumber,
     status: invoiceDisplayStatus(inv),
     ppnEnabled: inv.ppnEnabled,
+    coretaxExportedAt: inv.coretaxExportedAt,
   }
 }
 
-// Detail route search per row.
-//
-// The route keyed by quotation opens the newest invoice, which for a
-// cancelled one may be its Pengganti, so a cancelled row names itself.
+// Cancelled rows name themselves.
 export function detailSearch(row: InvoiceRow): { invoiceId?: number } {
   return row.status === "DIBATALKAN" ? { invoiceId: row.id } : {}
 }
@@ -93,4 +92,14 @@ export function detailSearch(row: InvoiceRow): { invoiceId?: number } {
 // Only a live taxed invoice files
 export function canExportCoretax(row: InvoiceRow): boolean {
   return row.status !== "DIBATALKAN" && row.ppnEnabled
+}
+
+// Asks before one exported invoice again.
+export function reexportOneText(invoiceNo: string, exportedAt: string): string {
+  return `Invoice ${invoiceNo} sudah diekspor ke Coretax pada ${formatDate(exportedAt)}. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan unduh?`
+}
+
+// Asks before a workbook with exported invoices.
+export function reexportBulkText(count: number): string {
+  return `${count} invoice dalam ekspor ini sudah pernah diekspor ke Coretax. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan ekspor?`
 }

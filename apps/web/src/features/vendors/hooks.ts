@@ -27,10 +27,7 @@ export function useVendor(id: number | undefined) {
   })
 }
 
-// Products a vendor supplies.
-//
-// A secondary table: a failure shows in it, not on the route error boundary,
-// which would replace the page and its unsaved form.
+// Errors show in the table, not boundary.
 export function useVendorItems(vendorId: number | undefined, page: vendorsApi.VendorItemsPage) {
   return useQuery({
     queryKey: vendorId ? [...queryKeys.vendors.items(vendorId), page] : queryKeys.vendors.all,
@@ -60,8 +57,6 @@ export function useUpdateVendor() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
       // Lists printing the vendor name.
-      //
-      // PO lines, item vendor lists and Quotation Terakhir carry it.
       qc.invalidateQueries({
         predicate: (q) =>
           (q.queryKey[0] === "items" &&
@@ -72,12 +67,7 @@ export function useUpdateVendor() {
   })
 }
 
-// Permanent delete of a vendor.
-//
-// The dialog shows every failure, the 409 naming where it is used included.
-// Vendor views are only marked stale: the open detail page would refetch
-// the deleted id into a 404 before the page leaves for the list. The
-// product pages list the offers that went with it.
+// Mark stale only, refetch would 404.
 export function useDeleteVendor() {
   const qc = useQueryClient()
   return useMutation({
@@ -104,8 +94,7 @@ export function useUploadVendorLogo() {
       await vendorsApi.updateLogo(id, objectKey)
     },
     onSuccess: (_, { id }) => {
-      // Detail carries the new object key that the logo URL query depends on.
-      // Lists do not render logos, so the broad prefix is not needed.
+      // Detail holds the logo key, lists don't.
       qc.invalidateQueries({ queryKey: queryKeys.vendors.detail(id) })
     },
     onError: (err) => toast.error(errorMessage(err, "Gagal mengunggah logo vendor.")),
@@ -123,10 +112,7 @@ export function useVendorLogoDownloadUrl(id: number | undefined, objectKey?: str
   })
 }
 
-// The newest quotations, newest first.
-//
-// A secondary section: a failure shows in it, not on the route error
-// boundary, which would replace the page and its unsaved form.
+// Errors show in the section, not boundary.
 export function useVendorRecentQuotations(id: number | undefined) {
   return useQuery({
     queryKey: id ? queryKeys.vendors.quotations(id) : queryKeys.vendors.all,

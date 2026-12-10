@@ -3,9 +3,9 @@ import { ApiError } from "@/lib/api-client"
 import { problem } from "@/test/problem"
 import type { ProblemDetail } from "@/types/api"
 import {
+  belowCostLines,
   countInvalidQty,
   describeLine,
-  incompleteLines,
   isLineComplete,
   isValidQty,
   lineGaps,
@@ -51,7 +51,7 @@ describe("isValidQty rule", () => {
 })
 
 describe("qtyIssue rule", () => {
-  // A PO line may stay at qty 0; a quotation line may not.
+  // Only PO lines may stay at 0.
   it.each<[number, boolean, string | undefined]>([
     [3, false, undefined],
     [0, false, QTY_ERROR],
@@ -211,7 +211,7 @@ describe("line completeness", () => {
   })
 })
 
-describe("incompleteLines", () => {
+describe("storedLineGaps counts", () => {
   const done: StoredLine = {
     id: 7,
     requestedName: "Tali Tambang",
@@ -242,7 +242,7 @@ describe("incompleteLines", () => {
       want: 0,
     },
   ])("$name", ({ line, want }) => {
-    expect(incompleteLines([line])).toBe(want)
+    expect(storedLineGaps([line])).toHaveLength(want)
   })
 })
 
@@ -289,5 +289,40 @@ describe("storedLineGaps", () => {
     expect(
       describeLine({ id: 1, position: 2, name: "Tali Tambat", problems: ["vendor", "harga beli"] }),
     ).toBe("Produk 2 (Tali Tambat): vendor, harga beli")
+  })
+})
+
+describe("belowCostLines", () => {
+  const line: StoredLine = {
+    id: 1,
+    requestedName: "Tali Tambang",
+    itemType: "product",
+    isAvailable: true,
+    offeredItemId: 1,
+    unitId: 2,
+    vendorProductId: 3,
+    costPrice: "1000",
+    sellingPrice: "1500",
+  }
+
+  it("names priced offered lines under harga beli by place", () => {
+    const items: StoredLine[] = [
+      { ...line, id: 10, itemType: "shipping", sellingPrice: "1" },
+      { ...line, id: 11 },
+      { ...line, id: 12, offeredName: "Cat Kapal", sellingPrice: "900.50" },
+      { ...line, id: 13, sellingPrice: "1000" },
+      { ...line, id: 14, isAvailable: false, sellingPrice: "0" },
+      { ...line, id: 15, requestedName: "Kabel NYM", sellingPrice: "0" },
+    ]
+    expect(belowCostLines(items)).toEqual([
+      { id: 12, position: 2, name: "Cat Kapal", sellingPrice: 900.5, costPrice: 1000 },
+    ])
+  })
+
+  it.each([
+    { name: "no harga beli shown", hidden: { costPrice: undefined } },
+    { name: "no harga jual shown", hidden: { sellingPrice: undefined } },
+  ])("skips a line with $name", ({ hidden }) => {
+    expect(belowCostLines([{ ...line, sellingPrice: "10", ...hidden }])).toEqual([])
   })
 })

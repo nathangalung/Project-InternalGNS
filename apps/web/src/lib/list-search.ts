@@ -2,18 +2,12 @@ import { type DatePreset, presetRange } from "@/lib/date-range"
 import type { StatusFilterValue } from "@/lib/filter-options"
 import { PAGE_SIZE_OPTIONS } from "@/lib/pagination"
 
-// List state in the URL.
-//
-// Each list keeps its search, filters, page, page size and sort in its
-// route's search params, so a history back, a crumb or a reload opens it
-// as it was left. Reading is tolerant: a missing, unknown or malformed value
-// reads as its default and never throws. Writing leaves defaults out, so a
-// list in its default state has a plain URL.
+// List state lives in search params.
 
 // Search params as the router parsed them.
 export type RawSearch = Record<string, unknown>
 
-export type SortDir = "asc" | "desc"
+type SortDir = "asc" | "desc"
 export type ListSort<K extends string> = { key: K; dir: SortDir }
 
 // Params every list shares.
@@ -35,12 +29,10 @@ export type ListState<F, K extends string = never> = {
   sort: ListSort<K> | null
 }
 
-// How a list reads and writes its filters.
-//
-// writeFilters returns only the filters off their defaults.
+// How a list reads and writes filters.
 export type ListSchema<F, K extends string = never, S extends object = object> = {
   filters: F
-  // False for a list with no search box
+  // False when the list has no search
   searchable?: boolean
   sortKeys?: readonly K[]
   // Sort with nothing picked
@@ -54,15 +46,13 @@ export function activeStatus(v: unknown): StatusFilterValue {
   return oneOf(v, ACTIVE_STATUSES) ?? "all"
 }
 
-export const DEFAULT_PER_PAGE = 10
+const DEFAULT_PER_PAGE = 10
 const MAX_PAGE = 10_000
 const SORT_DIRS: readonly SortDir[] = ["asc", "desc"]
 const ACTIVE_STATUSES: readonly StatusFilterValue[] = ["active", "inactive"]
 const DATE_PRESETS: readonly DatePreset[] = ["semua", "hari-ini", "7-hari", "30-hari", "kustom"]
 
-// Trimmed text, or undefined.
-//
-// The router reads `?q=2026` as a number, so a number counts as text.
+// Router may parse `?q=2026` as number.
 export function trimmed(v: unknown): string | undefined {
   let s: string | undefined
   if (typeof v === "string") s = v.trim()
@@ -81,9 +71,7 @@ export function oneOf<T extends string>(v: unknown, allowed: readonly T[]): T | 
   return typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : undefined
 }
 
-// Allowed values, comma separated.
-//
-// Unknown and repeated values drop out.
+// Allowed values, unknown and repeats dropped.
 export function csvOf<T extends string>(v: unknown, allowed: readonly T[]): T[] {
   const parts: unknown[] = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : []
   const out: T[] = []
@@ -101,11 +89,7 @@ export function isoDay(v: unknown): string | undefined {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : undefined
 }
 
-// Rupiah amount as digits.
-//
-// Typed the Indonesian way: dots group thousands and a comma starts the
-// sen, which a whole-rupiah bound drops. Zero is no bound, as the list
-// queries treat it.
+// Whole rupiah bound, zero means none.
 export function amount(v: unknown): string | undefined {
   const whole = trimmed(v)?.split(",")[0]
   const digits = whole?.replace(/\D/g, "").replace(/^0+/, "")
@@ -119,10 +103,7 @@ export function compact<T extends object>(obj: T): T {
 
 export type DateRange = { preset: DatePreset; start: string; end: string }
 
-// Date filter from the URL.
-//
-// Kustom keeps its valid days and reads as semua without one. Other presets
-// take today's bounds; semua carries the 30 days the filter opens on.
+// Kustom needs valid days, else semua.
 export function readRange(preset: unknown, from: unknown, to: unknown): DateRange {
   const p = oneOf(preset, DATE_PRESETS) ?? "semua"
   if (p === "kustom") {
@@ -135,9 +116,7 @@ export function readRange(preset: unknown, from: unknown, to: unknown): DateRang
   return { preset: "semua", ...presetRange("30-hari") }
 }
 
-// Date filter for the URL.
-//
-// Only kustom needs its days; the other presets are recomputed on read.
+// Only kustom keeps its days.
 export function writeRange(range: DateRange): { preset?: DatePreset; from?: string; to?: string } {
   if (range.preset === "semua") return {}
   if (range.preset !== "kustom") return { preset: range.preset }
@@ -183,9 +162,7 @@ export function writeList<F, K extends string, S extends object>(
   })
 }
 
-// A route's validateSearch.
-//
-// Returns the sparse search, defaults and malformed values left out.
+// Sparse search, defaults left out.
 export function listSearchValidator<F, K extends string, S extends object>(
   schema: ListSchema<F, K, S>,
 ): (raw: RawSearch) => ListSearch<K> & S {

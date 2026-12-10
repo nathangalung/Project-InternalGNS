@@ -4,8 +4,6 @@ import type { DashboardStatusCount, InvoiceBackendRow, QuotationListRow, Role } 
 import {
   type CardKey,
   cardRoute,
-  computeRpMax,
-  expenseSeries,
   NEUTRAL_BADGE,
   statusCount,
   toRecentInvoices,
@@ -55,39 +53,7 @@ describe("statusCount", () => {
   }
 })
 
-// Rupiah axis ceiling
-describe("computeRpMax", () => {
-  const cases = [
-    { name: "empty floors at 50 Jt", values: [], want: 50_000_000 },
-    { name: "small floors at 50 Jt", values: [1_000, 49_000_000], want: 50_000_000 },
-    { name: "rounds up to the leading digit", values: [123_000_000], want: 200_000_000 },
-    { name: "exact step stays", values: [300_000_000], want: 300_000_000 },
-    { name: "negatives ignored", values: [-5, 60_000_000], want: 60_000_000 },
-  ]
-  for (const c of cases) {
-    it(c.name, () => {
-      expect(computeRpMax(c.values)).toBe(c.want)
-    })
-  }
-})
-
-// Expense derivation
-describe("expenseSeries", () => {
-  const cases = [
-    { name: "revenue minus profit", revenue: [100, 50], profit: [30, 50], want: [70, 0] },
-    { name: "never negative", revenue: [10], profit: [25], want: [0] },
-    { name: "missing profit counts as zero", revenue: [10, 20], profit: [5], want: [5, 20] },
-  ]
-  for (const c of cases) {
-    it(c.name, () => {
-      expect(expenseSeries(c.revenue, c.profit)).toEqual(c.want)
-    })
-  }
-})
-
-// Raw API quotation rows.
-//
-// Rows as the API sends them; JSON keeps statuses the web types lack.
+// Raw API rows, unknown statuses included.
 function quotation(status: string): QuotationListRow {
   return JSON.parse(
     JSON.stringify({
@@ -169,6 +135,7 @@ function invoice(id: number, over: Partial<InvoiceBackendRow> = {}): InvoiceBack
     dueDate: "2099-01-01",
     total: "2000000",
     ppnEnabled: true,
+    shippingPpn: true,
     status,
     effectiveStatus: status,
     rowVersion: 1,

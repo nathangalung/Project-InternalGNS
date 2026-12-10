@@ -100,9 +100,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	h.writeEntry(w, r, id, http.StatusCreated)
 }
 
-// Update handles PUT /cash-entries/{id}.
-// It needs If-Match with the rowVersion read, so two editors never
-// overwrite each other unseen.
+// Update handles PUT /cash-entries/{id}, If-Match required.
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -147,7 +145,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := h.repo.Delete(r.Context(), id)
+	err := h.repo.Delete(r.Context(), id, deps.CurrentUserID(r.Context()))
 	if errors.Is(err, ErrNotFound) {
 		httperr.Render(w, httperr.NotFound(msgNotFound))
 		return
@@ -159,8 +157,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Export handles GET /cash-entries/export.xlsx.
-// The filtered list goes out whole; Jumlah is a number Excel sums.
+// Export writes the filtered list as XLSX.
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	f := parseFilter(r)
 	f.Limit, f.Offset = listq.Unbounded, 0
@@ -215,4 +212,30 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// History handles GET /cash-entries/{id}/history.
+func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	list, err := h.repo.History(r.Context(), id)
+	if err != nil {
+		httperr.RenderDBErrCtx(r.Context(), w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, list)
+}
+
+// Deleted handles GET /cash-entries/deleted.
+func (h *Handler) Deleted(w http.ResponseWriter, r *http.Request) {
+	limit, offset := paginate.Parse(r)
+	list, total, err := h.repo.Deleted(r.Context(), limit, offset)
+	if err != nil {
+		httperr.RenderDBErrCtx(r.Context(), w, err)
+		return
+	}
+	w.Header().Set("X-Total-Count", strconv.FormatInt(total, 10))
+	httpx.WriteJSON(w, http.StatusOK, list)
 }

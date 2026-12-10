@@ -10,10 +10,7 @@ type MoneyInputProps = Omit<
   onValueChange: (value: string) => void
 }
 
-// Rupiah input, Indonesian style.
-//
-// Shows the value grouped ("200.000,50") and hands back the plain decimal
-// ("200000.50"), whatever the user types or pastes (see lib/money-input).
+// Shows grouped rupiah, returns plain decimal.
 export default function MoneyInput({ value, onValueChange, ...rest }: MoneyInputProps) {
   return (
     <input

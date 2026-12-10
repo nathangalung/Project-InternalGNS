@@ -1,10 +1,6 @@
 import { ApiError } from "@/lib/api-client"
 
-// Server-sent events over fetch.
-//
-// EventSource cannot send the Authorization header, so the stream is a
-// plain authed fetch whose body is read as text/event-stream. Only the
-// fields the API writes are read: event, data and comments.
+// Fetch, since EventSource cannot send auth.
 
 export type StreamEvent = { event: string; data: string }
 
@@ -61,8 +57,6 @@ export function retryDelay(attempt: number): number {
 }
 
 // Refusals a retry cannot fix.
-//
-// A 401 here means the refresh already failed and the session is over.
 export function isFinalRefusal(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false
   return err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429
@@ -89,12 +83,7 @@ type FollowOptions = {
   wait?: (ms: number, signal: AbortSignal) => Promise<void>
 }
 
-// Keep a stream open.
-//
-// The server ends every stream after a while, so a reconnect is the normal
-// path: each one waits, doubling after failures, and a "ready" frame starts
-// the backoff over. Runs until the signal aborts or the server refuses for
-// good.
+// Reconnects with backoff until aborted or refused.
 export async function followEventStream({
   open,
   onEvent,

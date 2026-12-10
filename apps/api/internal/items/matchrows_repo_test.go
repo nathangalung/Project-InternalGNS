@@ -16,8 +16,7 @@ import (
 // bigImport exceeds one chunk.
 const bigImport = 250
 
-// Rows map correctly across chunks.
-// Every row keeps its own index and match.
+// Rows keep their index across chunks.
 func TestRepo_MatchRows_MapsEveryRowAcrossChunks(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
@@ -70,9 +69,7 @@ func TestRepo_MatchRows_AutoCreateDedupsAcrossChunks(t *testing.T) {
 	nonce := time.Now().UnixNano()
 	repeated := fmt.Sprintf("Barang Berulang %d", nonce)
 	rows := make([]items.MatchRowInput, 150)
-	// Fixed-width indexes keep every name's trigrams distinct: unpadded,
-	// row 111 is a trigram subset of row 11 whenever the nonce holds "111",
-	// so word_similarity hits 1.0 and the row matches instead of creating.
+	// Padded indexes keep trigrams distinct.
 	for i := range rows {
 		rows[i] = items.MatchRowInput{Name: fmt.Sprintf("QQZX%03dVV%dUNIK", i, nonce), Qty: 1}
 	}
@@ -86,8 +83,7 @@ func TestRepo_MatchRows_AutoCreateDedupsAcrossChunks(t *testing.T) {
 	require.NotNil(t, out[140].Matched)
 	assert.Equal(t, out[3].Matched.ItemID, out[140].Matched.ItemID, "one product per normalised name")
 
-	// A later chunk sees the earlier chunk's product and may fuzzy-match it,
-	// so only the product id is pinned for row 140.
+	// Later chunks may match earlier products.
 	seen := map[int64]bool{}
 	for i, r := range out {
 		require.NotNil(t, r.Matched, "row %d", i)
@@ -99,8 +95,7 @@ func TestRepo_MatchRows_AutoCreateDedupsAcrossChunks(t *testing.T) {
 	assert.Len(t, seen, len(rows)-1, "only the repeated name shares a product")
 }
 
-// Failing rows roll back everything.
-// One failing row undoes the whole import.
+// One failing row undoes the import.
 func TestRepo_MatchRows_FailureKeepsNothing(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))

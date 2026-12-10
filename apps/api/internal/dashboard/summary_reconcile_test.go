@@ -14,10 +14,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// paidInvoiceFixture inserts a paid chain.
-// The chain is a quotation, its PO and a paid invoice.
-// Figures follow fn_create_invoice: total = dpp + ppn_amount, so the PPN share
-// of revenue is visible and the DPP base is not.
+// paidInvoiceFixture sells 10000 plus 2000 shipping.
 func paidInvoiceFixture(t *testing.T, ctx context.Context, tx pgx.Tx, invoiceDate time.Time) {
 	t.Helper()
 	var quotationID int64
@@ -42,12 +39,19 @@ func paidInvoiceFixture(t *testing.T, ctx context.Context, tx pgx.Tx, invoiceDat
 		VALUES ($1, 1, 'product', 1, 19, 10000, 4000, 0, 'Recon Product', 1, 1)`, poID)
 	require.NoError(t, err)
 
-	_, err = tx.Exec(ctx, `
+	var invID int64
+	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO invoices (invoice_no, quotation_id, po_id, company_client_id, buyer_name,
 		                      invoice_date, due_date, subtotal, dpp, dpp_nilai_lain,
 		                      ppn_amount, total, status, created_by, updated_by)
-		VALUES ('INV-RECON-1', $1, $2, 1, 'PT Uji', $3::date, $3::date + 30, 10000, 10000, 9166.67,
-		        1100.00, 11100.00, 'paid', 1, 1)`, quotationID, poID, invoiceDate)
+		VALUES ('INV-RECON-1', $1, $2, 1, 'PT Uji', $3::date, $3::date + 30, 12000, 12000, 11000.00,
+		        1320.00, 13320.00, 'paid', 1, 1)
+		RETURNING id`, quotationID, poID, invoiceDate).Scan(&invID))
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO invoice_items (invoice_id, line_type, item_name, qty, unit_price, dpp, created_by)
+		VALUES ($1, 'product', 'Recon Product', 1, 10000, 10000, 1),
+		       ($1, 'shipping', 'Pengiriman', 1, 2000, 2000, 1)`, invID)
 	require.NoError(t, err)
 }
 
@@ -69,7 +73,6 @@ func mustDecimal(t *testing.T, s string) decimal.Decimal {
 }
 
 // Revenue and profit exclude PPN.
-// They are DPP-based, so PPN is never booked as income.
 func TestRepo_Summary_ReconcilesWithRawSums(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	paidInvoiceFixture(t, ctx, tx, time.Now())
@@ -91,13 +94,15 @@ func TestRepo_Summary_ReconcilesWithRawSums(t *testing.T) {
 		"revenue must be the paid DPP sum: want %s got %s", wantRevenue, gotRevenue)
 	require.True(t, wantPpn.Equal(gotPpn),
 		"ppn must be the paid PPN sum: want %s got %s", wantPpn, gotPpn)
-	require.True(t, gotRevenue.Sub(gotExpenses).Equal(gotProfit),
-		"profit must be revenue minus expenses: %s - %s != %s", gotRevenue, gotExpenses, gotProfit)
+	// Shipping is revenue but never profit.
+	require.True(t, gotRevenue.Equal(decimal.NewFromInt(12000)), "revenue keeps shipping, got %s", gotRevenue)
+	require.True(t, gotExpenses.Equal(decimal.NewFromInt(4000)), "expenses are product cost, got %s", gotExpenses)
+	require.True(t, gotProfit.Equal(decimal.NewFromInt(6000)),
+		"profit must be product DPP minus cost: got %s", gotProfit)
 	require.True(t, gotPpn.IsPositive(), "fixture must carry PPN, got %s", gotPpn)
 }
 
-// Series buckets exclude PPN too.
-// That holds for revenue and profit.
+// Series revenue and profit exclude PPN.
 func TestRepo_Timeseries_RevenueAndProfitExcludePpn(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	invoiceDate := time.Date(2031, 3, 15, 0, 0, 0, 0, time.UTC)
@@ -110,18 +115,23 @@ func TestRepo_Timeseries_RevenueAndProfitExcludePpn(t *testing.T) {
 	revenue, err := repo.Timeseries(ctx, "revenue", from, to, "month")
 	require.NoError(t, err)
 	require.Len(t, revenue, 1)
-	require.True(t, mustDecimal(t, revenue[0].Value).Equal(decimal.NewFromInt(10000)),
+	require.True(t, mustDecimal(t, revenue[0].Value).Equal(decimal.NewFromInt(12000)),
 		"revenue bucket must be DPP, got %s", revenue[0].Value)
 
 	profit, err := repo.Timeseries(ctx, "profit", from, to, "month")
 	require.NoError(t, err)
 	require.Len(t, profit, 1)
 	require.True(t, mustDecimal(t, profit[0].Value).Equal(decimal.NewFromInt(6000)),
-		"profit bucket must be DPP minus cost, got %s", profit[0].Value)
+		"profit bucket must be product DPP minus cost, got %s", profit[0].Value)
+
+	expenses, err := repo.Timeseries(ctx, "expenses", from, to, "month")
+	require.NoError(t, err)
+	require.Len(t, expenses, 1)
+	require.True(t, mustDecimal(t, expenses[0].Value).Equal(decimal.NewFromInt(4000)),
+		"expenses bucket must be product cost, got %s", expenses[0].Value)
 }
 
-// Window totals equal monthly sums.
-// The export prints both, so Ringkasan must never disagree with Bulanan.
+// Window totals equal the monthly sums.
 func TestRepo_Totals_EqualMonthlySums(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	paidInvoiceFixture(t, ctx, tx, time.Date(2031, 3, 15, 0, 0, 0, 0, time.UTC))
@@ -132,7 +142,7 @@ func TestRepo_Totals_EqualMonthlySums(t *testing.T) {
 		from, to time.Time
 		revenue  int64
 	}{
-		{"the fixture's year", time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC), 10000},
+		{"the fixture's year", time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC), 12000},
 		{"the following year", time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2033, 1, 1, 0, 0, 0, 0, time.UTC), 0},
 	}
 	for _, tc := range cases {
@@ -157,6 +167,7 @@ func TestRepo_Totals_EqualMonthlySums(t *testing.T) {
 			}{
 				{"revenue", mustDecimal(t, s.TotalRevenue)},
 				{"profit", mustDecimal(t, s.TotalProfit)},
+				{"expenses", mustDecimal(t, s.TotalExpenses)},
 				{"ppn", mustDecimal(t, s.TotalPpn)},
 				{"invoice", decimal.NewFromInt(s.TotalInvoices)},
 				{"quotation", decimal.NewFromInt(s.TotalQuotations)},
