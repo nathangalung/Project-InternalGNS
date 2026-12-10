@@ -1,0 +1,7 @@
+[install]
+# Skip releases under three days
+minimumReleaseAge = 259200
+
+[run]
+# Run every script on Bun
+bun = true
