@@ -169,6 +169,9 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # attest reads the Docker auth file.
+          export REGISTRY_AUTH_FILE="$HOME/.docker/config.json"
+          mkdir -p "$HOME/.docker"
           podman login "$REGISTRY" -u "$ACTOR" --password-stdin <<<"$TOKEN"
           podman push --digestfile release.digest "$IMAGE:build" "docker://$IMAGE:$TAG"
           podman push --digestfile sha.digest "$IMAGE:build" "docker://$IMAGE:sha-$SHORT"

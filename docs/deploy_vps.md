@@ -72,6 +72,21 @@ and overwrites that tag's images.
 
 ## 2. Prepare the Server (Once)
 
+`deploy/host/setup.sh` does sections 2 and 3 in one idempotent run: packages,
+timezone, SELinux enforcing, an admin user with key-only SSH on port 2222
+(`ADMIN_USER`, `SSH_PORT`), firewalld, persistent journald, security updates
+through dnf-automatic, then the units, Caddyfile, ops scripts and the backup
+timer. Env files are written from the templates only when missing, so a rerun
+keeps your values. Run it as root from the archive of the release you deploy,
+and again with each release that changes `deploy` or `scripts`:
+
+```bash
+git archive v0.4.0 deploy scripts | ssh <user>@<vps> 'rm -rf /tmp/gns && mkdir /tmp/gns && tar -x -C /tmp/gns'
+ssh <user>@<vps> 'sudo bash /tmp/gns/deploy/host/setup.sh'
+```
+
+The rest of sections 2 and 3 lists what it does by hand.
+
 DNS: point an `A` record for each of `WEB_HOST` and `API_HOST` at the VPS.
 Caddy cannot get certificates until both resolve.
 
