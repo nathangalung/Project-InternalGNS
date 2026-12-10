@@ -1,0 +1,42 @@
+name: services
+description: Start Postgres and MinIO with podman
+inputs:
+  db:
+    description: Database to create
+    required: true
+  minio:
+    description: Also start MinIO
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: start postgres
+      shell: bash
+      env:
+        DB: ${{ inputs.db }}
+        POSTGRES_USER: gns_app
+        # Throwaway CI database, no password.
+      run: |
+        podman run -d --name postgres -p 5432:5432 \
+          -e POSTGRES_DB="$DB" -e POSTGRES_USER -e POSTGRES_HOST_AUTH_METHOD=trust -e TZ=Asia/Jakarta \
+          docker.io/library/postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        for _ in $(seq 1 60); do
+          podman exec postgres pg_isready -q -h 127.0.0.1 -U gns_app -d "$DB" && exit 0
+          sleep 1
+        done
+        podman logs postgres
+        exit 1
+
+    - name: start minio
+      if: inputs.minio == 'true'
+      shell: bash
+      run: |
+        podman run -d --name minio -p 9000:9000 \
+          -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
+          docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z@sha256:03a0c8c46c8d171499b7a7765aaea4e868b1efa6c2706b792f863ceffcf3a293 server /data
+        for _ in $(seq 1 30); do
+          curl -fsS http://127.0.0.1:9000/minio/health/live && exit 0
+          sleep 1
+        done
+        podman logs minio
+        exit 1

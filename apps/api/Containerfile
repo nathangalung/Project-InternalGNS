@@ -1,0 +1,62 @@
+FROM docker.io/library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go mod download
+
+COPY . .
+
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go build -ldflags "-s -w" -o /out/api ./cmd/api && \
+    go build -ldflags "-s -w" -o /out/orphan-blobs ./cmd/orphan-blobs
+
+# Debian slim for LuaLaTeX.
+FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
+WORKDIR /app
+
+ENV DEBIAN_FRONTEND=noninteractive
+# Skip docs, man and locales.
+RUN printf '%s\n' \
+        'path-exclude=/usr/share/doc/*' \
+        'path-include=/usr/share/doc/*/copyright' \
+        'path-exclude=/usr/share/man/*' \
+        'path-exclude=/usr/share/info/*' \
+        'path-exclude=/usr/share/locale/*' \
+        'path-exclude=/usr/share/texmf/doc/*' \
+        'path-exclude=/usr/share/texlive/texmf-dist/doc/*' \
+        'path-exclude=/usr/share/texlive/texmf-dist/source/*' \
+        >/etc/dpkg/dpkg.cfg.d/01-slim
+# Upgrade for base fixes.
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+        texlive-luatex \
+        texlive-latex-recommended \
+        texlive-latex-extra \
+        texlive-fonts-recommended \
+        fontconfig \
+        ca-certificates \
+        tzdata \
+    && apt-get clean && rm -rf /var/lib/apt/lists/* /var/cache/debconf/*-old /var/log/apt /var/log/dpkg.log
+
+# Bundled font for fontconfig.
+COPY --from=build /src/templates/fonts/PlusJakartaSans/*.ttf \
+    /usr/local/share/fonts/plusjakartasans/
+# Index fonts once for luaotfload.
+RUN fc-cache -f && luaotfload-tool --update
+
+COPY --from=build /out/api /app/api
+COPY --from=build /out/orphan-blobs /app/orphan-blobs
+COPY --from=build /src/templates/documents /app/templates/documents
+COPY --from=build /src/templates/assets /app/templates/assets
+
+# Drop privileges, /tmp stays writable.
+RUN useradd --system --no-create-home --uid 10001 appuser
+USER appuser
+
+ENV TZ=Asia/Jakarta
+EXPOSE 8080
+
+ENTRYPOINT ["/app/api"]

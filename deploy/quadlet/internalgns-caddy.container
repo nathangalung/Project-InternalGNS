@@ -1,0 +1,27 @@
+[Unit]
+Description=InternalGNS edge (Caddy, automatic HTTPS)
+Wants=internalgns-api.service internalgns-web.service
+After=internalgns-api.service internalgns-web.service
+
+[Container]
+ContainerName=internalgns-caddy
+Image=docker.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+EnvironmentFile=/etc/internalgns/caddy.env
+Volume=/etc/internalgns/Caddyfile:/etc/caddy/Caddyfile:ro,Z
+Volume=internalgns-caddy-data.volume:/data
+Volume=internalgns-caddy-config.volume:/config
+Network=internalgns-edge.network
+PublishPort=80:80
+PublishPort=443:443
+PublishPort=443:443/udp
+NoNewPrivileges=true
+DropCapability=ALL
+AddCapability=NET_BIND_SERVICE
+PodmanArgs=--cpus=0.5 --memory=256m
+
+[Service]
+Restart=always
+ExecReload=/usr/bin/podman exec internalgns-caddy caddy reload --config /etc/caddy/Caddyfile
+
+[Install]
+WantedBy=multi-user.target

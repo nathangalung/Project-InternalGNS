@@ -1,6 +1,9 @@
 # Shared backup script helpers.
 # shellcheck shell=bash
 
+# Keep the backup lock private.
+podman() { command podman "$@" 9>&-; }
+
 log() { printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$*" >&2; }
 
 die() {
@@ -8,36 +11,28 @@ die() {
   exit 1
 }
 
-# Resolve one service container.
+# Require one running container.
 container_for() {
-  # Dokploy may run the stack under its own project name, so the service
-  # label is the stable handle; COMPOSE_PROJECT narrows it when several match.
-  local filters=(--filter "label=com.docker.compose.service=$1")
-  [ -z "${COMPOSE_PROJECT:-}" ] || filters+=(--filter "label=com.docker.compose.project=$COMPOSE_PROJECT")
-  local ids
-  ids=$(docker ps -q "${filters[@]}")
-  [ -n "$ids" ] || die "no running container for service $1${COMPOSE_PROJECT:+ in project $COMPOSE_PROJECT}"
-  [ "$(wc -l <<<"$ids")" -eq 1 ] || die "several containers run service $1; set COMPOSE_PROJECT"
-  printf '%s\n' "$ids"
+  [ "$(podman inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ] || die "container $1 is not running"
+  printf '%s\n' "$1"
 }
 
 # Read one container variable.
 minio_env() {
-  docker exec "$1" printenv "$2" || die "$2 is not set in container $1"
+  podman exec "$1" printenv "$2" || die "$2 is not set in container $1"
 }
 
 # Run mcli beside MinIO.
 mcli_run() {
-  # Usage: mcli_run CONTAINER IMAGE SCRIPT [docker run args...]. The one-off
-  # container shares MinIO's network namespace, so it reaches 127.0.0.1:9000
-  # on the internal-only network. Credentials pass by name, never in argv.
-  # Silo ships mcli; the old minio/minio image ships only mc, so mcli falls
-  # back to it before the Silo deploy and after a rollback.
+  # MinIO network, credentials via env.
   local minio=$1 image=$2 script=$3
   shift 3
+  # Rootless keeps host mount ids.
+  local ids=(--user "$(id -u):$(id -g)")
+  [ "$(id -u)" -eq 0 ] || ids=(--userns=keep-id)
   MINIO_ROOT_USER=$(minio_env "$minio" MINIO_ROOT_USER) \
     MINIO_ROOT_PASSWORD=$(minio_env "$minio" MINIO_ROOT_PASSWORD) \
-    docker run --rm --network "container:$minio" --user "$(id -u):$(id -g)" \
+    podman run --rm --network "container:$minio" "${ids[@]}" \
     -e MC_CONFIG_DIR=/tmp/mc -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD "$@" \
     --entrypoint sh "$image" -c \
     'set -e; command -v mcli >/dev/null 2>&1 || mcli() { mc "$@"; }
@@ -46,7 +41,7 @@ mcli_run() {
 
 # Per-table count query.
 pg_count_sql() {
-  # psql prints "<schema.table> <rows>" per table through \gexec.
+  # Prints "<schema.table> <rows>" per table.
   cat <<'SQL'
 SELECT format('SELECT %L, count(*) FROM %I.%I', n.nspname || '.' || c.relname, n.nspname, c.relname)
 FROM pg_class c
@@ -61,16 +56,14 @@ SQL
 
 # Exact rows per table.
 pg_row_counts() {
-  # Usage: pg_row_counts CONTAINER DATABASE (empty means POSTGRES_DB).
-  pg_count_sql | docker exec -i "$1" sh -c \
+  # Args: container, database or empty.
+  pg_count_sql | podman exec -i "$1" sh -c \
     'exec psql -X -q -At -F " " -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "${1:-$POSTGRES_DB}"' sh "$2"
 }
 
 # Objects and bytes per bucket.
 minio_object_counts() {
-  # Usage: minio_object_counts CONTAINER IMAGE [BUCKET]. Groups by the first
-  # key segment: the bucket at the alias root, and the original bucket inside
-  # a rehearsal bucket. Prints "<bucket> <objects> <bytes>" sorted.
+  # Prints "<bucket> <objects> <bytes>" sorted.
   mcli_run "$1" "$2" 'mcli ls --recursive --json "src/'"${3:-}"'"' |
     awk -F'"' '
       { key = ""; size = 0

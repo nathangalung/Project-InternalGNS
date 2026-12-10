@@ -1,0 +1,4 @@
+# Backend only, no internet.
+[Network]
+NetworkName=internalgns
+Internal=true

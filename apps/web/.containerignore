@@ -11,5 +11,7 @@ dist
 !.env.example
 *.log
 coverage
-playwright-report
-test-results
+e2e/.report
+e2e/.results
+.lighthouseci
+.tanstack

@@ -1,0 +1,21 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# Shared edge headers.
+(edge) {
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+}
+
+{$API_HOST} {
+	import edge
+	reverse_proxy internalgns-api:8080
+}
+
+{$WEB_HOST} {
+	import edge
+	# Enforced SPA content policy.
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://{$API_HOST}; object-src 'none'; frame-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	reverse_proxy internalgns-web:80
+}

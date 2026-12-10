@@ -14,14 +14,10 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write
+  attestations: write
 
 # One group per release tag.
-# Under workflow_run github.ref is always the default branch, and a group
-# keeps one pending run, so a third tag pushed during a release cancelled
-# the second one's queued run. A tag's push run and a dispatch of the same
-# tag share a group, so two builds never race to push one tag. A ci run from
-# a pull request publishes nothing and gets a group of its own, so a branch
-# named like a tag cannot cancel that tag's queued release.
 concurrency:
   group: >-
     release-${{ github.event.workflow_run.event == 'push'
@@ -36,13 +32,12 @@ env:
 jobs:
   resolve:
     name: resolve release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
-    # A ci run from a pull request, even one on a branch named v*, must not
-    # publish: only a tag pushed to this repository does.
+    # Only pushed tags publish.
     if: >
       (github.event_name == 'workflow_dispatch') ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -53,11 +48,7 @@ jobs:
       tag: ${{ steps.ref.outputs.tag }}
       sha: ${{ steps.ref.outputs.sha }}
     steps:
-      # A dispatch rebuilds a released tag.
-      # It must name an existing vX.Y.Z tag whose own ci push run succeeded,
-      # and publish checks out that tag's commit, never the dispatching
-      # branch's head, so no image carries a release tag over code CI did
-      # not pass.
+      # Dispatch rebuilds a tag.
       - name: resolve tag and commit
         id: ref
         env:
@@ -94,7 +85,7 @@ jobs:
   publish:
     name: publish images
     needs: resolve
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -109,41 +100,17 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: log in to ghcr
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: resolve tag
+      - name: resolve image
         id: tag
         env:
-          TAG: ${{ needs.resolve.outputs.tag }}
           OWNER: ${{ github.repository_owner }}
           SERVICE: ${{ matrix.service }}
         run: |
           {
-            echo "value=$TAG"
             echo "image=$REGISTRY/${OWNER,,}/internalgns-$SERVICE"
             echo "sha=$(git rev-parse HEAD)"
             echo "short=$(git rev-parse --short=7 HEAD)"
           } >> "$GITHUB_OUTPUT"
-
-      # Checked-out SHA, not github.sha.
-      # Under workflow_run github.sha is main's head, not the tag's commit.
-      - name: docker metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ steps.tag.outputs.image }}
-          tags: |
-            type=raw,value=${{ steps.tag.outputs.value }}
-            type=raw,value=sha-${{ steps.tag.outputs.short }},priority=100
-          labels: |
-            org.opencontainers.image.revision=${{ steps.tag.outputs.sha }}
 
       - name: validate web build args
         if: matrix.service == 'web'
@@ -155,41 +122,27 @@ jobs:
             exit 1
           fi
 
-      # Build once, push untagged.
-      # The image goes to GHCR by digest only, Trivy scans that digest, and
-      # the release tags are then pointed at it, so the published image is
-      # the scanned one. Building twice reran the runtime stage's package
-      # upgrade and shipped a second, unscanned build. A digest that fails
-      # the scan stays untagged, and compose.prod.yml pulls only by tag.
-      - name: build and push by digest
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ matrix.context }}
-          outputs: type=image,name=${{ steps.tag.outputs.image }},push-by-digest=true,name-canonical=true,push=true
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            VERSION=${{ steps.tag.outputs.value }}
-            VITE_API_URL=${{ vars.VITE_API_URL }}
-          cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,scope=${{ matrix.service }},mode=max,ignore-error=true
-          # The runtime stage installs OS packages, and its cached layer keys only
-          # on the Dockerfile line, so a cache hit would ship patches as old as
-          # the first build. A release always rebuilds it; build stages stay
-          # cached.
-          no-cache-filters: runtime
-          provenance: mode=max
-          sbom: true
+      # Fresh runner, fresh OS patches.
+      - name: build
+        env:
+          IMAGE: ${{ steps.tag.outputs.image }}
+          SHA: ${{ steps.tag.outputs.sha }}
+          CONTEXT: ${{ matrix.context }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: |
+          podman build --pull=always \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --build-arg "VITE_API_URL=$VITE_API_URL" \
+            -t "$IMAGE:build" "$CONTEXT"
+          podman save -o image.tar "$IMAGE:build"
 
+      # Scanned before anything is pushed.
       - name: scan image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        env:
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-          TRIVY_IMAGE_SRC: remote
-          TRIVY_PLATFORM: linux/amd64
         with:
-          image-ref: ${{ steps.tag.outputs.image }}@${{ steps.build.outputs.digest }}
+          version: v0.77.0
+          input: image.tar
           format: table
           exit-code: "1"
           ignore-unfixed: true
@@ -197,35 +150,46 @@ jobs:
           severity: CRITICAL,HIGH
           trivyignores: .trivyignore
 
-      - name: tag the scanned digest
+      - name: sbom
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          input: image.tar
+          format: cyclonedx
+          output: sbom.json
+
+      # Both tags, one digest.
+      - name: push
+        id: push
         env:
           IMAGE: ${{ steps.tag.outputs.image }}
-          DIGEST: ${{ steps.build.outputs.digest }}
-          TAGS: ${{ steps.meta.outputs.tags }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          SHORT: ${{ steps.tag.outputs.short }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          args=()
-          while IFS= read -r t; do
-            if [ -n "$t" ]; then args+=(-t "$t"); fi
-          done <<< "$TAGS"
-          # Dry run before any tag moves.
-          # It prints the exact index bytes the create would push, plus a
-          # newline, so their hash is the digest the tags would carry. A
-          # one-source create is a carbon copy; anything else stops here,
-          # before a tag is published.
-          planned="sha256:$(docker buildx imagetools create --dry-run "${args[@]}" "$IMAGE@$DIGEST" \
-            | head -c -1 | sha256sum | cut -d' ' -f1)"
-          if [ "$planned" != "$DIGEST" ]; then
-            echo "::error::the tags would point at $planned, not the scanned $DIGEST; no tag was moved"
+          podman login "$REGISTRY" -u "$ACTOR" --password-stdin <<<"$TOKEN"
+          podman push --digestfile release.digest "$IMAGE:build" "docker://$IMAGE:$TAG"
+          podman push --digestfile sha.digest "$IMAGE:build" "docker://$IMAGE:sha-$SHORT"
+          if ! cmp -s release.digest sha.digest; then
+            echo "::error::$TAG and sha-$SHORT got different digests"
             exit 1
           fi
-          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
-          while IFS= read -r t; do
-            [ -n "$t" ] || continue
-            got=$(docker buildx imagetools inspect "$t" --format '{{json .Manifest.Digest}}' | tr -d '"')
-            if [ "$got" != "$DIGEST" ]; then
-              echo "::error::$t was moved but now points at $got, not the scanned $DIGEST; repoint it before deploying"
-              exit 1
-            fi
-            echo "$t -> $DIGEST"
-          done <<< "$TAGS"
+          echo "digest=$(cat release.digest)" >> "$GITHUB_OUTPUT"
+          echo "$IMAGE:$TAG and sha-$SHORT -> $(cat release.digest)"
+
+      - name: attest provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.tag.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: attest sbom
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.tag.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: sbom.json
+          push-to-registry: true

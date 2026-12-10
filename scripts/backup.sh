@@ -1,30 +1,12 @@
 #!/usr/bin/env bash
-# Nightly Postgres and MinIO backup.
-#
-# Runs on the Docker host, never inside the stack: the stack's network is
-# internal-only, and the copies belong on the host filesystem. The database is
-# dumped first so every object key it references was already uploaded when
-# the objects are copied. Each run writes a new snapshot directory:
-#
-#   $BACKUP_ROOT/daily/<stamp>/postgres.dump    pg_dump -Fc
-#   $BACKUP_ROOT/daily/<stamp>/postgres.toc     pg_restore -l of the dump
-#   $BACKUP_ROOT/daily/<stamp>/postgres.counts  exact rows, same snapshot as the dump
-#   $BACKUP_ROOT/daily/<stamp>/minio/<bucket>/  every object, as files
-#   $BACKUP_ROOT/daily/<stamp>/minio.counts     objects and bytes per bucket
-#   $BACKUP_ROOT/daily/<stamp>/SHA256SUMS
-#
-# Sunday snapshots are also linked into weekly/. Files are never modified
-# after a snapshot is finalised, so the hard links cannot alias a change.
-# Docs: docs/backup_restore.md.
-# The single-quoted mcli scripts expand inside the MinIO container.
+# Nightly backup, see docs/backup_restore.md.
 # shellcheck disable=SC2016
 set -euo pipefail
 umask 077
 
 BACKUP_ROOT=${BACKUP_ROOT:-/var/backups/internalgns}
-COMPOSE_PROJECT=${COMPOSE_PROJECT:-}
-PG_SERVICE=${PG_SERVICE:-gns-postgres}
-MINIO_SERVICE=${MINIO_SERVICE:-gns-minio}
+PG_CONTAINER=${PG_CONTAINER:-gns-postgres}
+MINIO_CONTAINER=${MINIO_CONTAINER:-gns-minio}
 KEEP_DAILY=${KEEP_DAILY:-7}
 KEEP_WEEKLY=${KEEP_WEEKLY:-4}
 DISK_MAX_PCT=${DISK_MAX_PCT:-85}
@@ -55,16 +37,14 @@ flock -n 9 || die "another backup holds $BACKUP_ROOT/.lock"
 ping_monitor /start
 
 # Refuse on a full disk.
-# A dump written onto a nearly full disk can starve Postgres of space for its
-# own WAL, so the run alerts instead.
-for path in "$BACKUP_ROOT" "$(docker info -f '{{.DockerRootDir}}')"; do
+for path in "$BACKUP_ROOT" "$(podman info -f '{{.Store.GraphRoot}}')"; do
   used=$(df --output=pcent "$path" | tail -1 | tr -dc '0-9')
   [ "$used" -lt "$DISK_MAX_PCT" ] || die "disk at ${used}% on $path (limit ${DISK_MAX_PCT}%)"
 done
 
-pg=$(container_for "$PG_SERVICE")
-minio=$(container_for "$MINIO_SERVICE")
-minio_image=$(docker inspect -f '{{.Config.Image}}' "$minio")
+pg=$(container_for "$PG_CONTAINER")
+minio=$(container_for "$MINIO_CONTAINER")
+minio_image=$(podman inspect -f '{{.Config.Image}}' "$minio")
 
 stamp=$(TZ=Asia/Jakarta date +%Y-%m-%dT%H%M%S)
 snap="$BACKUP_ROOT/daily/$stamp"
@@ -73,17 +53,14 @@ rm -rf "$BACKUP_ROOT"/daily/*.partial
 mkdir -p "$work/minio"
 
 # Dump and count together.
-# The counts must describe the dump itself, even while the api writes. One
-# psql session exports a repeatable-read snapshot, pg_dump reads through it,
-# and the counts run inside that same transaction.
 log "dumping postgres from $pg"
-coproc PSQL { docker exec -i "$pg" sh -c 'exec psql -X -q -At -F " " -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
-# bash unsets the coproc variables once it exits, so keep copies.
+coproc PSQL { podman exec -i "$pg" sh -c 'exec psql -X -q -At -F " " -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
+# Bash unsets coproc vars.
 # shellcheck disable=SC2153 # PSQL_PID is set by coproc
 psql_pid=$PSQL_PID psql_out=${PSQL[0]} psql_in=${PSQL[1]}
 printf '%s\n' 'BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;' 'SELECT pg_export_snapshot();' >&"$psql_in"
 IFS= read -r -t 30 snapshot <&"$psql_out" || die "could not export a database snapshot"
-docker exec "$pg" sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --snapshot="$1"' sh "$snapshot" \
+podman exec "$pg" sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --snapshot="$1"' sh "$snapshot" \
   >"$work/postgres.dump"
 { pg_count_sql; printf '%s\n' '\echo __counts_end__' 'COMMIT;'; } >&"$psql_in"
 counted=0
@@ -97,14 +74,12 @@ done >"$work/postgres.counts"
 exec {psql_in}>&-
 wait "$psql_pid" || die "psql snapshot session failed"
 [ "$counted" -eq 1 ] || die "row counts did not complete"
-docker exec -i "$pg" pg_restore -l <"$work/postgres.dump" >"$work/postgres.toc"
+podman exec -i "$pg" pg_restore -l <"$work/postgres.dump" >"$work/postgres.toc"
 [ -s "$work/postgres.toc" ] || die "pg_restore -l returned an empty table of contents"
 
 log "copying objects from $minio"
 before=$(minio_object_counts "$minio" "$minio_image" | awk '{n += $2} END {print n + 0}')
 # Copy every bucket.
-# Each bucket gets a directory, so empty buckets come back on restore. The
-# Silo image has no awk or sed, hence the parameter expansion.
 mcli_run "$minio" "$minio_image" '
   buckets=$(mcli ls src)
   printf "%s\n" "$buckets" | while IFS= read -r line; do
@@ -113,11 +88,10 @@ mcli_run "$minio" "$minio_image" '
     b=${b%/}
     mkdir -p "/mirror/$b"
     mcli mirror --quiet "src/$b" "/mirror/$b" >/dev/null
-  done' -v "$work/minio:/mirror"
+  done' -v "$work/minio:/mirror:z"
 dir_object_counts "$work/minio" >"$work/minio.counts"
 copied=$(awk '{n += $2} END {print n + 0}' "$work/minio.counts")
-# Uploads may land during the copy. Only the orphan sweeper deletes, and it
-# must not run during a backup, so fewer objects than before is a failure.
+# Fewer objects means loss.
 [ "$copied" -ge "$before" ] || die "copied $copied objects, MinIO held $before before the copy"
 
 # shellcheck disable=SC2094 # SHA256SUMS is excluded from the list

@@ -17,47 +17,31 @@ concurrency:
 jobs:
   backend:
     name: backend (api)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     defaults:
       run:
         working-directory: apps/api
-    services:
-      postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_DB: gns_citest
-          POSTGRES_USER: gns_app
-          POSTGRES_PASSWORD: gns_app
-          TZ: Asia/Jakarta
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U gns_app -d gns_citest"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Dependabot cannot update workflow images, only the compose files, so
-      # its compose PRs fail here until these pins are copied over. Both files
-      # must match: Dokploy deploys compose.prod.yml, so a pin moved there
-      # alone would ship an image no CI run tested.
-      - name: ci images match both compose files
+      - uses: ./.github/actions/services
+        with:
+          db: gns_citest
+          minio: "true"
+
+      # Dependabot skips these, so compare.
+      - name: ci images match dev and prod
         working-directory: .
         run: |
-          refs=$(grep -ohE '(postgres|pgsty/silo):[0-9A-Z][^[:space:]]*' .github/workflows/ci.yml | sort -u)
-          test -n "$refs"
-          for file in compose.dev.yml compose.prod.yml; do
-            for ref in $refs; do
-              grep -qxF "    image: $ref" "$file" || {
-                echo "::error::$ref differs from the $file pin"
-                exit 1
-              }
-            done
+          refs=$(grep -ohE 'docker\.io/[a-z/]+:[0-9A-Z][^[:space:]]*' .github/actions/services/action.yml | sort -u)
+          test "$(wc -l <<<"$refs")" -eq 2
+          for ref in $refs; do
+            grep -qxF "    image: $ref" compose.dev.yml || { echo "::error::$ref differs from compose.dev.yml"; exit 1; }
+            grep -qxF "Image=$ref" deploy/quadlet/*.container || { echo "::error::$ref differs from deploy/quadlet"; exit 1; }
           done
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
@@ -73,27 +57,13 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14
+          version: v2.15
           working-directory: apps/api
           args: --timeout=5m
-          # verify fetches the schema from golangci-lint.run at run time.
+          # Skips the schema fetch.
           verify: false
 
-      # Service containers cannot pass `server /data`, so MinIO runs by hand.
-      - name: start minio
-        run: |
-          docker run -d --name minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
-            pgsty/silo:RELEASE.2026-09-16T00-00-00Z@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46 server /data
-          for _ in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:9000/minio/health/live && exit 0
-            sleep 1
-          done
-          docker logs minio
-          exit 1
-
-      # TEST_DATABASE_URL only: the suites truncate, so they never get a DSN
-      # that could point at a real database. One run feeds the coverage gate.
+      # TEST_DATABASE_URL only, the suites truncate.
       - name: go test
         env:
           TEST_DATABASE_URL: postgres://gns_app:gns_app@localhost:5432/gns_citest?sslmode=disable
@@ -103,7 +73,7 @@ jobs:
         run: go test ./... -race -count=1 -p=1 -covermode=atomic -coverpkg=./... -coverprofile=coverage.out
 
       - name: upload coverage profile
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: go-coverage
           path: apps/api/coverage.out
@@ -116,39 +86,22 @@ jobs:
           go-package: ./...
           work-dir: apps/api
 
-  # PDF layout gate.
-  # The layout tests skip without xelatex, so the backend job never ran them.
-  # Here they run inside the api image itself, with the TeX Live the release
-  # ships, and any skip other than the root-only permission case fails.
-  # The PDF tests that read a document from the database (delivery note,
-  # quotation and invoice downloads, the PDF acceptance steps) need Postgres
-  # too, so the job gets the same service and the container shares the host
-  # network to reach it.
+  # PDF layout in API image.
   pdf:
-    name: pdf layout (xelatex)
-    runs-on: ubuntu-24.04
+    name: pdf layout (lualatex)
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_DB: gns_citest
-          POSTGRES_USER: gns_app
-          POSTGRES_PASSWORD: gns_app
-          TZ: Asia/Jakarta
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U gns_app -d gns_citest"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
     defaults:
       run:
         working-directory: apps/api
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/services
+        with:
+          db: gns_citest
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
@@ -156,25 +109,14 @@ jobs:
       - name: download modules
         run: go mod download
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
       - name: build api image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ./apps/api
-          push: false
-          load: true
-          tags: internalgns-api:pdf
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,scope=api,mode=max,ignore-error=true
+        run: podman build -t internalgns-api:pdf .
 
       # Runner Go, image TeX.
-      # The go binary is static, so the runner's toolchain runs in the image.
-      # poppler-utils supplies pdfinfo and pdftotext for the page assertions.
       - name: layout tests in the runtime image
         shell: bash
         run: |
-          docker run --rm --user root --entrypoint bash --network host \
+          podman run --rm --user root --entrypoint bash --network host \
             -v "$PWD":/src -w /src \
             -e TEST_DATABASE_URL="postgres://gns_app:gns_app@localhost:5432/gns_citest?sslmode=disable" \
             -v "$(go env GOROOT)":/usr/local/go:ro \
@@ -185,7 +127,7 @@ jobs:
               set -eo pipefail
               apt-get update -qq
               apt-get install -y -qq --no-install-recommends poppler-utils >/dev/null
-              xelatex --version | sed -n 1p
+              lualatex --version | sed -n 1p
               go test -count=1 -p=1 -v \
                 -run "TestLatex|TestRender|TestRealTemplate|PaperSize|TestQuotationPDF|TestInvoiceTemplate|TestDeliveryNote_|TestQuotationExport_PDF_|TestExport_PDF_|TestQuotationFeatures" \
                 ./internal/pdfgen/ ./internal/quotations/ ./internal/invoices/ \
@@ -199,17 +141,13 @@ jobs:
 
   frontend:
     name: frontend (web)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     defaults:
       run:
         working-directory: apps/web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "24"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -235,11 +173,10 @@ jobs:
           VITE_API_URL: /api/v1
         run: bun run build
 
-  # Coverage gates sit off the needs graph: a gate below its tier fails
-  # here without skipping lighthouse or the image builds.
+  # Independent, failures skip nothing.
   coverage-api:
     name: coverage gate (api)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     needs: [backend]
     defaults:
@@ -248,12 +185,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: go-coverage
           path: apps/api
@@ -263,17 +200,13 @@ jobs:
 
   coverage-web:
     name: coverage gate (web)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     defaults:
       run:
         working-directory: apps/web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "24"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -287,7 +220,7 @@ jobs:
 
       - name: upload coverage report
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-coverage
           path: apps/web/coverage
@@ -295,23 +228,9 @@ jobs:
 
   e2e:
     name: e2e (playwright)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     needs: [frontend, backend]
-    services:
-      postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_DB: gns_e2e_test
-          POSTGRES_USER: gns_app
-          POSTGRES_PASSWORD: gns_app
-          TZ: Asia/Jakarta
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U gns_app -d gns_e2e_test"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
     env:
       DATABASE_URL: postgres://gns_app:gns_app@localhost:5432/gns_e2e_test?sslmode=disable
       HTTP_ADDR: ":8080"
@@ -324,7 +243,7 @@ jobs:
       MINIO_ENDPOINT: 127.0.0.1:9000
       MINIO_ACCESS_KEY: minioadmin
       MINIO_SECRET_KEY: minioadmin
-      # Invented seller, so the Coretax exports answer
+      # Invented seller for Coretax exports
       CORETAX_SELLER_TIN: "0987654321098765"
       CORETAX_SELLER_IDTKU: "0987654321098765000000"
       E2E_BASE_URL: http://127.0.0.1:4173
@@ -334,30 +253,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/services
+        with:
+          db: gns_e2e_test
+          minio: "true"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "24"
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: apps/web/package.json
-
-      - name: start minio
-        run: |
-          docker run -d --name minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
-            pgsty/silo:RELEASE.2026-09-16T00-00-00Z@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46 server /data
-          for _ in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:9000/minio/health/live && exit 0
-            sleep 1
-          done
-          docker logs minio
-          exit 1
 
       - name: build api
         working-directory: apps/api
@@ -369,7 +277,7 @@ jobs:
           ./bin/api -bootstrap
           PGCLIENTENCODING=UTF8 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 < db/seeds/01_master.sql
 
-      # Doubles as the cmd/api boot smoke: the real binary must come up healthy.
+      # Also the boot smoke.
       - name: start api
         working-directory: apps/api
         run: |
@@ -392,11 +300,9 @@ jobs:
 
       - name: install chromium
         working-directory: apps/web
-        run: bunx playwright install --with-deps chromium
+        run: bunx --bun playwright install --with-deps chromium
 
-      # Cross-origin, as a release builds it: the SPA on :4173 calls the API
-      # on :8080. The config builds dist and serves it with the enforcing
-      # policy from compose.prod.yml; any violation fails the test.
+      # Cross-origin SPA, enforced policy.
       - name: playwright under the production CSP
         working-directory: apps/web
         env:
@@ -413,7 +319,7 @@ jobs:
 
       - name: upload playwright report
         if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: |
@@ -424,23 +330,9 @@ jobs:
 
   lighthouse:
     name: lighthouse (all pages)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     needs: [frontend, backend]
-    services:
-      postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_DB: gns_citest
-          POSTGRES_USER: gns_app
-          POSTGRES_PASSWORD: gns_app
-          TZ: Asia/Jakarta
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U gns_app -d gns_citest"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
     env:
       DATABASE_URL: postgres://gns_app:gns_app@localhost:5432/gns_citest?sslmode=disable
       HTTP_ADDR: ":8080"
@@ -453,14 +345,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/services
+        with:
+          db: gns_citest
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "24"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -521,7 +413,7 @@ jobs:
 
       - name: upload lhci report
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lighthouse-report
           path: apps/web/.lighthouseci
@@ -530,7 +422,7 @@ jobs:
 
   security:
     name: filesystem scan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -538,6 +430,7 @@ jobs:
       - name: trivy fs scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: v0.77.0
           scan-type: fs
           scan-ref: .
           format: table
@@ -547,31 +440,13 @@ jobs:
           skip-dirs: apps/web/node_modules,apps/web/dist
 
   images:
-    name: build images (smoke)
-    runs-on: ubuntu-24.04
+    # The pdf job builds API.
+    name: build web image (smoke)
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: build api image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ./apps/api
-          push: false
-          tags: internalgns-api:ci
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,scope=api,mode=max,ignore-error=true
-
       - name: build web image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ./apps/web
-          push: false
-          build-args: |
-            VITE_API_URL=/api/v1
-          tags: internalgns-web:ci
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,scope=web,mode=max,ignore-error=true
+        run: podman build --build-arg VITE_API_URL=/api/v1 -t internalgns-web:ci apps/web
