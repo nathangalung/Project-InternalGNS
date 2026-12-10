@@ -782,13 +782,13 @@
         {
           "name": "company_contacts_phone_check",
           "type": "CHECK",
-          "def": "CHECK (((phone IS NULL) OR ((length(regexp_replace((phone)::text, '\\D'::text, ''::text, 'g'::text)) \u003e= 9) AND (length(regexp_replace((phone)::text, '\\D'::text, ''::text, 'g'::text)) \u003c= 12))))",
+          "def": "CHECK (((phone IS NULL) OR ((length(regexp_replace((phone)::text, '\\D'::text, ''::text, 'g'::text)) \u003e= 9) AND (length(regexp_replace((phone)::text, '\\D'::text, ''::text, 'g'::text)) \u003c= 15))))",
           "table": "public.company_contacts",
           "referenced_table": "",
           "columns": [
             "phone"
           ],
-          "comment": "Phone must be 9..12 digits (digit count only, formatting ignored). Matches ITU-T E.164 local number after dial code. NULL allowed."
+          "comment": "Phone must be 9..15 digits (digit count only, formatting ignored), trunk 0 included. NULL allowed."
         },
         {
           "name": "company_contacts_updated_at_not_null",
@@ -891,11 +891,6 @@
           "nullable": true
         },
         {
-          "name": "contact_info",
-          "type": "jsonb",
-          "nullable": true
-        },
-        {
           "name": "is_active",
           "type": "boolean",
           "nullable": false,
@@ -928,6 +923,27 @@
           "type": "text",
           "nullable": true,
           "comment": "MinIO object key inside bucket vendor-logos. NULL = no logo uploaded."
+        },
+        {
+          "name": "store_url",
+          "type": "text",
+          "nullable": true,
+          "comment": "The vendor's own shop address (Link Toko). NULL when none is known."
+        },
+        {
+          "name": "contact_name",
+          "type": "varchar(255)",
+          "nullable": true
+        },
+        {
+          "name": "phone",
+          "type": "varchar(32)",
+          "nullable": true
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "nullable": true
         }
       ],
       "indexes": [
@@ -949,16 +965,6 @@
         }
       ],
       "constraints": [
-        {
-          "name": "vendors_contact_info_shape",
-          "type": "CHECK",
-          "def": "CHECK (((contact_info IS NULL) OR ((jsonb_typeof(contact_info) = 'object'::text) AND (COALESCE(jsonb_typeof((contact_info -\u003e 'email'::text)), 'string'::text) = ANY (ARRAY['string'::text, 'null'::text])) AND (COALESCE(jsonb_typeof((contact_info -\u003e 'phone'::text)), 'string'::text) = ANY (ARRAY['string'::text, 'null'::text])) AND (COALESCE(jsonb_typeof((contact_info -\u003e 'sku'::text)), 'string'::text) = ANY (ARRAY['string'::text, 'null'::text])))))",
-          "table": "public.vendors",
-          "referenced_table": "",
-          "columns": [
-            "contact_info"
-          ]
-        },
         {
           "name": "vendors_created_at_not_null",
           "type": "n",
@@ -1008,6 +1014,17 @@
           "columns": [
             "name"
           ]
+        },
+        {
+          "name": "vendors_phone_check",
+          "type": "CHECK",
+          "def": "CHECK (((phone IS NULL) OR ((length(regexp_replace((phone)::text, '\\D'::text, ''::text, 'g'::text)) \u003e= 9) AND (length(regexp_replace((phone)::text, '\\D'::text, ''::text, 'g'::text)) \u003c= 15))))",
+          "table": "public.vendors",
+          "referenced_table": "",
+          "columns": [
+            "phone"
+          ],
+          "comment": "Phone must be 9..15 digits (digit count only, formatting ignored), trunk 0 included. NULL allowed."
         },
         {
           "name": "vendors_updated_at_not_null",
@@ -2905,6 +2922,13 @@
           "type": "text",
           "nullable": true,
           "comment": "Delivery-note number printed on the original DO before re-import; NULL for app-created POs."
+        },
+        {
+          "name": "vendor_reach_gated",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true",
+          "comment": "TRUE when the PO gate asks each line vendor for Link Toko, phone or email. POs before 00136 are FALSE."
         }
       ],
       "indexes": [

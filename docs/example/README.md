@@ -7,10 +7,10 @@ up; nothing comes from `Data/` or production.
 
 The sale: PT Samudra Contoh Nusantara asks for five products (COIL, PKT,
 TIN, PCS and MTR lines from two vendors), with a 5% discount, a shipping
-charge and 12% PPN. Quotation Q-00001/GNS/XI/2026 is sent and accepted, the PO
+charge and 12% PPN. Quotation Q-00001/GNS/XII/2026 is sent and accepted, the PO
 gets its file and the client's PO number, goes to ON_PROGRESS and
 DELIVERED, one Surat Jalan row gets a note and the line going elsewhere
-says where, and invoice INV-00001/GNS/XI/2026 is sent. Kas Lain holds one Masuk and
+says where, and invoice INV-00001/GNS/XII/2026 is sent. Kas Lain holds one Masuk and
 one Keluar entry.
 
 | File | Route | What it is |
@@ -27,4 +27,4 @@ one Keluar entry.
 | `kas-lain.xlsx` | `GET /api/v1/cash-entries/export.xlsx` | Kas Lain (Ekspor Excel) |
 
 Regenerate after a template or export change with `make examples`
-(needs `make deps-up` and xelatex). The dates are the day it ran.
+(needs `make deps-up` and lualatex). The dates are the day it ran.

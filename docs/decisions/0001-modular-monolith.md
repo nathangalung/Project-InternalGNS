@@ -5,7 +5,7 @@ Status: Accepted
 
 ## Context
 
-- Small team, single Dokploy VPS hosting 3+ apps.
+- Small team, single VPS.
 - Workload: internal CRUD + fuzzy item matching + document generation.
   Modest concurrency, moderate data (tens of thousands of quotations/year).
 - Existing schema is cohesive, with cross-module joins (pricing reads
@@ -34,7 +34,7 @@ routes. Shared plumbing lives in `internal/shared/`.
 
 ## Alternatives considered
 
-- **Microservices.** Rejected: ops burden (multiple Dockerfiles, service
+- **Microservices.** Rejected: ops burden (multiple images, service
   discovery, distributed tx for quotation→audit writes) outweighs any
   benefit at current team size.
 - **Go API + Python ML service.** Rejected: requirements are SQL-shaped

@@ -17,12 +17,12 @@ with an **invoice** that exports to the Coretax (DJP) XML and XLSX formats.
 Modular monolith. One Go binary (`apps/api`) serves HTTP under `/api/v1`,
 applies its embedded goose migrations on boot, and talks to Postgres and
 MinIO. The React SPA (`apps/web`) is built to static files and served by
-Nginx on its own host.
+nginx in its own container, on its own host name.
 
 ```
-[browser] ── Traefik ──┬── ${WEB_HOST}  frontend (nginx, static SPA)
-                       └── ${API_HOST}  api (Go, :8080) ──┬── Postgres 18
-                                                          └── MinIO
+[browser] -> Caddy -+-> ${WEB_HOST}  internalgns-web (nginx, static SPA)
+                    +-> ${API_HOST}  internalgns-api (Go, :8080) -+-> gns-postgres (Postgres 18)
+                                                                  +-> gns-minio (MinIO)
 ```
 
 Postgres and MinIO sit on an internal-only network. The browser never reaches
@@ -48,9 +48,9 @@ the quotation change listener. Both stop with the server.
 | `purchaseorders` | PO lines, file upload, status machine and history, delivery-note PDF. |
 | `invoices` | Invoice lines, status machine and history, payment proof, replacement, Coretax export, PDF. |
 | `dashboard` | Summary, time series and XLSX export, with financial gating. |
-| `pdfgen` | xelatex rendering of the LaTeX templates. |
+| `pdfgen` | lualatex rendering of the LaTeX templates. |
 | `storage` | MinIO client, bucket policy, object proxy. |
-| `shared/*` | `db` (pool, migrations, tx, SQLSTATEs), `httperr` (RFC 7807), `httpx`, `paginate`, `listq`, `assetproxy`, `sheet`, `money`, `tz`, `deps`. |
+| `shared/*` | `db` (pool, migrations, tx, SQLSTATEs), `httperr` (RFC 7807), `httpx`, `paginate`, `listq`, `assetproxy`, `sheet`, `tz`, `deps`. |
 | `testutil` | Test server, pool, cleanup and seed helpers. |
 
 Each feature package holds `routes.go`, `handler.go`, `repo.go` and `dto.go`,
@@ -78,8 +78,8 @@ the current body of each one, checked against the database by a drift test.
 
 ## Key disciplines
 
-- **Money:** `NUMERIC` in the database; Go uses `shopspring/decimal` in
-  `shared/money` where it does arithmetic. Tax is rounded per line, then
+- **Money:** `NUMERIC` in the database; Go uses `shopspring/decimal` where it
+  does arithmetic (`pdfgen`). Tax is rounded per line, then
   summed.
 - **Snapshots, not FKs:** client, contact, item and price fields on documents
   are copied at write time, so a later master-data edit never changes a
@@ -97,6 +97,8 @@ the current body of each one, checked against the database by a drift test.
 
 ## Deploy
 
-Dokploy on a single VPS, from `compose.prod.yml`. Traefik terminates TLS and
-routes `${API_HOST}` to the api and `${WEB_HOST}` to the frontend. Steps and
-pre-deploy checks: `deploy_vps.md`. Backups: `backup_restore.md`.
+One AlmaLinux VPS runs rootful Podman containers as systemd services from the
+Quadlet units in `deploy/quadlet/`. Caddy terminates TLS with automatic
+HTTPS and routes `${API_HOST}` to the api and `${WEB_HOST}` to the web
+container. Steps and pre-deploy checks: `deploy_vps.md`. Backups:
+`backup_restore.md`.
