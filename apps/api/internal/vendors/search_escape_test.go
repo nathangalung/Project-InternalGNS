@@ -10,8 +10,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
 
-// List filters escape wildcards.
-// They treat a wildcard as literal text.
+// List filters treat wildcards as literal text.
 func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := vendors.NewRepo(tx, testutil.Store(t))

@@ -5,8 +5,7 @@ import (
 	"time"
 )
 
-// Note prints its stored number.
-// It prints only once work started.
+// The stored number prints once work started.
 func TestIssuedDeliveryNote(t *testing.T) {
 	num := "DN-26264141/GNS/IX/2026"
 	empty := ""
@@ -35,8 +34,7 @@ func TestIssuedDeliveryNote(t *testing.T) {
 	}
 }
 
-// Note dated when issued.
-// A legacy PO with no stamp falls back to its PO date.
+// Legacy POs fall back to PO date.
 func TestDeliveryNoteDate(t *testing.T) {
 	poDate := time.Date(2025, 12, 28, 0, 0, 0, 0, time.UTC)
 	issued := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)

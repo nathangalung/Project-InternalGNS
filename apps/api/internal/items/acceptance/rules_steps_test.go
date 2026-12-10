@@ -12,6 +12,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/items"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 )
 
 // Named whitespace-only names.
@@ -30,7 +31,7 @@ func (s *scenarioState) renameItemBlank(kind string) error {
 func (s *scenarioState) attachForeignImage() error {
 	key := fmt.Sprintf("items/%d/foto.jpg", s.itemID+1)
 	return s.sendRequest(http.MethodPost, "/items/"+strconv.FormatInt(s.itemID, 10)+"/images",
-		items.UpdateImageRequest{ObjectKey: key})
+		assetproxy.KeyRequest{ObjectKey: key})
 }
 
 // katalog tracks one paged search.

@@ -2,18 +2,11 @@ import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomple
 import { dropdown, field } from "@/lib/ui"
 import { cn, type WithClassName } from "@/lib/utils"
 
-// Autocomplete primitives, free-text suggestions.
-//
-// For fields whose value is the typed text, with catalog rows offered as
-// shortcuts (the request, offer and vendor fields of a quotation line).
-// Same field input, dropdown panel and rows as the combobox; rows carry no
-// selected state, so callers mark the matching row themselves.
+// Free-text field with catalog suggestions.
 
 const Autocomplete = AutocompletePrimitive.Root
 const AutocompleteList = AutocompletePrimitive.List
 const AutocompleteGroup = AutocompletePrimitive.Group
-const AutocompleteEmpty = AutocompletePrimitive.Empty
-const AutocompleteStatus = AutocompletePrimitive.Status
 
 function AutocompleteInput({
   className,
@@ -103,11 +96,9 @@ function AutocompleteGroupLabel({
 export {
   Autocomplete,
   AutocompleteContent,
-  AutocompleteEmpty,
   AutocompleteGroup,
   AutocompleteGroupLabel,
   AutocompleteInput,
   AutocompleteItem,
   AutocompleteList,
-  AutocompleteStatus,
 }

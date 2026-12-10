@@ -45,9 +45,7 @@ function writeFilters(f: PoFilterValues): PoFilterSearch {
 // No filter applied.
 export const PO_FILTERS = readFilters({})
 
-// Search, filters and page.
-//
-// The list always shows the newest PO date first, so it has no sort.
+// Newest PO date first, so no sort.
 export const poListSchema: ListSchema<PoFilterValues, never, PoFilterSearch> = {
   filters: PO_FILTERS,
   readFilters,

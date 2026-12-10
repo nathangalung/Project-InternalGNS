@@ -48,9 +48,10 @@ func TestRepo_Create(t *testing.T) {
 	repo := vendors.NewRepo(tx, testutil.Store(t))
 
 	req := vendors.CreateVendorRequest{
-		Name:        "PT Test Vendor",
-		Location:    ptr("Bali"),
-		ContactInfo: &vendors.ContactInfo{Email: "test@vendor.local"},
+		StoreURL: storeLink,
+		Name:     "PT Test Vendor",
+		Location: ptr("Bali"),
+		Email:    "test@vendor.local",
 	}
 	v, err := repo.Create(ctx, req, seedUserID)
 	require.NoError(t, err)
@@ -65,6 +66,7 @@ func TestRepo_Create_Inactive(t *testing.T) {
 
 	inactive := false
 	v, err := repo.Create(ctx, vendors.CreateVendorRequest{
+		StoreURL: storeLink,
 		Name:     "PT Nonaktif",
 		IsActive: &inactive,
 	}, seedUserID)
@@ -72,11 +74,12 @@ func TestRepo_Create_Inactive(t *testing.T) {
 	assert.False(t, v.IsActive)
 }
 
-func TestRepo_Create_NullContactInfo(t *testing.T) {
+func TestRepo_Create_NoContact(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := vendors.NewRepo(tx, testutil.Store(t))
 
 	req := vendors.CreateVendorRequest{
+		StoreURL: storeLink,
 		Name:     "Plain Vendor",
 		Location: nil,
 	}

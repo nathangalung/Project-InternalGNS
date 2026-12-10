@@ -18,9 +18,7 @@ import (
 
 const racePassword = "Lama-pw1!"
 
-// committedUser creates a committed user.
-// It lives outside any test transaction, since the race needs a second
-// connection to see it.
+// committedUser commits so other connections see it.
 func committedUser(t *testing.T) (*auth.Service, users.User) {
 	t.Helper()
 	testutil.RequireDB(t)
@@ -41,8 +39,7 @@ func committedUser(t *testing.T) (*auth.Service, users.User) {
 	return svc, u
 }
 
-// holdUserRow opens a pending change.
-// The password change has not reached its writes yet.
+// holdUserRow opens a pending change on row.
 func holdUserRow(t *testing.T, id int64) pgx.Tx {
 	t.Helper()
 	tx, err := testutil.Pool(t).Begin(context.Background())
@@ -53,8 +50,7 @@ func holdUserRow(t *testing.T, id int64) pgx.Tx {
 	return tx
 }
 
-// finishReset commits the held reset.
-// It runs the reset's writes on the held transaction first.
+// finishReset runs the reset writes, then commits.
 func finishReset(t *testing.T, tx pgx.Tx, id int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -76,8 +72,7 @@ func activeRefreshTokens(t *testing.T, id int64) int {
 	return n
 }
 
-// requireStillBlocked asserts the call waits.
-// It fails when the call finished while the reset was open.
+// requireStillBlocked fails if the call finished.
 func requireStillBlocked(t *testing.T, done <-chan struct{}) {
 	t.Helper()
 	select {
@@ -87,9 +82,7 @@ func requireStillBlocked(t *testing.T, done <-chan struct{}) {
 	}
 }
 
-// Racing refresh cannot outlive reset.
-// Decision (2): a refresh racing a reset must not mint a session the reset
-// never saw. It waits for the reset, then finds its token revoked.
+// Racing refresh waits for reset, gets revoked.
 func TestService_Refresh_CannotOutliveAConcurrentReset(t *testing.T) {
 	svc, u := committedUser(t)
 	sess, err := svc.Login(context.Background(), u.Email, racePassword)
@@ -111,8 +104,7 @@ func TestService_Refresh_CannotOutliveAConcurrentReset(t *testing.T) {
 	assert.Equal(t, 0, activeRefreshTokens(t, u.ID))
 }
 
-// Racing login cannot outlive reset.
-// A login with the old password racing a reset must not survive it.
+// Racing old-password login cannot outlive reset.
 func TestService_Login_CannotOutliveAConcurrentReset(t *testing.T) {
 	svc, u := committedUser(t)
 
@@ -157,9 +149,7 @@ func waitBlockedOn(t *testing.T, holder pgx.Tx, done <-chan struct{}) {
 	}
 }
 
-// A reset beats self-service change.
-// The change raced an admin reset and the hash it verified is gone, so it
-// is refused and the reset stands.
+// A concurrent reset beats self-service change.
 func TestService_ChangeOwnPassword_CannotOverwriteAConcurrentReset(t *testing.T) {
 	svc, u := committedUser(t)
 
@@ -182,10 +172,7 @@ func TestService_ChangeOwnPassword_CannotOverwriteAConcurrentReset(t *testing.T)
 	assert.ErrorIs(t, err, auth.ErrInvalidCredentials)
 }
 
-// Replay blast meets a rotation.
-// A replay of an old token ends the sessions while the stolen chain's
-// newest token is being rotated. The blast waits for the rotation instead
-// of deadlocking with it, then revokes the successor the rotation minted.
+// Replay blast waits for an in-flight rotation.
 func TestService_Refresh_ReplayBlastWaitsForRotation(t *testing.T) {
 	svc, u := committedUser(t)
 	ctx := context.Background()
@@ -200,7 +187,7 @@ func TestService_Refresh_ReplayBlastWaitsForRotation(t *testing.T) {
 		  WHERE user_id = $1 AND revoked_at IS NOT NULL`, u.ID)
 	require.NoError(t, err)
 
-	// The rotation of the newest token holds the owner's share lock.
+	// Rotation holds the owner's share lock.
 	rotation, err := pool.Begin(ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = rotation.Rollback(ctx) })

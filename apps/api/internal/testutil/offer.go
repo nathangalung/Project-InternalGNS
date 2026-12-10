@@ -16,20 +16,12 @@ import (
 const SeedVendorID int64 = 9000001
 
 // Validity is a sendable window.
-// Sending a quotation needs validity_days, so a quotation a test sends
-// carries one.
 func Validity() *int {
 	v := 30
 	return &v
 }
 
 // OfferLines makes lines sendable.
-// Sending a quotation needs every offered product line to carry a product,
-// a vendor and a harga beli. A line missing its product gets a catalog item
-// named exactly like its request, so PO and invoice snapshots still read the
-// request's name. A line without a vendor link is linked to the seed vendor
-// at half its harga jual. Lines marked Tidak Ditawarkan, and lines already
-// linked to a vendor, are left alone.
 func OfferLines(t testing.TB, ctx context.Context, exec db.Executor, lines []quotations.CreateItem) []quotations.CreateItem {
 	t.Helper()
 	out := make([]quotations.CreateItem, len(lines))

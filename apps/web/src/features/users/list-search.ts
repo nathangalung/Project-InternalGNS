@@ -25,9 +25,7 @@ const ROLES = Object.keys(ROLE_LABEL) as Role[]
 // Filters with nothing applied.
 export const USER_FILTERS: UserFilters = { role: "all", status: "all" }
 
-// Search, filters, page and sort.
-//
-// Newest accounts come first until a header is sorted.
+// Newest accounts first until sorted.
 export const userListSchema: ListSchema<UserFilters, UserSortKey, UserFilterSearch> = {
   filters: USER_FILTERS,
   sortKeys: ["name", "createdAt"],

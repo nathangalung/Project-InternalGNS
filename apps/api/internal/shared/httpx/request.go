@@ -12,9 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 )
 
-// PathID parses int64 path parameters.
-// On failure it renders 400 with msg and returns false; the caller returns.
-// msg is the caller's so each route keeps the message it already sends.
+// PathID parses an int64 id, else 400.
 func PathID(w http.ResponseWriter, r *http.Request, name, msg string) (int64, bool) {
 	id, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
 	if err != nil {
@@ -27,16 +25,12 @@ func PathID(w http.ResponseWriter, r *http.Request, name, msg string) (int64, bo
 // BodyTooLargeDetail explains a 413.
 const BodyTooLargeDetail = "Data yang dikirim terlalu besar. Kurangi isian lalu coba lagi."
 
-// DecodeJSON decodes bodies into dst.
-// A body past the router's size limit renders 413; any other failure
-// renders 400 "invalid json". It returns false after rendering.
+// DecodeJSON decodes into dst, else 413/400.
 func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return decodeJSON(w, r, dst, false)
 }
 
-// DecodeOptionalJSON allows an empty body.
-// It is DecodeJSON for routes whose every field is optional: an empty or
-// missing body leaves dst untouched and returns true.
+// DecodeOptionalJSON is DecodeJSON allowing an empty body.
 func DecodeOptionalJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if r.Body == nil {
 		return true

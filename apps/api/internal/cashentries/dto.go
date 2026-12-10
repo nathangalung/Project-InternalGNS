@@ -1,7 +1,4 @@
-// Package cashentries keeps Kas Lain.
-//
-// Money in and out beyond the sales and purchases the documents record,
-// entered by finance: a date, in or out, a category, an amount and a note.
+// Package cashentries keeps Kas Lain entries.
 package cashentries
 
 import "time"
@@ -62,4 +59,35 @@ type ListFilter struct {
 type ListResult struct {
 	Rows  []Entry
 	Total int64
+}
+
+// HistoryAction is what a change did.
+type HistoryAction string
+
+const (
+	ActionCreate HistoryAction = "create"
+	ActionUpdate HistoryAction = "update"
+	ActionDelete HistoryAction = "delete"
+)
+
+// EntryValues are an entry's fields at one moment.
+type EntryValues struct {
+	EntryDate   string    `json:"entryDate"`
+	Direction   Direction `json:"direction"`
+	Category    string    `json:"category"`
+	Amount      string    `json:"amount"`
+	Description string    `json:"description"`
+}
+
+// HistoryEntry is one create, edit or delete.
+type HistoryEntry struct {
+	ID      int64         `db:"id"       json:"id"`
+	EntryID int64         `db:"entry_id" json:"entryId"`
+	Action  HistoryAction `db:"action"   json:"action"`
+	// Nil on create
+	Before *EntryValues `db:"before" json:"before,omitempty"`
+	// Nil on delete
+	After         *EntryValues `db:"after"           json:"after,omitempty"`
+	ChangedAt     time.Time    `db:"changed_at"      json:"changedAt"`
+	ChangedByName string       `db:"changed_by_name" json:"changedByName"`
 }

@@ -13,8 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Search wildcards match literally.
-// A % or _ in the search box is text, not a LIKE wildcard.
+// A % or _ matches literally.
 func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	clientID, _ := probeClient(t, tx, "PT Seratus% Laut")

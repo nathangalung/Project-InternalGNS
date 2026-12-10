@@ -6,13 +6,15 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import * as invApi from "@/features/invoices/api"
+import { completenessIssues } from "@/features/purchaseOrders/PurchaseOrderDetail/helpers"
 import { ApiError } from "@/lib/api-client"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { queryKeys } from "@/lib/query-keys"
 import { uploadWithFreshKey } from "@/lib/storage-upload"
 import { toast } from "@/lib/toast"
 import { validateAsset } from "@/lib/upload-validation"
-import type { InvoiceLineDescriptionInput } from "@/types/api"
+import type { InvoiceLineDescriptionInput, UpdateInvoiceRecipientInput } from "@/types/api"
+import { toApiDate } from "./InvoiceDetail/helpers"
 import type { UpdateInvoiceDatesInput } from "./types"
 
 export function useInvoices(params: invApi.ListParams = {}) {
@@ -88,9 +90,21 @@ export function useSendInvoice() {
 export function useMarkInvoicePaid() {
   const invalidate = useInvalidateInvoices()
   return useMutation({
-    mutationFn: async ({ id, proof }: { id: number; proof?: File }) => {
+    mutationFn: async ({
+      id,
+      proof,
+      paidDate,
+    }: {
+      id: number
+      proof?: File
+      paidDate?: string
+    }) => {
       const paymentProofKey = proof ? await uploadPaymentProof(id, proof) : undefined
-      await invApi.changeStatus(id, { status: "paid", paymentProofKey })
+      await invApi.changeStatus(id, {
+        status: "paid",
+        paymentProofKey,
+        paidDate: paidDate ? toApiDate(paidDate) : undefined,
+      })
     },
     onSuccess: async () => {
       await invalidate()
@@ -100,10 +114,7 @@ export function useMarkInvoicePaid() {
   })
 }
 
-// Refresh after a new number.
-//
-// The PO header prints its live invoice number, which a cancel or a
-// Pengganti changes.
+// The PO header shows the number.
 function useInvalidateInvoiceNumber() {
   const qc = useQueryClient()
   const invalidate = useInvalidateInvoices()
@@ -111,11 +122,7 @@ function useInvalidateInvoiceNumber() {
     Promise.all([invalidate(), qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })])
 }
 
-// Cancel without the Pengganti.
-//
-// A delivered PO's lines reopen while its invoice is cancelled and no live
-// invoice replaces it, so the Pengganti is a separate step (Terbitkan
-// Pengganti) after Ubah PO; the PO read refreshes for its linesLocked.
+// Pengganti is separate, after Ubah PO.
 export function useCancelInvoice() {
   const invalidate = useInvalidateInvoices()
   const invalidateNumber = useInvalidateInvoiceNumber()
@@ -146,7 +153,11 @@ export function useReplaceInvoice() {
       await invalidateNumber()
       toast.success(`Invoice pengganti ${next.invoiceNo} diterbitkan.`)
     },
-    onError: (err) => toast.error(errorMessage(err, "Gagal menerbitkan invoice pengganti.")),
+    // The page lists the PO gate gaps.
+    onError: (err) => {
+      if (!completenessIssues(err))
+        toast.error(errorMessage(err, "Gagal menerbitkan invoice pengganti."))
+    },
   })
 }
 
@@ -167,7 +178,7 @@ export function useUpdateInvoiceDates() {
       toast.success("Tanggal invoice disimpan.")
     },
     onError: async (err) => {
-      // Stale version; the page reloads the newer row.
+      // Stale version, page reloads newer row.
       if (isVersionConflict(err)) {
         await invalidate()
         toast.error(
@@ -209,10 +220,7 @@ export function useInvoiceAttachmentDownloadUrl(id: number | undefined, objectKe
   })
 }
 
-// Saves line descriptions.
-//
-// The dialog shows every refusal itself, so this hook never toasts. A
-// stale version or a filed invoice reloads the page's invoice and lines.
+// The dialog shows refusals, no toast.
 export function useSaveInvoiceDescriptions() {
   const qc = useQueryClient()
   const reload = () => qc.invalidateQueries({ queryKey: queryKeys.invoices.all })
@@ -226,6 +234,27 @@ export function useSaveInvoiceDescriptions() {
       lines: InvoiceLineDescriptionInput[]
       rowVersion: number
     }) => invApi.updateDescriptions(id, lines, rowVersion),
+    onSuccess: reload,
+    onError: async (err) => {
+      if (err instanceof ApiError && err.status === 409) await reload()
+    },
+  })
+}
+
+// The dialog shows refusals, no toast.
+export function useUpdateInvoiceRecipient() {
+  const qc = useQueryClient()
+  const reload = () => qc.invalidateQueries({ queryKey: queryKeys.invoices.all })
+  return useMutation({
+    mutationFn: ({
+      id,
+      input,
+      rowVersion,
+    }: {
+      id: number
+      input: UpdateInvoiceRecipientInput
+      rowVersion: number
+    }) => invApi.updateRecipient(id, input, rowVersion),
     onSuccess: reload,
     onError: async (err) => {
       if (err instanceof ApiError && err.status === 409) await reload()

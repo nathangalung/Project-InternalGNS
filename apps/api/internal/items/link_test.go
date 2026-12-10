@@ -59,10 +59,7 @@ func TestHandler_AddVendor_RelinkUpdatesInPlace(t *testing.T) {
 	assert.Nil(t, third.VendorSKU, "a null SKU clears it")
 }
 
-// Relinking keeps unsent details.
-// The add-vendor modal sends no SKU and no blank URL, so picking a linked
-// vendor again to update its price keeps both, and the quote stamp moves
-// only when the price does.
+// Relinking keeps unsent SKU and URL.
 func TestHandler_AddVendor_RelinkKeepsUnsentDetails(t *testing.T) {
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("RELINK KEEP")})
 	vendorID := createVendor(t, true)
@@ -96,9 +93,7 @@ func TestHandler_AddVendor_RelinkKeepsUnsentDetails(t *testing.T) {
 	assert.NotEqual(t, first.LastQuotedAt, repriced.LastQuotedAt, "a new price is a new quote")
 }
 
-// costPrice must be a number.
-// A blank one is stored as zero; anything else not a finite number of zero
-// or more lands on the costPrice field, and nothing is linked.
+// costPrice must be a non-negative number.
 func TestHandler_AddVendor_ScreensCostPrice(t *testing.T) {
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("COST")})
 	vendorID := createVendor(t, true)

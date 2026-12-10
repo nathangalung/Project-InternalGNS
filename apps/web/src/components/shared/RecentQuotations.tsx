@@ -8,7 +8,7 @@ import type { QuotationStatus } from "@/types/api"
 type Column = { label: string; className?: string }
 
 type RecentQuotationsProps<T> = {
-  // What the quotations are of, for the empty text
+  // Record noun for the empty text
   subject: string
   rows: T[] | undefined
   isPending: boolean
@@ -18,11 +18,7 @@ type RecentQuotationsProps<T> = {
   renderRow: (row: T) => ReactNode
 }
 
-// Newest quotations of a record.
-//
-// The same section on the product, vendor and client pages: only quotations
-// that reached the client count (every status but Draf and Dibatalkan),
-// newest first, at most five. Each page supplies its own columns.
+// Five newest quotations that reached client.
 export default function RecentQuotations<T>({
   subject,
   rows,

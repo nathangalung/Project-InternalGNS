@@ -43,7 +43,7 @@ func TestRenderConcurrency(t *testing.T) {
 func TestRender_Timeout(t *testing.T) {
 	root, name := writeTemplate(t, `body`)
 	r := NewRenderer(root)
-	r.xelatexBinary = writeStub(t, "#!/usr/bin/env bash\nexec sleep 5\n")
+	r.latexBinary = writeStub(t, "#!/usr/bin/env bash\nexec sleep 5\n")
 	r.timeout = 100 * time.Millisecond
 
 	start := time.Now()
@@ -51,11 +51,11 @@ func TestRender_Timeout(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want deadline exceeded", err)
 	}
-	if !strings.HasPrefix(err.Error(), "xelatex: ") {
-		t.Errorf("err = %q, want the xelatex prefix", err)
+	if !strings.HasPrefix(err.Error(), "lualatex: ") {
+		t.Errorf("err = %q, want the lualatex prefix", err)
 	}
 	if time.Since(start) > 3*time.Second {
-		t.Error("the stuck xelatex was not killed at the deadline")
+		t.Error("the stuck lualatex was not killed at the deadline")
 	}
 }
 
@@ -71,7 +71,7 @@ func TestRender_WaitsForSlotUntilDeadline(t *testing.T) {
 	})
 	root, name := writeTemplate(t, `body`)
 	r := NewRenderer(root)
-	r.xelatexBinary = writeStub(t, stubBinary)
+	r.latexBinary = writeStub(t, stubBinary)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -97,13 +97,13 @@ func TestRender_StagesAssets(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "doc.tex.tmpl"), []byte("body"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// The stub fails unless the file is staged and the folder is not.
+	// The stub needs the staged file only.
 	stub := strings.Replace(stubBinary, "printf", `test -f "$outdir/logo.png"
 test ! -e "$outdir/nested"
 printf`, 1)
 
 	r := NewRenderer(root)
-	r.xelatexBinary = writeStub(t, stub)
+	r.latexBinary = writeStub(t, stub)
 	if _, err := r.Render(context.Background(), "doc.tex.tmpl", nil); err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestRender_StagingFailures(t *testing.T) {
 			}
 
 			r := NewRenderer(root)
-			r.xelatexBinary = writeStub(t, stubBinary)
+			r.latexBinary = writeStub(t, stubBinary)
 			_, err := r.Render(context.Background(), "doc.tex.tmpl", nil)
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("err = %v, want %q", err, tc.wantErr)

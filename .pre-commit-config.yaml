@@ -1,7 +1,4 @@
-# Pre-commit hooks. Install once:
-#   make hooks-install      (uses `uv tool install pre-commit` under the hood)
-# Then every `git commit` runs these against the staged diff. Run across the
-# whole repo with `make hooks-run`.
+# Pre-commit hooks, install with make hooks-install.
 
 default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
@@ -20,19 +17,17 @@ repos:
       - id: check-yaml
         args: ['--allow-multiple-documents']
 
-  # Frontend: biome handles format + lint + organize-imports in one pass.
-  # --write mutates files; if the hook changes anything, pre-commit aborts
-  # the commit and shows the diff so the user re-stages.
+  # Biome formats and lints, re-stage on change.
   - repo: local
     hooks:
       - id: biome
         name: biome check (FE)
         language: system
-        entry: bash -c 'cd apps/web && bun x @biomejs/biome check --write src'
-        files: '^apps/web/src/.*\.(ts|tsx|js|jsx|json|css)$'
+        entry: bash -c 'cd apps/web && bun run lint:fix'
+        files: '^apps/web/(src/.*|e2e/.*|[^/]*\.config)\.(ts|tsx|js|jsx|json|css)$'
         pass_filenames: false
 
-      # gofmt -s -w canonicalizes the formatting + applies simple simplifications.
+      # Format with simplifications.
       - id: gofmt
         name: gofmt -s (API)
         language: system
@@ -40,9 +35,7 @@ repos:
         files: '^apps/api/.*\.go$'
         pass_filenames: true
 
-      # golangci-lint v2: --fast-only runs only the linters declared "fast" in
-      # config (typically the formatters + govet + ineffassign). Full lint
-      # still runs in CI; the pre-commit gate catches the cheap stuff.
+      # Fast linters only, CI runs the rest.
       - id: golangci-lint
         name: golangci-lint --fast-only (API)
         language: system
@@ -50,7 +43,4 @@ repos:
         files: '^apps/api/.*\.go$'
         pass_filenames: false
 
-# No SQL linter: existing queries predate any style enforcement; sqlfluff-fix
-# strips aliases on building-block queries (e.g. `FROM quotations q` extended
-# at runtime), and lint-only is too noisy to be a useful gate. Acceptance +
-# integration tests exercise every query and catch real correctness bugs.
+# No SQL linter, tests cover every query.

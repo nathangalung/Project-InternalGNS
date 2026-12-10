@@ -2,10 +2,7 @@ import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import "./renderHook"
 
-// DOM helpers for component tests.
-//
-// Mounts inside a <main>, the element the app shell scrolls, and drives
-// keys, typing, and clicks through act() so Base UI state settles.
+// Mounts in main, drives events via act().
 
 let root: Root | null = null
 
@@ -34,13 +31,16 @@ export async function press(key: string, target?: Element | null): Promise<void>
   await settle()
 }
 
-// Types into an input as React sees it.
+// Types so React sees the change.
 export async function type(input: HTMLInputElement, text: string): Promise<void> {
   await act(async () => {
     input.focus()
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
     setter?.call(input, text)
-    input.dispatchEvent(new Event("input", { bubbles: true }))
+    // A browser sends InputEvent, not Event.
+    input.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }),
+    )
   })
   await settle()
 }
@@ -74,7 +74,7 @@ export function byRole(role: string, name?: string | RegExp): HTMLElement[] {
 }
 
 // Name from aria, label, text.
-export function accessibleName(el: HTMLElement): string {
+function accessibleName(el: HTMLElement): string {
   const ids = el.getAttribute("aria-labelledby")
   if (ids) {
     return ids

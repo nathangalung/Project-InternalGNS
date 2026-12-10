@@ -2,7 +2,6 @@ package purchaseorders
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -28,9 +27,7 @@ func Routes(d deps.Deps) chi.Router {
 
 	doc := docAsset(d.Storage, repo)
 	r.Get("/", h.List)
-	// Operational input keeps to the purchase price and vendor of each
-	// line; the PO file, number, notes, status and the export (which totals
-	// harga jual) are for the heads.
+	// Operational input edits only purchase data.
 	header := rolegate.Deny(roles.OperationalInput)
 	r.With(header).Get("/export.xlsx", h.Export)
 	r.Get("/by-quotation/{quotationId}", h.GetByQuotation)
@@ -39,17 +36,18 @@ func Routes(d deps.Deps) chi.Router {
 	r.Get("/{id}/history", h.History)
 	r.With(header).Get("/{id}/readiness", h.Readiness)
 	r.With(header).Get("/{id}/upload-url", assetproxy.Upload(doc))
-	r.Get("/{id}/download-url", assetproxy.Download(doc))
+	// The PO file carries harga jual.
+	r.With(header).Get("/{id}/download-url", assetproxy.Download(doc))
 	r.With(header).Patch("/{id}/status", h.ChangeStatus)
 	r.With(header).Patch("/{id}/file", h.UpdateFile)
 	r.With(header).Delete("/{id}/file", h.RemoveFile)
 	r.With(header).Patch("/{id}/notes", h.UpdateNotes)
 	r.With(header).Patch("/{id}/details", h.UpdateDetails)
-	// Another client of the same holding, until delivery.
+	// Another client of the holding.
 	r.With(header).Patch("/{id}/client", h.ChangeClient)
-	// The delivery note's row notes, written by the roles that run the PO.
+	// Row notes, for the roles running POs.
 	r.With(header).Patch("/{id}/delivery-note", h.UpdateDeliveryNote)
-	// Issued by the first download, for every role that downloads it.
+	// The first download of any role issues.
 	r.Get("/{id}/delivery-note/number", h.DeliveryNoteNumber)
 	r.Put("/{id}/items", h.UpdateItems)
 
@@ -65,27 +63,26 @@ func Routes(d deps.Deps) chi.Router {
 	return r
 }
 
-// docAsset describes document routes.
-// SetKey stays nil: PATCH /{id}/file also persists the original name and
-// size, so it keeps its own handler rather than assetproxy.UpdateKey.
+// PATCH file keeps its handler for metadata.
 func docAsset(sc *storage.Client, repo *Repo) assetproxy.Descriptor {
 	return assetproxy.Descriptor{
-		Storage:     sc,
-		Bucket:      storage.BucketPODocs,
-		KeyPrefix:   "po",
-		NamedFile:   true,
-		NotFoundMsg: "purchase order not found",
-		NoAssetMsg:  "no file attached",
-		UploadTTL:   uploadURLExpiry,
-		DownloadTTL: downloadURLExpiry,
+		Storage:       sc,
+		Bucket:        storage.BucketPODocs,
+		KeyPrefix:     "po",
+		NamedFile:     true,
+		OwnerNotFound: ErrNotFound,
+		NotFoundMsg:   "purchase order not found",
+		NoAssetMsg:    "no file attached",
+		UploadTTL:     uploadURLExpiry,
+		DownloadTTL:   downloadURLExpiry,
 		Exists: func(ctx context.Context, id int64) error {
 			_, err := repo.GetByID(ctx, id)
-			return assetErr(err)
+			return err
 		},
 		CurrentAsset: func(ctx context.Context, id int64) (assetproxy.Asset, error) {
 			po, err := repo.GetByID(ctx, id)
 			if err != nil {
-				return assetproxy.Asset{}, assetErr(err)
+				return assetproxy.Asset{}, err
 			}
 			var key string
 			if po.FileURL != nil {
@@ -97,12 +94,4 @@ func docAsset(sc *storage.Client, repo *Repo) assetproxy.Descriptor {
 			}, nil
 		},
 	}
-}
-
-// assetErr maps onto shared sentinels.
-func assetErr(err error) error {
-	if errors.Is(err, ErrNotFound) {
-		return assetproxy.ErrNotFound
-	}
-	return err
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
@@ -73,6 +74,7 @@ func TestHandler_Get_NotFound(t *testing.T) {
 func TestHandler_Create_HappyPath(t *testing.T) {
 	srv := newSrv(t)
 	body := vendors.CreateVendorRequest{
+		StoreURL: storeLink,
 		Name:     "Vendor Create Test",
 		Location: ptr("Jakarta"),
 	}
@@ -97,7 +99,7 @@ func TestHandler_Create_BadJSON(t *testing.T) {
 
 func TestHandler_Create_EmptyName(t *testing.T) {
 	srv := newSrv(t)
-	res := doJSON(t, srv, http.MethodPost, "/vendors/", vendors.CreateVendorRequest{})
+	res := doJSON(t, srv, http.MethodPost, "/vendors/", vendors.CreateVendorRequest{StoreURL: storeLink})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -133,7 +135,7 @@ func TestHandler_ListItems_BadLimitFallback(t *testing.T) {
 func TestHandler_Update_BadID(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPut, "/vendors/abc",
-		vendors.UpdateVendorRequest{Name: "X"})
+		vendors.UpdateVendorRequest{StoreURL: storeLink, Name: "X"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
@@ -152,7 +154,7 @@ func TestHandler_Update_BadJSON(t *testing.T) {
 func TestHandler_Update_EmptyName(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPut, "/vendors/1",
-		vendors.UpdateVendorRequest{Name: ""})
+		vendors.UpdateVendorRequest{StoreURL: storeLink, Name: ""})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -160,7 +162,7 @@ func TestHandler_Update_EmptyName(t *testing.T) {
 func TestHandler_Update_NotFound(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPut, "/vendors/99999999",
-		vendors.UpdateVendorRequest{Name: "X", IsActive: true})
+		vendors.UpdateVendorRequest{StoreURL: storeLink, Name: "X", IsActive: true})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 }
@@ -182,7 +184,7 @@ func TestHandler_PresignLogoDownload_StorageUnavailable(t *testing.T) {
 func TestHandler_UpdateLogo_BadID(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPatch, "/vendors/abc/logo",
-		vendors.UpdateLogoRequest{ObjectKey: "x"})
+		assetproxy.KeyRequest{ObjectKey: "x"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
@@ -190,7 +192,7 @@ func TestHandler_UpdateLogo_BadID(t *testing.T) {
 func TestHandler_UpdateLogo_EmptyObjectKey(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPatch, "/vendors/1/logo",
-		vendors.UpdateLogoRequest{ObjectKey: " "})
+		assetproxy.KeyRequest{ObjectKey: " "})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -198,7 +200,7 @@ func TestHandler_UpdateLogo_EmptyObjectKey(t *testing.T) {
 func TestHandler_UpdateLogo_NotFound(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPatch, "/vendors/99999999/logo",
-		vendors.UpdateLogoRequest{ObjectKey: "vendors/1/x.png"})
+		assetproxy.KeyRequest{ObjectKey: "vendors/1/x.png"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 }

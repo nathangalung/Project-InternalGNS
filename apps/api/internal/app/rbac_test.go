@@ -74,9 +74,6 @@ func TestReadOnlyFor(t *testing.T) {
 }
 
 // Role refusals read Indonesian.
-// The SPA toasts the problem detail as is, and a menu can outlive a role
-// change by the length of the cached profile, so a refusal does reach a
-// user and must not read "insufficient role".
 func TestRoleRefusals_IndonesianDetail(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)

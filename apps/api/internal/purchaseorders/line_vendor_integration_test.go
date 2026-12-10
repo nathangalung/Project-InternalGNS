@@ -15,14 +15,13 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// insertVendor adds a vendor.
-// A blank location leaves the vendor incomplete for the work gate.
+// No reach, so the gate names it.
 func insertVendor(t *testing.T, tx pgx.Tx, name, location string, active bool) int64 {
 	t.Helper()
 	var id int64
 	require.NoError(t, tx.QueryRow(context.Background(), `
-		INSERT INTO vendors (name, location, contact_info, is_active, created_by, updated_by)
-		VALUES ($1, NULLIF($2, ''), '{"email":"vendor@test.local"}'::jsonb, $3, $4, $4)
+		INSERT INTO vendors (name, location, is_active, created_by, updated_by)
+		VALUES ($1, NULLIF($2, ''), $3, $4, $4)
 		RETURNING id`, name, location, active, seedUserID).Scan(&id))
 	return id
 }
@@ -49,8 +48,6 @@ func firstProductLine(t *testing.T, tx pgx.Tx, poID int64) (qiID, vpID *int64) {
 }
 
 // PO line keeps its supplier.
-// fn_create_purchase_order copies the quotation line's vendor link, and the
-// items list reads it from the PO line.
 func TestPurchaseOrder_CreateStoresLineVendor(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	poID := acceptedQuotationWithVendor(t, tx, seedCompanyID)
@@ -70,8 +67,6 @@ func TestPurchaseOrder_CreateStoresLineVendor(t *testing.T) {
 }
 
 // Foreign product link dropped.
-// A quotation line whose vendor link names another item would otherwise
-// make the PO show, and gate on, a vendor that never offered the product.
 func TestPurchaseOrder_CreateDropsForeignVendorLink(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	poID := acceptedQuotationWithVendor(t, tx, seedCompanyID)
@@ -79,7 +74,7 @@ func TestPurchaseOrder_CreateDropsForeignVendorLink(t *testing.T) {
 	other := insertUncodedItem(t, tx)
 	foreign := linkVendorItem(t, tx, insertVendor(t, tx, "CV Lain", "Medan", true), *other, "1000")
 
-	// Re-create the PO from a quotation line with a foreign link.
+	// Recreate the PO with a foreign link.
 	var qid int64
 	require.NoError(t, tx.QueryRow(ctx,
 		`UPDATE quotation_items SET vendor_product_id = $2 WHERE id = $1 RETURNING quotation_id`,
@@ -93,13 +88,10 @@ func TestPurchaseOrder_CreateDropsForeignVendorLink(t *testing.T) {
 }
 
 // Edit stores picked vendor.
-// A vendor chosen in Ubah PO used to be dropped on save, so the PO kept
-// showing the quotation line's vendor; a vendor without a link to the item
-// is linked the way a quotation links it.
 func TestRepo_UpdateItems_StoresLineVendor(t *testing.T) {
 	cases := []struct {
 		name string
-		// line sets the vendor and returns the vendor expected back
+		// line sets the vendor, returns expected.
 		line func(t *testing.T, tx pgx.Tx, l *purchaseorders.UpdateItemsLine) *int64
 	}{
 		{
@@ -136,7 +128,7 @@ func TestRepo_UpdateItems_StoresLineVendor(t *testing.T) {
 			want := tc.line(t, tx, &req.Items[0])
 			repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
-			_, err := repo.UpdateItems(ctx, poID, req, seedUserID, nil)
+			_, err := repo.UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, repo, poID))
 			require.NoError(t, err)
 
 			items, err := repo.ListItems(ctx, poID)
@@ -157,9 +149,6 @@ func TestRepo_UpdateItems_StoresLineVendor(t *testing.T) {
 }
 
 // A picked inactive link revives.
-// A link the PO does not store yet goes through fn_link_vendor_item, as a
-// vendor picked by id does: the same link comes back active, and a link
-// still at 0 takes the line's harga beli.
 func TestRepo_UpdateItems_RevivesPickedLink(t *testing.T) {
 	cases := []struct {
 		name string
@@ -189,7 +178,7 @@ func TestRepo_UpdateItems_RevivesPickedLink(t *testing.T) {
 			})
 			tc.pick(&req.Items[0], vendor, link)
 
-			_, err = purchaseorders.NewRepo(tx, testutil.Store(t)).UpdateItems(ctx, poID, req, seedUserID, nil)
+			_, err = purchaseorders.NewRepo(tx, testutil.Store(t)).UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, purchaseorders.NewRepo(tx, testutil.Store(t)), poID))
 			require.NoError(t, err)
 
 			_, stored := firstProductLine(t, tx, poID)
@@ -206,8 +195,6 @@ func TestRepo_UpdateItems_RevivesPickedLink(t *testing.T) {
 }
 
 // Stored inactive supplier is kept.
-// Deactivating a vendor must not block editing a PO it already supplies:
-// the link the PO stores is sent back unchanged and stays.
 func TestRepo_UpdateItems_KeepsStoredInactiveLink(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	poID := acceptedQuotationWithVendor(t, tx, seedCompanyID)
@@ -222,7 +209,7 @@ func TestRepo_UpdateItems_KeepsStoredInactiveLink(t *testing.T) {
 		QuotationItemID: qiID, OfferedItemID: &offered, VendorProductID: stored,
 	})
 
-	_, err = purchaseorders.NewRepo(tx, testutil.Store(t)).UpdateItems(ctx, poID, req, seedUserID, nil)
+	_, err = purchaseorders.NewRepo(tx, testutil.Store(t)).UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, purchaseorders.NewRepo(tx, testutil.Store(t)), poID))
 	require.NoError(t, err)
 
 	_, kept := firstProductLine(t, tx, poID)
@@ -230,8 +217,6 @@ func TestRepo_UpdateItems_KeepsStoredInactiveLink(t *testing.T) {
 }
 
 // Edit-added line is gated.
-// Its vendor had no quotation line to resolve through, so the work gate
-// never checked that vendor's data.
 func TestRepo_Completeness_AddedLineVendor(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -244,7 +229,8 @@ func TestRepo_Completeness_AddedLineVendor(t *testing.T) {
 		VendorProductID: items[0].VendorProductID, ShipDestination: strPtr("Kapal Uji"),
 	}
 	req := itemsWith(kept)
-	vendor := insertVendor(t, tx, "CV Tanpa Lokasi", "", true)
+	// Linkless, so the gate names it.
+	vendor := insertVendor(t, tx, "CV Tanpa Link", "", true)
 	offered := seedItemID
 	added := req.Items[0]
 	added.QuotationItemID, added.VendorProductID = nil, nil
@@ -252,7 +238,7 @@ func TestRepo_Completeness_AddedLineVendor(t *testing.T) {
 	added.VendorID = &vendor
 	req.Items = append(req.Items, added)
 
-	_, err = repo.UpdateItems(ctx, poID, req, seedUserID, nil)
+	_, err = repo.UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
 
 	issues, err := repo.Completeness(ctx, poID)
@@ -261,15 +247,13 @@ func TestRepo_Completeness_AddedLineVendor(t *testing.T) {
 	for _, is := range issues {
 		if is.Kind == purchaseorders.KindVendor {
 			ids = append(ids, is.ID)
+			assert.Equal(t, []purchaseorders.GapCode{purchaseorders.GapVendorReach}, gapCodes(is))
 		}
 	}
 	assert.Equal(t, []int64{vendor}, ids)
 }
 
 // Foreign links are refused.
-// A quotation line from another quotation, a vendor link for another
-// product, a vendor with no product and an inactive vendor never reach
-// the PO.
 func TestHandler_UpdateItems_RefusesForeignLinks(t *testing.T) {
 	cases := []struct {
 		name   string

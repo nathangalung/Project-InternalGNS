@@ -1,0 +1,9 @@
+[Unit]
+Description=InternalGNS nightly backup
+Requires=gns-postgres.service gns-minio.service
+After=gns-postgres.service gns-minio.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/internalgns/backup.env
+ExecStart=/opt/internalgns-ops/backup.sh

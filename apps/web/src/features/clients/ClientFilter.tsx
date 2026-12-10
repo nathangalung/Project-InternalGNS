@@ -16,14 +16,14 @@ export type ClientStatusFilter = StatusFilterValue
 export interface ClientFilterValues {
   status: ClientStatusFilter
   countryCode: string // "" means all
-  minTotal: string // digits-only string; "" or "0" means no min
+  minTotal: string // Digits only, "" or "0" means none
 }
 
 interface ClientFilterProps {
   onClose: () => void
   onApply: (filters: ClientFilterValues) => void
   initialValues?: ClientFilterValues
-  // Hidden for a role that sees no total
+  // Hidden when the role sees no total
   showTotal?: boolean
 }
 
@@ -143,7 +143,7 @@ export default function ClientFilter({
           <div className={ui.modalSectionHeading}>Min Total Pembelian</div>
           <div className={ui.field}>
             <div className={ui.prefixWrap}>
-              <span className={ui.prefixLabel}>IDR</span>
+              <span className={ui.prefixLabel}>Rp</span>
               <input
                 className={ui.prefixInput}
                 type="text"

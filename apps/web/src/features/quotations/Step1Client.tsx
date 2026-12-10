@@ -1,5 +1,6 @@
 import LoadError from "@/components/shared/LoadError"
 import PageButtons from "@/components/shared/PageButtons"
+import { formatPhone } from "@/lib/format"
 import type { LookupFailure } from "@/lib/lookup"
 import { ui } from "@/lib/ui"
 import type { ContactRow } from "@/types/api"
@@ -49,7 +50,7 @@ type Step1ClientProps = {
   onChangeClient?: () => void
   // Edit mode: header held elsewhere
   contactReadOnly?: boolean
-  // False inside a dialog, which has its own title
+  // False inside a dialog.
   heading?: boolean
   // Failed client lookup
   clientsFailure?: LookupFailure | null
@@ -240,7 +241,7 @@ export default function Step1Client({
                     </div>
                     {c.phone || c.email ? (
                       <div className="mt-0.5 text-xs text-dark-500">
-                        {[c.phone, c.email].filter(Boolean).join(" · ")}
+                        {[formatPhone(c.dialCode, c.phone), c.email].filter(Boolean).join(" · ")}
                       </div>
                     ) : (
                       <div className="mt-0.5 text-xs text-[#B45309]">

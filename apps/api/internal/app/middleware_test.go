@@ -30,9 +30,7 @@ func mkSvc(t *testing.T) *auth.Service {
 	return svc
 }
 
-// mkSvcWithRepo also returns the repo.
-// A test can then create the account its token names; the middleware reads
-// live account state per request.
+// mkSvcWithRepo also returns the users repo.
 func mkSvcWithRepo(t *testing.T) (*auth.Service, *users.Repo, context.Context) {
 	t.Helper()
 	ctx, tx := testutil.BeginTx(t)
@@ -166,7 +164,6 @@ func TestAuthMiddleware_HappyPath(t *testing.T) {
 }
 
 // Tokens track live account state.
-// A structurally valid token must not outlive the account state behind it.
 func TestAuthMiddleware_LiveAccountState(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -315,7 +312,7 @@ func TestAuthorizeBucket(t *testing.T) {
 		{"finance_input", http.MethodGet, "invoice-attachments", "invoices/7/1-a.pdf", http.StatusOK},
 		{"finance_input", http.MethodPut, "client-logos", "clients/7/1-logo.png", http.StatusForbidden},
 		{"operational_input", http.MethodPut, "po-docs", "po/7/1-po.pdf", http.StatusForbidden},
-		{"operational_input", http.MethodGet, "po-docs", "po/7/1-po.pdf", http.StatusOK},
+		{"operational_input", http.MethodGet, "po-docs", "po/7/1-po.pdf", http.StatusForbidden},
 		{"operational_input", http.MethodGet, "invoice-attachments", "invoices/7/1-a.pdf", http.StatusForbidden},
 		{"operational", http.MethodPut, "po-docs", "po/7/1-po.pdf", http.StatusOK},
 		{"operational", http.MethodGet, "client-logos", "clients/7/1-logo.png", http.StatusOK},
@@ -355,7 +352,6 @@ func TestSecurityHeaders(t *testing.T) {
 }
 
 // Budgets follow the request path.
-// Render routes get the long budget, everything else the default.
 func TestRequestTimeout_BudgetPerPath(t *testing.T) {
 	const short, long = 50 * time.Millisecond, time.Hour
 
@@ -391,10 +387,7 @@ func TestRequestTimeout_BudgetPerPath(t *testing.T) {
 	}
 }
 
-// Storage routes extend read deadline.
-// A slow asset upload must outlive the server ReadTimeout that guards every
-// other route. The handler context budget alone cannot do this: ReadTimeout
-// covers reading the body, so it fires first and severs the connection.
+// Storage routes extend the read deadline.
 func TestRequestTimeout_StorageRouteExtendsReadDeadline(t *testing.T) {
 	const readTimeout = 300 * time.Millisecond
 	const stall = 900 * time.Millisecond
@@ -417,8 +410,7 @@ func TestRequestTimeout_StorageRouteExtendsReadDeadline(t *testing.T) {
 					}
 					w.WriteHeader(http.StatusNoContent)
 				}))
-			// accessLogMiddleware wraps the writer, so the controller has to
-			// unwrap past it to reach the connection.
+			// The controller must unwrap the log writer.
 			srv := httptest.NewUnstartedServer(accessLogMiddleware(h))
 			srv.Config.ReadTimeout = readTimeout
 			srv.Start()
@@ -450,7 +442,6 @@ func TestRequestTimeout_StorageRouteExtendsReadDeadline(t *testing.T) {
 }
 
 // 401 details read as Indonesian.
-// Each one reaches the toast verbatim.
 func TestAuthMiddleware_UnauthorizedDetailIsIndonesian(t *testing.T) {
 	svc := mkSvc(t)
 	tests := []struct {
@@ -481,7 +472,6 @@ func TestAuthMiddleware_UnauthorizedDetailIsIndonesian(t *testing.T) {
 }
 
 // The editor stream has no deadline.
-// It is a long-lived response with its own clocks.
 func TestRequestTimeout_StreamHasNoDeadline(t *testing.T) {
 	var has bool
 	h := requestTimeout(time.Second, time.Second, time.Second)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

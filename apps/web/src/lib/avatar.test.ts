@@ -20,7 +20,7 @@ describe("logoBackground", () => {
 
 describe("hashCode", () => {
   it("is never negative, so the palette index is always valid", () => {
-    // A long string overflows the 32-bit accumulator into negatives.
+    // Long string overflows into negatives.
     expect(hashCode("z".repeat(1000))).toBeGreaterThanOrEqual(0)
     expect(hashCode("")).toBe(0)
   })

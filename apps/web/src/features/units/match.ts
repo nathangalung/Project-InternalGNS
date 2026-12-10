@@ -1,9 +1,6 @@
 import type { UnitRow } from "@/types/api"
 
-// Unit text as stored.
-//
-// Upper case, one space between words and no trailing dot, as
-// fn_unit_text stores an alias, so "pcs." and "PCS" are one text.
+// Normalised like fn_unit_text stores aliases.
 export function normalizeUnitText(text: string): string {
   return text.toUpperCase().replace(/\s+/g, " ").trim().replace(/\.+$/, "").trim()
 }
@@ -11,10 +8,7 @@ export function normalizeUnitText(text: string): string {
 // Units by code and alias.
 export type UnitIndex = Map<string, UnitRow>
 
-// Index every code and alias.
-//
-// The database keeps an alias from ever equalling a code; a code still
-// wins here so a stale list cannot shadow one.
+// Codes win over aliases on clash.
 export function unitIndex(units: readonly UnitRow[] | undefined): UnitIndex {
   const index: UnitIndex = new Map()
   for (const u of units ?? []) {
@@ -29,14 +23,12 @@ export function resolveUnit(index: UnitIndex, text: string): UnitRow | undefined
   return index.get(normalizeUnitText(text))
 }
 
-// Printed code for a text.
-// An unknown text stays as typed, upper-cased, for the user to fix.
+// Unknown text stays upper-cased for fixing.
 export function unitCode(index: UnitIndex, text: string): string {
   return resolveUnit(index, text)?.code ?? text.trim().toUpperCase()
 }
 
-// Alias a query hit.
-// Only when neither the code nor the name already shows the match.
+// Alias hit, only when otherwise unseen.
 function aliasHit(unit: UnitRow, q: string): string | undefined {
   if (unit.code.toUpperCase().includes(q) || (unit.name ?? "").toUpperCase().includes(q)) {
     return undefined
@@ -56,12 +48,7 @@ function exact(unit: UnitRow, q: string): boolean {
   return unit.code.toUpperCase() === q || unit.aliases.includes(q)
 }
 
-// Units matching a typed query.
-//
-// Code, name or alias, case-insensitive, first five, the unit the query
-// names exactly first. A blank query matches none: the picker only opens
-// once something is typed.
-// A retired unit is never offered.
+// Exact first, blank matches none, no retired.
 export function matchUnits(units: readonly UnitRow[], query: string, limit = 5): UnitRow[] {
   const q = normalizeUnitText(query)
   if (!q) return []
@@ -69,9 +56,7 @@ export function matchUnits(units: readonly UnitRow[], query: string, limit = 5):
   return [...hits.filter((u) => exact(u, q)), ...hits.filter((u) => !exact(u, q))].slice(0, limit)
 }
 
-// Codes a select offers.
-// Every current unit, plus the one a stored line already has, so a line
-// that keeps a retired unit still shows it.
+// Current units plus the line's retired one.
 export function unitChoices(units: readonly UnitRow[] | undefined, kept: string): string[] {
   return (units ?? []).filter((u) => u.isActive || u.code === kept).map((u) => u.code)
 }
@@ -81,8 +66,7 @@ export function unitLabel(unit: UnitRow): string {
   return unit.name ? `${unit.code} - ${unit.name}` : unit.code
 }
 
-// Picker row for a query.
-// A row found by its alias names that alias, so the pick is clear.
+// Names the alias a row matched.
 export function unitOption(unit: UnitRow, query: string): string {
   const q = normalizeUnitText(query)
   const alias = q ? aliasHit(unit, q) : undefined

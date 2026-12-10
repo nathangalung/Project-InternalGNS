@@ -1,11 +1,6 @@
 import type { FilterChip } from "@/components/shared/ActiveFilters"
 
-// Active filter chips.
-//
-// One chip for the search term, then one for each labelled filter that is
-// off its default, in the order of labels. Removing a filter chip resets
-// that field alone; patch is the list's patchFilters, so the reader keeps
-// their page.
+// Chips off default, removal keeps the page.
 export function filterChips<F extends object>(
   search: { term: string; clear: () => void },
   filters: F,

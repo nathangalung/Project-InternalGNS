@@ -7,14 +7,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TxBeginner opens a transaction.
-// Satisfied by *pgxpool.Pool and by pgx.Tx (nested savepoint).
+// TxBeginner is a pool or a pgx.Tx.
 type TxBeginner interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
-// WithTx runs fn transactionally.
-// fn's own error is returned unwrapped so callers can match sentinels.
+// WithTx runs fn, returning fn's error unwrapped.
 func WithTx(ctx context.Context, b TxBeginner, fn func(pgx.Tx) error) error {
 	tx, err := b.Begin(ctx)
 	if err != nil {

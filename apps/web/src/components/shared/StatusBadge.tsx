@@ -8,8 +8,7 @@ interface StatusBadgeProps {
 }
 
 export default function StatusBadge({ bg, color, minWidth, children }: StatusBadgeProps) {
-  // bg/color are status-driven (semantic), so they stay inline; the shape is
-  // migrated to utilities.
+  // Status colours stay inline, runtime values.
   const style: CSSProperties = { background: bg, color, minWidth: minWidth ?? 90 }
   return (
     <span

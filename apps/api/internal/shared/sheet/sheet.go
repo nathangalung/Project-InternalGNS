@@ -1,5 +1,4 @@
-// Package sheet writes single-sheet XLSX.
-// The sheet is built from headers and string rows.
+// Package sheet writes single-sheet XLSX files.
 package sheet
 
 import (
@@ -11,11 +10,7 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-// Write builds the XLSX bytes.
-// A bold header row comes first, then one row per record. The money
-// columns, by zero-based index, are written as numbers with a thousands
-// format so Excel can sum and sort them; every other cell stays text.
-// Every cell is centred vertically, so a tall row keeps its cells level.
+// Write builds XLSX, money columns numeric.
 func Write(sheetName string, headers []string, rows [][]string, money ...int) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := write(&buf, sheetName, headers, rows, money...); err != nil {

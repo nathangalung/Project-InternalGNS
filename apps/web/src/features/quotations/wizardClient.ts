@@ -6,11 +6,7 @@ import type { Client } from "./Step1Client"
 
 export type PickClient = Client & { contactId?: number }
 
-// Selected client, listed or fetched.
-//
-// The picker holds only the first page or a search result, so a client made
-// inside the wizard, or one scrolled out by a new search, is in neither. Its
-// own row then fills in, so the reference number and Step 4 card survive.
+// Fetched when outside the picker page.
 export function resolveClient(
   listed: PickClient[],
   selectedId: string,
@@ -33,9 +29,7 @@ export function visibleClients(
   return [selected, ...top.slice(0, limit - 1)]
 }
 
-// Client with the picked contact.
-// The picker row carries the client's first contact; the summary must show
-// the one the quotation will name, or none.
+// Show the quotation's contact, not first.
 export function withContact(client: PickClient, contact: ContactChannels | undefined): PickClient {
   return {
     ...client,
@@ -45,10 +39,7 @@ export function withContact(client: PickClient, contact: ContactChannels | undef
   }
 }
 
-// Contact the wizard selects.
-// A pick still listed stays, so a list refresh never undoes the user's
-// choice; otherwise the client's own contact, then the first listed. Before
-// the list loads only the client's contact is known.
+// A still listed pick survives refreshes.
 export function defaultContact(
   contacts: { id: number }[],
   current: number | undefined,
@@ -63,9 +54,7 @@ export function defaultContact(
 // Clients per picker page.
 export const PICKER_PAGE_SIZE = 10
 
-// One picker page.
-// The page is clamped into range; from and to are the 1-based rows shown,
-// both 0 when there are none.
+// Rows are 1-based, 0 when empty.
 export function pickerWindow(total: number, page: number, size = PICKER_PAGE_SIZE) {
   const pages = pageCount(total, size)
   const current = clampPage(page, pages)
@@ -87,15 +76,11 @@ export type ClientChange = {
   contactId: number | undefined
   contacts: { id: number; email?: string; phone?: string }[]
   contactsPending: boolean
-  // A PO may keep its client and take another narahubung
+  // A PO may keep its client.
   allowSame: boolean
 }
 
-// When Ganti Klien may save.
-//
-// Another client, or on a PO another narahubung of the same one. A client
-// with contacts needs one picked that has an email or a phone; one with
-// none moves without. Nothing saves while the contacts load.
+// Nothing saves while contacts load.
 export function clientChangeReady(c: ClientChange): boolean {
   if (c.clientId === undefined || c.contactsPending) return false
   const same = c.clientId === c.from.clientId

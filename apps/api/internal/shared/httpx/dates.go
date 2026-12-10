@@ -5,9 +5,7 @@ import (
 	"time"
 )
 
-// ParseDateParam parses query dates.
-// It accepts YYYY-MM-DD or RFC3339 and returns nil when blank or
-// unparseable.
+// ParseDateParam parses YYYY-MM-DD or RFC3339, else nil.
 func ParseDateParam(s string) *time.Time {
 	s = strings.TrimSpace(s)
 	if s == "" {

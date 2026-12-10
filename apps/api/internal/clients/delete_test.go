@@ -18,8 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// txClient inserts a transient client.
-// One active contact hangs off it; the whole tree rolls back with tx.
+// txClient inserts a client inside tx.
 func txClient(t *testing.T, ctx context.Context, tx pgx.Tx, active bool) (id, contactID int64, name string) {
 	t.Helper()
 	name = fmt.Sprintf("PT Salah Input %d", time.Now().UnixNano())
@@ -66,9 +65,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// Unused clients go for good.
-// Active or not, its contacts go with it and the delete is logged with
-// the name, since the row is gone afterwards.
+// Unused client and contacts deleted, logged.
 func TestHandler_Delete_Unused(t *testing.T) {
 	for _, active := range []bool{true, false} {
 		t.Run(fmt.Sprintf("active=%v", active), func(t *testing.T) {
@@ -100,8 +97,7 @@ func TestHandler_Delete_Unused(t *testing.T) {
 	}
 }
 
-// A used client is refused.
-// The 409 is tagged and says where the client is used; the row stays.
+// Used client refused with a tagged 409.
 func TestHandler_Delete_InUse(t *testing.T) {
 	cases := []struct {
 		name string
@@ -130,7 +126,7 @@ func TestHandler_Delete_InUse(t *testing.T) {
 				fmt.Sprintf("INV-HAPUS-%d", time.Now().UnixNano()), qid, id, seedUserID)
 			require.NoError(t, err)
 		}, "Klien ini sudah dipakai di 2 quotation, 1 PO dan 1 invoice. Nonaktifkan saja."},
-		// A contact picked by another client's document still counts.
+		// Contact on another client's document counts.
 		{"contact on another client's quotation", func(t *testing.T, ctx context.Context, tx pgx.Tx, _, contactID int64) {
 			txQuotation(t, ctx, tx, seedCompanyID, &contactID)
 		}, "Klien ini sudah dipakai di 1 quotation. Nonaktifkan saja."},
@@ -169,10 +165,7 @@ func TestHandler_Delete_BadTarget(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
 
-// A document saving now wins.
-// Its uncommitted insert holds a key lock on the client, so the delete is
-// refused at once with a retryable 409 instead of waiting into a deadlock;
-// once that save is gone the delete goes through.
+// Pending document save gives retryable 409.
 func TestHandler_Delete_RacesASave(t *testing.T) {
 	id := newClient(t)
 	srv := newSrv(t)
@@ -191,8 +184,7 @@ func TestHandler_Delete_RacesASave(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, res.StatusCode)
 }
 
-// Failing steps answer 500.
-// Begin, the two locks, the usage count and the two deletes.
+// Each failing delete step answers 500.
 func TestHandler_Delete_Faults(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	id, _, _ := txClient(t, ctx, tx, true)

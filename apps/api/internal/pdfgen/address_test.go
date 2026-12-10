@@ -6,9 +6,6 @@ import (
 )
 
 // Addresses read as one tidy line.
-// Typed line breaks, stray spaces and doubled commas become one ", ", a
-// glued postal code gets its space, and a list of house numbers keeps its
-// own commas.
 func TestNormalizeAddress(t *testing.T) {
 	cases := []struct{ name, in, want string }{
 		{"line breaks and stray spaces",
@@ -29,8 +26,6 @@ func TestNormalizeAddress(t *testing.T) {
 }
 
 // Addresses break between parts.
-// A part that fits a line never splits, an abbreviation such as Lt. or Kav.
-// stays with its number, and only the comma between parts is a break point.
 func TestLatexAddress(t *testing.T) {
 	got := LatexAddress("Gedung Wisma 46 Lt. 12,  Jl. Jend. Sudirman Kav. 1,\nJakarta Pusat 10220", 34)
 	want := "Gedung~Wisma~46~Lt.~12, Jl.~Jend.~Sudirman~Kav.~1, Jakarta~Pusat~10220"
@@ -50,13 +45,12 @@ func TestLatexAddress(t *testing.T) {
 }
 
 // A long delivery place wraps.
-// The terms block holds a full office address on clean lines.
 func TestLatexExports_LongDeliveryPlaceWraps(t *testing.T) {
 	data := quotationData(sampleItems(2))
 	data["DeliveryPlace"] = LatexAddress(partyAddress+", Gudang Belakang Blok C Nomor 12", PartyKeep)
 	log := compileLog(t, "quotation/Quotation.tex.tmpl", data)
 	if !producedOutput(log) {
-		t.Skip("xelatex produced no output")
+		t.Skip("lualatex produced no output")
 	}
 	if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 		t.Errorf("overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)

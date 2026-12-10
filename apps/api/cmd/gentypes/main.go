@@ -1,8 +1,4 @@
-// Gentypes writes web API types.
-//
-// It reads the allowlisted Go DTOs with coder/guts and writes
-// apps/web/src/types/generated.ts. Run it through `make gen-types` from the
-// repo root; CI regenerates and fails on any diff.
+// Gentypes writes the web API types.
 package main
 
 import (
@@ -65,7 +61,7 @@ func newPlan() (plan, error) {
 	seen := map[string]goKey{}
 	for i, pk := range allowlist {
 		path := module + "/" + pk.Path
-		// A unique prefix keeps guts keys apart; rename drops it.
+		// A unique prefix keeps guts keys apart.
 		p.prefix[path] = fmt.Sprintf("P%d_", i)
 		for _, e := range pk.Types {
 			k := goKey{path, e.Go}
@@ -92,7 +88,7 @@ func generate() (string, error) {
 	gp.IncludeCustomDeclaration(map[string]guts.TypeOverride{
 		// Stored JSONB without a server shape.
 		"encoding/json.RawMessage": config.OverrideLiteral(bindings.KeywordUnknown),
-		// Tri-state text: absent keeps, null or blank clears.
+		// Absent keeps, null or blank clears.
 		module + "/internal/shared/httpx.OptionalText": config.OverrideNullable(config.OverrideLiteral(bindings.KeywordString)),
 	})
 	for _, pk := range allowlist {
@@ -150,9 +146,7 @@ func generate() (string, error) {
 	return header + strings.TrimRight(body, "\n") + "\n", nil
 }
 
-// skipUnlisted drops non-DTO declarations.
-// Handlers, repos and filters never reach the web, and skipping them keeps
-// guts from parsing types it cannot express.
+// skipUnlisted drops declarations guts cannot express.
 func skipUnlisted(gp *guts.GoParser, pl plan) error {
 	for path, pkg := range gp.Pkgs {
 		if len(pkg.Errors) > 0 {
@@ -198,8 +192,7 @@ func optionalInputs(pl plan) guts.MutationFunc {
 	}
 }
 
-// omittable is null or unknown.
-// Both decode an absent key: a pointer to nil, raw JSON to empty.
+// omittable is true for null or unknown.
 func omittable(t bindings.ExpressionType) bool {
 	if k, ok := t.(*bindings.LiteralKeyword); ok {
 		return *k == bindings.KeywordUnknown
@@ -217,8 +210,6 @@ func omittable(t bindings.ExpressionType) bool {
 }
 
 // rename applies allowlisted TS names.
-// It rewrites declarations and references alike, and records any reference
-// to an API type the allowlist does not name.
 func rename(pl plan, errs *[]error) guts.MutationFunc {
 	return func(ts *guts.Typescript) {
 		ts.ForEach(func(key string, node bindings.Node) {

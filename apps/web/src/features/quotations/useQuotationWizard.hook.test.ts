@@ -164,6 +164,7 @@ describe("useQuotationWizard seed", () => {
         selectedClient: "3",
         selectedContactId: 8,
         discountPct: 5,
+        discountSteps: null,
         products: [],
         shippingAddress: "Jl. Pelabuhan No. 1, Jakarta Utara",
         shippingTime: "4",
@@ -172,10 +173,12 @@ describe("useQuotationWizard seed", () => {
         jatuhTempo: "30",
         clientRefNo: "RFQ-7",
         ppnEnabled: false,
+        shippingPpn: false,
       }),
     )
     expect(result.current).toMatchObject({
       ppnEnabled: false,
+      shippingPpn: false,
       selectedClient: "3",
       selectedContactId: 8,
       discountPct: 5,
@@ -195,6 +198,7 @@ describe("useQuotationWizard seed", () => {
       selectedClient: "3",
       selectedContactId: 8,
       discountPct: 5,
+      discountSteps: [{ kind: "nominal" as const, value: 25000 }],
       products: [],
       shippingAddress: "Jl. Pelabuhan No. 1, Jakarta Utara",
       shippingTime: "4",
@@ -203,13 +207,14 @@ describe("useQuotationWizard seed", () => {
       jatuhTempo: "30",
       clientRefNo: "RFQ-7",
       ppnEnabled: false,
+      shippingPpn: false,
     }
     act(() => result.current.saveProduct(FORM))
     act(() => result.current.setProdPage(2))
     act(() => result.current.setShippingTime("9"))
     act(() => result.current.setClientRefNo("RFQ-8"))
 
-    // Editing the header: only the lines and the client follow.
+    // Editing the header: only lines follow.
     act(() => result.current.syncFromServer(stored, false))
     expect(result.current).toMatchObject({
       products: [],
@@ -218,6 +223,7 @@ describe("useQuotationWizard seed", () => {
       clientRefNo: "RFQ-8",
       selectedClient: "3",
       ppnEnabled: true,
+      shippingPpn: true,
     })
 
     act(() => result.current.syncFromServer(stored, true))
@@ -225,7 +231,9 @@ describe("useQuotationWizard seed", () => {
       prodPage: 2,
       selectedClient: "3",
       discountPct: 5,
+      discountSteps: [{ kind: "nominal" as const, value: 25000 }],
       ppnEnabled: false,
+      shippingPpn: false,
       shippingAddress: "Jl. Pelabuhan No. 1, Jakarta Utara",
       shippingTime: "4",
       shippingCost: "75000",
@@ -241,6 +249,7 @@ describe("live contact", () => {
     selectedClient: "3",
     selectedContactId,
     discountPct: 0,
+    discountSteps: null,
     products: [],
     shippingAddress: "",
     shippingTime: "",
@@ -249,6 +258,7 @@ describe("live contact", () => {
     jatuhTempo: "",
     clientRefNo: "",
     ppnEnabled: true,
+    shippingPpn: true,
   })
 
   it("follows another editor's contact", () => {

@@ -40,8 +40,7 @@ class FileName:
     markers: list[str] = field(default_factory=list)
 
 
-# A request reference: Pelita V-/O- refs, IMC 8404 and NNN-E-MM-YY refs,
-# MBSS PR refs, Transcoal TCP refs, and similar coded tokens.
+# A request reference, such as Pelita refs.
 _REF = re.compile(
     r"(?<![\w-])(?:TCP[\s-]?\d{4}-\d{4,5}"
     r"|(?:[VO][-_]\d{2}|R?\d|PR\d{2})[A-Za-z0-9]*(?:[-_.][A-Za-z0-9]+){2,})(?![\w-])"

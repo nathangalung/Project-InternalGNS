@@ -47,9 +47,7 @@ func getJSON[T any](t *testing.T, srv *httptest.Server, path string) T {
 	return v
 }
 
-// Finance input bills and collects.
-// It reads the billed figures without harga beli, is offered Lunas only,
-// issues no Pengganti and is refused any other move.
+// Finance input bills and collects, Lunas only.
 func TestHandler_InvoiceByRole(t *testing.T) {
 	_, tx := testutil.BeginTx(t)
 	qid, _ := deliveredPOWithVessel(t, tx)
@@ -94,9 +92,7 @@ func TestHandler_InvoiceByRole(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, res.StatusCode, "only Lunas")
 }
 
-// Finance input may collect.
-// A sent invoice offers finance input Lunas alone, never Batalkan, while
-// the finance head keeps both.
+// Finance input gets Lunas, never Batalkan.
 func TestHandler_SentInvoiceMovesByRole(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)

@@ -12,8 +12,7 @@ import (
 	"text/template"
 )
 
-// compileLog returns the xelatex log.
-// It renders the template first.
+// compileLog returns the lualatex log.
 func compileLog(t *testing.T, name string, data any) string {
 	t.Helper()
 	log, _ := compileDir(t, name, data)
@@ -21,11 +20,10 @@ func compileLog(t *testing.T, name string, data any) string {
 }
 
 // compileDir also returns the directory.
-// xelatex writes doc.pdf there.
 func compileDir(t *testing.T, name string, data any) (string, string) {
 	t.Helper()
-	if _, err := exec.LookPath("xelatex"); err != nil {
-		t.Skip("xelatex unavailable")
+	if _, err := exec.LookPath("lualatex"); err != nil {
+		t.Skip("lualatex unavailable")
 	}
 	root := "../../templates/documents"
 	path := filepath.Join(root, name)
@@ -46,16 +44,15 @@ func compileDir(t *testing.T, name string, data any) (string, string) {
 	if err := os.WriteFile(tex, buf.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Two passes resolve page refs, like production. Relative paths keep
-	// the "Output written on" log line free of t.TempDir's random suffix.
+	// Two passes resolve page refs.
 	for i := 0; i < 2; i++ {
-		cmd := exec.Command("xelatex", "-interaction=nonstopmode", "doc.tex")
+		cmd := exec.Command("lualatex", "-interaction=nonstopmode", "doc.tex")
 		cmd.Dir = dir
 		_ = cmd.Run()
 	}
 	logBytes, _ := os.ReadFile(filepath.Join(dir, "doc.log"))
 	log := string(logBytes)
-	// Fail on genuine LaTeX errors, not environment flakes.
+	// Fail on real LaTeX errors.
 	for _, ln := range strings.Split(log, "\n") {
 		if strings.HasPrefix(ln, "! ") {
 			t.Fatalf("%s latex error: %s", name, ln)
@@ -77,7 +74,7 @@ func badBoxes(log string) (over, under, warn int) {
 			over++
 		case strings.HasPrefix(ln, "Underfull \\hbox"), strings.HasPrefix(ln, "Underfull \\vbox"):
 			under++
-		// Any warning, font substitutions included, as the download tests read.
+		// Any warning, font substitutions included.
 		case strings.Contains(ln, "Warning"):
 			warn++
 		}
@@ -85,12 +82,12 @@ func badBoxes(log string) (over, under, warn int) {
 	return
 }
 
-var pagesRe = regexp.MustCompile(`\((\d+) pages?\)`)
+// LuaTeX adds the byte count.
+var pagesRe = regexp.MustCompile(`\((\d+) pages?[,)]`)
 
 // Read the emitted page count.
 func pageCount(log string) int {
-	// TeX hard-wraps log lines at max_print_line without a space, so
-	// rejoin them with nothing; a space would split "(N pages)".
+	// TeX hard-wraps log lines without spaces.
 	flat := strings.ReplaceAll(log, "\n", "")
 	m := pagesRe.FindStringSubmatch(flat)
 	if m == nil {
@@ -107,6 +104,7 @@ func TestPageCount(t *testing.T) {
 		want      int
 	}{
 		{"one line", "Output written on doc.pdf (5 pages).\n", 5},
+		{"lualatex bytes", "Output written on doc.pdf (2 pages, 51234 bytes).\n", 2},
 		{"single page", "Output written on doc.pdf (1 page).\n", 1},
 		{"wrap after paren", "Output written on /tmp/x/001/doc.pdf (\n5 pages).\n", 5},
 		{"wrap inside number", "Output written on /tmp/x/doc.pdf (1\n2 pages).\n", 12},
@@ -122,9 +120,7 @@ func TestPageCount(t *testing.T) {
 	}
 }
 
-// Two sample lines.
-// The first carries IMPA codes as the templates print them, the second
-// none.
+// sampleItems repeats two lines, one with IMPA.
 func sampleItems(n int) []map[string]any {
 	base := []map[string]any{
 		{"Qty": "5", "Unit": "PCS", "RequestCode": "370021", "Request": "Marine radio handheld VHF intrinsically safe", "HasOffer": true, "Offer": "370022~- Entel HT840 VHF portable, USTC certified", "UnitPrice": "Rp9.040.000", "Amount": "Rp45.200.000", "Name": "370022~- Marine Radio Handheld", "Description": "Entel HT840 VHF portable", "Note": "MV Global Star, Tanjung Priok"},
@@ -143,16 +139,12 @@ func sampleItems(n int) []map[string]any {
 }
 
 // Realistic long party fields.
-// A long legal name with its branch and a full Jakarta office address must
-// wrap inside the party block, so every fixture carries the ones it prints.
 const (
 	partyName    = "PT. Pelayaran Samudera Nusantara Internasional Logistik Indonesia Cabang Tanjung Priok Tbk"
 	partyAddress = "Gedung Wisma 46 Kota BNI Lt. 12, Jl. Jend. Sudirman Kav. 1, Karet Tengsin, Tanah Abang, Jakarta Pusat 10220"
 )
 
-// widestMoney sets the money cells.
-// Prices and amounts are whole rupiah, so the widest a line prints is a
-// nine digit unit price and a ten digit amount, which the columns hold.
+// widestMoney fills the widest whole rupiah figures.
 func widestMoney(items []map[string]any) []map[string]any {
 	out := make([]map[string]any, 0, len(items))
 	for _, it := range items {
@@ -166,13 +158,18 @@ func widestMoney(items []map[string]any) []map[string]any {
 	return out
 }
 
+// threeSteps: 5%, nominal, 2,5%.
+func threeSteps(first string) []DiscountRow {
+	return []DiscountRow{{Pct: "5", Amount: first}, {Amount: "Rp1.000.000"}, {Pct: "2,5", Amount: "Rp1.048.500"}}
+}
+
 func quotationData(items []map[string]any) map[string]any {
 	rows := widestMoney(items)
 	return map[string]any{
 		"CompanyName": partyName, "AttnName": "Bapak Riza Chair",
 		"AttnEmail": "riza.chair@example.com", "AttnPhone": "0811-000-000",
 		"QuotationNo": "Q-26400393/GNS/IV/2026", "ClientRefNo": "V-26-2401-035-D", "DateLine": "Jakarta, 30 April 2026",
-		"Items": rows, "Total": "Rp45.200.000", "HasDiscount": true, "DiscountPct": "5", "TotalDiscount": "Rp2.260.000",
+		"Items": rows, "Total": "Rp45.200.000", "Discounts": threeSteps("Rp2.260.000"),
 		"Subtotal": "Rp42.940.000", "WithPPN": true, "DPP": "Rp39.361.667", "PPN": "Rp4.723.400", "GrandTotal": "Rp47.663.400",
 		"DeliveryPlace": "Jakarta Selatan", "DeliveryTime": "5 hari kerja", "Payment": "30 hari", "Validity": "14 hari", "SignerName": "Director",
 	}
@@ -184,7 +181,7 @@ func invoiceData(items []map[string]any) map[string]any {
 		"CompanyName": partyName, "CompanyNPWP": "01.234.567.8-901.000",
 		"CompanyAddress": partyAddress, "InvoiceNo": "INV-26400393/GNS/IV/2026",
 		"PONo": "PO-778/2026", "PODate": "20 April 2026", "InvoiceDate": "30 April 2026", "DueDate": "30 May 2026",
-		"Items": rows, "Total": "Rp48.200.000", "HasDiscount": true, "Diskon": "Rp2.410.000", "DiscountPct": "5", "Subtotal": "Rp45.790.000", "WithPPN": true,
+		"Items": rows, "Total": "Rp48.200.000", "Discounts": threeSteps("Rp2.410.000"), "Subtotal": "Rp45.790.000", "WithPPN": true,
 		"DPPNilaiLain": "Rp41.974.167", "PPN": "Rp5.036.900", "GrandTotal": "Rp50.826.900", "PaymentTerms": "Payment in Advance (Before Delivery)",
 		"BankName": "Bank Mandiri", "BankAccountNo": "123-00-4567890", "BankAccountName": "PT Global Niaga Sakti", "DateLine": "Jakarta, 30 April 2026", "SignerName": "Director",
 	}
@@ -199,8 +196,7 @@ func deliveryNoteData(items []map[string]any) map[string]any {
 	}
 }
 
-// Exports compile without warnings.
-// That includes bad boxes.
+// Exports compile without warnings or bad boxes.
 func TestLatexExports_Clean(t *testing.T) {
 	items := sampleItems(2)
 	docs := []struct {
@@ -215,7 +211,7 @@ func TestLatexExports_Clean(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			log := compileLog(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			over, under, warn := badBoxes(log)
 			if over != 0 || under != 0 || warn != 0 {
@@ -225,8 +221,7 @@ func TestLatexExports_Clean(t *testing.T) {
 	}
 }
 
-// Long tables paginate cleanly.
-// No page may carry a bad box.
+// Long tables paginate without bad boxes.
 func TestLatexExports_MultiPage(t *testing.T) {
 	items := sampleItems(60)
 	docs := []struct {
@@ -241,12 +236,12 @@ func TestLatexExports_MultiPage(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			log := compileLog(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			over, _, warn := badBoxes(log)
 			pages := pageCount(log)
 			if pages == 0 {
-				t.Fatalf("%s: no page count in xelatex log", d.name)
+				t.Fatalf("%s: no page count in lualatex log", d.name)
 			}
 			if pages < 2 {
 				t.Errorf("%s: expected multi-page split, got %d page(s)", d.name, pages)

@@ -6,7 +6,7 @@ export async function login(email: string, password: string): Promise<LoginRespo
     path: "/auth/login",
     method: "POST",
     body: { email, password } satisfies LoginInput,
-    // A 401 here means wrong credentials, not an expired session
+    // 401 means wrong credentials, not expiry
     authed: false,
   })
 }
@@ -15,9 +15,7 @@ export async function me(): Promise<MeUser> {
   return apiRequest<MeUser>({ path: "/auth/me" })
 }
 
-// Self-service password change.
-//
-// Any role; a 204 ends every session.
+// Any role, 204 ends every session.
 export async function changeOwnPassword(input: ChangeOwnPasswordInput): Promise<void> {
   await apiRequest<void>({
     path: "/auth/me/password",

@@ -7,8 +7,10 @@ import type {
   InvoiceTransition,
 } from "@/types/api"
 import {
+  COMPANY_RECIPIENT,
   cancelReason,
   clientInfoOf,
+  coretaxNotes,
   datesLocked,
   datesPatch,
   datesProblem,
@@ -16,6 +18,9 @@ import {
   historyItems,
   invoiceActions,
   invoiceDisplayStatus,
+  paidDateProblem,
+  recipientChoice,
+  recipientInput,
   toApiDate,
   toInputDate,
 } from "./helpers"
@@ -157,27 +162,38 @@ describe("clientInfoOf", () => {
     const inv = {
       contactName: "Budi",
       contactPhone: "0812",
+      contactEmail: "budi@klien.co.id",
       companyEmail: "ops@klien.co.id",
       companyTkuId: "0012345678901234000000",
       companyNpwp: "0012345678901234",
       companyAddress: "Jl. Pelabuhan 1",
+      companyCountryCode: "IDN",
+      clientRefNo: "PO-KLIEN-7",
     } as InvoiceDetail
     expect(clientInfoOf(inv)).toEqual({
       narahubung: "Budi",
       phone: "0812",
-      email: "ops@klien.co.id",
+      email: "budi@klien.co.id",
       nomorTKU: "0012345678901234000000",
       npwp: "0012345678901234",
       lokasi: "Jl. Pelabuhan 1",
+      referenceNumber: "PO-KLIEN-7",
+      country: "IDN",
     })
   })
 
-  it("prefers the contact email", () => {
-    const inv = {
-      contactEmail: "budi@klien.co.id",
+  it("names the company when it is billed", () => {
+    const info = clientInfoOf({
+      billToCompany: true,
+      contactEmail: "ops@klien.co.id",
       companyEmail: "ops@klien.co.id",
-    } as InvoiceDetail
-    expect(clientInfoOf(inv).email).toBe("budi@klien.co.id")
+    } as InvoiceDetail)
+    expect([info.narahubung, info.email]).toEqual([COMPANY_RECIPIENT, "ops@klien.co.id"])
+  })
+
+  it("never borrows the company email without a recipient", () => {
+    const info = clientInfoOf({ companyEmail: "ops@klien.co.id" } as InvoiceDetail)
+    expect([info.narahubung, info.email]).toEqual([undefined, undefined])
   })
 })
 
@@ -194,6 +210,18 @@ describe("historyItems", () => {
       ["Dibuat sebagai Draf", false],
       ["Draf → Dikirim", false],
       ["Dikirim → Dibayar", true],
+    ])
+  })
+
+  it("shows a note that keeps the status as itself", () => {
+    const [, changed] = historyItems({
+      createdAt: "2026-09-01T02:00:00Z",
+      history: [event(1, "paid", "paid", { note: "Penerima dikosongkan" })],
+    })
+    expect([changed.action, changed.note, changed.hasProof]).toEqual([
+      "Penerima dikosongkan",
+      undefined,
+      false,
     ])
   })
 
@@ -241,5 +269,54 @@ describe("history without events", () => {
       history: [event(1, "void" as InvoiceBackendStatus, "archived" as InvoiceBackendStatus)],
     })
     expect(items[1].action).toBe("void → archived")
+  })
+})
+
+describe("coretaxNotes", () => {
+  it("says nothing before an export", () => {
+    expect(coretaxNotes({})).toEqual([])
+  })
+
+  it("names the export day and a filed predecessor", () => {
+    expect(
+      coretaxNotes({
+        coretaxExportedAt: "2026-11-02T03:00:00Z",
+        replacesCoretaxExportedAt: "2026-10-01T03:00:00Z",
+        replacesInvoiceNo: "INV-00071/GNS/X/2026",
+      }),
+    ).toEqual([
+      "Sudah diekspor ke Coretax pada 02 Nov 2026.",
+      "Faktur INV-00071/GNS/X/2026 sudah diekspor ke Coretax, jadi buat faktur pengganti di Coretax dari faktur tersebut.",
+    ])
+    expect(coretaxNotes({ replacesCoretaxExportedAt: "2026-10-01T03:00:00Z" })).toEqual([
+      "Faktur invoice sebelumnya sudah diekspor ke Coretax, jadi buat faktur pengganti di Coretax dari faktur tersebut.",
+    ])
+  })
+})
+
+describe("paidDateProblem", () => {
+  it.each<[string, string, string | null]>([
+    ["", "2026-12-01", "Tanggal pembayaran wajib diisi."],
+    ["2026-12-09", "2026-12-01", "Tanggal pembayaran tidak boleh setelah hari ini."],
+    ["2026-11-30", "2026-12-01", "Tanggal pembayaran tidak boleh sebelum tanggal invoice."],
+    ["2026-12-01", "2026-12-01", null],
+    ["2026-12-08", "", null],
+  ])("%s after %s", (day, invoiceDate, want) => {
+    expect(paidDateProblem(day, invoiceDate, "2026-12-08")).toBe(want)
+  })
+})
+
+describe("recipient choice", () => {
+  it.each<[Partial<InvoiceDetail>, ReturnType<typeof recipientChoice>]>([
+    [{ billToCompany: true }, "company"],
+    [{ billToCompany: false, contactId: 7 }, 7],
+    [{ billToCompany: false }, undefined],
+  ])("reads %o", (inv, want) => {
+    expect(recipientChoice(inv as InvoiceDetail)).toBe(want)
+  })
+
+  it("sends the company or the contact, never both", () => {
+    expect(recipientInput("company")).toEqual({ billToCompany: true })
+    expect(recipientInput(7)).toEqual({ contactId: 7, billToCompany: false })
   })
 })

@@ -36,16 +36,10 @@ import {
 } from "./PurchaseOrderDetail/helpers"
 import type { PoRow } from "./types"
 
-// History key under purchaseOrders.all.
-//
-// One invalidation of the prefix reaches it.
+// Under purchaseOrders.all for one invalidation.
 const historyKey = (id: number) => [...queryKeys.purchaseOrders.all, "history", id] as const
 
-// Toast; reload a stale PO.
-//
-// A version race and a lock both mean the stored PO moved on, so the page
-// reloads it; a lock also changes what the page offers, such as the edit
-// button.
+// Toast, and reload a moved-on PO.
 function reportPoError(qc: QueryClient, err: unknown, fallback: string) {
   if (isVersionConflict(err) || isPoLockRefusal(err)) {
     qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })
@@ -58,13 +52,6 @@ export function usePurchaseOrders(params: poApi.ListParams = {}) {
     queryKey: queryKeys.purchaseOrders.list(params),
     queryFn: () => poApi.list(params),
     placeholderData: keepPreviousData,
-  })
-}
-
-export function usePurchaseOrder(id: number | undefined) {
-  return useQuery({
-    queryKey: id ? queryKeys.purchaseOrders.detail(id) : queryKeys.purchaseOrders.all,
-    queryFn: id !== undefined && id > 0 ? () => poApi.get(id) : skipToken,
   })
 }
 
@@ -96,10 +83,7 @@ export function usePurchaseOrderByQuotation(quotationId: number | undefined) {
   })
 }
 
-// Proxy path of the PO file.
-//
-// Keyed by the stored object, so a replaced file asks again. The preview
-// shows a failure itself, never on the route error boundary.
+// Keyed by object, so replacements refetch.
 export function usePoFileUrl(id: number | undefined, objectKey: string | undefined) {
   return useQuery({
     queryKey: id
@@ -117,10 +101,7 @@ export function usePoHistory(id: number | undefined) {
   })
 }
 
-// User names for the timeline.
-//
-// One lookup per distinct actor, usually one or two. Only superadmin may
-// read users; everyone else sees the id.
+// Only superadmin may read user names.
 export function useActorNames(ids: number[], enabled: boolean): Map<number, string> {
   return useQueries({
     queries: [...new Set(ids)].map((id) => ({
@@ -132,9 +113,7 @@ export function useActorNames(ids: number[], enabled: boolean): Map<number, stri
   })
 }
 
-// Filed invoice freezes number, date.
-//
-// Only roles that may read invoices ask; the rest rely on the server 409.
+// Filed invoice freezes number and date.
 export function useInvoiceFiled(quotationId: number | undefined, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.invoices.byQuotation(quotationId ?? 0),
@@ -143,13 +122,11 @@ export function useInvoiceFiled(quotationId: number | undefined, enabled: boolea
         ? () => invoicesApi.getByQuotation(quotationId)
         : skipToken,
     select: (inv) => isInvoiceFiled(inv?.status),
-    throwOnError: false, // Hint only; the server enforces the lock
+    throwOnError: false, // Hint only, the server enforces the lock
   })
 }
 
-// Completeness 422: modal, not toast.
-//
-// Total Pembelian on the client and vendor pages leaves out a cancelled PO.
+// Completeness 422 opens a modal, not toast.
 export function useChangePoStatus() {
   const qc = useQueryClient()
   return useMutation({
@@ -170,9 +147,6 @@ export function useChangePoStatus() {
 }
 
 // Stale version refetches the PO.
-//
-// The invoice shows No. PO and Tanggal PO, so it refreshes too. A 422 names
-// a field the upload modal shows, so only the rest is toasted.
 export function useUpdatePoDetails() {
   const qc = useQueryClient()
   return useMutation({
@@ -228,11 +202,7 @@ export function useUploadPoFile() {
   })
 }
 
-// Ganti Klien on a PO.
-//
-// The dialog shows every refusal, so nothing is toasted. A stale version or
-// a lock reloads the PO, so a retry sends the newer version. Total
-// Pembelian moves between the two clients.
+// Ganti Klien, the dialog shows refusals.
 export function useChangePoClient() {
   const qc = useQueryClient()
   return useMutation({
@@ -257,11 +227,7 @@ export function useChangePoClient() {
   })
 }
 
-// Surat Jalan download.
-//
-// The first download issues the number and dates the note. The number is
-// asked for before the save dialog opens, so even that file is named after
-// it, and the PO reloads after every download, failed ones included.
+// Number is issued before the save dialog.
 export function useDeliveryNoteDownload() {
   const qc = useQueryClient()
   return async (po: { id: number; deliveryNoteNumber?: string }) => {
@@ -275,10 +241,7 @@ export function useDeliveryNoteDownload() {
   }
 }
 
-// Surat Jalan row notes.
-//
-// The dialog shows every refusal, so nothing is toasted. A stale version
-// or a lock reloads the PO, so a retry sends the newer version.
+// Surat Jalan row notes, dialog shows refusals.
 export function useSaveDeliveryNote() {
   const qc = useQueryClient()
   return useMutation({
@@ -291,7 +254,7 @@ export function useSaveDeliveryNote() {
       notes: PoDeliveryNoteLineInput[]
       rowVersion: number
     }) => poApi.updateDeliveryNote(id, { notes }, rowVersion),
-    // The page reads the PO by its quotation, under the same prefix.
+    // Page reads the PO by quotation.
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })
     },
@@ -303,8 +266,7 @@ export function useSaveDeliveryNote() {
   })
 }
 
-// Line edits move Total Pembelian, and a picked vendor may gain a product
-// link, so the client, vendor and product pages refresh too.
+// Line edits also touch client, vendor, product.
 export function useUpdatePoItems() {
   const qc = useQueryClient()
   return useMutation({
@@ -330,22 +292,10 @@ export function useUpdatePoItems() {
   })
 }
 
-// Outcome of an upload save.
-//
-// Saved closes the modal; errors are the details refusal it shows inline.
+// Saved closes, else the details refusal.
 export type PoSaveResult = { saved: boolean; errors: PoDetailsErrors | null }
 
-// Upload modal: locks and save.
-//
-// Attaching a file bumps row_version, so the details write goes first while
-// the version the user loaded is still current. Both hooks toast the errors
-// the modal cannot show; save says whether to close the modal and returns
-// the details refusal for its fields.
-//
-// Number and date lock on a filed invoice. Roles that cannot read invoices
-// learn it from a refused save, which then locks the fields for that PO.
-// While the invoice is still loading the fields stay locked, so they never
-// open and then snap shut.
+// Details write first, attaching bumps row_version.
 export function usePoUpload(row: PoRow | undefined) {
   const { data: me } = useMe()
   const uploadFile = useUploadPoFile()
@@ -355,7 +305,11 @@ export function usePoUpload(row: PoRow | undefined) {
     row?.quotationId,
     row?.status === "DELIVERED" && roleCanAccess(me?.role, "invoices"),
   )
-  const detailsLocked = filed.data === true || (row !== undefined && refusedId === row.id)
+  // A cancelled PO keeps its number.
+  const detailsLocked =
+    row?.status === "CANCELLED" ||
+    filed.data === true ||
+    (row !== undefined && refusedId === row.id)
 
   async function save(
     file: File | null,

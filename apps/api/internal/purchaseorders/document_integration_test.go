@@ -15,8 +15,6 @@ import (
 )
 
 // Presign, attach, then download.
-// The key the upload route issues is the one PATCH /file accepts, and
-// the download hands back the original name.
 func TestHandler_DocumentRoundTrip(t *testing.T) {
 	_, tx, srv := txServer(t)
 	_, poID := acceptedQuotationWithPO(t, tx)

@@ -3,20 +3,25 @@ import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
 import { useReviseQuotation } from "@/features/quotations/hooks"
 import { useTrailState } from "@/hooks/useNavTrail"
+import { isVersionConflict } from "@/lib/errors"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 
 type ReviseModalProps = {
   quotationId: number
   version: number
+  // Version the user is looking at
+  rowVersion: number
   onClose: () => void
 }
 
-// Buat Revisi confirmation.
-//
-// The server clones the quotation as a new draft and freezes the original,
-// so on success the user lands in the new draft's editor.
-export default function ReviseModal({ quotationId, version, onClose }: ReviseModalProps) {
+// Success lands in the new draft.
+export default function ReviseModal({
+  quotationId,
+  version,
+  rowVersion,
+  onClose,
+}: ReviseModalProps) {
   const navigate = useNavigate()
   const trail = useTrailState()
   const noteId = useId()
@@ -26,12 +31,15 @@ export default function ReviseModal({ quotationId, version, onClose }: ReviseMod
   function submit() {
     if (revise.isPending) return
     revise.mutate(
-      { id: quotationId, note: note.trim() || undefined },
+      { id: quotationId, rowVersion, note: note.trim() || undefined },
       {
         onSuccess: ({ id }) => {
           toast.success(`Draf revisi versi ${version + 1} dibuat.`)
           onClose()
           void navigate({ to: "/quotations/$id/edit", params: { id: String(id) }, state: trail })
+        },
+        onError: (err) => {
+          if (isVersionConflict(err)) onClose()
         },
       },
     )

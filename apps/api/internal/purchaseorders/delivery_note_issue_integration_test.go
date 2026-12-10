@@ -42,10 +42,7 @@ func dnSeq(t *testing.T, dn string) int {
 	return seq
 }
 
-// The number follows the downloads.
-// Moving to Dalam Progres issues nothing; the first download does, so a
-// PO that started work earlier but is downloaded later gets the later
-// number. Every later download keeps it.
+// The first download issues the number.
 func TestDeliveryNote_IssuedInDownloadOrder(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
@@ -107,9 +104,7 @@ func TestDeliveryNote_IssueRefusedBeforeWork(t *testing.T) {
 	assert.True(t, errors.Is(err, purchaseorders.ErrLocked), err)
 }
 
-// A download issues the number.
-// The number is issued before the PDF is rendered, so it stands even when
-// rendering fails, and the next download prints it.
+// The number stands even if rendering fails.
 func TestDeliveryNote_DownloadIssuesNumber(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
@@ -126,9 +121,7 @@ func TestDeliveryNote_DownloadIssuesNumber(t *testing.T) {
 	require.NotNil(t, po.DeliveryNoteNumber, "the download issued the number")
 }
 
-// Delivered without a download.
-// Dikirim issues the number when no one downloaded the note, since the
-// invoice it files carries that number.
+// DELIVERED issues the number when never downloaded.
 func TestDeliveryNote_DeliveredIssuesWhenNeverDownloaded(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
@@ -144,8 +137,6 @@ func TestDeliveryNote_DeliveredIssuesWhenNeverDownloaded(t *testing.T) {
 }
 
 // The number before the first download.
-// The web asks for it before the save dialog opens, so even the first
-// file is named after the note; asking again returns the same number.
 func TestHandler_DeliveryNoteNumber(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))

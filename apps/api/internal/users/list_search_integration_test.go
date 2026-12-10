@@ -14,8 +14,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/users"
 )
 
-// Search matches text literally.
-// LIKE metacharacters in q are data, not wildcards.
+// Search treats LIKE metacharacters as literal text.
 func TestHandler_List_SearchIsLiteral(t *testing.T) {
 	testutil.RequireDB(t)
 	c := testutil.NewCleaner(t)
@@ -70,8 +69,7 @@ func TestHandler_List_NulSearchIsRefused(t *testing.T) {
 	assertUnprocessable(t, res, "")
 }
 
-// Status filter splits accounts.
-// An unparseable value is ignored, matching the other list screens.
+// Status filter ignores an unparseable value.
 func TestHandler_List_FiltersByActiveState(t *testing.T) {
 	testutil.RequireDB(t)
 	c := testutil.NewCleaner(t)

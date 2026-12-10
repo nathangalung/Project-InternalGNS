@@ -36,9 +36,6 @@ func npwpInvoice(ctx context.Context, t *testing.T, tx pgx.Tx, no string, quotat
 }
 
 // Paid invoices take a certain NPWP.
-// Only a paid invoice whose client is certainly its buyer is filled; an
-// open one, a renamed client, a client without a valid NPWP, a foreign one
-// and one whose NPWP changed keep none.
 func TestMigration00123_FillsPaidBuyerNPWP(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qid, _ := quotationWithLine(ctx, t, tx, "Migrasi 00123", true)

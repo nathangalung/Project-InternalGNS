@@ -35,7 +35,7 @@ from unit_map import canonical_unit
 from values import split_impa
 from vendors import Decisions, channel_details, display_name, load_decisions, split_cell
 
-# Invoices dated before this are Dibayar: a month before the rebuild.
+# Invoices dated before this are Dibayar.
 PAID_BEFORE = date(2026, 9, 5)
 WIB = timezone(timedelta(hours=7))
 DAY_START = time(9, 0)
@@ -43,13 +43,13 @@ DAY_START = time(9, 0)
 CENT = Decimal("0.01")
 ZERO = Decimal(0)
 HUNDRED = Decimal(100)
-# profit_pct is NUMERIC(19,4) since 00119: (sell - cost) / cost must stay below this.
+# profit_pct is NUMERIC(19,4) since 00119.
 PROFIT_PCT_MAX = Decimal("999999999999999.9999")
 # quotation_items.ship_destination is VARCHAR(255).
 SHIP_DESTINATION_MAX = 255
 # vendors.location is VARCHAR(255).
 VENDOR_LOCATION_MAX = 255
-# invoices.ppn_rate is fixed at 12 (DPP Nilai Lain 11/12).
+# PPN fixed at 12, DPP Nilai Lain.
 APP_PPN_RATE = Decimal("12.00")
 
 ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII")
@@ -172,12 +172,12 @@ def contact_key(name: str) -> str:
     return " ".join(w for w in words if w not in HONORIFICS)
 
 
-# validate.Email's pattern, so every seeded contact can be saved as is.
+# validate.Email's pattern, so contacts save.
 _ATEXT = r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]"
 EMAIL_RE = re.compile(
     rf"^{_ATEXT}+(\.{_ATEXT}+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{{2,}}$"
 )
-# The seller's own mailbox, typed where the client's belongs.
+# Seller's own mailbox, typed by mistake.
 OWN_DOMAIN = "@globalsakti.com"
 
 
@@ -334,7 +334,7 @@ class VendorLink:
     first_date: date
     last_date: date
     cost: Decimal = ZERO
-    # (date, quotation order, line) of every priced line.
+    # (date, quotation order, line) per priced line.
     priced: list[tuple[date, tuple[int, int], int, Decimal]] = field(default_factory=list)
 
 
@@ -744,8 +744,7 @@ class Builder:
                 else:
                     impa, source = code, "enrichment"
                     taken[code.upper()] = p["id"]
-            # The name gives up its own code; a marked one fills an empty
-            # code only when no other product holds it (fn_impa_split).
+            # Marked code fills empty code if free.
             name, code = split_impa(p["name"], impa, move=not impa)
             if code and not impa:
                 owner = taken.get(code)
@@ -896,7 +895,7 @@ class Builder:
                     notes.append(
                         f"Baris {len(out) + 1}: vendor alternatif " + ", ".join(cell.alternatives)
                     )
-            # The request keeps its code once, as the line trigger stores it.
+            # Request keeps its code once, as stored.
             requested, requested_impa = split_impa((ln["request"] or "").strip(), ln["impa"])
             out.append(
                 QLine(
@@ -1408,7 +1407,7 @@ class Builder:
 
     def po_line(self, pl: Doc, qline: QLine | None, same: bool, untaxed: bool) -> POLine:
         prod = qline.product if qline else None
-        # A PO line copies its offer, so it only drops its own code.
+        # PO line copies offer, drops own code.
         po_name, po_code = split_impa(
             pl["description"].strip(), prod.impa if prod else None, move=False
         )
@@ -1454,7 +1453,7 @@ class Builder:
         numbers = yearly_numbers("DN", (po.dn_date for po in delivered))
         for po, (seq, number) in zip(delivered, numbers, strict=True):
             po.dn_seq, po.dn_number = seq, number
-        # An invoice carries its delivery note's number, as fn_create_invoice.
+        # Invoices take the delivery note's number.
         self.invoices.sort(key=lambda i: (i.invoice_date, natural_key(i.original), i.source))
         line_id = 0
         for iid, inv in enumerate(self.invoices, 1):
@@ -1611,7 +1610,7 @@ class Builder:
             sent = at(inv.invoice_date) + timedelta(minutes=1)
             inv.history = [History("draft", "sent", sent, None)]
             if inv.invoice_date < PAID_BEFORE:
-                # Paid on its due date, and never before the send.
+                # Paid on due date, never before sending.
                 inv.paid_at = max(at(inv.due_date or inv.invoice_date), sent + timedelta(minutes=1))
                 inv.history.append(History("sent", "paid", inv.paid_at, None))
             inv.status = inv.history[-1].to_status
@@ -1628,9 +1627,7 @@ class Builder:
         for i, c in enumerate(clients, 1):
             c.id, c.number = i, f"{i:04d}"
         used: dict[tuple[int, str], Contact] = {}
-        # An address is unique per client (idx_company_contacts_email), so a
-        # person of two group clients keeps it at both; within one client it
-        # goes to the contact that used it most.
+        # Email unique per client, busiest contact wins.
         order = sorted(
             self.contacts.values(),
             key=lambda c: (-max(c.emails.values(), default=0), c.first_date, c.client.id, c.key),

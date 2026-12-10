@@ -4,10 +4,6 @@ import { byRole, mount, press, settle, unmount } from "@/test/dom"
 import TrendChart from "./TrendChart"
 
 // Trend chart keyboard access.
-//
-// One tab stop for the whole chart, arrow keys move between points, the
-// focused point shows the same tooltip the pointer does, and a hidden table
-// carries every value for screen readers.
 
 const LABELS = ["JAN", "FEB", "MAR", "APR"]
 const SERIES = { Quotation: [3, 7, 0, 12], Invoice: [1, 2, 3, 4] }

@@ -29,7 +29,6 @@ func TestNow(t *testing.T) {
 }
 
 // Missing tzdata still yields WIB.
-// A slim image without zoneinfo must still format dates at UTC+7.
 func TestJakartaFrom_FallsBackWithoutTZData(t *testing.T) {
 	loc := jakartaFrom(func(string) (*time.Location, error) {
 		return nil, errors.New("unknown time zone Asia/Jakarta")

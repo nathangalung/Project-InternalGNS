@@ -45,9 +45,7 @@ export async function list(params: ListParams = {}): Promise<PaginatedList<Purch
   return apiList<PurchaseOrderRow>({ path: `/purchase-orders${qs ? `?${qs}` : ""}` })
 }
 
-// Filtered list XLSX download.
-//
-// The workbook lists the delivery notes.
+// Filtered list XLSX of delivery notes.
 export function exportXlsx(params: ListParams = {}): Promise<void> {
   const qs = buildQuery(params)
   return downloadXlsx(
@@ -56,14 +54,9 @@ export function exportXlsx(params: ListParams = {}): Promise<void> {
   )
 }
 
-// Surat Jalan PDF.
-// The first download issues its number.
+// Surat Jalan PDF, first download issues number.
 export function downloadDeliveryNote(id: number, fileName: string): Promise<void> {
   return downloadPdf(`/purchase-orders/${id}/delivery-note.pdf`, fileName)
-}
-
-export async function get(id: number): Promise<PurchaseOrderRow> {
-  return apiRequest<PurchaseOrderRow>({ path: `/purchase-orders/${id}` })
 }
 
 export async function listItems(id: number): Promise<PurchaseOrderItemRow[]> {
@@ -75,8 +68,7 @@ export async function readiness(id: number): Promise<PoReadiness> {
   return apiRequest<PoReadiness>({ path: `/purchase-orders/${id}/readiness` })
 }
 
-// Surat Jalan number, issued once.
-// Asked before the first download, so its file is named after the note.
+// Issues the number so files name it.
 export async function deliveryNoteNumber(id: number): Promise<PoDeliveryNoteNumber> {
   return apiRequest<PoDeliveryNoteNumber>({ path: `/purchase-orders/${id}/delivery-note/number` })
 }
@@ -105,9 +97,7 @@ export async function listHistory(id: number): Promise<PoStatusEvent[]> {
   return apiRequest<PoStatusEvent[]>({ path: `/purchase-orders/${id}/history` })
 }
 
-// Detach the file.
-//
-// UPLOADED returns to PENDING.
+// Detach the file, back to PENDING.
 export async function removeFile(id: number): Promise<void> {
   await apiRequest<void>({ path: `/purchase-orders/${id}/file`, method: "DELETE" })
 }
@@ -147,9 +137,6 @@ export async function updateDetails(
 }
 
 // Move the PO to another client.
-//
-// Until delivery. The same client with another contact only changes the
-// narahubung.
 export async function changeClient(
   id: number,
   input: PoClientInput,
@@ -163,9 +150,7 @@ export async function changeClient(
   })
 }
 
-// Delivery note row notes.
-//
-// Only the rows sent change.
+// Row notes, only sent rows change.
 export async function updateDeliveryNote(
   id: number,
   input: PoDeliveryNoteInput,

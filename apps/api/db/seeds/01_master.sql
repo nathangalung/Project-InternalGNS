@@ -1,18 +1,8 @@
--- MASTER DATA — required for app to run
--- Tables: units (48), unit_aliases, countries (251)
--- Idempotent: row-level ON CONFLICT, safe to re-run any time.
--- Run after migrations applied (make migrate-up).
+-- Master data, idempotent, run after migrations.
 
 BEGIN;
 
--- UNITS (Coretax DJP UM.XXXX + ship-supply extras)
--- IDs 1-33  = Coretax official UM.0001-UM.0033 (exact UM.XXXX order)
--- IDs 34-40 = ship-supply extras (mapped to UM.0033 Lainnya)
--- Later units take the next id (LGH, COIL, PAIL, DRUM, VOL, SCT, STRP, CAN).
--- OTH is retired (00122): kept for what was filed with it, never picked.
--- The code is what documents print; a ship-supply name is the long form
--- of its code, and other spellings are aliases below.
--- LGH: one length of pipe or bar as cut (a 6 m pipe), not a metre.
+-- Ids 1-33 follow Coretax UM order.
 CREATE TEMP TABLE seed_units (id SMALLINT, code TEXT, name TEXT, coretax_code TEXT) ON COMMIT DROP;
 INSERT INTO seed_units (id, code, name, coretax_code) VALUES
   (1,  'MT',    'Metrik Ton',         'UM.0001'),
@@ -65,20 +55,16 @@ INSERT INTO seed_units (id, code, name, coretax_code) VALUES
   (NULL, 'STRP', 'Strip',             'UM.0033'),
   (NULL, 'CAN',  'Can',               'UM.0033');
 
--- Explicit ids keep contract with dev samples (e.g. unit_id 19=SET, 21=PCS)
--- wherever the id and the code are both free.
+-- Explicit ids where id and code free.
 INSERT INTO units (id, code, name, coretax_code)
 SELECT s.id, s.code, s.name, s.coretax_code FROM seed_units s
 WHERE s.id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM units u WHERE u.id = s.id OR u.code = s.code);
 
--- Realign sequence to MAX(id) so future API inserts don't collide.
+-- Realign the sequence to MAX(id).
 SELECT setval('units_id_seq', (SELECT MAX(id) FROM units));
 
--- The rest take the next id. A migration that ran before this seed may
--- hold a low id (00106 put COIL into an empty table), and the unit that id
--- was meant for still lands here. A unit already there by code is kept,
--- and draws no id, so a re-run leaves the sequence alone.
+-- Existing codes draw no id on rerun.
 INSERT INTO units (code, name, coretax_code)
 SELECT s.code, s.name, s.coretax_code FROM seed_units s
 WHERE NOT EXISTS (SELECT 1 FROM units u WHERE u.code = s.code)
@@ -88,9 +74,6 @@ ON CONFLICT (code) DO NOTHING;
 UPDATE units SET is_active = FALSE WHERE code = 'OTH' AND is_active;
 
 -- Unit aliases
--- Other spellings of a unit, stored normalised (fn_unit_text). The same
--- list as migrations 00109, 00111, 00118 and 00122, which a test keeps
--- in step. The import (db/import/unit_map.py) reads this list too.
 INSERT INTO unit_aliases (alias, unit_id)
 SELECT v.alias, u.id
 FROM (VALUES
@@ -127,9 +110,7 @@ FROM (VALUES
 JOIN units u ON u.code = v.code
 ON CONFLICT (alias) DO NOTHING;
 
--- COUNTRIES (ISO 3166 alpha-3 + ITU-T E.164 dial codes)
--- Migration 00006 also loads these on first migrate-up;
--- duplicated here for self-contained re-seed (idempotent via PK).
+-- Countries, also loaded by migration 00006.
 INSERT INTO countries (code, name, dial_code) VALUES
   ('ABW', 'Aruba', '+297'),
   ('AFG', 'Afghanistan', '+93'),

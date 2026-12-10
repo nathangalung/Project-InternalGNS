@@ -26,13 +26,10 @@ var exportMetrics = []struct{ key, header string }{
 	{"revenue", "Pendapatan"},
 	{"profit", "Laba Bersih"},
 	{"ppn", "PPN"},
+	{"expenses", "Pengeluaran"},
 }
 
-// Export writes the dashboard XLSX.
-// It holds the summary plus the monthly series.
-// GET /dashboard/export.xlsx?year=YYYY (year optional; defaults to the last
-// 12 WIB months). Both sheets cover the same window, so each Ringkasan
-// total equals the sum of its Bulanan column.
+// Export writes both sheets over one window.
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	if !canViewFinancial(deps.CurrentUserRole(r.Context())) {
 		rolegate.Refused(w)
@@ -50,7 +47,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Collect each metric's monthly points keyed by month label.
+	// Monthly points per metric, keyed by month.
 	series := make(map[string]map[string]string, len(exportMetrics))
 	for _, m := range exportMetrics {
 		points, err := h.repo.Timeseries(r.Context(), m.key, from, to, "month")
@@ -73,9 +70,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteXLSX(w, name, buf.Bytes())
 }
 
-// exportRange maps year to window.
-// It returns [from, to) and a file name.
-// An empty year is the default chart window.
+// exportRange returns [from, to) and file name.
 func exportRange(now time.Time, year string) (time.Time, time.Time, string, error) {
 	if year == "" {
 		from, to, err := parseRange(now, "", "")
@@ -91,10 +86,7 @@ func exportRange(now time.Time, year string) (time.Time, time.Time, string, erro
 	return from, from.AddDate(1, 0, 0), "dashboard-export-" + year, nil
 }
 
-// monthLabels lists the window's months.
-// They cover every month in [from, to).
-// The rows come from the window, not the data, so an empty month still
-// gets its zero row.
+// monthLabels lists every month, data or not.
 func monthLabels(from, to time.Time) []string {
 	var out []string
 	for m := time.Date(from.Year(), from.Month(), 1, 0, 0, 0, 0, time.UTC); m.Before(to); m = m.AddDate(0, 1, 0) {
@@ -171,8 +163,7 @@ func writeGrid(f *excelize.File, sheet string, rows [][]any, style int) {
 	}
 }
 
-// num parses a numeric cell.
-// It returns 0 on failure.
+// num parses a cell, 0 on failure.
 func num(s string) float64 {
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil {

@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,11 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 )
 
-// Stream clocks.
-// A stream is re-opened by the web after streamLifetime, which also bounds
-// how long a revoked session keeps receiving change notices; the ping keeps
-// proxies from closing an idle connection. Variables so tests can shorten
-// them.
+// Stream clocks, variables so tests shorten them.
 var (
 	streamLifetime = 5 * time.Minute
 	streamPing     = 15 * time.Second
@@ -32,27 +27,17 @@ var (
 // streamWriteWait bounds one write.
 const streamWriteWait = 10 * time.Second
 
-// pathIDs reads the quotation id.
-// With line set it reads lineId too.
+// pathIDs reads the quotation and line ids.
 func pathIDs(w http.ResponseWriter, r *http.Request, line bool) (int64, int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
-		return 0, 0, false
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok || !line {
+		return id, 0, ok
 	}
-	if !line {
-		return id, 0, true
-	}
-	lineID, err := strconv.ParseInt(chi.URLParam(r, "lineId"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid line id"))
-		return 0, 0, false
-	}
-	return id, lineID, true
+	lineID, ok := httpx.PathID(w, r, "lineId", "invalid line id")
+	return id, lineID, ok
 }
 
 // Lock claims or renews a part.
-// The web calls it when a part opens and again as a heartbeat.
 func (h *Handler) Lock(w http.ResponseWriter, r *http.Request) {
 	id, _, ok := pathIDs(w, r, false)
 	if !ok {
@@ -80,9 +65,7 @@ func (h *Handler) Unlock(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// chi hands back the segment as sent, and a browser escapes the colon of
-	// "line:<id>"; left escaped it would match no claim.
-	// net/http has already refused a malformed escape.
+	// Browsers escape the colon in "line:<id>".
 	part := chi.URLParam(r, "part")
 	if p, err := url.PathUnescape(part); err == nil {
 		part = p
@@ -135,7 +118,7 @@ func (h *Handler) UpdateLine(w http.ResponseWriter, r *http.Request) {
 	}
 	save := h.repo.UpdateLine
 	if !roles.SetsPrices(deps.CurrentUserRole(r.Context())) {
-		// The save keeps the stored price; 0 only passes the checks.
+		// Keeps the stored price, 0 passes checks.
 		item.SellingPrice = "0"
 		save = h.repo.UpdateLineKeepingPrice
 	}
@@ -151,11 +134,14 @@ func (h *Handler) UpdateLine(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// renderLineErr maps the no-offer guard.
-// The guard is a 403 like every price refusal; anything else is a DB error.
+// renderLineErr maps the price guards to 403.
 func renderLineErr(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, ErrPricedNoOffer) {
+	switch {
+	case errors.Is(err, ErrPricedNoOffer):
 		httperr.Render(w, httperr.Forbidden(MsgPricedNoOffer))
+		return
+	case errors.Is(err, ErrPricedDelete):
+		httperr.Render(w, httperr.Forbidden(MsgPricedDelete))
 		return
 	}
 	httperr.RenderDBErrCtx(r.Context(), w, err)
@@ -188,8 +174,12 @@ func (h *Handler) DeleteLine(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.repo.DeleteLine(r.Context(), id, lineID, deps.CurrentUserID(r.Context())); err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	del := h.repo.DeleteLine
+	if !roles.SetsPrices(deps.CurrentUserRole(r.Context())) {
+		del = h.repo.DeleteLineKeepingPrice
+	}
+	if err := del(r.Context(), id, lineID, deps.CurrentUserID(r.Context())); err != nil {
+		renderLineErr(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -211,7 +201,7 @@ func (h *Handler) UpdateHeader(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if fields := validateDiscountPct(req.DiscountPct); fields != nil {
+	if fields := resolveDiscount(&req.DiscountPct, &req.DiscountSteps); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
@@ -226,15 +216,7 @@ func (h *Handler) UpdateHeader(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Events streams one draft's changes.
-//
-// Server-sent events: "ready" once, then one event per change, named by its
-// kind, with the change as JSON data, plus "resync" when the listener
-// reconnected and may have missed changes. The web reloads the quotation on
-// each, so an event carries no business data. Comment pings keep proxies from
-// closing the idle connection. The stream ends after streamLifetime, when
-// the client leaves, or when the server shuts down; the web reconnects
-// through the normal authenticated path.
+// Events streams one draft's changes as SSE.
 func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	if h.live == nil {
 		httperr.Render(w, httperr.ServiceUnavailable("live updates unavailable"))
@@ -263,7 +245,7 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 
 	write := func(frame string) bool {
-		// Each write gets its own deadline instead of the server's.
+		// Each write gets its own deadline.
 		_ = rc.SetWriteDeadline(time.Now().Add(streamWriteWait))
 		if _, err := io.WriteString(w, frame); err != nil {
 			return false

@@ -222,7 +222,7 @@ describe("contact writes", () => {
     },
   )
 
-  // The form shows it on its email input.
+  // Form shows it on the email input.
   it.each(cases.slice(1, 2))(
     "%s leaves a taken email to the form",
     async (_n, hook, _ok, _f, vars) => {
@@ -331,7 +331,7 @@ describe("wizard client lookups", () => {
 })
 
 describe("useDeleteClient", () => {
-  // The open detail page is not refetched into a 404.
+  // Open detail is not refetched into 404.
   it("marks every client view stale, refetches none, and confirms", async () => {
     m.get.mockResolvedValue({ id: 7 } as never)
     m.remove.mockResolvedValue(undefined)

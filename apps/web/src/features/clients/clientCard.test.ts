@@ -27,6 +27,7 @@ const contact = (id: number, over: Partial<ContactRow> = {}): ContactRow => ({
   companyId: 7,
   name: `Kontak ${id}`,
   countryCode: "IDN",
+  dialCode: "+62",
   isActive: true,
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
@@ -37,6 +38,7 @@ const legal = {
   nomorTKU: "0123456789012345000000",
   npwp: "0123456789012345",
   lokasi: "Jl. Pelabuhan Raya No. 12",
+  country: "IDN",
 }
 
 describe("clientCardInfo", () => {
@@ -82,6 +84,7 @@ describe("clientCardInfo", () => {
       nomorTKU: undefined,
       npwp: undefined,
       lokasi: undefined,
+      country: undefined,
     })
   })
 })
@@ -90,7 +93,7 @@ describe("pickedContact", () => {
   const list = [contact(1, { email: "a@x.id" }), contact(2, { phone: "81299999999" })]
 
   it.each([
-    { name: "finds the chosen id", id: 2, want: { name: "Kontak 2", phone: "81299999999" } },
+    { name: "finds the chosen id", id: 2, want: { name: "Kontak 2", phone: "+62 81299999999" } },
     { name: "no id is no contact", id: undefined, want: undefined },
     { name: "an unlisted id is no contact", id: 5, want: undefined },
   ])("$name", ({ id, want }) => {
@@ -104,6 +107,11 @@ describe("documentContact", () => {
       name: "a stored contact gives its channels",
       d: { contactId: 4, contactEmail: "sari@samudra.co.id", contactPhone: "81299999999" },
       want: { email: "sari@samudra.co.id", phone: "81299999999" },
+    },
+    {
+      name: "the dial code goes before the phone",
+      d: { contactId: 4, contactPhone: "081299999999", contactDialCode: "+65" },
+      want: { email: undefined, phone: "+65 81299999999" },
     },
     { name: "no stored contact is none", d: { contactEmail: "x@y.id" }, want: undefined },
   ])("$name", ({ d, want }) => {

@@ -45,6 +45,17 @@ describe("invoice list search", () => {
     expect(writeList(invoiceListSchema, state)).toEqual(search)
   })
 
+  it("reads the Menunggu Pengganti queue tolerantly", () => {
+    for (const awaiting of [1, "1", true]) {
+      expect(readList(invoiceListSchema, { awaiting }).filters.awaiting).toBe(true)
+    }
+    for (const awaiting of [0, "yes", "", null]) {
+      expect(readList(invoiceListSchema, { awaiting }).filters.awaiting).toBe(false)
+    }
+    const state = readList(invoiceListSchema, { awaiting: 1 })
+    expect(writeList(invoiceListSchema, state)).toEqual({ awaiting: 1 })
+  })
+
   it("drops malformed values", () => {
     expect(
       validateInvoiceSearch({

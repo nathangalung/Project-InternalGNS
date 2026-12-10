@@ -45,9 +45,7 @@ func bearerFor(t *testing.T, userID int64, role users.Role) string {
 	return "Bearer " + signed
 }
 
-// Finance passes every invoice call.
-// The invoice page runs on finance credentials through the real router, so
-// no call it makes may need the quotation or PO subtrees.
+// Finance never needs quotation or PO routes.
 func TestRouter_FinanceWorksTheInvoicePage(t *testing.T) {
 	ctx := context.Background()
 	pool := testutil.Pool(t)
@@ -79,8 +77,7 @@ func TestRouter_FinanceWorksTheInvoicePage(t *testing.T) {
 		cleaner.User(u.ID)
 		ids[role] = u.ID
 	}
-	// Runs before the user cleanup: the invoice and its
-	// timeline now name finance as the editor.
+	// Runs before user cleanup, rows name finance.
 	t.Cleanup(func() {
 		_, err := pool.Exec(ctx, `UPDATE invoices SET updated_by = $1 WHERE id = $2`, seedUserID, invID)
 		assert.NoError(t, err)
@@ -99,7 +96,7 @@ func TestRouter_FinanceWorksTheInvoicePage(t *testing.T) {
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
 
-	// call returns the status and body, closing the response itself.
+	// call returns status and body, then closes.
 	call := func(role users.Role, method, path string, body any, headers map[string]string) (int, []byte) {
 		t.Helper()
 		var buf bytes.Buffer

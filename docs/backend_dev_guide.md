@@ -119,7 +119,7 @@ internal/app/         config, router, middleware, background loops
 internal/<feature>/   routes.go, handler.go, repo.go, dto.go, tests,
                       acceptance/ (godog)
 internal/shared/      db, httperr, httpx, paginate, listq, assetproxy,
-                      sheet, money, tz, deps, session
+                      sheet, tz, deps, session
 db/queries/           <feature>.sql named queries, required.go
 db/functions/         current body of every database function
 db/migrations/        goose migrations
@@ -186,8 +186,8 @@ See the Status model section of `CLAUDE.md`. In code:
 
 ## 7. Money, dates, files
 
-- Money is `NUMERIC` in SQL and a string or `decimal.Decimal` in Go
-  (`shared/money`). Never `float64` for amounts.
+- Money is `NUMERIC` in SQL and a string or `decimal.Decimal` in Go.
+  Never `float64` for amounts.
 - Dates: the pool session runs in Asia/Jakarta, so `CURRENT_DATE` is the WIB
   date. Go formats dates through `shared/tz`.
 - Files: MinIO is never exposed. `assetproxy.Upload` returns an upload URL

@@ -45,7 +45,7 @@ func (s *scenarioState) seedRFQItem() error {
 	s.rfq = rfqState{
 		impa:    testutil.UniqueIMPA(s.t),
 		name:    fmt.Sprintf("RFQ Kabel %06d", n),
-		unknown: fmt.Sprintf("Qzvx %06d wkjh", n),
+		unknown: "Qzvx wkjh " + testutil.LetterTag(n),
 	}
 	if err := s.sendRequest(http.MethodPost, "/items/", items.CreateItemRequest{
 		Name: s.rfq.name, IMPACode: &s.rfq.impa,
@@ -66,8 +66,7 @@ func (s *scenarioState) seedRFQItem() error {
 	return nil
 }
 
-// rfqWorkbook lists the rows.
-// A merged DECK STORES row sits above them, as ship RFQs group stores.
+// rfqWorkbook lists rows under DECK STORES.
 func (s *scenarioState) rfqWorkbook() ([]byte, error) {
 	return workbookOf([][]any{
 		{s.rfq.impa, s.rfq.name, 3, "PCS"},
@@ -75,8 +74,7 @@ func (s *scenarioState) rfqWorkbook() ([]byte, error) {
 	})
 }
 
-// workbookOf writes product rows.
-// They sit under a header and a merged DECK STORES row.
+// workbookOf writes rows under a header.
 func workbookOf(products [][]any) ([]byte, error) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
@@ -191,8 +189,6 @@ func (s *scenarioState) uploadMatched() error {
 }
 
 // uploadCodedRows names the item twice.
-// Once by its exact name under a code no product holds, once by its code
-// inside the request text with the code cell empty.
 func (s *scenarioState) uploadCodedRows() error {
 	data, err := workbookOf([][]any{
 		{testutil.UniqueIMPA(s.t), s.rfq.name, 1, "PCS"},

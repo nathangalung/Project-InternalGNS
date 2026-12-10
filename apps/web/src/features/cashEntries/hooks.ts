@@ -1,4 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { errorMessage } from "@/lib/errors"
 import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
@@ -22,8 +28,7 @@ export function useCashSummary(params: cashApi.CashEntryParams) {
   })
 }
 
-// Category suggestions.
-// The form works without them, so a failure stays out of the way.
+// Category suggestions, failures stay quiet.
 export function useCashCategories() {
   return useQuery({
     queryKey: queryKeys.cashEntries.categories(),
@@ -37,8 +42,7 @@ type SaveArgs = { input: CashEntryInput } & (
   | { id: number; rowVersion: number }
 )
 
-// Adds or edits one entry.
-// Failures show in the form.
+// Adds or edits, failures show in form.
 export function useSaveCashEntry() {
   const qc = useQueryClient()
   return useMutation({
@@ -59,5 +63,24 @@ export function useDeleteCashEntry() {
       toast.success("Catatan kas dihapus.")
     },
     onError: (err) => toast.error(errorMessage(err, "Gagal menghapus catatan kas.")),
+  })
+}
+
+// An entry's Riwayat, heads only.
+export function useCashHistory(id: number | undefined) {
+  return useQuery({
+    queryKey: id ? queryKeys.cashEntries.history(id) : queryKeys.cashEntries.all,
+    queryFn: id !== undefined && id > 0 ? () => cashApi.history(id) : skipToken,
+    throwOnError: false,
+  })
+}
+
+// Deleted entries, one page.
+export function useDeletedCashEntries(params: { limit: number; offset: number }) {
+  return useQuery({
+    queryKey: queryKeys.cashEntries.deleted(params),
+    queryFn: () => cashApi.deleted(params),
+    placeholderData: keepPreviousData,
+    throwOnError: false,
   })
 }

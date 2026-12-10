@@ -12,8 +12,6 @@ import (
 )
 
 // PO lines carry both vendor links.
-// Buying happens at the PO, so each line names where its vendor sells the
-// product and the vendor's own shop.
 func TestRepo_ListItems_Links(t *testing.T) {
 	ctx := context.Background()
 	_, tx := testutil.BeginTx(t)

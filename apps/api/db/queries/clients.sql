@@ -5,8 +5,7 @@ SELECT cc.id, cc.number, cc.name, cc.npwp, cc.address, cc.email, cc.country_code
        co.name  AS contact_name,
        co.email AS contact_email,
        co.phone AS contact_phone,
-       -- A deal counts for the PO's client, or the quotation's while it
-       -- has no PO.
+       -- Counts for the PO's client first.
        COALESCE((SELECT SUM(d.total)::TEXT FROM (
                    SELECT q.grand_total AS total
                    FROM quotations q
@@ -53,8 +52,7 @@ SELECT cc.id, cc.number, cc.name, cc.npwp, cc.address, cc.email, cc.country_code
        co.name  AS contact_name,
        co.email AS contact_email,
        co.phone AS contact_phone,
-       -- A deal counts for the PO's client, or the quotation's while it
-       -- has no PO.
+       -- Counts for the PO's client first.
        COALESCE((SELECT SUM(d.total)::TEXT FROM (
                    SELECT q.grand_total AS total
                    FROM quotations q
@@ -83,16 +81,14 @@ LEFT JOIN LATERAL (
 WHERE cc.id = $1;
 
 -- name: clients.get_by_ids
--- Same projection as clients.get_by_id, for many clients in one round-trip.
--- Ids with no row are simply absent; $1=client ids.
+-- clients.get_by_id for many ids at once.
 SELECT cc.id, cc.number, cc.name, cc.npwp, cc.address, cc.email, cc.country_code,
        cc.tku_id, cc.is_active, cc.created_at, cc.updated_at,
        co.id    AS contact_id,
        co.name  AS contact_name,
        co.email AS contact_email,
        co.phone AS contact_phone,
-       -- A deal counts for the PO's client, or the quotation's while it
-       -- has no PO.
+       -- Counts for the PO's client first.
        COALESCE((SELECT SUM(d.total)::TEXT FROM (
                    SELECT q.grand_total AS total
                    FROM quotations q
@@ -122,8 +118,7 @@ WHERE cc.id = ANY($1::bigint[])
 ORDER BY cc.id;
 
 -- name: clients.create
--- A NULL number draws the next free one; COALESCE is lazy, so a supplied
--- number never consumes a sequence value.
+-- NULL number draws the next free one.
 WITH ins AS (
     INSERT INTO company_client
         (number, name, npwp, address, email, country_code, tku_id, created_by, updated_by)
@@ -145,8 +140,7 @@ SELECT ins.id, ins.number, ins.name, ins.npwp, ins.address, ins.email, ins.count
 FROM ins;
 
 -- name: clients.update
--- A NULL $10 keeps the number. The row comes back as clients.get_by_id
--- reads it, main contact included.
+-- A NULL $10 keeps the number.
 WITH upd AS (
     UPDATE company_client
        SET number       = COALESCE($10::text, number),
@@ -215,8 +209,7 @@ WHERE co.company_id = $1 AND co.is_active = TRUE
 ORDER BY co.name;
 
 -- name: clients.get_contact
--- One contact of the company, active or not: a document keeps the contact
--- it chose after that contact is deactivated.
+-- Active or not: documents keep their contact.
 SELECT co.id, co.company_id, co.name, co.email, co.phone, co.title, co.country_code,
        cn.dial_code, co.is_active, co.created_at, co.updated_at
 FROM company_contacts co
@@ -224,8 +217,7 @@ JOIN countries cn ON cn.code = co.country_code
 WHERE co.company_id = $1 AND co.id = $2;
 
 -- name: clients.create_contact
--- A blank email or title is stored as NULL: two blank emails would otherwise
--- collide on the unique email index.
+-- Blank email stored NULL, avoiding unique collisions.
 INSERT INTO company_contacts
     (company_id, name, email, phone, title, country_code, created_by, updated_by)
 VALUES
@@ -236,8 +228,7 @@ RETURNING id, company_id, name, email, phone, title, country_code,
           is_active, created_at, updated_at;
 
 -- name: clients.update_contact
--- PATCH: $4 and $7 say whether email and title were sent; a sent null or
--- blank clears the column. A deleted contact is not editable.
+-- $4 and $7 flag a sent field.
 UPDATE company_contacts
    SET name = $3,
        email = CASE WHEN $4::boolean THEN NULLIF(BTRIM($5::text), '') ELSE email END,
@@ -256,19 +247,15 @@ UPDATE company_contacts
  WHERE id = $2 AND company_id = $1 AND is_active = TRUE;
 
 -- name: clients.lock_for_delete
--- The client row, locked without waiting: a document being saved for it
--- holds a key lock, so the delete is refused (55P03) instead of queueing
--- into a deadlock, and a document saved after this waits and then fails
--- its foreign key.
+-- NOWAIT: refuse with 55P03, never deadlock.
 SELECT name FROM company_client WHERE id = $1 FOR UPDATE NOWAIT;
 
 -- name: clients.lock_contacts_for_delete
--- Its contacts, locked the same way, since a document names one by id.
+-- Contacts locked too, documents name them.
 SELECT id FROM company_contacts WHERE company_id = $1 FOR UPDATE NOWAIT;
 
 -- name: clients.usage
--- Documents of the client, or naming one of its contacts, in any status.
--- Read after the locks, so every committed document is counted.
+-- Read after the locks, any status.
 SELECT
   (SELECT COUNT(*) FROM quotations q
     WHERE q.company_client_id = $1
@@ -295,8 +282,7 @@ SELECT
 FROM company_client;
 
 -- name: clients.recent_quotations
--- The client's newest quotations that reached it (every status but draft
--- and cancelled), with the number of product lines offered. $2 = limit.
+-- Newest quotations past draft, not cancelled.
 SELECT q.id, q.quotation_no, q.created_at, q.status, q.contact_name,
        q.grand_total::text AS grand_total,
        (SELECT count(*) FROM quotation_items qi

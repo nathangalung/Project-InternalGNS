@@ -15,7 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/db"
 )
 
-// Wire-shape error response.
+// Error is the wire-shape problem response.
 type Error struct {
 	Type     string            `json:"type"`
 	Title    string            `json:"title"`
@@ -23,20 +23,18 @@ type Error struct {
 	Detail   string            `json:"detail,omitempty"`
 	Instance string            `json:"instance,omitempty"`
 	Fields   map[string]string `json:"fields,omitempty"`
-	// Code is a stable tag the web branches on, never shown to the user.
+	// Code is a stable tag, never shown.
 	Code string `json:"code,omitempty"`
 }
 
 func (e Error) Error() string { return e.Title + ": " + e.Detail }
 
-// Write error as JSON.
+// Render writes the error as JSON.
 func Render(w http.ResponseWriter, e Error) {
 	RenderAs(w, e.Status, e)
 }
 
-// RenderAs writes an extended problem.
-// body embeds Error and adds members of its own (RFC 7807 extensions), such
-// as the structured gaps of the PO readiness gate.
+// RenderAs writes an extended problem body.
 func RenderAs(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
@@ -59,8 +57,7 @@ func Conflict(detail string) Error {
 	return Error{Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Detail: detail}
 }
 
-// VersionConflictCode tags stale If-Match.
-// The web reloads the record on it instead of matching the detail text.
+// VersionConflictCode tags a stale If-Match.
 const VersionConflictCode = "version_conflict"
 
 const versionConflictDetail = "Data ini baru saja diubah pengguna lain. Muat ulang lalu coba lagi."
@@ -73,17 +70,12 @@ func VersionConflict() Error {
 }
 
 // EditLockedCode tags another editor's lock.
-// The web shows that part read-only instead of matching the detail text,
-// which names the editor.
 const EditLockedCode = "edit_locked"
 
 // InUseCode tags a refused delete.
-// Documents reference the record, so it can only be deactivated.
 const InUseCode = "in_use"
 
-// InUse refuses deleting used records.
-// subject names the record ("Klien ini") and uses lists each non-zero
-// count ("3 quotation"), joined as an Indonesian list.
+// InUse refuses deleting a used record.
 func InUse(subject string, uses []string) Error {
 	list := uses[len(uses)-1]
 	if len(uses) > 1 {
@@ -95,7 +87,6 @@ func InUse(subject string, uses []string) Error {
 }
 
 // genericInvalidPayload is the fallback detail.
-// It shows when no field carries a message.
 const genericInvalidPayload = "Data yang dikirim tidak valid. Periksa kembali isian Anda."
 
 // UnprocessableDetail carries prose plus fields.
@@ -109,11 +100,7 @@ func UnprocessableDetail(detail string, fields map[string]string) Error {
 	}
 }
 
-// Unprocessable pairs fields with prose.
-// Detail is what the toast reads and Fields stays per-field so forms can
-// mark the offending inputs. The two must agree, so Detail is built from the
-// field messages rather than a fixed sentence that would erase which input
-// failed.
+// Unprocessable builds Detail from field messages.
 func Unprocessable(fields map[string]string) Error {
 	return UnprocessableDetail(fieldsDetail(fields), fields)
 }
@@ -129,7 +116,7 @@ func fieldsDetail(fields map[string]string) string {
 	if len(keys) == 0 {
 		return genericInvalidPayload
 	}
-	// Map order is randomised, so sort to keep the message reproducible.
+	// Sort keys for a stable message.
 	sort.Strings(keys)
 	msgs := make([]string, 0, len(keys))
 	for _, k := range keys {
@@ -140,7 +127,7 @@ func fieldsDetail(fields map[string]string) string {
 	if len(msgs) == 1 {
 		return msgs[0]
 	}
-	// Joined as sentences, so each one ends with a stop.
+	// Join as sentences, each with a stop.
 	for i, m := range msgs {
 		if !strings.HasSuffix(m, ".") && !strings.HasSuffix(m, "?") && !strings.HasSuffix(m, "!") {
 			msgs[i] = m + "."
@@ -164,18 +151,13 @@ func ServiceUnavailable(detail string) Error {
 	return Error{Type: "about:blank", Title: "Service Unavailable", Status: http.StatusServiceUnavailable, Detail: detail}
 }
 
-// FromDBErr maps SQLSTATE to HTTP.
-// The message is curated and never leaks internals.
+// FromDBErr maps SQLSTATE to a curated problem.
 func FromDBErr(err error) Error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {
 		case db.SQLStateRaiseException, db.SQLStateInvalidTransition, db.SQLStateValidation:
-			// Business-rule message raised intentionally by plpgsql; safe to
-			// surface. P0012 invalid transition and P0014 validation are the
-			// typed successors assigned by migration 00046. It is prose, not a
-			// field error, so it belongs in Detail like P0011 and P0013,
-			// unless the raise names its input with COLUMN.
+			// Intentional plpgsql raises are safe to show.
 			if pgErr.Code == db.SQLStateValidation && pgErr.ColumnName != "" {
 				return Unprocessable(map[string]string{pgErr.ColumnName: pgErr.Message})
 			}
@@ -187,17 +169,16 @@ func FromDBErr(err error) Error {
 			e.Code = EditLockedCode
 			return e
 		case db.SQLStateBlockedByRelated:
-			// Blocked by the state of a related record.
+			// Blocked by a related record's state.
 			return Conflict(pgErr.Message)
 		case db.SQLStateForeignKeyViolation:
 			return NotFound("Data yang dirujuk tidak ditemukan. Muat ulang halaman lalu coba lagi.")
 		case db.SQLStateUniqueViolation:
 			return Conflict("Data dengan nilai yang sama sudah ada. Periksa isian yang harus unik.")
-		// A NOWAIT row lock another transaction holds; retrying works.
+		// NOWAIT lock held elsewhere, retry works.
 		case db.SQLStateLockNotAvailable:
 			return Conflict("Data ini sedang dipakai pengguna lain. Coba lagi sebentar lagi.")
-		// The constraint names the column, not the form input, so name the
-		// remedy instead of echoing an untranslatable identifier.
+		// Name the remedy, not the column.
 		case db.SQLStateNotNullViolation:
 			return UnprocessableDetail("Ada isian wajib yang masih kosong. Lengkapi data lalu simpan kembali.", nil)
 		case db.SQLStateCheckViolation:
@@ -206,8 +187,7 @@ func FromDBErr(err error) Error {
 			return UnprocessableDetail("Format salah satu isian tidak sesuai. Periksa tanggal, angka, dan pilihan yang dipilih.", nil)
 		case db.SQLStateNumericOutOfRange:
 			return UnprocessableDetail("Nilai angka di luar batas yang diizinkan. Masukkan angka yang lebih kecil.", nil)
-		// A value that cannot be stored as sent is the caller's input, not
-		// a server fault, whichever slice forgot to screen it.
+		// Unstorable input is a client error.
 		case db.SQLStateCharacterNotInRepertoire:
 			return UnprocessableDetail("Isian mengandung karakter yang tidak dapat disimpan. Hapus karakter tersebut lalu coba lagi.", nil)
 		case db.SQLStateStringDataRightTruncation:
@@ -218,19 +198,16 @@ func FromDBErr(err error) Error {
 			return UnprocessableDetail("Tanggal di luar rentang yang diizinkan. Periksa kembali tanggalnya.", nil)
 		}
 	}
-	// Never surface raw internal error text to the client; RenderDBErrCtx logs it.
+	// Never leak raw error text.
 	return Internal("internal server error")
 }
 
-// RenderDBErrCtx renders, logging with context.
-// The slog handler in app/logging.go stamps request_id from this context, so
-// passing the request context is what puts a 500 line next to its request.
+// RenderDBErrCtx renders err, logging with request context.
 func RenderDBErrCtx(ctx context.Context, w http.ResponseWriter, err error) {
 	if RenderCanceled(ctx, w, err) {
 		return
 	}
-	// A deadline is backpressure, not a crash: 503 + Retry-After is retryable
-	// and must not page a 5xx alert. Logged Warn, never Error.
+	// Deadline is backpressure: 503, logged Warn.
 	if errors.Is(err, context.DeadlineExceeded) {
 		slog.WarnContext(ctx, "request deadline exceeded", "error", err.Error())
 		w.Header().Set("Retry-After", "2")
@@ -244,15 +221,10 @@ func RenderDBErrCtx(ctx context.Context, w http.ResponseWriter, err error) {
 	Render(w, e)
 }
 
-// StatusClientClosedRequest is nginx's 499.
-// The client went away before the answer; no standard code names that.
+// StatusClientClosedRequest is nginx's 499 status.
 const StatusClientClosedRequest = 499
 
-// RenderCanceled handles a client cancel.
-// A navigation or a closed tab cancels the request context and the query
-// fails with context.Canceled. Nothing broke on the server, so it is logged
-// at Info with its own status instead of as an unhandled 500. It reports
-// whether err was a cancel and the response is written.
+// RenderCanceled logs a client cancel at Info.
 func RenderCanceled(ctx context.Context, w http.ResponseWriter, err error) bool {
 	if !errors.Is(err, context.Canceled) {
 		return false

@@ -21,8 +21,6 @@ import (
 const catalogItem int64 = 1
 
 // readinessFixture tracks addressless master data.
-// The quotation chooses the second contact; the first stays active so the
-// scenarios can tell the chosen one from the fallback.
 type readinessFixture struct {
 	clientID     int64
 	vendorID     int64
@@ -31,8 +29,6 @@ type readinessFixture struct {
 }
 
 // Quote with blank addresses.
-// The client has no address, the vendor no location and the line no
-// shipping address, which the quotation accepts.
 func (s *scenarioState) acceptedQuotationWithoutAddresses() error {
 	ctx := context.Background()
 	pool := testutil.Pool(s.t)
@@ -59,10 +55,11 @@ func (s *scenarioState) acceptedQuotationWithoutAddresses() error {
 		}
 	}
 
+	// No link, address or contact.
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO vendors (name, contact_info, created_by, updated_by)
-		VALUES ($1, jsonb_build_object('email', $2::text), $3, $3)
-		RETURNING id`, "CV Tanpa Lokasi "+tag, "cv."+tag+"@gns.test", s.userID).Scan(&f.vendorID); err != nil {
+		INSERT INTO vendors (name, created_by, updated_by)
+		VALUES ($1, $2, $2)
+		RETURNING id`, "CV Tanpa Lokasi "+tag, s.userID).Scan(&f.vendorID); err != nil {
 		return fmt.Errorf("insert vendor: %w", err)
 	}
 	s.cleaner.Vendor(f.vendorID)
@@ -99,8 +96,8 @@ func (s *scenarioState) fillClientAddress() error {
 		s.gate.clientID)
 }
 
-func (s *scenarioState) fillVendorLocation() error {
-	return s.execFixture(`UPDATE vendors SET location = 'Surabaya' WHERE id = $1`, s.gate.vendorID)
+func (s *scenarioState) fillVendorLink() error {
+	return s.execFixture(`UPDATE vendors SET store_url = 'https://toko.example/lokasi' WHERE id = $1`, s.gate.vendorID)
 }
 
 // Mirrors clients.deactivate_contact.
@@ -108,20 +105,24 @@ func (s *scenarioState) deactivateChosenContact() error {
 	return s.execFixture(`UPDATE company_contacts SET is_active = FALSE WHERE id = $1`, s.gate.chosen)
 }
 
+// The PO keeps its own narahubung.
 func (s *scenarioState) chooseOtherContact() error {
-	path := "/quotations/" + strconv.FormatInt(s.quotationID, 10) + "/contact"
-	if err := s.sendRequest(http.MethodPatch, path, map[string]int64{"contactId": s.gate.firstContact}); err != nil {
+	version, err := s.currentVersion()
+	if err != nil {
 		return err
 	}
-	if s.last.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("choose contact want 204 got %d body=%s", s.last.StatusCode, s.body)
+	body := purchaseorders.ChangeClientRequest{ClientID: s.gate.clientID, ContactID: &s.gate.firstContact}
+	if err := s.sendRequestWithHeaders(http.MethodPatch, s.poPath("/client"), body,
+		map[string]string{"If-Match": version}); err != nil {
+		return err
+	}
+	if s.last.StatusCode != http.StatusOK {
+		return fmt.Errorf("choose contact want 200 got %d body=%s", s.last.StatusCode, s.body)
 	}
 	return nil
 }
 
-// Address the PO via API.
-// Each line keeps its quotation link, so its vendor still reaches the gate;
-// the address goes on the shipping line, as the PO editor sends it.
+// The address goes on the shipping line.
 func (s *scenarioState) fillShippingAddress() error {
 	poPath := "/purchase-orders/" + strconv.FormatInt(s.poID, 10)
 	if err := s.sendRequest(http.MethodGet, poPath+"/items", nil); err != nil {
@@ -145,6 +146,7 @@ func (s *scenarioState) fillShippingAddress() error {
 			QuotationItemID: it.QuotationItemID, OfferedItemID: it.OfferedItemID,
 			ItemName: it.ItemName, ItemCode: it.ItemCode, Qty: it.Qty, UnitID: it.UnitID,
 			SellingPrice: it.SellingPrice, CostPrice: it.CostPrice, IsAvailable: &available,
+			VendorProductID: it.VendorProductID,
 		})
 	}
 	if err := s.sendRequestWithHeaders(http.MethodPut, poPath+"/items", edit,
@@ -158,7 +160,7 @@ func (s *scenarioState) fillShippingAddress() error {
 }
 
 func (s *scenarioState) fillEveryAddress() error {
-	for _, fill := range []func() error{s.fillClientAddress, s.fillVendorLocation, s.fillShippingAddress} {
+	for _, fill := range []func() error{s.fillClientAddress, s.fillVendorLink, s.fillShippingAddress} {
 		if err := fill(); err != nil {
 			return err
 		}
@@ -167,8 +169,6 @@ func (s *scenarioState) fillEveryAddress() error {
 }
 
 // Gate lists exactly the table.
-// Rows are "klien", "vendor" or "pengiriman", the gap code the typed issue
-// carries, and text its message holds; the prose fields must agree.
 func (s *scenarioState) gateListsExactly(table *godog.Table) error {
 	if s.last.StatusCode != http.StatusUnprocessableEntity {
 		return fmt.Errorf("want 422 got %d body=%s", s.last.StatusCode, s.body)
@@ -254,10 +254,10 @@ func sortedKeys(m map[string]string) []string {
 func registerReadinessSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^an accepted quotation for a new client and vendor without addresses$`, s.acceptedQuotationWithoutAddresses)
 	sc.Step(`^the user fills the client address$`, s.fillClientAddress)
-	sc.Step(`^the user fills the vendor location$`, s.fillVendorLocation)
 	sc.Step(`^the user fills the PO shipping address$`, s.fillShippingAddress)
+	sc.Step(`^the user fills the vendor link$`, s.fillVendorLink)
 	sc.Step(`^every address is filled$`, s.fillEveryAddress)
 	sc.Step(`^the quotation's chosen contact is deactivated$`, s.deactivateChosenContact)
-	sc.Step(`^the user chooses the client's other contact on the quotation$`, s.chooseOtherContact)
+	sc.Step(`^the user chooses the client's other contact on the PO$`, s.chooseOtherContact)
 	sc.Step(`^the gate lists exactly these gaps:$`, s.gateListsExactly)
 }

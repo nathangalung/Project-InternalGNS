@@ -1,8 +1,4 @@
-// Minimal .xlsx writer.
-//
-// Builds a one-sheet workbook of inline strings and numbers, with merged
-// ranges, so a spec can upload an RFQ whose names carry its run prefix. The
-// zip is stored, not deflated, which every reader accepts.
+// Stored zip, every reader accepts it.
 
 export type XlsxCell = string | number | null
 export type XlsxSheet = { rows: XlsxCell[][]; merges?: string[] }

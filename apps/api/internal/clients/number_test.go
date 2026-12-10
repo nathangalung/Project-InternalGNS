@@ -135,9 +135,7 @@ func insertQuotation(t *testing.T, ctx context.Context, tx pgx.Tx, clientID int6
 	require.NoError(t, err)
 }
 
-// Number edits ignore quotation usage.
-// No document number embeds the client number, so a quoted client may
-// take another free number.
+// Quoted clients may change their number.
 func TestRepo_Update_ClientNumber(t *testing.T) {
 	tests := []struct {
 		name      string

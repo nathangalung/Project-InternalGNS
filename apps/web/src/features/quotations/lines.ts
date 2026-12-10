@@ -2,10 +2,7 @@ import { ApiError } from "@/lib/api-client"
 import type { QuotationItemRow } from "@/types/api"
 import type { ProductItem } from "./wizard"
 
-// Wizard line quantity rules.
-//
-// The server refuses a line whose qty is not above zero, so the wizard
-// blocks it first and names the card instead of failing the whole save.
+// Blocked here to name the card.
 export const QTY_ERROR = "Jumlah harus lebih dari 0."
 
 // Raw form value to quantity.
@@ -23,10 +20,7 @@ export function countInvalidQty(lines: { jumlah: number }[], allowZero = false):
   return lines.filter((l) => qtyIssue(l.jumlah, allowZero)).length
 }
 
-// PO lines may be 0.
-//
-// The PO edit server rule (validate.NonNegative) refuses only a negative or
-// non-numeric qty, with this text.
+// Server refuses only negative qty.
 export const PO_QTY_ERROR = "Jumlah harus berupa angka 0 atau lebih."
 
 // Why a line's qty fails.
@@ -35,10 +29,7 @@ export function qtyIssue(qty: number, allowZero: boolean): string | undefined {
   return Number.isFinite(qty) && qty >= 0 ? undefined : PO_QTY_ERROR
 }
 
-// Line indexes from a 422.
-//
-// The server keys a line error as items[<i>].qty, where i is the position in
-// the items array the wizard sent.
+// Keyed by the sent items index.
 export function qtyErrorIndexes(err: unknown): Map<number, string> {
   const out = new Map<number, string>()
   if (!(err instanceof ApiError) || err.status !== 422) return out
@@ -67,30 +58,19 @@ type RequestLine = Pick<
   "itemId" | "kodeImpa" | "nama" | "requestedKodeImpa" | "requestedNama"
 >
 
-// Request IMPA a line saves.
-//
-// A catalog offer carries its own code, so a request without one stays
-// without one; the PDF prints this column as the client's words. A free-text
-// offer has nowhere else to keep its code, so it rides on the request, which
-// is where fn_create_purchase_order looks when no catalog item is linked.
+// Free-text offers keep their code here.
 export function requestedCode(p: RequestLine): string {
   return p.requestedKodeImpa || (p.itemId === undefined ? p.kodeImpa : "")
 }
 
-// Request differs from the offer.
-//
-// Mirrors the detail table: a request with no code does not differ on code.
+// No request code means no difference.
 export function requestDiffers(p: RequestLine): boolean {
   const kode = requestedCode(p)
   const nama = p.requestedNama || p.nama
   return nama !== p.nama || (kode !== "" && kode !== p.kodeImpa)
 }
 
-// What a line still lacks.
-// Mirrors the server's send rule (fn_change_quotation_status): a product, a
-// vendor (linked, or picked to be linked on save), harga beli and harga
-// jual. A Tidak Ditawarkan line needs none of them. A role that sets no
-// price (pricing false) is not shown the harga jual a head fills in later.
+// Mirrors the fn_change_quotation_status send rule.
 export function lineGaps(p: ProductItem, pricing = true): string[] {
   if (p.noOffer) return []
   const gaps: string[] = []
@@ -127,7 +107,7 @@ export function linesToComplete(products: ProductItem[], pricing = true): LinePr
   })
 }
 
-// Stored line, as the send rule reads it.
+// Stored line, as send rule reads it.
 export type StoredLine = Pick<
   QuotationItemRow,
   | "id"
@@ -165,9 +145,38 @@ export function storedLineGaps(items: StoredLine[]): LineProblem[] {
   return out
 }
 
-// Count of refused lines
-export function incompleteLines(items: StoredLine[]): number {
-  return storedLineGaps(items).length
+// An offered line sold below cost.
+export type BelowCost = {
+  id: number
+  position: number
+  name: string
+  sellingPrice: number
+  costPrice: number
+}
+
+// Offered lines priced under harga beli.
+export function belowCostLines(items: StoredLine[]): BelowCost[] {
+  const out: BelowCost[] = []
+  let position = 0
+  for (const it of items) {
+    if (it.itemType !== "product") continue
+    position += 1
+    // Hidden figures are left out.
+    if (!it.isAvailable || it.sellingPrice === undefined || it.costPrice === undefined) continue
+    const sellingPrice = Number(it.sellingPrice)
+    const costPrice = Number(it.costPrice)
+    // Unpriced lines are send gaps instead.
+    if (sellingPrice > 0 && sellingPrice < costPrice) {
+      out.push({
+        id: it.id,
+        position,
+        name: it.offeredName || it.requestedName,
+        sellingPrice,
+        costPrice,
+      })
+    }
+  }
+  return out
 }
 
 // One line as text

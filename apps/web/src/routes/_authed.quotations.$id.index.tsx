@@ -7,7 +7,7 @@ import { clientCardInfo, documentContact } from "@/features/clients/clientCard"
 import { useClient } from "@/features/clients/hooks"
 import { toQuotationData } from "@/features/quotations/adapters"
 import { useQuotation } from "@/features/quotations/hooks"
-import { storedLineGaps } from "@/features/quotations/lines"
+import { belowCostLines, storedLineGaps } from "@/features/quotations/lines"
 import QuotationDetail from "@/features/quotations/QuotationDetail"
 import { useUnits } from "@/features/units/hooks"
 import { useTrailState } from "@/hooks/useNavTrail"
@@ -70,6 +70,8 @@ function QuotationDetailRoute() {
       transitions={detail.allowedTransitions ?? []}
       canRevise={detail.canRevise === true}
       contactId={detail.contactId}
+      rowVersion={detail.rowVersion}
+      belowCost={belowCostLines(detail.items)}
       gaps={storedLineGaps(detail.items)}
       onEdit={(line) =>
         void navigate({

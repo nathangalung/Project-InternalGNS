@@ -6,10 +6,7 @@ import (
 	"strings"
 )
 
-// ParseIfMatch reads the lock version.
-// A missing header yields (nil, nil). A present value must be an integer,
-// optionally wrapped in the RFC 7232 quotes (If-Match: "5"); a present but
-// unparseable value is rejected.
+// ParseIfMatch reads an optionally quoted integer version.
 func ParseIfMatch(raw string) (*int32, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {

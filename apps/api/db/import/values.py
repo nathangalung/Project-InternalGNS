@@ -118,8 +118,7 @@ def parse_date(v: object) -> date | None:
 
 # IMPA codes
 
-# IMPA Marine Stores Guide section numbers; every code starts with one.
-# The corpus has no valid code outside this set.
+# IMPA section numbers, every code's prefix.
 IMPA_SECTIONS = frozenset({
     "00", "11", "15", "17", "19", "21", "23", "25", "27", "31", "33", "35",
     "37", "39", "45", "47", "49", "51", "53", "55", "57", "59", "61", "63",
@@ -151,10 +150,7 @@ def impa_codes_in_text(text: str | None) -> list[str]:
     return [c for c in _IMPA_IN_TEXT.findall(text) if c[:2] in IMPA_SECTIONS]
 
 
-# Own code out of names.
-# Mirrors fn_impa_code and fn_impa_split (migration 00113), which every
-# write runs; the shared tables in db/migrations/testdata and
-# internal/shared/validate/testdata pin both copies.
+# Mirrors fn_impa_code and fn_impa_split (00113).
 
 _DASHES = frozenset(("-", chr(0x2013), chr(0x2014)))
 _MARK = r"IMPA\s*[:.#]?\s*"
@@ -250,7 +246,7 @@ class Client:
     individual: bool = False
 
 
-# (canonical name, uppercase match keys). The first matching entry wins.
+# (canonical name, match keys), first match wins.
 CANONICAL_CLIENTS: list[tuple[str, tuple[str, ...]]] = [
     ("PT. IMC Ship Management", ("IMC SHIP",)),
     ("PT. Sentra Makmur Lines", ("SENTRA MAKMUR",)),

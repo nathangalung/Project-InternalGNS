@@ -1,17 +1,19 @@
 {
   "comment": "Shared phone and email rules. validate_test.go and apps/web/src/lib/validation.test.ts both run every case, so the Go and TS validators cannot drift. Inputs are checked as given: callers trim first and skip blank optional fields.",
   "messages": {
-    "phone": "Nomor telepon harus 9 sampai 12 digit angka.",
+    "phone": "Nomor telepon harus 9 sampai 15 digit angka.",
     "email": "Format email tidak valid."
   },
   "phone": [
     { "input": "812345678", "valid": true, "note": "9 digits, the minimum" },
-    { "input": "812345678901", "valid": true, "note": "12 digits, the maximum" },
+    { "input": "812345678901", "valid": true, "note": "12 digits" },
+    { "input": "0812345678901", "valid": true, "note": "13 digits, a mobile with its 0" },
+    { "input": "081234567890123", "valid": true, "note": "15 digits, the maximum" },
     { "input": "81298765432", "valid": true },
     { "input": "0812-9876-5432", "valid": true, "note": "separators are not counted" },
     { "input": "+62 812 9876", "valid": true, "note": "the dial code digits count" },
     { "input": "81234567", "valid": false, "note": "8 digits" },
-    { "input": "8123456789012", "valid": false, "note": "13 digits, one over company_contacts_phone_check" },
+    { "input": "0812345678901234", "valid": false, "note": "16 digits, one over company_contacts_phone_check" },
     { "input": "", "valid": false, "note": "blank fails the CHECK too" },
     { "input": "   ", "valid": false },
     { "input": "phone", "valid": false },

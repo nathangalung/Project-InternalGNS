@@ -28,7 +28,7 @@ export default function VendorQuotations({ vendorId }: { vendorId: number }) {
       renderRow={(r) => (
         <>
           <td className={ui.tdCenter}>{formatDate(r.quotationDate)}</td>
-          <td className={ui.tdCenter}>
+          <td className={`${ui.tdCenter} whitespace-nowrap`}>
             <EntityLink kind="quotation" id={r.quotationId}>
               {r.quotationNo}
             </EntityLink>

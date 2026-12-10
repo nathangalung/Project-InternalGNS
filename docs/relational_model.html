@@ -354,7 +354,9 @@ a:hover{text-decoration:underline}
           <div class="col-row"><span class="col-name pk">id</span><span class="col-type">BIGINT PK</span></div>
           <div class="col-row"><span class="col-name">name</span><span class="col-type">VARCHAR(255) NN</span></div>
           <div class="col-row"><span class="col-name">location</span><span class="col-type">VARCHAR(255)</span></div>
-          <div class="col-row"><span class="col-name">contact_info</span><span class="col-type">JSONB</span></div>
+          <div class="col-row"><span class="col-name">contact_name</span><span class="col-type">VARCHAR(255)</span></div>
+          <div class="col-row"><span class="col-name">phone</span><span class="col-type">VARCHAR(32)</span></div>
+          <div class="col-row"><span class="col-name">email</span><span class="col-type">VARCHAR(255)</span></div>
           <div class="col-row"><span class="col-name">is_active</span><span class="col-type">BOOLEAN NN</span></div>
           <div class="col-section">Audit</div>
           <div class="col-row"><span class="col-name fk">created_by</span><span class="col-type">FK &#8594; users</span></div>
@@ -839,7 +841,9 @@ a:hover{text-decoration:underline}
           <tr><td class="col-nm pk">id <span class="cbadge cbadge-pk">PK</span></td><td class="col-tp">BIGINT</td><td>Primary key, auto-increment</td><td>1</td></tr>
           <tr><td class="col-nm">name <span class="cbadge cbadge-nn">NOT NULL</span></td><td class="col-tp">VARCHAR(255)</td><td>Nama vendor/supplier</td><td>Usaha Bersama Plastic</td></tr>
           <tr><td class="col-nm">location</td><td class="col-tp">VARCHAR(255)</td><td>Platform/lokasi (marketplace atau kota)</td><td>Toped</td></tr>
-          <tr><td class="col-nm">contact_info</td><td class="col-tp">JSONB</td><td>Info kontak fleksibel (telp, WA, email, dll)</td><td>{"wa": "081234567890"}</td></tr>
+          <tr><td class="col-nm">contact_name</td><td class="col-tp">VARCHAR(255)</td><td>Nama narahubung vendor</td><td>Budi</td></tr>
+          <tr><td class="col-nm">phone</td><td class="col-tp">VARCHAR(32)</td><td>Nomor telepon, 9 sampai 15 digit</td><td>081234567890</td></tr>
+          <tr><td class="col-nm">email</td><td class="col-tp">VARCHAR(255)</td><td>Email vendor</td><td>sales@toko.example</td></tr>
           <tr><td class="col-nm">is_active <span class="cbadge cbadge-nn">NOT NULL</span></td><td class="col-tp">BOOLEAN</td><td>Soft delete flag (default TRUE)</td><td>true</td></tr>
           <tr class="section-divider"><td colspan="4">Audit Trail</td></tr>
           <tr><td class="col-nm fk">created_by <span class="cbadge cbadge-fk">FK</span> <span class="cbadge cbadge-nn">NOT NULL</span></td><td class="col-tp">BIGINT</td><td>User yang membuat record → users.id</td><td>2</td></tr>

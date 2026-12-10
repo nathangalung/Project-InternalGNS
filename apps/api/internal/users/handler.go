@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
@@ -21,9 +19,7 @@ type Handler struct {
 	cookies session.Cookies
 }
 
-// NewHandler builds the handler.
-// cookies expires the caller's refresh cookie when an edit ends their own
-// session.
+// NewHandler takes cookies to end own session.
 func NewHandler(repo *Repo, cookies session.Cookies) *Handler {
 	return &Handler{repo: repo, cookies: cookies}
 }
@@ -60,14 +56,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 // Get one user by id.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
-	// Admin read: an inactive account must stay visible or nobody can
-	// reactivate it.
+	// Admin read keeps inactive accounts reactivatable.
 	u, err := h.repo.GetByIDAdmin(r.Context(), id)
 	if errors.Is(err, ErrNotFound) {
 		httperr.Render(w, httperr.NotFound("user not found"))
@@ -107,9 +101,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 // Update edits one user.
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -145,8 +138,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	// The caller's live role is in the context, so a changed role or a
-	// deactivation here means the repo just ended the caller's own sessions.
+	// Own role change or deactivation ended sessions.
 	if actor == id && (string(u.Role) != deps.CurrentUserRole(r.Context()) || !u.IsActive) {
 		h.cookies.Clear(w, r)
 	}
@@ -155,9 +147,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 // ChangePassword resets the password.
 func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -179,7 +170,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	// A reset ends every session of the account, the caller's own included.
+	// A reset ends the caller's sessions too.
 	if actor == id {
 		h.cookies.Clear(w, r)
 	}

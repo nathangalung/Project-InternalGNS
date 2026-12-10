@@ -23,11 +23,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// listFixture holds two client POs.
-// Both belong to one fresh client.
-// A was quoted low and edited high, B was quoted in between and left
-// alone, so ordering by the quotation total and by the PO's own total
-// disagree. That is what tells the two total sources apart (PO-06).
+// Totals disagree in order across sources (PO-06).
 type listFixture struct {
 	client string
 	a, b   purchaseorders.PurchaseOrder
@@ -53,7 +49,7 @@ func newListFixture(t *testing.T, tx pgx.Tx) listFixture {
 	}
 	aID, bID := quoted("100000"), quoted("150000")
 
-	_, err := repo.UpdateItems(ctx, aID, itemsAt("250000"), seedUserID, nil)
+	_, err := repo.UpdateItems(ctx, aID, itemsAt("250000"), seedUserID, poVersion(t, ctx, repo, aID))
 	require.NoError(t, err)
 	require.NoError(t, repo.UpdateDetails(ctx, aID, token+"-A",
 		time.Date(2026, time.January, 10, 0, 0, 0, 0, time.UTC), seedUserID, nil))
@@ -65,15 +61,14 @@ func newListFixture(t *testing.T, tx pgx.Tx) listFixture {
 	require.NoError(t, err)
 	b, err := repo.GetByID(ctx, bID)
 	require.NoError(t, err)
-	// The premise of the fixture, checked rather than assumed.
+	// Check the fixture premise.
 	require.Equal(t, "555000.00", a.PoGrandTotal)
 	require.Equal(t, "333000.00", b.PoGrandTotal)
 	require.Less(t, mustFloat(t, *a.QuotationTotal), mustFloat(t, *b.QuotationTotal))
 	return listFixture{client: client, a: a, b: b}
 }
 
-// probeClient inserts a fresh client.
-// It takes the first free four-digit number.
+// probeClient takes the first free number.
 func probeClient(t *testing.T, tx pgx.Tx, name string) (int64, string) {
 	t.Helper()
 	var id int64
@@ -87,8 +82,7 @@ func probeClient(t *testing.T, tx pgx.Tx, name string) (int64, string) {
 	return id, name
 }
 
-// itemsAt prices one product line.
-// The line is qty 2 at price.
+// itemsAt is one product, qty 2.
 func itemsAt(price string) purchaseorders.UpdateItemsRequest {
 	return purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0",
@@ -115,7 +109,6 @@ func ids(rows []purchaseorders.PurchaseOrder) []int64 {
 }
 
 // Every list filter narrows results.
-// Totals follow the PO's own total.
 func TestRepo_List_Filters(t *testing.T) {
 	day := func(m time.Month, d int) *time.Time {
 		v := time.Date(2026, m, d, 0, 0, 0, 0, time.UTC)
@@ -237,8 +230,6 @@ func TestRepo_List_Filters(t *testing.T) {
 }
 
 // Month-year search finds numbers.
-// The PO and delivery-note numbers carry the period; the quotation is
-// found by typed text alone. 1999 keeps every other row out.
 func TestRepo_List_PeriodSearch(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	fx := newListFixture(t, tx)
@@ -349,16 +340,13 @@ func exportRows(t *testing.T, srv *httptest.Server, q url.Values) [][]string {
 	require.NoError(t, err)
 	f, err := excelize.OpenReader(bytes.NewReader(body))
 	require.NoError(t, err)
-	// Raw values: Total is a number cell, formatted only for display.
+	// Total is a raw number cell.
 	rows, err := f.GetRows("Delivery Note", excelize.Options{RawCellValue: true})
 	require.NoError(t, err)
 	return rows
 }
 
 // Register follows the PDF (PO-14).
-// The export prints a note number only where the PDF would.
-// A PO walked back from ON_PROGRESS keeps its stored number, but its
-// delivery note is refused, so the register must not list it either.
 func TestHandler_Export_DeliveryNoteFollowsIssuance(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -369,11 +357,11 @@ func TestHandler_Export_DeliveryNoteFollowsIssuance(t *testing.T) {
 		{"on progress lists it", func(*testing.T, pgx.Tx, int64) {}, "Dalam Progres", true},
 		{"back to uploaded hides it", func(t *testing.T, tx pgx.Tx, poID int64) {
 			require.NoError(t, purchaseorders.NewRepo(tx, testutil.Store(t)).
-				ChangeStatus(context.Background(), poID, purchaseorders.StatusUploaded, seedUserID))
+				Transition(context.Background(), poID, purchaseorders.StatusUploaded, "", seedUserID))
 		}, "PO Diunggah", false},
 		{"back to pending hides it", func(t *testing.T, tx pgx.Tx, poID int64) {
 			repo := purchaseorders.NewRepo(tx, testutil.Store(t))
-			require.NoError(t, repo.ChangeStatus(context.Background(), poID, purchaseorders.StatusUploaded, seedUserID))
+			require.NoError(t, repo.Transition(context.Background(), poID, purchaseorders.StatusUploaded, "", seedUserID))
 			require.NoError(t, repo.RemoveFile(context.Background(), poID, seedUserID))
 		}, "Pending", false},
 		{"cancelled hides it", func(t *testing.T, tx pgx.Tx, poID int64) {
@@ -387,7 +375,7 @@ func TestHandler_Export_DeliveryNoteFollowsIssuance(t *testing.T) {
 			_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
 			_, err := purchaseorders.NewRepo(tx, testutil.Store(t)).IssueDeliveryNote(ctx, poID, seedUserID)
 			require.NoError(t, err)
-			// The client's PO predates the note, so the two dates differ.
+			// The client PO predates the note.
 			_, err = tx.Exec(ctx, `UPDATE purchase_orders SET po_date = DATE '2026-01-05' WHERE id = $1`, poID)
 			require.NoError(t, err)
 			tc.walk(t, tx, poID)

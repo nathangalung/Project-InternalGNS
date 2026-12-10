@@ -3,9 +3,7 @@ package main
 // API module import path.
 const module = "github.com/nathangalung/internalgns/apps/api"
 
-// entry maps one Go type.
-// Input marks a request body: Go decodes an absent key as nil, so a nullable
-// field of an input may be omitted.
+// entry maps one Go type to TS.
 type entry struct {
 	Go    string
 	TS    string
@@ -19,8 +17,6 @@ type pkg struct {
 }
 
 // allowlist names every wire type.
-// A DTO reaches the web only through this list; TestAllowlist_CoversJSONTypes
-// fails when an exported json-tagged type is neither here nor in skipped.
 var allowlist = []pkg{
 	{"internal/auth", []entry{
 		{Go: "LoginRequest", TS: "LoginInput", Input: true},
@@ -40,6 +36,9 @@ var allowlist = []pkg{
 		{Go: "Entry", TS: "CashEntryRow"},
 		{Go: "EntryInput", TS: "CashEntryInput", Input: true},
 		{Go: "Summary", TS: "CashSummary"},
+		{Go: "HistoryAction", TS: "CashHistoryAction"},
+		{Go: "EntryValues", TS: "CashEntryValues"},
+		{Go: "HistoryEntry", TS: "CashHistoryEntry"},
 	}},
 	{"internal/clients", []entry{
 		{Go: "Client", TS: "ClientRow"},
@@ -64,7 +63,6 @@ var allowlist = []pkg{
 		{Go: "VendorQuotation", TS: "VendorQuotationRow"},
 		{Go: "CreateVendorRequest", TS: "CreateVendorInput", Input: true},
 		{Go: "UpdateVendorRequest", TS: "UpdateVendorInput", Input: true},
-		{Go: "ContactInfo", TS: "VendorContactInfo"},
 	}},
 	{"internal/items", []entry{
 		{Go: "Item", TS: "ItemRow"},
@@ -158,6 +156,8 @@ var allowlist = []pkg{
 		{Go: "UpdateDescriptionsRequest", TS: "UpdateInvoiceDescriptionsInput", Input: true},
 		{Go: "LineDescription", TS: "InvoiceLineDescriptionInput", Input: true},
 		{Go: "DescriptionsUpdatedResponse", TS: "InvoiceDescriptionsSaved"},
+		{Go: "UpdateRecipientRequest", TS: "UpdateInvoiceRecipientInput", Input: true},
+		{Go: "RecipientUpdatedResponse", TS: "InvoiceRecipientSaved"},
 		{Go: "CoretaxRefusal", TS: "CoretaxRefusal"},
 		{Go: "RefusalReason", TS: "CoretaxRefusalReason"},
 		{Go: "CoretaxRefusalProblem", TS: "CoretaxRefusalProblem"},
@@ -178,5 +178,9 @@ var allowlist = []pkg{
 	}},
 	{"internal/shared/live", []entry{
 		{Go: "Event", TS: "QuotationLiveEvent"},
+	}},
+	{"internal/shared/validate", []entry{
+		{Go: "DiscountKind", TS: "DiscountKind"},
+		{Go: "DiscountStep", TS: "DiscountStep"},
 	}},
 }

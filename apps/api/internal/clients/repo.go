@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -34,16 +35,10 @@ var ErrInUse = errors.New("client in use")
 // ErrNoTx marks a non-transactional executor.
 var ErrNoTx = errors.New("clients: executor cannot begin a transaction")
 
-// ErrEmailTaken marks taken emails.
-// Another active contact, at any client, owns the email.
+// ErrEmailTaken marks an email another contact owns.
 var ErrEmailTaken = errors.New("contact email taken")
 
-// totalPurchaseExpr sums accepted deals.
-// Each deal counts at its PO grand total, since PO lines can be edited after
-// acceptance and are what is invoiced, for the PO's client, which can be
-// another company of the holding; while it has no PO it counts at its
-// quotation total for the quotation's client. A cancelled PO drops the
-// deal. Matches total_purchase in clients.sql.
+// totalPurchaseExpr sums PO totals, else quotation's.
 const totalPurchaseExpr = "COALESCE((SELECT SUM(d.total) FROM (" +
 	"SELECT q.grand_total AS total FROM quotations q" +
 	" WHERE q.company_client_id = cc.id AND q.status = 'accepted'" +
@@ -129,9 +124,7 @@ func (r *Repo) GetByID(ctx context.Context, id int64) (Client, error) {
 	return c, err
 }
 
-// GetByIDs maps ids to clients.
-// It takes one round-trip. Ids with no row are absent from the map; callers
-// decide whether that is an error.
+// GetByIDs maps ids to clients, missing absent.
 func (r *Repo) GetByIDs(ctx context.Context, ids []int64) (map[int64]Client, error) {
 	out := map[int64]Client{}
 	if len(ids) == 0 {
@@ -151,22 +144,50 @@ func (r *Repo) GetByIDs(ctx context.Context, ids []int64) (map[int64]Client, err
 	return out, nil
 }
 
-// Create inserts a new client.
-// A nil or blank number is assigned by the database.
+// clientNumberTries bounds the blank number race.
+const clientNumberTries = 3
+
+// Create inserts a client, blank number assigned.
 func (r *Repo) Create(ctx context.Context, req CreateClientRequest, userID int64) (Client, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("clients.create"),
+	b, ok := r.db.(db.TxBeginner)
+	if !ok || (req.Number != nil && strings.TrimSpace(*req.Number) != "") {
+		c, err := r.insert(ctx, r.db, req, userID)
+		return c, numberErr(err)
+	}
+	// An uncommitted typed number can take ours.
+	var c Client
+	var err error
+	for range clientNumberTries {
+		err = db.WithTx(ctx, b, func(tx pgx.Tx) error {
+			c, err = r.insert(ctx, tx, req, userID)
+			return err
+		})
+		if !numberTaken(err) {
+			break
+		}
+	}
+	return c, numberErr(err)
+}
+
+// insert runs clients.create on exec.
+func (r *Repo) insert(ctx context.Context, exec db.Executor, req CreateClientRequest, userID int64) (Client, error) {
+	rows, err := exec.Query(ctx, r.store.Get("clients.create"),
 		req.Number, req.Name, req.NPWP, req.Address, req.Email,
 		req.CountryCode, req.TkuID, userID,
 	)
 	if err != nil {
-		return Client{}, numberErr(err)
+		return Client{}, err
 	}
-	c, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[Client])
-	return c, numberErr(err)
+	return pgx.CollectOneRow(rows, pgx.RowToStructByName[Client])
+}
+
+// numberTaken reports a unique number clash.
+func numberTaken(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.ConstraintName == "uq_company_client_number"
 }
 
 // Update edits a client row.
-// No row back means the client is missing.
 func (r *Repo) Update(ctx context.Context, id int64, req UpdateClientRequest, userID int64) (Client, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("clients.update"),
 		id, req.Name, req.NPWP, req.Address, req.Email,
@@ -194,9 +215,7 @@ func numberErr(err error) error {
 	return err
 }
 
-// UpdateLogo stores the logo key.
-// An empty string is allowed and stored verbatim; pass NULL semantics through
-// the SQL layer if a caller wants to clear it.
+// UpdateLogo stores the logo key verbatim.
 func (r *Repo) UpdateLogo(ctx context.Context, id int64, objectKey string, userID int64) error {
 	tag, err := r.db.Exec(ctx, r.store.Get("clients.update_logo"), id, objectKey, userID)
 	if err != nil {
@@ -226,9 +245,7 @@ func (r *Repo) ListContacts(ctx context.Context, companyID int64) ([]Contact, er
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Contact])
 }
 
-// GetContact reads one contact.
-// A deactivated contact is returned too; ErrNotFound when the company has
-// no contact with that id.
+// GetContact reads a contact, deactivated included.
 func (r *Repo) GetContact(ctx context.Context, companyID, contactID int64) (Contact, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("clients.get_contact"), companyID, contactID)
 	if err != nil {
@@ -263,8 +280,7 @@ func (r *Repo) CreateContact(ctx context.Context, companyID int64, req CreateCon
 	return c, emailErr(err)
 }
 
-// emailErr marks taken emails.
-// The database error stays wrapped for the generic conflict.
+// emailErr maps unique violations to ErrEmailTaken.
 func emailErr(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "idx_company_contacts_email" {
@@ -274,7 +290,6 @@ func emailErr(err error) error {
 }
 
 // UpdateContact edits an active contact.
-// ErrNotFound when the contact belongs to another company or was deleted.
 func (r *Repo) UpdateContact(ctx context.Context, companyID, contactID int64, req UpdateContactRequest, userID int64) (Contact, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("clients.update_contact"),
 		companyID, contactID, req.Name, req.Email.Set, req.Email.Value, req.Phone,
@@ -309,8 +324,7 @@ type Usage struct {
 	Invoices       int64
 }
 
-// Uses lists the non-zero counts.
-// Each reads as "3 quotation", the way the 409 detail prints it.
+// Uses lists non-zero counts for 409.
 func (u Usage) Uses() []string {
 	var out []string
 	for _, c := range []struct {
@@ -324,12 +338,7 @@ func (u Usage) Uses() []string {
 	return out
 }
 
-// Delete removes an unused client.
-// The client and its contacts are locked without waiting, the documents
-// using them counted, and only with none are the contacts and the client
-// deleted, all in one transaction. It returns the deleted name, or
-// ErrInUse with the usage. A lock another transaction holds fails with
-// SQLSTATE 55P03.
+// Delete drops an unused client, locking NOWAIT.
 func (r *Repo) Delete(ctx context.Context, id int64) (string, Usage, error) {
 	b, ok := r.db.(db.TxBeginner)
 	if !ok {
@@ -366,9 +375,7 @@ func (r *Repo) Delete(ctx context.Context, id int64) (string, Usage, error) {
 	return name, usage, err
 }
 
-// RecentQuotations lists the newest quotations.
-// Only quotations that reached the client count (every status but draft
-// and cancelled), newest first.
+// RecentQuotations lists quotations that reached client.
 func (r *Repo) RecentQuotations(ctx context.Context, id int64) ([]ClientQuotation, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("clients.recent_quotations"), id, RecentQuotationCount)
 	if err != nil {
@@ -378,6 +385,6 @@ func (r *Repo) RecentQuotations(ctx context.Context, id int64) ([]ClientQuotatio
 	if err != nil {
 		return nil, fmt.Errorf("recent quotations: %w", err)
 	}
-	// Always a list, so the web never reads null.
+	// Never nil, so the web reads [].
 	return append([]ClientQuotation{}, out...), nil
 }

@@ -24,7 +24,7 @@ func TestRepo_ErrorPaths(t *testing.T) {
 	_, err = r.GetByQuotation(ctx, 1)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
-	err = r.ChangeStatus(ctx, 1, purchaseorders.StatusUploaded, 1)
+	err = r.Transition(ctx, 1, purchaseorders.StatusUploaded, "", 1)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
 	err = r.UpdateNotes(ctx, 1, "x", 1, nil)
@@ -38,7 +38,7 @@ func TestRepo_ErrorPaths(t *testing.T) {
 	_, err = r.UpdateItems(ctx, 1, purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0",
 		Items:       []purchaseorders.UpdateItemsLine{},
-	}, 1, nil)
+	}, 1, 0)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
 	_, err = r.ListItems(ctx, 1)

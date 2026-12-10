@@ -20,7 +20,7 @@ function VendorDetailRoute() {
 
   if (!data) {
     if (isLoading) return <LoadingState label="Memuat data vendor…" />
-    // A bad or unknown id is missing; the rest can retry.
+    // A bad id is missing, rest retries.
     if (error && !isMissing(error)) {
       return <RouteErrorFallback error={error} reset={() => void refetch()} />
     }
@@ -33,7 +33,6 @@ function VendorDetailRoute() {
     )
   }
 
-  // Keyed so a different vendor remounts with fresh form state, while a
-  // background refetch of the same vendor keeps in-progress edits.
+  // Keyed so refetches keep unsaved edits.
   return <VendorDetail key={data.id} vendor={data} />
 }

@@ -21,10 +21,10 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
 
-// Vendors routes over any executor.
-//
-// Storage is a bare client: presigning only builds the proxy path, so the
-// logo routes run without MinIO.
+// storeLink is a valid Link Toko.
+const storeLink = "https://toko.example/vendor"
+
+// Bare storage client, logo routes skip MinIO.
 func mountedSrv(t *testing.T, exec db.Executor) *httptest.Server {
 	t.Helper()
 	r := chi.NewRouter()
@@ -56,8 +56,8 @@ func insertVendor(t *testing.T, name, location string, active bool) int64 {
 	t.Helper()
 	var id int64
 	require.NoError(t, testutil.Pool(t).QueryRow(context.Background(), `
-		INSERT INTO vendors (name, location, contact_info, is_active, created_by, updated_by)
-		VALUES ($1, $2, '{"email":"awal@vendor.local","phone":"0811111111"}', $3, $4, $4)
+		INSERT INTO vendors (name, location, email, phone, is_active, created_by, updated_by)
+		VALUES ($1, $2, 'awal@vendor.local', '0811111111', $3, $4, $4)
 		RETURNING id`, name, location, active, seedUserID).Scan(&id))
 	testutil.NewCleaner(t).Vendor(id)
 	return id

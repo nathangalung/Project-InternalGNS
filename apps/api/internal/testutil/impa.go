@@ -8,18 +8,14 @@ import (
 	"testing"
 )
 
-// IMPA codes for tests.
-// Real IMPA sections end below 90, so the 9xxxxx block holds no catalog
-// code. A process walks it from a random start, so its own codes never
-// repeat, and skips any an active product already holds.
+// Test IMPA codes use the 9xxxxx block.
 var (
 	impaMu   sync.Mutex
 	impaNext = rand.IntN(100_000)
 	impaUsed int
 )
 
-// UniqueIMPA returns an unused code.
-// Six digits, as items.impa_code requires, held by no active product.
+// UniqueIMPA returns a code no product holds.
 func UniqueIMPA(t testing.TB) string {
 	t.Helper()
 	pool := Pool(t)
@@ -40,4 +36,13 @@ func UniqueIMPA(t testing.TB) string {
 	}
 	t.Fatal("no free test IMPA code left")
 	return ""
+}
+
+// LetterTag spells n in letters.
+func LetterTag(n int64) string {
+	b := fmt.Append(nil, n)
+	for i, d := range b {
+		b[i] = 'A' + d - '0'
+	}
+	return string(b)
 }

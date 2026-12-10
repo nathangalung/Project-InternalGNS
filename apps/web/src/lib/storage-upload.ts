@@ -1,13 +1,7 @@
 import { ApiError, uploadAsset } from "@/lib/api-client"
 import type { PresignUpload } from "@/types/api"
 
-// Presign, upload, retry a clash.
-//
-// The upload goes to the API asset path the presign returns; the API streams
-// it to MinIO over the internal network (no public S3 host).
-// The proxy refuses a PUT to an existing key with 409. Keys carry a
-// per-second stamp, so after a short wait a fresh presign gets a new one.
-// Resolves to the uploaded object key.
+// Retries a 409 clash, fresh presign.
 export async function uploadWithFreshKey(
   presign: () => Promise<PresignUpload>,
   file: File,

@@ -3,7 +3,6 @@ package pdfgen
 import "testing"
 
 // Percent as Indonesians write it.
-// A decimal comma and no trailing zeros: "5", never "5.00".
 func TestFormatPct(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"5.00", "5"},

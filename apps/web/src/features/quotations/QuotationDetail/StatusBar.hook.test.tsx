@@ -44,7 +44,7 @@ describe("quotation StatusBar menu", () => {
     await press("Enter")
     expect(onPick).toHaveBeenCalledWith(moves[1])
     expect(byRole("menu")).toHaveLength(0)
-    // The dialog records the badge as its opener
+    // The badge is the dialog opener.
     expect(focusedAtPick).toBe(button("Status Dikirim, ubah status"))
   })
 

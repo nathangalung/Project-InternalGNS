@@ -3,14 +3,15 @@ package quotations
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
 // Quotation mirrors the quotations header.
 type Quotation struct {
 	ID          int64  `db:"id"                  json:"id"`
 	QuotationNo string `db:"quotation_no"        json:"quotationNo"`
-	// Number first issued under.
-	// Set by a re-import only; nil for app-created quotations.
+	// Number first issued under, set by re-import.
 	LegacyNo          *string `db:"legacy_no"           json:"legacyNo,omitempty"`
 	Version           int16   `db:"version"             json:"version"`
 	CompanyClientID   int64   `db:"company_client_id"   json:"companyClientId"`
@@ -23,19 +24,23 @@ type Quotation struct {
 	PaymentTerms      *string `db:"payment_terms"       json:"paymentTerms,omitempty"`
 	ValidityDays      *int    `db:"validity_days"       json:"validityDays,omitempty"`
 	DiscountPct       string  `db:"discount_pct"        json:"discountPct,omitempty"`
-	TotalProduk       string  `db:"total_produk"        json:"totalProduk,omitempty"`
-	Total             string  `db:"total"               json:"total,omitempty"`
-	TotalDiscount     string  `db:"total_discount"      json:"totalDiscount,omitempty"`
-	Subtotal          string  `db:"subtotal"            json:"subtotal,omitempty"`
-	DppNilaiLain      string  `db:"dpp_nilai_lain"      json:"dppNilaiLain,omitempty"`
-	PpnAmount         string  `db:"ppn_amount"          json:"ppnAmount,omitempty"`
-	GrandTotal        string  `db:"grand_total"         json:"grandTotal,omitempty"`
-	Notes             *string `db:"notes"               json:"notes,omitempty"`
-	// With PPN 12%, or without PPN at all
-	PPNEnabled bool      `db:"ppn_enabled" json:"ppnEnabled"`
-	RowVersion int32     `db:"row_version"         json:"rowVersion"`
-	CreatedAt  time.Time `db:"created_at"          json:"createdAt"`
-	UpdatedAt  time.Time `db:"updated_at"          json:"updatedAt"`
+	// Set means steps, percent 0.
+	DiscountSteps []validate.DiscountStep `db:"discount_steps" json:"discountSteps,omitempty"`
+	TotalProduk   string                  `db:"total_produk"        json:"totalProduk,omitempty"`
+	Total         string                  `db:"total"               json:"total,omitempty"`
+	TotalDiscount string                  `db:"total_discount"      json:"totalDiscount,omitempty"`
+	Subtotal      string                  `db:"subtotal"            json:"subtotal,omitempty"`
+	DppNilaiLain  string                  `db:"dpp_nilai_lain"      json:"dppNilaiLain,omitempty"`
+	PpnAmount     string                  `db:"ppn_amount"          json:"ppnAmount,omitempty"`
+	GrandTotal    string                  `db:"grand_total"         json:"grandTotal,omitempty"`
+	Notes         *string                 `db:"notes"               json:"notes,omitempty"`
+	// With PPN 12% or without.
+	PPNEnabled bool `db:"ppn_enabled" json:"ppnEnabled"`
+	// Shipping billed with PPN or without.
+	ShippingPPN bool      `db:"shipping_ppn" json:"shippingPpn"`
+	RowVersion  int32     `db:"row_version"         json:"rowVersion"`
+	CreatedAt   time.Time `db:"created_at"          json:"createdAt"`
+	UpdatedAt   time.Time `db:"updated_at"          json:"updatedAt"`
 }
 
 // QuotationItem mirrors quotation_items.
@@ -53,7 +58,7 @@ type QuotationItem struct {
 	VendorProductID *int64  `db:"vendor_product_id"   json:"vendorProductId,omitempty"`
 	VendorID        *int64  `db:"vendor_id"           json:"vendorId,omitempty"`
 	VendorName      *string `db:"vendor_name"         json:"vendorName,omitempty"`
-	// Where the vendor sells this product (Link Produk)
+	// Where the vendor sells it (Link Produk)
 	ProductURL *string `db:"product_url"         json:"productUrl,omitempty"`
 	// The vendor's own shop (Link Toko)
 	VendorStoreURL  *string `db:"vendor_store_url" json:"vendorStoreUrl,omitempty"`
@@ -88,14 +93,14 @@ type QuotationDetail struct {
 	AllowedTransitions []Transition         `json:"allowedTransitions"`
 	CanRevise          bool                 `json:"canRevise"`
 	// The chosen contact's own email and phone
-	ContactEmail *string `json:"contactEmail,omitempty"`
-	ContactPhone *string `json:"contactPhone,omitempty"`
+	ContactEmail    *string `json:"contactEmail,omitempty"`
+	ContactPhone    *string `json:"contactPhone,omitempty"`
+	ContactDialCode *string `json:"contactDialCode,omitempty"`
 	// Parts other users are editing now
 	Locks []EditLock `json:"locks"`
 }
 
-// RevisionRow is one chain link.
-// The chain runs parent to child.
+// RevisionRow is one revision chain link.
 type RevisionRow struct {
 	ID          int64     `db:"id"            json:"id"`
 	ParentID    *int64    `db:"parent_id"     json:"parentId,omitempty"`
@@ -128,6 +133,7 @@ type ListRow struct {
 	ShippingTotal string `db:"shipping_total" json:"-"`
 	PpnAmount     string `db:"ppn_amount"     json:"-"`
 	PPNEnabled    bool   `db:"ppn_enabled"    json:"-"`
+	ShippingPPN   bool   `db:"shipping_ppn"   json:"-"`
 }
 
 // ListResult wraps rows with total.
@@ -153,53 +159,60 @@ type CreateItem struct {
 	// VendorID names a vendor not linked yet
 	VendorID *int64 `json:"vendorId,omitempty"`
 	Qty      string `json:"qty"` // numeric as string
-	// UnitID 0 (absent) stores no unit; the send rule asks for one
+	// UnitID 0 stores no unit.
 	UnitID            int16   `json:"unitId,omitempty"`
-	SellingPrice      string  `json:"sellingPrice,omitempty"` // a role that sets no price omits it
+	SellingPrice      string  `json:"sellingPrice,omitempty"` // omitted by roles setting no price
 	CostPrice         *string `json:"costPrice,omitempty"`
 	UpdateVendorPrice bool    `json:"updateVendorPrice,omitempty"`
 	ShipDestination   *string `json:"shipDestination,omitempty"`
 	DueDate           *string `json:"dueDate,omitempty"` // YYYY-MM-DD
 	// IsAvailable false marks Tidak Ditawarkan
 	IsAvailable *bool `json:"isAvailable,omitempty"`
-	// ProductURL sets the vendor link's Link Produk; absent keeps it, blank
-	// clears it
+	// ProductURL sets Link Produk, blank clears it.
 	ProductURL *string `json:"productUrl,omitempty"`
 }
 
 // Create quotation body.
 type CreateRequest struct {
-	CompanyClientID int64        `json:"companyClientId"`
-	ContactID       *int64       `json:"contactId,omitempty"`
-	ClientRefNo     *string      `json:"clientRefNo,omitempty"`
-	VesselName      *string      `json:"vesselName,omitempty"`
-	PaymentTerms    *string      `json:"paymentTerms,omitempty"`
-	ValidityDays    *int         `json:"validityDays,omitempty"`
-	DiscountPct     string       `json:"discountPct"` // 0 to 100
-	ShippingAddress *string      `json:"shippingAddress,omitempty"`
-	ShippingDays    *int         `json:"shippingDays,omitempty"`
-	ShippingCost    *string      `json:"shippingCost,omitempty"` // numeric as string
-	Items           []CreateItem `json:"items"`
-	Notes           *string      `json:"notes,omitempty"`
-	Status          *Status      `json:"status,omitempty"` // defaults to draft
+	CompanyClientID int64   `json:"companyClientId"`
+	ContactID       *int64  `json:"contactId,omitempty"`
+	ClientRefNo     *string `json:"clientRefNo,omitempty"`
+	VesselName      *string `json:"vesselName,omitempty"`
+	PaymentTerms    *string `json:"paymentTerms,omitempty"`
+	ValidityDays    *int    `json:"validityDays,omitempty"`
+	DiscountPct     string  `json:"discountPct"` // 0 to 100
+	// Absent means percent mode
+	DiscountSteps   []validate.DiscountStep `json:"discountSteps,omitempty"`
+	ShippingAddress *string                 `json:"shippingAddress,omitempty"`
+	ShippingDays    *int                    `json:"shippingDays,omitempty"`
+	ShippingCost    *string                 `json:"shippingCost,omitempty"` // numeric as string
+	Items           []CreateItem            `json:"items"`
+	Notes           *string                 `json:"notes,omitempty"`
+	Status          *Status                 `json:"status,omitempty"` // defaults to draft
 	// Absent means with PPN
 	PPNEnabled *bool `json:"ppnEnabled,omitempty"`
+	// Absent means taxed shipping
+	ShippingPPN *bool `json:"shippingPpn,omitempty"`
 }
 
 // Update quotation body.
 type UpdateRequest struct {
-	ClientRefNo     *string      `json:"clientRefNo,omitempty"`
-	VesselName      *string      `json:"vesselName,omitempty"`
-	PaymentTerms    *string      `json:"paymentTerms,omitempty"`
-	ValidityDays    *int         `json:"validityDays,omitempty"`
-	DiscountPct     string       `json:"discountPct"`
-	ShippingAddress *string      `json:"shippingAddress,omitempty"`
-	ShippingDays    *int         `json:"shippingDays,omitempty"`
-	ShippingCost    *string      `json:"shippingCost,omitempty"`
-	Items           []CreateItem `json:"items"`
-	Notes           *string      `json:"notes,omitempty"`
+	ClientRefNo  *string `json:"clientRefNo,omitempty"`
+	VesselName   *string `json:"vesselName,omitempty"`
+	PaymentTerms *string `json:"paymentTerms,omitempty"`
+	ValidityDays *int    `json:"validityDays,omitempty"`
+	DiscountPct  string  `json:"discountPct"`
+	// Absent means percent mode
+	DiscountSteps   []validate.DiscountStep `json:"discountSteps,omitempty"`
+	ShippingAddress *string                 `json:"shippingAddress,omitempty"`
+	ShippingDays    *int                    `json:"shippingDays,omitempty"`
+	ShippingCost    *string                 `json:"shippingCost,omitempty"`
+	Items           []CreateItem            `json:"items"`
+	Notes           *string                 `json:"notes,omitempty"`
 	// Absent keeps the stored choice
 	PPNEnabled *bool `json:"ppnEnabled,omitempty"`
+	// Absent keeps the stored choice
+	ShippingPPN *bool `json:"shippingPpn,omitempty"`
 }
 
 // Change status body.
@@ -223,9 +236,7 @@ type ChangeContactRequest struct {
 	ContactID int64 `json:"contactId"`
 }
 
-// ChangeClientRequest moves a draft.
-// The contact must be the new client's own; none leaves the draft without
-// one.
+// ChangeClientRequest moves a draft to a client.
 type ChangeClientRequest struct {
 	ClientID  int64  `json:"clientId"`
 	ContactID *int64 `json:"contactId,omitempty"`
@@ -260,7 +271,6 @@ func itemsToJSONB(items []CreateItem) ([]byte, error) {
 }
 
 // CreatedResponse names the new quotation.
-// Create and Revise both answer with it.
 type CreatedResponse struct {
 	ID int64 `json:"id"`
 }
@@ -272,7 +282,6 @@ type UpdatedResponse struct {
 }
 
 // EditLock is one claimed part.
-// Part is "header" or "line:<quotation_items.id>".
 type EditLock struct {
 	Part      string    `db:"part"       json:"part"`
 	UserID    int64     `db:"user_id"    json:"userId"`
@@ -308,15 +317,19 @@ type LineOfferRequest struct {
 
 // HeaderRequest saves the header part.
 type HeaderRequest struct {
-	ClientRefNo     *string `json:"clientRefNo,omitempty"`
-	VesselName      *string `json:"vesselName,omitempty"`
-	PaymentTerms    *string `json:"paymentTerms,omitempty"`
-	ValidityDays    *int    `json:"validityDays,omitempty"`
-	DiscountPct     string  `json:"discountPct"`
-	ShippingAddress *string `json:"shippingAddress,omitempty"`
-	ShippingDays    *int    `json:"shippingDays,omitempty"`
-	ShippingCost    *string `json:"shippingCost,omitempty"`
-	Notes           *string `json:"notes,omitempty"`
+	ClientRefNo  *string `json:"clientRefNo,omitempty"`
+	VesselName   *string `json:"vesselName,omitempty"`
+	PaymentTerms *string `json:"paymentTerms,omitempty"`
+	ValidityDays *int    `json:"validityDays,omitempty"`
+	DiscountPct  string  `json:"discountPct"`
+	// Absent means percent mode
+	DiscountSteps   []validate.DiscountStep `json:"discountSteps,omitempty"`
+	ShippingAddress *string                 `json:"shippingAddress,omitempty"`
+	ShippingDays    *int                    `json:"shippingDays,omitempty"`
+	ShippingCost    *string                 `json:"shippingCost,omitempty"`
+	Notes           *string                 `json:"notes,omitempty"`
 	// Absent keeps the stored choice
 	PPNEnabled *bool `json:"ppnEnabled,omitempty"`
+	// Absent keeps the stored choice
+	ShippingPPN *bool `json:"shippingPpn,omitempty"`
 }

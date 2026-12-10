@@ -15,7 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 
-# Generated: rebuilt by the pipeline from Data/ and local/.
+# Generated from Data/ and local/.
 OUT_DIR = HERE / "out"
 STAGED_FILE = OUT_DIR / "staged.json"
 PRODUCTS_FILE = OUT_DIR / "products.json"

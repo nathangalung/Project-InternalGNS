@@ -6,21 +6,18 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
-
-	"github.com/go-chi/chi/v5"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
 	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
 )
 
 // DeliveryNoteHandler renders delivery note PDFs.
-// The note mirrors its PO.
 type DeliveryNoteHandler struct {
 	repo     *Repo
 	clients  *clients.Repo
@@ -54,9 +51,8 @@ type dnData struct {
 }
 
 func (h *DeliveryNoteHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -118,9 +114,7 @@ func workStarted(po PurchaseOrder) bool {
 	return po.Status == StatusOnProgress || po.Status == StatusDelivered
 }
 
-// issuedDeliveryNote returns the stored number.
-// It does so only once work has started.
-// A PO reverted below ON_PROGRESS keeps its number but cannot print it.
+// A PO reverted below ON_PROGRESS cannot print.
 func issuedDeliveryNote(po PurchaseOrder) (string, bool) {
 	if !workStarted(po) {
 		return "", false
@@ -131,10 +125,7 @@ func issuedDeliveryNote(po PurchaseOrder) (string, bool) {
 	return *po.DeliveryNoteNumber, true
 }
 
-// buildData maps the note.
-// The Address is where the goods go, which falls back to the client's own
-// address. A failed client read is an error, never a note with a blank
-// address; only a missing row prints blank.
+// A failed client read errors, never blanks.
 func (h *DeliveryNoteHandler) buildData(ctx context.Context, po PurchaseOrder, dnNo string, items []PurchaseOrderItem) (dnData, error) {
 	client, err := h.clients.GetByID(ctx, po.CompanyClientID)
 	if err != nil && !errors.Is(err, clients.ErrNotFound) {
@@ -153,9 +144,7 @@ func (h *DeliveryNoteHandler) buildData(ctx context.Context, po PurchaseOrder, d
 	}, nil
 }
 
-// deliveryNoteDate dates the note.
-// The note is dated the day its number was issued, the month that number
-// carries. A legacy PO with no stamp falls back to its PO date.
+// Dated at issue, legacy uses PO date.
 func deliveryNoteDate(po PurchaseOrder) time.Time {
 	if po.DeliveryNoteDate != nil {
 		return *po.DeliveryNoteDate
@@ -163,9 +152,7 @@ func deliveryNoteDate(po PurchaseOrder) time.Time {
 	return po.PoDate
 }
 
-// deliveryNoteItems lists the delivered lines.
-// The shipping charge is billed, not delivered, so it is left out. Each
-// row prints its saved note, or its default until a note is saved.
+// The shipping charge is billed, not delivered.
 func deliveryNoteItems(items []PurchaseOrderItem, address string) []dnItem {
 	out := make([]dnItem, 0, len(items))
 	for _, it := range items {
@@ -191,9 +178,7 @@ func deliveryNoteItems(items []PurchaseOrderItem, address string) []dnItem {
 	return out
 }
 
-// deliveryNoteAddress picks the Address.
-// It is where the goods go: the shipping line's address, else the one place
-// every addressed product line names, else the client's own address.
+// Shipping line, shared line place, else client.
 func deliveryNoteAddress(items []PurchaseOrderItem, clientAddress string) string {
 	if addr, ok := linesAddress(items); ok {
 		return addr
@@ -201,9 +186,7 @@ func deliveryNoteAddress(items []PurchaseOrderItem, clientAddress string) string
 	return clientAddress
 }
 
-// linesAddress reads the PO's destination.
-// It reports false when the lines name no place, or more than one, so the
-// caller falls back to the client.
+// linesAddress is false for none or several.
 func linesAddress(items []PurchaseOrderItem) (string, bool) {
 	for _, it := range items {
 		if it.ItemType == "shipping" && filled(it.ShipDestination) {
@@ -224,9 +207,7 @@ func linesAddress(items []PurchaseOrderItem) (string, bool) {
 	return shared, shared != ""
 }
 
-// defaultNote is a row's starting note.
-// A product line whose own destination is not the Address says where it
-// goes. Every other row starts blank.
+// Lines going elsewhere say where they go.
 func defaultNote(it PurchaseOrderItem, address string) string {
 	if it.ItemType != "product" || !filled(it.ShipDestination) || sameAddress(*it.ShipDestination, address) {
 		return ""

@@ -161,7 +161,7 @@ func TestCookies_SetAttributes(t *testing.T) {
 		secure bool
 	}{
 		{"production over tls", false, "https://api.internal.globalsakti.com/api/v1/auth/login", true, true},
-		// Traefik terminates TLS, so production sees plain http.
+		// Traefik terminates TLS, so plain http.
 		{"production behind proxy", false, "http://api.internal.globalsakti.com/api/v1/auth/login", false, true},
 		{"production on localhost", false, "http://localhost:8080/api/v1/auth/login", false, true},
 		{"development on localhost", true, "http://localhost:8080/api/v1/auth/login", false, false},

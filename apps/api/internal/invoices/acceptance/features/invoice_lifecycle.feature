@@ -44,12 +44,12 @@ Feature: Invoice lifecycle
     When the user tries to transition the invoice to "draft"
     Then the response status is 204
 
-  Scenario: A past-due draft saved as Terlambat stays a draft
+  Scenario: A past-due draft is never Terlambat
     Given a delivered purchase order
     When the user updates the invoice dates to invoice "2019-12-02" due "2020-01-01"
     Then the response status is 200
     When the user tries to transition the invoice to "overdue"
-    Then the response status is 204
+    Then the response status is 422
     When the user reads the invoice by quotation
     Then the invoice status is "draft"
 

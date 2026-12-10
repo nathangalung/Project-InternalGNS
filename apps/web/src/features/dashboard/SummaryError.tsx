@@ -1,7 +1,4 @@
-// Failed summary notice.
-//
-// Without it the figures stay "–" and the tiles never appear, with nothing
-// saying why.
+// Says why figures stay blank.
 export default function SummaryError({ show }: { show: boolean }) {
   if (!show) return null
   return (

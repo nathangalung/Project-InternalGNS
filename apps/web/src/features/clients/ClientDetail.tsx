@@ -21,16 +21,16 @@ import {
   useUploadClientLogo,
 } from "@/features/clients/hooks"
 import CountryCombobox from "@/features/countries/CountryCombobox"
-import { useCountries } from "@/features/countries/hooks"
 import { useNavTrail } from "@/hooks/useNavTrail"
 import { useObjectUrl } from "@/hooks/useObjectUrl"
 import { logoBackground } from "@/lib/avatar"
 import { errorMessage } from "@/lib/errors"
 import { formErrors } from "@/lib/form-errors"
+import { formatPhone } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { editsClients } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
-import { ui } from "@/lib/ui"
+import { controlHeight, ui } from "@/lib/ui"
 import { validateAsset } from "@/lib/upload-validation"
 import {
   CONTACT_REACH_ERROR,
@@ -53,16 +53,12 @@ const fallback = [listCrumb("/clients")]
 const labelCls =
   "mb-2 block text-[10px] font-bold uppercase leading-[15px] tracking-[1px] text-[#4A4455]"
 
-// Shared field shell.
-//
-// Height and radius vary per use, so they stay out of here.
+// Shared field shell, no height or radius.
 const inputBase = `w-full border-[1.5px] bg-[#F2F4F6] px-4 py-3 font-sans text-sm font-medium text-[#191C1E] outline-none transition-[border-color,box-shadow] duration-150 ${ui.fieldFocus}`
 
-const inputCls = `${inputBase} h-11 rounded-md border-transparent`
+const inputCls = `${inputBase} ${controlHeight} rounded-md border-transparent`
 
 // Shell without text color.
-//
-// For value-dependent coloring.
 const inputBaseNoColor = `w-full border-[1.5px] bg-[#F2F4F6] px-4 py-3 font-sans text-sm font-medium outline-none transition-[border-color,box-shadow] duration-150 ${ui.fieldFocus}`
 
 // Responsive two column track sizing.
@@ -121,11 +117,10 @@ export default function ClientDetail({ client }: ClientDetailProps) {
   const [editPhone, setEditPhone] = useState("")
   const [editEmail, setEditEmail] = useState("")
   const [editTitle, setEditTitle] = useState("")
-  // Server refusal of a taken email, until the input changes.
+  // Taken email refusal, until input changes.
   const [newEmailTaken, setNewEmailTaken] = useState("")
   const [editEmailTaken, setEditEmailTaken] = useState("")
 
-  const { data: countries } = useCountries()
   const updateClient = useUpdateClient()
   const uploadLogo = useUploadClientLogo()
   const { data: logoDownload } = useClientLogoDownloadUrl(client.id, client.logoObjectKey)
@@ -145,15 +140,9 @@ export default function ClientDetail({ client }: ClientDetailProps) {
     )
   }
 
-  // Form state hydrates once from the state initializers above. The route
-  // remounts on a different client, so a background refetch of the same client
-  // never overwrites in-progress edits.
+  // Hydrates once, refetches never overwrite edits.
 
-  // Main contact phone follows edits.
-  //
-  // No HP is the main contact's phone, which the contacts table also edits.
-  // A changed stored phone replaces the field only while it is untouched, so
-  // Simpan never writes the old number back over the table's edit.
+  // Untouched phone follows the contacts table.
   const storedPhone = client.contactPhone ?? ""
   const lastStoredPhone = useRef(storedPhone)
   useEffect(() => {
@@ -173,13 +162,13 @@ export default function ClientDetail({ client }: ClientDetailProps) {
     phone !== (client.contactPhone ?? "") ||
     isActive !== client.isActive
 
-  // A server message wins until the input changes.
+  // Server message wins until input changes.
   const phoneError = fieldErrors.phone || optionalPhoneError(phone)
   const emailError = fieldErrors.email || optionalEmailError(email)
   const npwpError = fieldErrors.npwp || optionalNpwpError(npwp, countryCode)
   const newPhoneError = optionalPhoneError(newContactPhone)
   const newEmailError = newEmailTaken || optionalEmailError(newContactEmail)
-  // Asked once a name is typed, so an empty form stays quiet.
+  // Asked once a name is typed.
   const newReachError = newContactName.trim()
     ? contactReachError(newContactEmail, newContactPhone)
     : null
@@ -190,9 +179,6 @@ export default function ClientDetail({ client }: ClientDetailProps) {
   const editReachError = contactReachError(editEmail, editPhone)
   const canSaveContact =
     Boolean(editName.trim()) && !editPhoneError && !editEmailError && !editReachError
-
-  const countryOption = countries?.find((c) => c.code === countryCode)
-  const dialCode = countryOption?.dialCode ?? ""
 
   const handleCancel = () => {
     setName(client.name)
@@ -212,7 +198,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
     const errs: Partial<Record<ClientField, string>> = {}
     if (!name.trim()) errs.name = "Wajib diisi"
     if (phoneError) errs.phone = phoneError
-    // The main contact keeps a channel; the company email is not its own.
+    // Company email is not the contact's.
     else if (
       client.contactId &&
       phone !== (client.contactPhone ?? "") &&
@@ -227,8 +213,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
       return
     }
     try {
-      // Phone lives on the main contact. Update it when one exists, otherwise
-      // create the contact so a phone can be set on a contactless client.
+      // Phone lives on the main contact.
       if (phone !== (client.contactPhone ?? "")) {
         if (client.contactId) {
           await clientsApi.updateContact(client.id, client.contactId, {
@@ -291,8 +276,6 @@ export default function ClientDetail({ client }: ClientDetailProps) {
   const logoBg = logoBackground(client.name)
 
   // Preview, revert on failure.
-  //
-  // Only a valid file reaches the preview.
   function handleLogoSelect(file: File | undefined) {
     if (!file) return
     try {
@@ -474,7 +457,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                   setName(e.target.value)
                   setFieldErrors((p) => ({ ...p, name: "" }))
                 }}
-                className={`${inputBase} h-11 rounded-md ${
+                className={`${inputBase} ${controlHeight} rounded-md ${
                   fieldErrors.name ? "border-[#DC2626]" : "border-transparent"
                 }`}
               />
@@ -507,7 +490,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                   onCodeChange={setCountryCode}
                   triggerId={`${fid}-country`}
                   disabled={!canEdit}
-                  triggerClassName={`${inputBase} flex h-11 items-center justify-between rounded-md border-transparent text-left`}
+                  triggerClassName={`${inputBase} flex ${controlHeight} items-center justify-between rounded-md border-transparent text-left`}
                   fallback={countryCode}
                   chevronColor="#94A3B8"
                   panelClassName="max-h-[260px] py-1"
@@ -520,10 +503,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                 <label htmlFor={`${fid}-phone`} className={labelCls}>
                   No HP
                 </label>
-                <div className="flex h-11 overflow-hidden rounded-md">
-                  <span className="flex shrink-0 items-center whitespace-nowrap bg-[#E6E8EA] px-3 text-sm font-medium text-[#4A4455]">
-                    {dialCode || "+62"}
-                  </span>
+                <div className={`flex ${controlHeight} overflow-hidden rounded-md`}>
                   <input
                     id={`${fid}-phone`}
                     disabled={!canEdit}
@@ -537,7 +517,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                       setFieldErrors((p) => ({ ...p, phone: "" }))
                     }}
                     placeholder="-"
-                    className={`${inputBaseNoColor} h-full min-w-0 flex-1 rounded-none border-transparent ${
+                    className={`${inputBaseNoColor} min-w-0 flex-1 rounded-none border-transparent ${
                       phone ? "text-[#191C1E]" : "text-[#94A3B8]"
                     }`}
                     title="Nomor kontak utama klien"
@@ -583,7 +563,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                   setNpwp(e.target.value)
                   setFieldErrors((p) => ({ ...p, npwp: "" }))
                 }}
-                className={`h-[47px] w-full rounded-md border-[1.5px] border-transparent bg-[#F2F4F6] px-4 py-3 font-sans text-base font-medium text-[#191C1E] outline-none transition-[border-color,box-shadow] duration-150 ${ui.fieldFocus}`}
+                className={inputCls}
               />
               <FieldError id={`${fid}-npwp-error`} message={npwpError} />
             </div>
@@ -705,16 +685,18 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                       <label htmlFor={`${fid}-edit-phone`} className={labelCls}>
                         No HP
                       </label>
-                      <input
-                        id={`${fid}-edit-phone`}
-                        type="text"
-                        inputMode="numeric"
-                        value={editPhone}
-                        aria-invalid={editPhoneError ? true : undefined}
-                        aria-describedby={editPhoneError ? `${fid}-edit-phone-error` : undefined}
-                        onChange={(e) => setEditPhone(digitsOnly(e.target.value))}
-                        className={inputCls}
-                      />
+                      <div className={`flex ${controlHeight} overflow-hidden rounded-md`}>
+                        <input
+                          id={`${fid}-edit-phone`}
+                          type="text"
+                          inputMode="numeric"
+                          value={editPhone}
+                          aria-invalid={editPhoneError ? true : undefined}
+                          aria-describedby={editPhoneError ? `${fid}-edit-phone-error` : undefined}
+                          onChange={(e) => setEditPhone(digitsOnly(e.target.value))}
+                          className={`${inputBaseNoColor} min-w-0 flex-1 rounded-none border-transparent text-[#191C1E]`}
+                        />
+                      </div>
                       <FieldError id={`${fid}-edit-phone-error`} message={editPhoneError} />
                     </div>
                     <div>
@@ -791,7 +773,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                     </div>
                     {(c.phone || c.email) && (
                       <div className="mt-0.5 break-words text-xs text-dark-500">
-                        {[c.phone, c.email].filter(Boolean).join(" · ")}
+                        {[formatPhone(c.dialCode, c.phone), c.email].filter(Boolean).join(" · ")}
                       </div>
                     )}
                   </div>
@@ -854,17 +836,19 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                 <label htmlFor={`${fid}-new-phone`} className={labelCls}>
                   No HP
                 </label>
-                <input
-                  id={`${fid}-new-phone`}
-                  type="text"
-                  inputMode="numeric"
-                  value={newContactPhone}
-                  aria-invalid={newPhoneError ? true : undefined}
-                  aria-describedby={newPhoneError ? `${fid}-new-phone-error` : undefined}
-                  onChange={(e) => setNewContactPhone(digitsOnly(e.target.value))}
-                  placeholder="-"
-                  className={inputCls}
-                />
+                <div className={`flex ${controlHeight} overflow-hidden rounded-md`}>
+                  <input
+                    id={`${fid}-new-phone`}
+                    type="text"
+                    inputMode="numeric"
+                    value={newContactPhone}
+                    aria-invalid={newPhoneError ? true : undefined}
+                    aria-describedby={newPhoneError ? `${fid}-new-phone-error` : undefined}
+                    onChange={(e) => setNewContactPhone(digitsOnly(e.target.value))}
+                    placeholder="-"
+                    className={`${inputBaseNoColor} min-w-0 flex-1 rounded-none border-transparent text-[#191C1E]`}
+                  />
+                </div>
                 <FieldError id={`${fid}-new-phone-error`} message={newPhoneError} />
               </div>
               <div>

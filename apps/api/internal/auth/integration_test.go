@@ -22,9 +22,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// Full login cycle, real DB.
-// Create a user via users.Repo, hit auth.Service.Login, then verify the
-// issued JWT and Me lookup.
+// Full login cycle against the real DB.
 func TestService_LoginCycle_IntegratesUsersRepo(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, testutil.Store(t))
@@ -54,7 +52,7 @@ func TestService_LoginCycle_IntegratesUsersRepo(t *testing.T) {
 
 	me, err := svc.Me(ctx, uid)
 	require.NoError(t, err)
-	// Stored case-folded; login still matches the mixed-case input above.
+	// Stored lowercased, mixed-case login still matches.
 	assert.Equal(t, strings.ToLower(email), me.Email)
 }
 
@@ -81,9 +79,7 @@ func TestService_Login_UnknownEmail_RealDB(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrInvalidCredentials)
 }
 
-// Misses accumulate without locking.
-// They count toward the throttle, and no hard lock is ever written: the
-// account must stay reachable with the right password.
+// Misses throttle but never lock the account.
 func TestService_Login_FailuresAccumulateWithoutLocking_RealDB(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, testutil.Store(t))
@@ -128,9 +124,7 @@ func TestService_Login_SuccessResetsAttempts_RealDB(t *testing.T) {
 	assert.Nil(t, st.LockedUntil)
 }
 
-// uniqueEmail avoids email index collisions.
-// Tests in one process would otherwise collide on the unique email index
-// even though each test runs in its own rolled-back tx.
+// uniqueEmail avoids unique email index collisions.
 func uniqueEmail(t *testing.T) string {
 	t.Helper()
 	return "auth-it-" + t.Name() + "-" + time.Now().UTC().Format("150405.000000") + "@test"

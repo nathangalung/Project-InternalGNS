@@ -90,20 +90,16 @@ func (f docFixture) counters() map[string]int {
 func ptr[T any](v T) *T { return &v }
 
 // Numbers restart per year.
-// Each type is renumbered within the year its number prints, in the order
-// of the old running number; revisions follow their base, notes that copy
-// a number follow it, and legacy numbers, legacy tokens in notes and old
-// format numbers stay. Counters start after each year's highest number.
 func TestMigration00101_RenumbersPerYear(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := docFixture{ctx: ctx, tx: tx, t: t}
-	// 00120 refuses a Pengganti under its own number, which 00101 met.
+	// 00120 refuses what 00101 met.
 	_, err := tx.Exec(ctx, downSQL(t, invoiceFromDNMigration))
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, yearlyMigration))
 	require.NoError(t, err)
 
-	// One running number across 2031 and 2032, inserted out of order.
+	// One running number, inserted out of order.
 	qd := f.quotation("Q-90007/GNS/II/2032", 1, nil, nil, ptr("Dipesan bersama Q-90003/GNS/XII/2031"))
 	qa := f.quotation("Q-90001/GNS/XI/2031", 1, nil, ptr("Q-310901/GNS/XI/2031"), nil)
 	qaRev := f.quotation("Q-90001/GNS/XI/2031 Rev.1", 2, &qa, nil, nil)
@@ -215,8 +211,6 @@ func TestMigration00101_RenumbersPerYear(t *testing.T) {
 }
 
 // Down keeps numbers unique.
-// The one counter per type resumes above every number of every year, so
-// the next number is new.
 func TestMigration00101_DownResumesAboveEveryYear(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := docFixture{ctx: ctx, tx: tx, t: t}

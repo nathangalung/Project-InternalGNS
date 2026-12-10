@@ -21,7 +21,6 @@ internal/countries           98
 internal/units               98
 internal/pdfgen              98
 db/queries                   98
-internal/shared/money        98
 
 # Shared and app wiring: 95.
 internal/app                 95

@@ -18,6 +18,8 @@ export type InvoiceRow = {
   status: InvoiceDisplayStatus
   // A faktur needs PPN
   ppnEnabled: boolean
+  // First Coretax export, if any
+  coretaxExportedAt?: string
 }
 
 export const INVOICE_LABEL: Record<InvoiceDisplayStatus, string> = {
@@ -28,9 +30,7 @@ export const INVOICE_LABEL: Record<InvoiceDisplayStatus, string> = {
   DIBATALKAN: "Dibatalkan",
 }
 
-// Invoice status badge colours.
-//
-// Every text colour is at least 4.5:1 on its fill.
+// Text colours meet 4.5:1 contrast.
 export const INVOICE_STATUS_STYLE: Record<InvoiceDisplayStatus, { bg: string; color: string }> = {
   DRAF: { bg: "#FEF3C7", color: "#92400E" },
   DIKIRIM: { bg: "#DBEAFE", color: "#1D4ED8" },

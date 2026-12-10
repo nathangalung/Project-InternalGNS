@@ -11,12 +11,7 @@ import { call, expectOk, login } from "./support/api"
 import { adminCredentials, apiURL } from "./support/env"
 import { uploadPoFile } from "./support/sales"
 
-// Export examples generator.
-//
-// Walks one invented sale through the API, quotation to paid invoice, and
-// saves one file of every export into docs/example. Run by `make examples`
-// against its own throwaway database, never against real data: the
-// repository is public and every name, number and amount here is made up.
+// Invented sale only, the repository is public.
 
 const outDir = new URL("../../../docs/example/", import.meta.url)
 
@@ -28,14 +23,21 @@ async function json<T>(path: string, token: string, init: RequestInit = {}): Pro
     await call(path, { ...init, token }),
     `${init.method ?? "GET"} ${path}`,
   )
-  // A move such as send answers 204 with no body.
+  // Moves such as send answer 204.
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
 
-function post<T>(token: string, path: string, body?: unknown, method = "POST"): Promise<T> {
+function post<T>(
+  token: string,
+  path: string,
+  body?: unknown,
+  method = "POST",
+  headers?: Record<string, string>,
+): Promise<T> {
   return json<T>(path, token, {
     method,
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
@@ -86,8 +88,10 @@ async function main() {
     ].map((v) =>
       post<{ id: number }>(token, "/vendors", {
         name: v.name,
+        storeUrl: "https://toko.example/vendor-contoh",
         location: v.location,
-        contactInfo: { email: "sales@vendorcontoh.example.com", phone: v.phone },
+        email: "sales@vendorcontoh.example.com",
+        phone: v.phone,
       }),
     ),
   )
@@ -169,16 +173,21 @@ async function main() {
       unitId: unit(l.unit),
       sellingPrice: l.sell,
       costPrice: l.cost,
-      // The last line goes elsewhere, so its Surat Jalan row says where.
+      // Last line ships elsewhere.
       shipDestination: i === lines.length - 1 ? "Dermaga Koja, Jakarta Utara" : undefined,
     })),
   })
-  await post(token, `/quotations/${q.id}/send`)
+  const draft = await json<QuotationDetail>(`/quotations/${q.id}`, token)
+  await post(token, `/quotations/${q.id}/send`, undefined, "POST", {
+    "If-Match": String(draft.rowVersion),
+  })
   const quotation = await json<QuotationDetail>(`/quotations/${q.id}`, token)
   // The quotation as the client received it.
   await download(token, `/quotations/${q.id}/pdf`, "quotation.pdf", "Quotation PDF")
 
-  await post(token, `/quotations/${q.id}/status`, { status: "accepted" }, "PATCH")
+  await post(token, `/quotations/${q.id}/status`, { status: "accepted" }, "PATCH", {
+    "If-Match": String(quotation.rowVersion),
+  })
   const po = await json<PurchaseOrderRow>(`/purchase-orders/by-quotation/${q.id}`, token)
   await uploadPoFile(token, po.id)
   // The upload moved the row version.
@@ -195,7 +204,7 @@ async function main() {
   for (const status of ["ON_PROGRESS", "DELIVERED"]) {
     await post(token, `/purchase-orders/${po.id}/status`, { status }, "PATCH")
   }
-  // One row note, saved as the download dialog saves it.
+  // Row note, saved like the dialog.
   const poLines = await json<PurchaseOrderItemRow[]>(`/purchase-orders/${po.id}/items`, token)
   const delivered = await json<PurchaseOrderRow>(`/purchase-orders/by-quotation/${q.id}`, token)
   await expectOk(
@@ -299,7 +308,7 @@ one Keluar entry.
 ${rows.join("\n")}
 
 Regenerate after a template or export change with \`make examples\`
-(needs \`make deps-up\` and xelatex). The dates are the day it ran.
+(needs \`make deps-up\` and lualatex). The dates are the day it ran.
 `
 }
 

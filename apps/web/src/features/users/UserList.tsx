@@ -43,7 +43,7 @@ export default function UserList() {
 
   const list = useListScreen(userListSchema, "/users")
   const { debouncedSearch, filters, itemsPerPage, startIndex } = list
-  // The schema has a default sort, so it is never null.
+  // Schema default sort, never null
   const { key: sortKey, dir: sortDir } = list.sort ?? { key: "createdAt", dir: "desc" }
   const chips = filterChips(
     { term: debouncedSearch, clear: list.clearSearch },

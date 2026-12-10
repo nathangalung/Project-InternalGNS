@@ -8,13 +8,14 @@ import { useCreateQuotation } from "@/features/quotations/hooks"
 import { useUnits } from "@/features/units/hooks"
 import { resolveUnit } from "@/features/units/match"
 import { useNavTrail } from "@/hooks/useNavTrail"
-import { formatNumber as formatRp } from "@/lib/format"
+import { formatRupiah as formatRp } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog, setsPrices } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import type { QuotationCreateInput, QuotationItemInput } from "@/types/api"
 import { toItemInput } from "./adapters"
 import DiscountModal from "./DiscountModal"
+import { toApiSteps } from "./discount"
 import Step1Client from "./Step1Client"
 import Step2Product from "./Step2Product"
 import Step3Shipping from "./Step3Shipping"
@@ -31,7 +32,7 @@ const fallback = [listCrumb("/quotations")]
 export default function QuotationAdd() {
   const nav = useNavTrail(fallback)
   const { data: unitsData } = useUnits()
-  // A role that sets no harga jual sees and sends none
+  // Non-pricing roles see no harga jual.
   const role = useMe().data?.role
   const pricing = setsPrices(role)
   const {
@@ -51,8 +52,12 @@ export default function QuotationAdd() {
     setShowDiscountModal,
     discountPct,
     setDiscountPct,
+    discountSteps,
+    setDiscountSteps,
     ppnEnabled,
     setPpnEnabled,
+    shippingPpn,
+    setShippingPpn,
     products,
     setProducts,
     deleteProduct,
@@ -94,7 +99,7 @@ export default function QuotationAdd() {
   const createQuotation = useCreateQuotation()
   const numericClientId = Number(selectedClient)
 
-  // Auto-select contact when client or contacts list changes.
+  // Auto-select contact on client change.
   const clientContactId = currentClient?.contactId
   useEffect(() => {
     setSelectedContactId(
@@ -102,11 +107,10 @@ export default function QuotationAdd() {
     )
   }, [selectedClient, contacts, selectedContactId, clientContactId, setSelectedContactId])
 
-  // The summary names the picked contact, never the client's first one.
+  // Name the picked contact, not first.
   const picked = pickedContact(contacts, selectedContactId)
   const summaryClient = currentClient ? withContact(currentClient, picked) : undefined
-  // A listed contact with no channel is completed in step 1 first; one not
-  // loaded yet never flickers the button.
+  // Unreachable contact is completed in step 1.
   const contactUnreachable = step === 1 && picked !== undefined && !picked.email && !picked.phone
 
   const canSubmit =
@@ -133,7 +137,9 @@ export default function QuotationAdd() {
       paymentTerms: jatuhTempo.trim() ? `${jatuhTempo.trim()} days` : undefined,
       validityDays: validityInput(berlakuSampai),
       discountPct: String(discountPct),
+      discountSteps: pricing ? toApiSteps(discountSteps) : undefined,
       ppnEnabled: pricing ? ppnEnabled : undefined,
+      shippingPpn: pricing ? shippingPpn : undefined,
       shippingAddress: shippingAddress || undefined,
       shippingDays: Number.isFinite(shippingDays) && shippingDays > 0 ? shippingDays : undefined,
       shippingCost: shippingCost || undefined,
@@ -146,10 +152,10 @@ export default function QuotationAdd() {
   }
 
   const {
-    totalProdukQty: summaryTotalProdukQty,
     totalHargaBeli: summaryTotalHargaBeli,
     total: summaryTotal,
-    nominalDiskon,
+    discounts,
+    productGross,
     subTotal: summarySubTotal,
     dpp: summaryDpp,
     ppn: summaryPpn,
@@ -277,15 +283,19 @@ export default function QuotationAdd() {
             setIsRowDropdownOpen={setIsRowDropdownOpen}
             setShowDiscountModal={setShowDiscountModal}
             discountPct={discountPct}
+            discountSteps={discountSteps}
             formatRp={formatRp}
             summaryTotalHargaBeli={summaryTotalHargaBeli}
             summaryTotal={summaryTotal}
-            nominalDiskon={nominalDiskon}
+            discounts={discounts}
+            summaryProfit={summaryProfit}
             summarySubTotal={summarySubTotal}
             summaryDpp={summaryDpp}
             summaryPpn={summaryPpn}
             summaryGrandTotal={summaryGrandTotal}
             withPPN={ppnEnabled}
+            shippingPpn={shippingPpn}
+            shippingCost={shippingCost}
             setWithPPN={pricing ? setPpnEnabled : undefined}
             onImportProducts={(newProds) => setProducts((prev) => [...prev, ...newProds])}
             qtyErrors={qtyErrors}
@@ -303,6 +313,9 @@ export default function QuotationAdd() {
             isAlamatOk={isAlamatOk}
             isWaktuFilled={isWaktuFilled}
             formatRp={formatRp}
+            withPPN={ppnEnabled}
+            shippingPpn={shippingPpn}
+            setShippingPpn={pricing ? setShippingPpn : undefined}
           />
         )}
         {step === 4 && (
@@ -321,16 +334,15 @@ export default function QuotationAdd() {
             shippingTime={shippingTime}
             shippingCost={shippingCost}
             products={products}
-            discountPct={discountPct}
             formatRp={formatRp}
-            summaryTotalProdukQty={summaryTotalProdukQty}
             summaryTotalHargaBeli={summaryTotalHargaBeli}
             summaryTotal={summaryTotal}
-            nominalDiskon={nominalDiskon}
+            discounts={discounts}
             summarySubTotal={summarySubTotal}
             summaryDpp={summaryDpp}
             summaryPpn={summaryPpn}
             withPPN={ppnEnabled}
+            shippingPpn={shippingPpn}
             summaryProfit={summaryProfit}
             summaryGrandTotal={summaryGrandTotal}
             linesToFix={fixLines}
@@ -346,8 +358,11 @@ export default function QuotationAdd() {
         open={showDiscountModal}
         onOpenChange={setShowDiscountModal}
         initialDiscount={discountPct}
-        onSuccess={(val) => {
+        initialSteps={discountSteps}
+        productTotal={productGross}
+        onSuccess={(val, steps) => {
           setDiscountPct(val)
+          setDiscountSteps(steps)
           setShowDiscountModal(false)
         }}
       />

@@ -34,7 +34,7 @@ func TestHandler_ErrorPaths(t *testing.T) {
 		{"list", http.MethodGet, "/vendors/", nil},
 		{"get", http.MethodGet, "/vendors/1", nil},
 		{"items", http.MethodGet, "/vendors/1/items", nil},
-		{"create", http.MethodPost, "/vendors/", vendors.CreateVendorRequest{Name: "X"}},
+		{"create", http.MethodPost, "/vendors/", vendors.CreateVendorRequest{StoreURL: storeLink, Name: "X"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -7,7 +7,10 @@ type Vendor = {
   name: string
   location?: string
   isActive: boolean
-  contactInfo?: { email?: string; phone?: string }
+  contactName?: string
+  phone?: string
+  email?: string
+  storeUrl?: string
 }
 
 test("Tambah Vendor creates an active vendor the list finds", async ({ page, seed }) => {
@@ -17,12 +20,17 @@ test("Tambah Vendor creates an active vendor the list finds", async ({ page, see
   const modal = page.getByRole("dialog", { name: "Tambah Vendor Baru" })
   const save = modal.getByRole("button", { name: "Simpan Vendor" })
   await modal.getByLabel("Nama Vendor *").fill(name)
+  await modal.getByLabel("Nama Narahubung (Opsional)").fill("Budi Santoso")
   await modal.getByLabel("Alamat (Opsional)").fill("Jl. Rungkut Industri No. 5, Surabaya")
+  // One reach way needed.
+  await expect(modal.getByText("Isi Link Toko, nomor telepon atau email.")).toBeVisible()
   await expect(save).toBeDisabled()
-  await modal.getByLabel("Link Toko (Opsional)").fill("ftp://toko.example")
+  await modal.getByLabel("Link Toko").fill("ftp://toko.example")
   await expect(modal.getByText("Link toko harus diawali http:// atau https://.")).toBeVisible()
-  await modal.getByLabel("Link Toko (Opsional)").fill("https://toko.example/vendor-baru")
-  await modal.getByLabel("Email (Opsional)").fill(`${seed.prefix.toLowerCase()}@vendor.example`)
+  await expect(save).toBeDisabled()
+  await modal.getByLabel("Link Toko").fill("https://toko.example/vendor-baru")
+  await expect(save).toBeEnabled()
+  await modal.getByLabel("Email").fill(`${seed.prefix.toLowerCase()}@vendor.example`)
   await save.click()
   await expect(modal).toBeHidden()
   const id = await seed.adopt("vendor", name)
@@ -38,6 +46,7 @@ test("Tambah Vendor creates an active vendor the list finds", async ({ page, see
   await link.click()
   await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible()
   await expect(page.getByLabel("Email")).toHaveValue(`${seed.prefix.toLowerCase()}@vendor.example`)
+  await expect(page.getByLabel("Nama Narahubung")).toHaveValue("Budi Santoso")
 })
 
 test("a vendor's email and phone can be cleared", async ({ page, seed }) => {
@@ -45,19 +54,26 @@ test("a vendor's email and phone can be cleared", async ({ page, seed }) => {
   await page.goto(`/vendors/${vendor.id}`)
   await expect(page.getByLabel("Email")).toHaveValue("vendor@example.com")
   await page.getByLabel("Email").fill("")
-  await page.getByLabel("No HP").fill("")
+  await page.getByLabel("Nomor Telepon").fill("")
   await page.getByRole("button", { name: "Simpan Perubahan" }).click()
 
-  // MD-05: emptied fields are dropped, not merged back from the old value.
+  // MD-05: emptied fields are dropped.
   await expect
     .poll(async () => {
       const v = await api<Vendor>("GET", `/vendors/${vendor.id}`)
-      return [v.contactInfo?.email ?? null, v.contactInfo?.phone ?? null, v.location]
+      return [v.email ?? null, v.phone ?? null, v.location]
     })
     .toEqual([null, null, "Surabaya"])
   await page.reload()
   await expect(page.getByLabel("Email")).toHaveValue("")
-  await expect(page.getByLabel("No HP")).toHaveValue("")
+  await expect(page.getByLabel("Nomor Telepon")).toHaveValue("")
+
+  // Last reach way stays.
+  await page.getByLabel("Link Toko").fill("")
+  await page.getByRole("button", { name: "Simpan Perubahan" }).click()
+  await expect(page.getByText("Isi Link Toko, nomor telepon atau email.")).toBeVisible()
+  const v = await api<Vendor>("GET", `/vendors/${vendor.id}`)
+  expect(v.storeUrl).toBeTruthy()
 })
 
 test("the vendor's product list links to each product", async ({ page, seed }) => {
@@ -71,14 +87,12 @@ test("the vendor's product list links to each product", async ({ page, seed }) =
   await expect(link).toHaveAttribute("href", `/products/${item.id}`)
   await link.click()
   await expect(page.getByRole("heading", { name: item.name, level: 2 })).toBeVisible()
-  // And back again from the product's vendor list.
+  // And back from the product's vendors.
   await page.getByRole("link", { name: vendor.name, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/vendors/${vendor.id}$`))
 })
 
-// Hapus Permanen.
-// A vendor entered by mistake goes for good with its links, the product
-// stays; a vendor a quotation line uses stays, and the dialog says where.
+// Hapus Permanen keeps a used vendor.
 test("Hapus Permanen deletes an unused vendor and keeps its product", async ({ page, seed }) => {
   const vendor = await seed.vendor()
   const item = await seed.item({ vendor })
@@ -140,7 +154,7 @@ test("a vendor with many products pages its list", async ({ page, seed }) => {
   const vendor = await seed.vendor()
   for (let i = 0; i < 12; i++) await seed.item({ vendor, cost: 1_000 + i })
   await page.goto(`/vendors/${vendor.id}`)
-  // MD-12: the heading counts every product, not the first page.
+  // MD-12: heading counts every product.
   await expect(page.getByRole("heading", { name: "Daftar Produk Vendor (12)" })).toBeVisible()
   const table = page.getByRole("heading", { name: "Daftar Produk Vendor (12)" }).locator("xpath=..")
   await expect(page.getByText("Menampilkan 1-10 dari 12 Produk")).toBeVisible()
@@ -150,42 +164,40 @@ test("a vendor with many products pages its list", async ({ page, seed }) => {
   await expect(table.getByRole("row", { name: new RegExp(seed.prefix) })).toHaveCount(2)
 })
 
-// Phone takes 9-12 digits.
-const PHONE_ERROR = "Nomor telepon harus 9 sampai 12 digit angka."
+// Phone takes 9-15 digits.
+const PHONE_ERROR = "Nomor telepon harus 9 sampai 15 digit angka."
 
-test("Tambah Vendor refuses a 13-digit phone inline", async ({ page, seed }) => {
+test("Tambah Vendor refuses a 16-digit phone inline", async ({ page, seed }) => {
   await page.goto("/vendors")
   await page.getByRole("button", { name: "Tambah Vendor" }).click()
   const modal = page.getByRole("dialog", { name: "Tambah Vendor Baru" })
   const save = modal.getByRole("button", { name: "Simpan Vendor" })
   await modal.getByLabel("Nama Vendor *").fill(seed.name("Vendor Telepon"))
-  await modal.getByLabel("Nomor Telepon (Opsional)").fill("8123456789012")
+  await modal.getByLabel("Link Toko").fill("https://toko.example/vendor-telepon")
+  await modal.getByLabel("Nomor Telepon").fill("8123456789012345")
   await expect(modal.getByText(PHONE_ERROR)).toBeVisible()
   await expect(save).toBeDisabled()
-  // A valid email does not let the bad phone through.
-  await modal.getByLabel("Email (Opsional)").fill(`${seed.prefix.toLowerCase()}@vendor.example`)
+  // Valid email does not pass bad phone.
+  await modal.getByLabel("Email").fill(`${seed.prefix.toLowerCase()}@vendor.example`)
   await expect(save).toBeDisabled()
-  await modal.getByLabel("Nomor Telepon (Opsional)").fill("812345678901")
+  await modal.getByLabel("Nomor Telepon").fill("812345678901")
   await expect(modal.getByText(PHONE_ERROR)).toBeHidden()
   await expect(save).toBeEnabled()
   await modal.getByRole("button", { name: "Batal" }).click()
   await expect(modal).toBeHidden()
 })
 
-test("vendor detail refuses a 13-digit phone and a bad email", async ({ page, seed }) => {
+test("vendor detail refuses a 16-digit phone and a bad email", async ({ page, seed }) => {
   const vendor = await seed.vendor()
   await page.goto(`/vendors/${vendor.id}`)
-  await page.getByLabel("No HP").fill("8123456789012")
+  await page.getByLabel("Nomor Telepon").fill("8123456789012345")
   await expect(page.getByText(PHONE_ERROR)).toBeVisible()
-  await expect(page.getByLabel("No HP")).toHaveAttribute("aria-invalid", "true")
+  await expect(page.getByLabel("Nomor Telepon")).toHaveAttribute("aria-invalid", "true")
   await page.getByLabel("Email").fill("toko@maju")
   await expect(page.getByText("Format email tidak valid.")).toBeVisible()
   await page.getByRole("button", { name: "Simpan Perubahan" }).click()
 
   // Nothing reached the API.
   const v = await api<Vendor>("GET", `/vendors/${vendor.id}`)
-  expect([v.contactInfo?.email, v.contactInfo?.phone]).toEqual([
-    "vendor@example.com",
-    "81298765432",
-  ])
+  expect([v.email, v.phone]).toEqual(["vendor@example.com", "81298765432"])
 })

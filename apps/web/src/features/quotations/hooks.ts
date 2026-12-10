@@ -9,8 +9,8 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react"
 import * as quotationsApi from "@/features/quotations/api"
 import { nextExpiry } from "@/features/quotations/live"
-import { statusChangeToast } from "@/features/quotations/status"
-import { errorMessage } from "@/lib/errors"
+import { STALE_QUOTATION, statusChangeToast } from "@/features/quotations/status"
+import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { followEventStream, isFinalRefusal } from "@/lib/event-stream"
 import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
@@ -23,11 +23,7 @@ import type {
   QuotationStatus,
 } from "@/types/api"
 
-// Caches a quotation write touches.
-//
-// Client and vendor lists show counts and totals, and the product, client
-// and vendor pages list the newest quotations with their status and
-// contact. New lines start from the items' sent and accepted history.
+// Counts, totals and recent lists change.
 function invalidateQuotationDeps(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: queryKeys.quotations.all })
   qc.invalidateQueries({ queryKey: queryKeys.dashboard.all })
@@ -36,12 +32,7 @@ function invalidateQuotationDeps(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: queryKeys.items.all })
 }
 
-// Caches a draft save touches.
-//
-// The list total and product count move, and a line naming a new vendor
-// links it to the product. A draft is on no recent list and the client is
-// fixed, so client pages stay put. The save's own live notice may already
-// be reloading the draft, so a refetch in flight is joined, not cancelled.
+// Joins an in-flight refetch, never cancels.
 function invalidateDraftDeps(qc: QueryClient) {
   const join = { cancelRefetch: false }
   qc.invalidateQueries({ queryKey: queryKeys.quotations.all }, join)
@@ -84,16 +75,28 @@ export function useCreateQuotation() {
 export function useChangeQuotationStatus() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, status, note }: { id: number; status: QuotationStatus; note?: string }) =>
+    mutationFn: ({
+      id,
+      status,
+      rowVersion,
+      note,
+    }: {
+      id: number
+      status: QuotationStatus
+      rowVersion: number
+      note?: string
+    }) =>
       status === "sent"
-        ? quotationsApi.send(id, note)
-        : quotationsApi.changeStatus(id, status, note),
+        ? quotationsApi.send(id, rowVersion, note)
+        : quotationsApi.changeStatus(id, status, rowVersion, note),
     onSuccess: () => {
       invalidateQuotationDeps(qc)
       // Accepting creates a PO.
       qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })
     },
     onError: (err) => {
+      // Reload what changed meanwhile.
+      if (isVersionConflict(err)) invalidateQuotationDeps(qc)
       const msg = statusChangeToast(err)
       if (msg) toast.error(msg)
     },
@@ -104,9 +107,17 @@ export function useChangeQuotationStatus() {
 export function useReviseQuotation() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, note }: { id: number; note?: string }) => quotationsApi.revise(id, note),
+    mutationFn: ({ id, rowVersion, note }: { id: number; rowVersion: number; note?: string }) =>
+      quotationsApi.revise(id, rowVersion, note),
     onSuccess: () => invalidateQuotationDeps(qc),
-    onError: (err) => toast.error(errorMessage(err, "Gagal membuat revisi quotation.")),
+    onError: (err) => {
+      if (isVersionConflict(err)) {
+        invalidateQuotationDeps(qc)
+        toast.error(STALE_QUOTATION)
+        return
+      }
+      toast.error(errorMessage(err, "Gagal membuat revisi quotation."))
+    },
   })
 }
 
@@ -120,10 +131,7 @@ export function useUpdateQuotationContact() {
   })
 }
 
-// Ganti Klien on a draft.
-//
-// The dialog shows every refusal, so nothing is toasted. The client pages
-// count quotations, so they refresh with the lists.
+// The dialog shows refusals, no toast.
 export function useChangeQuotationClient() {
   const qc = useQueryClient()
   return useMutation({
@@ -160,10 +168,7 @@ type UpsertArgs =
       input: QuotationItemRequestUpdateInput
     }
 
-// Failures show in the card.
-//
-// A refused save or delete (another editor got there first) still reloads
-// the requests, so the card shows what is stored.
+// Refusals still reload the stored requests.
 export function useUpsertQuotationRequest() {
   const qc = useQueryClient()
   return useMutation({
@@ -217,11 +222,7 @@ export async function exportQuotationsXlsx(params: QuotationListParams): Promise
 // Claim renewal period
 export const LOCK_HEARTBEAT_MS = 30_000
 
-// Follow a draft live.
-//
-// Every change notice, and every reconnect (the stream keeps no backlog),
-// reloads the quotation and its requests. An expired claim sends no notice,
-// so the page also reloads when another user's claim lapses.
+// Expired claims send no notice, so reload.
 export function useQuotationLive(
   id: number | undefined,
   locks: QuotationEditLock[] | undefined,
@@ -253,18 +254,12 @@ export function useQuotationLive(
   }, [id, expiry, qc])
 }
 
-// The caller's claims on a draft.
-//
-// acquire claims a part and toasts the server's refusal, which names the
-// editor holding it. Held parts are renewed on a heartbeat. One the server
-// refuses is dropped, and one whose renewal failed (offline, a 5xx) stays
-// held for the next beat. Leaving the page releases them all, and a
-// closed tab's claims lapse on the server.
+// Refused renewals drop, failed ones retry.
 export function useEditLocks(id: number | undefined) {
   const held = useRef(new Set<string>())
   const [heldParts, setHeldParts] = useState<ReadonlySet<string>>(() => new Set())
   const sync = useCallback(() => setHeldParts(new Set(held.current)), [])
-  // False once the page has left; a claim granted after that is freed.
+  // Claims granted after leaving are freed.
   const active = useRef(false)
 
   const acquire = useCallback(
@@ -304,14 +299,14 @@ export function useEditLocks(id: number | undefined) {
     const timer = setInterval(() => {
       for (const part of parts) {
         quotationsApi.lockPart(id, part).catch((err: unknown) => {
-          // A failed request keeps the part for the next beat.
+          // A failed request keeps the part.
           if (!isFinalRefusal(err)) return
           parts.delete(part)
           sync()
         })
       }
     }, LOCK_HEARTBEAT_MS)
-    // Leaving the page or the tab frees every part.
+    // Leaving the page frees every part.
     const releaseAll = (keepalive: boolean) => {
       for (const part of parts) {
         void quotationsApi.unlockPart(id, part, keepalive).catch(() => undefined)
@@ -334,11 +329,7 @@ export function useEditLocks(id: number | undefined) {
   return { acquire, release, holds: (part: string) => heldParts.has(part) }
 }
 
-// One live change to a draft.
-//
-// The change is a thunk over the api, so one mutation serves every line and
-// header save. The quotation reloads after it either way: a refusal may mean
-// the draft changed underneath.
+// Reloads either way, draft may have changed.
 export function useLiveChange(id: number | undefined) {
   const qc = useQueryClient()
   return useMutation({

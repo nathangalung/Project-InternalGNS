@@ -30,9 +30,7 @@ func stubRefresh() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 }
 
-// Refresh limits count per cookie.
-// Every page load and new tab rotates the cookie, and an office shares one
-// public address, so the IP must not carry the tight limit.
+// Refresh limits count per cookie, not IP.
 func TestRefreshLimit(t *testing.T) {
 	t.Run("distinct cookies from one address all pass", func(t *testing.T) {
 		h := refreshLimit(refreshPerIP, refreshPerCookie)(stubRefresh())
@@ -76,9 +74,7 @@ func TestRefreshLimit(t *testing.T) {
 	})
 }
 
-// loginHit posts one login.
-// The stub echoes the email it decoded, so a test also sees that the
-// limiter handed the body on intact.
+// loginHit posts one login, stub echoes email.
 func loginHit(h http.Handler, body string) (int, string) {
 	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -98,10 +94,7 @@ func loginBody(email string) string {
 	return `{"email":"` + email + `","password":"x"}`
 }
 
-// Login limits count per account.
-// An office signs in from one public address at the start of the day, so
-// the address carries only a flood ceiling; the tight budget is per address
-// and account.
+// Login limits count per address and account.
 func TestLoginLimit(t *testing.T) {
 	t.Run("six accounts from one address all pass", func(t *testing.T) {
 		h := loginLimit(loginPerIP, loginPerAccount)(stubLogin())
@@ -147,8 +140,7 @@ func TestLoginLimit(t *testing.T) {
 		assert.Equal(t, http.StatusOK, code, "an account keeps its own budget")
 	})
 
-	// The handler decodes the first value and ignores the rest, so the
-	// key must too, or junk would buy a second budget.
+	// Key ignores trailing junk, like the handler.
 	t.Run("trailing junk shares the account budget", func(t *testing.T) {
 		h := loginLimit(loginPerIP, 2)(stubLogin())
 		for i := range 2 {
@@ -186,8 +178,7 @@ func TestLoginLimit(t *testing.T) {
 	})
 }
 
-// Password changes count per user.
-// Colleagues behind one address change their passwords independently.
+// Password changes count per user, not address.
 func TestPasswordLimit(t *testing.T) {
 	hit := func(h http.Handler, user int64) int {
 		req := httptest.NewRequest(http.MethodPatch, "/me/password", nil)

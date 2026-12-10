@@ -7,8 +7,6 @@ import (
 )
 
 // Missing SQL fails the boot.
-// Load is the boot check: a missing block must fail it by name, not
-// panic in a handler on the first request that needs it.
 func TestLoad_MissingBlocksFailTheBoot(t *testing.T) {
 	saved := FS
 	t.Cleanup(func() { FS = saved })

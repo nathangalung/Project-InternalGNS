@@ -9,10 +9,7 @@ export { expect }
 
 export type Session = Role | "anonymous"
 
-// What setup saved per role.
-//
-// An access token for API calls; the e2e users also keep their generated
-// password, the superadmin's stays in the environment.
+// Superadmin password stays in the environment.
 export type Saved = Tokens & { email?: string; password?: string }
 
 export function savedTokens(role: Role): Saved {
@@ -26,22 +23,7 @@ function credentials(role: Role): { email: string; password: string } {
   return { email, password }
 }
 
-// Pages start signed in.
-//
-// The role is `session`; override it with test.use({ session }). Every test
-// context signs in for real and starts from that login's storageState, so it
-// holds its own refresh cookie. One cookie saved per role would not do: the
-// first page load rotates it, and any other context presenting the old one is
-// a replay the API answers by revoking every session of that user. The
-// context also gets its own client address, since login and refresh are
-// limited per address and every page load now spends one refresh.
-//
-// Every context also records content-policy violations, and a test fails on
-// any. Without a policy header nothing is refused, so this bites only under
-// the CSP preview (playwright.csp.config.ts). A canary opts out with
-// test.use({ cspGuard: false }) and reads the violations itself. The check
-// is an auto fixture, so a test that builds its own context through
-// signedInContext is held to it too.
+// Own login, cookie and address per context.
 export const test = base.extend<{
   session: Session
   clientIp: string

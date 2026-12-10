@@ -31,9 +31,7 @@ func (f *fakeStore) ObjectExists(context.Context, string, string) (bool, error) 
 	return f.exists, f.existsErr
 }
 
-// Put refuses overwriting objects.
-// A presigned PUT carries a client-supplied key, so without this check any
-// role with bucket access could overwrite another record's stored file.
+// Put refuses to overwrite existing objects.
 func TestHandler_Put_RefusesOverwrite(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -64,9 +62,7 @@ func TestHandler_Put_RefusesOverwrite(t *testing.T) {
 	}
 }
 
-// Attached keys must be owned.
-// An attach endpoint takes the key from the client, so it has to prove the
-// key belongs to the record it is being attached to.
+// Attached keys must belong to their record.
 func TestValidateOwnedKey(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -100,8 +96,7 @@ func TestValidateOwnedKey(t *testing.T) {
 	}
 }
 
-// Sub-folder assets stay in-folder.
-// A sub-folder asset is bound to its own folder.
+// Sub-folder assets stay in their folder.
 func TestValidateFolderKey(t *testing.T) {
 	folder := OwnerFolder("invoices", 7, "payment")
 	cases := []struct {

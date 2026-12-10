@@ -50,8 +50,7 @@ func TestMissingClientFields(t *testing.T) {
 			want:  []GapCode{GapContactName, GapContactReach},
 		},
 		{
-			// A deactivated contact cannot be edited, so its own fields are
-			// moot: the quotation has to pick an active one.
+			// The quotation must pick an active contact.
 			name: "chosen contact deactivated",
 			input: ClientCompleteness{
 				ID: 1, Name: "X", Number: s("1"), Npwp: s(validNPWP),
@@ -71,8 +70,7 @@ func TestMissingClientFields(t *testing.T) {
 			want:  []GapCode{},
 		},
 		{
-			// TKU is derived from the NPWP when it is not recorded, the same
-			// fallback the Coretax export uses, so it is not required here.
+			// Coretax derives TKU from the NPWP.
 			name:  "missing TKU is not an issue",
 			input: complete,
 			want:  []GapCode{},
@@ -85,27 +83,18 @@ func TestMissingClientFields(t *testing.T) {
 	}
 }
 
+// One of link, phone, email.
 func TestMissingVendorFields(t *testing.T) {
 	cases := []struct {
 		name  string
 		input VendorCompleteness
 		want  []GapCode
 	}{
-		{
-			name:  "complete",
-			input: VendorCompleteness{ID: 1, Name: "Toko ABC", Location: s("Jakarta"), ContactEmail: s("a@b.c")},
-			want:  []GapCode{},
-		},
-		{
-			name:  "whatsapp only is not a channel",
-			input: VendorCompleteness{ID: 2, Name: "CV Marine", Location: s("Surabaya")},
-			want:  []GapCode{GapVendorReach},
-		},
-		{
-			name:  "nothing filled",
-			input: VendorCompleteness{ID: 3, Name: "PT X"},
-			want:  []GapCode{GapVendorLocation, GapVendorReach},
-		},
+		{"link only", VendorCompleteness{ID: 1, Name: "Toko ABC", StoreURL: s("https://toko.example")}, []GapCode{}},
+		{"phone only", VendorCompleteness{ID: 4, Name: "CV Telp", Phone: s("081234567890")}, []GapCode{}},
+		{"email only", VendorCompleteness{ID: 5, Name: "CV Mail", Email: s("a@b.co")}, []GapCode{}},
+		{"all blank", VendorCompleteness{ID: 2, Name: "CV Marine", StoreURL: s("  "), Phone: s(" "), Email: s("")}, []GapCode{GapVendorReach}},
+		{"nothing filled", VendorCompleteness{ID: 3, Name: "PT X"}, []GapCode{GapVendorReach}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,10 +116,8 @@ func TestGapLabels(t *testing.T) {
 		missingClientFields(ClientCompleteness{
 			Number: s("1"), Npwp: s(validNPWP), Address: s("3"), ContactInactive: true,
 		}))
-	assert.Equal(t, []CompletenessGap{
-		{Code: GapVendorLocation, Label: "Alamat"},
-		{Code: GapVendorReach, Label: "Email atau Nomor Telepon"},
-	}, missingVendorFields(VendorCompleteness{}))
+	assert.Equal(t, []CompletenessGap{{Code: GapVendorReach, Label: "Link Toko, Telepon atau Email"}},
+		missingVendorFields(VendorCompleteness{}))
 }
 
 func TestRecordIssue(t *testing.T) {
@@ -139,19 +126,17 @@ func TestRecordIssue(t *testing.T) {
 		Kind: KindClient, ID: 7, Name: "PT X", Missing: gaps,
 		Message: "Data klien PT X belum lengkap: NPWP, Alamat",
 	}, recordIssue(KindClient, 7, "PT X", gaps))
-	assert.Equal(t, "Data vendor CV Y belum lengkap: Alamat",
-		recordIssue(KindVendor, 3, "CV Y", []CompletenessGap{{Code: GapVendorLocation, Label: "Alamat"}}).Message)
 }
 
 func TestCompletenessFields(t *testing.T) {
 	issues := []CompletenessIssue{
 		recordIssue(KindClient, 7, "PT X", []CompletenessGap{{Code: GapClientNpwp, Label: "NPWP"}}),
-		recordIssue(KindVendor, 3, "CV Y", []CompletenessGap{{Code: GapVendorLocation, Label: "Alamat"}}),
+		recordIssue(KindVendor, 3, "CV Y", []CompletenessGap{{Code: GapVendorReach, Label: "Link Toko, Telepon atau Email"}}),
 		shippingIssues(41, []LineCompleteness{{ItemType: "product"}})[0],
 	}
 	assert.Equal(t, map[string]string{
 		"klien:7":       "Data klien PT X belum lengkap: NPWP",
-		"vendor:3":      "Data vendor CV Y belum lengkap: Alamat",
+		"vendor:3":      "Data vendor CV Y belum lengkap: Link Toko, Telepon atau Email",
 		"pengiriman:41": "Alamat pengiriman belum diisi",
 	}, completenessFields(issues))
 }
@@ -161,7 +146,7 @@ func TestIncompleteProblem(t *testing.T) {
 	issues := []CompletenessIssue{
 		recordIssue(KindClient, 7, "PT X", []CompletenessGap{{Code: GapClientNpwp, Label: "NPWP"}}),
 	}
-	p := incompleteProblem(issues)
+	p := NewIncompleteProblem(issues)
 	assert.Equal(t, 422, p.Status)
 	assert.Equal(t, IncompleteCode, p.Code)
 	assert.Equal(t, "Data klien PT X belum lengkap: NPWP", p.Detail)
@@ -224,8 +209,12 @@ func TestShippingIssues(t *testing.T) {
 
 // Unbillable lines are named.
 func TestLineIssues(t *testing.T) {
+	link := int64(7)
 	product := func(id int64, n, qty, price string) LineCompleteness {
-		return LineCompleteness{ID: id, ItemType: "product", ItemName: s(n), Qty: qty, SellingPrice: price}
+		return LineCompleteness{
+			ID: id, ItemType: "product", ItemName: s(n), Qty: qty, SellingPrice: price,
+			CostPrice: s("500.00"), VendorProductID: &link,
+		}
 	}
 	shipping := LineCompleteness{ID: 99, ItemType: "shipping", Qty: "1", SellingPrice: "0"}
 	noQty := CompletenessIssue{
@@ -267,8 +256,27 @@ func TestLineIssues(t *testing.T) {
 		},
 		{
 			name:  "a line with no name",
-			input: []LineCompleteness{{ID: 3, ItemType: "product", Qty: "1", SellingPrice: ""}},
+			input: []LineCompleteness{{ID: 3, ItemType: "product", Qty: "1", SellingPrice: "", CostPrice: s("1"), VendorProductID: &link}},
 			want:  []CompletenessIssue{unpriced(3, 1, "")},
+		},
+		{
+			name: "a line with no vendor and no harga beli",
+			input: []LineCompleteness{
+				{ID: 4, ItemType: "product", ItemName: s("Tali"), Qty: "1", SellingPrice: "5"},
+				{ID: 5, ItemType: "product", ItemName: s("Cat"), Qty: "1", SellingPrice: "0", CostPrice: s("0.00"), VendorProductID: &link},
+			},
+			want: []CompletenessIssue{
+				{
+					Kind: KindLine, ID: 4, Name: "Tali", Position: 1,
+					Message: "Produk 1 (Tali): vendor belum dipilih, harga beli belum diisi",
+					Missing: []CompletenessGap{{Code: GapLineVendor, Label: "Vendor"}, {Code: GapLineCost, Label: "Harga Beli"}},
+				},
+				{
+					Kind: KindLine, ID: 5, Name: "Cat", Position: 2,
+					Message: "Produk 2 (Cat): harga jual belum diisi, harga beli belum diisi",
+					Missing: []CompletenessGap{{Code: GapLinePrice, Label: "Harga Jual"}, {Code: GapLineCost, Label: "Harga Beli"}},
+				},
+			},
 		},
 	}
 	for _, tc := range cases {

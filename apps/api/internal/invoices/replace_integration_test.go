@@ -12,8 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Pengganti corrects a cancelled invoice.
-// It bills the same PO and amounts under its own number.
+// Pengganti replaces a cancelled invoice, same PO.
 func TestRepo_Replace_CancelledInvoice(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qid, poID, oldID := deliveredPOWithInvoice(t, tx)
@@ -42,12 +41,12 @@ func TestRepo_Replace_CancelledInvoice(t *testing.T) {
 	assert.Equal(t, old.PpnAmount, det.PpnAmount)
 	assert.Equal(t, old.Total, det.Total)
 
-	// The screen routes on the quotation, so it now opens the replacement.
+	// The quotation route now opens the replacement.
 	byQuotation, err := repo.GetDetailByQuotation(ctx, qid)
 	require.NoError(t, err)
 	assert.Equal(t, det.ID, byQuotation.ID)
 
-	// The cancelled original records who replaced it and stays cancelled.
+	// The original stays cancelled, naming its replacement.
 	after, err := repo.GetDetail(ctx, oldID)
 	require.NoError(t, err)
 	assert.Equal(t, invoices.StatusCancelled, after.Status)
@@ -99,8 +98,7 @@ func TestRepo_Replace_NotFound(t *testing.T) {
 	assert.ErrorIs(t, err, invoices.ErrNotFound)
 }
 
-// One live invoice per PO.
-// The schema enforces it; cancelled ones do not count.
+// Schema allows one live invoice per PO.
 func TestSchema_OneLiveInvoicePerPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID, invID := deliveredPOWithInvoice(t, tx)

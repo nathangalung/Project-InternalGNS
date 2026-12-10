@@ -7,9 +7,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
 )
 
-// refusedBuyers lists each invoice.
-// Identity is checked as invoiced, drafts included: the buyer is fixed at
-// creation, so only a Pengganti changes it, and a paid one never changes.
+// Identity is checked as invoiced, drafts included.
 func TestRefusedBuyers(t *testing.T) {
 	t.Parallel()
 	npwp := "0000000000000000"
@@ -88,8 +86,7 @@ func TestRefusedBuyers(t *testing.T) {
 	}
 }
 
-// Refusal names each route.
-// An open invoice goes through a Pengganti, a paid one is left out.
+// Open gets Pengganti, paid gets left out.
 func TestBuyerRefusalMessage(t *testing.T) {
 	t.Parallel()
 	missing := "Ekspor Coretax butuh NPWP 16 digit untuk pembeli Indonesia. " +

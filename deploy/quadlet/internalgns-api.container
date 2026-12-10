@@ -1,0 +1,37 @@
+# Image set by deploy.sh.
+[Unit]
+Description=InternalGNS API
+Requires=gns-postgres.service gns-minio.service
+After=gns-postgres.service gns-minio.service
+
+[Container]
+ContainerName=internalgns-api
+EnvironmentFile=/etc/internalgns/api.env
+Environment=ENV=production HTTP_ADDR=:8080 TZ=Asia/Jakarta HOME=/tmp JWT_EXPIRY=15m
+Network=internalgns.network
+Network=internalgns-edge.network
+# Read-only, writes only /tmp.
+NoNewPrivileges=true
+DropCapability=ALL
+ReadOnly=true
+Tmpfs=/tmp:size=256m,mode=1777
+# Memory covers lualatex runs too.
+PodmanArgs=--cpus=1.0 --memory=1024m
+HealthCmd=/app/api --healthcheck
+HealthInterval=15s
+HealthTimeout=5s
+HealthRetries=3
+# Unhealthy -> killed -> systemd restarts.
+HealthOnFailure=kill
+HealthStartPeriod=30s
+Notify=healthy
+# Exceeds the 70s drain.
+StopTimeout=80
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+TimeoutStopSec=100
+
+[Install]
+WantedBy=multi-user.target

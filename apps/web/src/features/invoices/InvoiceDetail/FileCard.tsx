@@ -2,14 +2,12 @@ import { ui } from "@/lib/ui"
 
 type FileCardProps = {
   fileName?: string
-  // Absent for a role that records payment only
+  // Absent for payment-only roles.
   onUpload?: () => void
   onDownload: () => void
 }
 
-// General invoice attachment.
-//
-// Payment proof is separate: it is stored with the Dibayar step.
+// Payment proof is stored separately.
 export default function FileCard({ fileName, onUpload, onDownload }: FileCardProps) {
   const hasFile = Boolean(fileName)
 

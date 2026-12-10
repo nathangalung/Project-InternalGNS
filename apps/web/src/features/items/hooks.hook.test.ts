@@ -119,8 +119,6 @@ describe("item queries", () => {
   })
 
   // MD-02: every vendor stays reachable.
-  //
-  // Not just the first page.
   it("asks the server for active vendors matching the trimmed term", async () => {
     vendors.list.mockResolvedValue({ rows: [], total: 0 })
     const { result } = renderQueryHook(() => useActiveVendorOptions("  sinar  "))
@@ -145,8 +143,6 @@ describe("item writes", () => {
   })
 
   // Lists printing the item name.
-  //
-  // Vendor tabs and Quotation Terakhir show it.
   it("refreshes items and vendors after an update", async () => {
     m.update.mockResolvedValue({ id: 9 } as never)
     const { qc, result } = renderQueryHook(() => useUpdateItem())
@@ -205,7 +201,7 @@ describe("item writes", () => {
     ])
   })
 
-  // The quotation and PO lines read the link live.
+  // Document lines read the link live.
   it("refreshes the quotation and PO lines that show the store link", async () => {
     m.addVendor.mockResolvedValue({ id: 1 } as never)
     const { qc, result } = renderQueryHook(() => useAddVendorToItem())

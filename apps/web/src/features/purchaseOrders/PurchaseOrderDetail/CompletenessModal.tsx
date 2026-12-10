@@ -9,7 +9,11 @@ type CompletenessModalProps = {
   issues: PoCompletenessIssue[]
   // Label of the refused status
   target: string
-  // Route key of the PO and its quotation
+  // Replaces the status sentence
+  lead?: string
+  // False keeps Ubah PO links as text
+  editsPo?: boolean
+  // Route key of PO and quotation
   quotationId: number
   onClose: () => void
   // Opens number form, unless locked
@@ -43,6 +47,8 @@ function lineLabel(issue: PoCompletenessIssue): string {
 export default function CompletenessModal({
   issues,
   target,
+  lead,
+  editsPo = true,
   quotationId,
   onClose,
   onEnterPoNumber,
@@ -60,8 +66,12 @@ export default function CompletenessModal({
       }
     >
       <p className="m-0 text-[13px] leading-[1.5] text-[#4A4455]">
-        Sebelum mengubah status menjadi <strong className="text-[#6B21A8]">{target}</strong>,
-        lengkapi data berikut. Klik tautan di setiap bagian untuk membuka tempat mengisinya.
+        {lead ?? (
+          <>
+            Sebelum mengubah status menjadi <strong className="text-[#6B21A8]">{target}</strong>,
+            lengkapi data berikut. Klik tautan di setiap bagian untuk membuka tempat mengisinya.
+          </>
+        )}
       </p>
 
       <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
@@ -88,6 +98,12 @@ export default function CompletenessModal({
                 <EntityLink kind={issue.kind} id={issue.id} className="font-bold">
                   {issue.name ?? `#${issue.id}`}
                 </EntityLink>
+              ) : !editsPo ? (
+                issue.kind === "line" ? (
+                  lineLabel(issue)
+                ) : (
+                  "Ubah PO"
+                )
               ) : (
                 <Link
                   to="/purchase-orders/$id/edit"
@@ -105,7 +121,7 @@ export default function CompletenessModal({
                 {issue.missing.map((gap) => (
                   <li key={gap.code}>
                     {gap.label}
-                    {/* A deactivated narahubung is re-picked on the PO. */}
+                    {/* Deactivated narahubung is re-picked on PO. */}
                     {gap.code === "contact_inactive" && onChangeContact && (
                       <>
                         {": "}

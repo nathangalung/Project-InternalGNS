@@ -1,9 +1,7 @@
 import { defineConfig, devices } from "@playwright/test"
 import { baseURL } from "./e2e/support/env"
 
-// Browser suite. It needs a running API and SPA: `make e2e` targets the dev
-// stack, CI boots its own. The setup project signs every role in once and
-// the teardown project removes the e2e users afterwards.
+// Needs a running API and SPA.
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "./e2e/.results",

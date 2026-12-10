@@ -1,18 +1,15 @@
-% Invoice template, rendered via text/template.
-% Compile: xelatex Invoice.tex
-% Requires Plus Jakarta Sans installed system-wide.
+% Invoice, needs Plus Jakarta Sans installed.
 
-% Same layout and summary rows as the quotation.
+% Same layout and rows as the quotation.
 
-% Computer Modern scales to any size, so \underline in the 13pt title
-% loads its math fonts without a size substitution.
+% Scalable fonts for the underlined 13pt title.
 \RequirePackage{fix-cm}
 
-% Portrait like the delivery note, so all three print alike.
+% Portrait, so all three print alike.
 \documentclass[a4paper]{article}
 
 \usepackage{fontspec}
-% No contextual alternates: they swap a hyphen between digits for a minus.
+% No calt: it turns hyphens into minuses.
 \setmainfont{Plus Jakarta Sans}[
   RawFeature     = -calt,
   BoldFont       = Plus Jakarta Sans Bold,
@@ -20,8 +17,7 @@
   BoldItalicFont = Plus Jakarta Sans Bold Italic,
 ]
 
-% A4 at every length, one margin on all four sides. The running header
-% and the page count print inside it.
+% One margin, header and page count inside.
 \usepackage[a4paper, margin=0.75cm, includehead, includefoot, headheight=9.7pt, headsep=6pt, footskip=14pt]{geometry}
 \usepackage{graphicx}
 \usepackage{longtable}
@@ -64,8 +60,7 @@
 \hfuzz=2pt
 \hbadness=2000
 
-% Whole words only; English patterns would split Indonesian names.
-% p columns start every cell on the row's first line.
+% No hyphenation, cells start top-aligned.
 \newcolumntype{L}[1]{>{\RaggedRight\arraybackslash\DocCellSize\hyphenpenalty=10000}p{#1}}
 \newcolumntype{C}[1]{>{\centering\arraybackslash\DocCellSize}p{#1}}
 \newcolumntype{R}[1]{>{\RaggedLeft\arraybackslash\DocCellSize}p{#1}}
@@ -93,10 +88,9 @@
 
 \begin{document}
 \thispagestyle{firstpage}
-% Page 1 has no running header, so the letterhead takes its space.
+% Page 1 has no running header.
 \vspace*{-\dimexpr\headheight+\headsep+\topskip+\parskip\relax}\nointerlineskip
-% Each side block ends on its last baseline, so it spans its first
-% line's top to that baseline.
+% Side blocks end on their last baseline.
 \sbox\DocAddrBox{\begin{minipage}[t]{0.28\textwidth}
   \vspace{0pt}
   {\DocHeadSize
@@ -117,8 +111,7 @@
   }\kern-\prevdepth
 \end{minipage}}%
 \sbox\DocLogoBox{\includegraphics[width=\DocLogoWidth]{Logo_Vertical.png}}%
-% The logo holds the top margin. Each side block drops by half of what the
-% logo is taller, so its middle meets the logo's.
+% Centre the side blocks on the logo.
 \setlength{\DocHeadDrop}{\dimexpr(\ht\DocLogoBox-\ht\DocAddrBox-\dp\DocAddrBox)/2\relax}%
 \noindent
 \raisebox{-\DocHeadDrop}{\usebox\DocAddrBox}%
@@ -132,7 +125,7 @@
 \hfill
 \raisebox{-\DocHeadDrop}{\usebox\DocContactBox}
 
-% The rule closes the letterhead, nearer the logo than the title.
+% Rule sits nearer the logo than title.
 \vspace{0.1cm}
 \noindent\rule{\textwidth}{0.8pt}
 
@@ -166,7 +159,7 @@
 \vspace{0.3cm}
 \setlength{\tabcolsep}{2pt}
 \setlength{\LTpre}{0pt}
-% The block after the table sets its own gap.
+% The next block sets its own gap.
 \setlength{\LTpost}{0pt}
 % Flush with the text on both sides.
 \setlength{\LTleft}{0pt}
@@ -175,11 +168,11 @@
 \newlength{\INcol}\setlength{\INcol}{0.6cm}
 \newlength{\IQcol}\setlength{\IQcol}{0.8cm}
 \newlength{\IUcol}\setlength{\IUcol}{0.9cm}
-% Whole rupiah: a unit price up to Rp999.999.999.
+% Unit price up to Rp999.999.999.
 \newlength{\IPcol}\setlength{\IPcol}{2.0cm}
 % Whole rupiah: an amount up to Rp9.999.999.999.
 \newlength{\IMcol}\setlength{\IMcol}{2.2cm}
-% Item and description share what is left, so the table spans the text width.
+% Item and description split the remaining width.
 \newlength{\IFlex}\setlength{\IFlex}{\dimexpr\textwidth-\INcol-\IQcol-\IUcol-\IPcol-\IMcol-14\tabcolsep-8\arrayrulewidth\relax}
 \newlength{\ILcol}\setlength{\ILcol}{0.48\IFlex}
 \newlength{\IDcol}\setlength{\IDcol}{\dimexpr\IFlex-\ILcol\relax}
@@ -221,11 +214,11 @@
 \hline
 [[end]]
 
-% Same rows as the quotation. Shipping is a line, so Total has it.
+% Quotation rows, Total includes the shipping line.
 \multicolumn{5}{|r|}{\DocCellSize Total} &
   \multicolumn{2}{r|}{\DocCellSize [[.Total]]} \\
-[[if .HasDiscount]]\multicolumn{5}{|r|}{\DocCellSize Diskon Produk[[if .DiscountPct]] [[.DiscountPct]]\%[[end]]} &
-  \multicolumn{2}{r|}{\DocCellSize -[[.Diskon]]} \\
+[[range .Discounts]]\multicolumn{5}{|r|}{\DocCellSize Diskon Produk[[if .Pct]] [[.Pct]]\%[[end]]} &
+  \multicolumn{2}{r|}{\DocCellSize -[[.Amount]]} \\
 [[end]]\multicolumn{5}{|r|}{\DocCellSize Sub Total} &
   \multicolumn{2}{r|}{\DocCellSize [[.Subtotal]]} \\
 [[if .WithPPN]]\multicolumn{5}{|r|}{\DocCellSize DPP Nilai Lain} &
@@ -239,7 +232,7 @@
 
 \end{longtable}
 
-% Terms and signature stay together, clear of the table.
+% Terms and signature stay together.
 \vspace{0.8cm}
 \noindent
 \begin{minipage}[t]{0.55\textwidth}

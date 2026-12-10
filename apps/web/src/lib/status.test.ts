@@ -50,7 +50,7 @@ describe("deriveInvoiceStatus", () => {
     ["stored overdue is TERLAMBAT", row("overdue"), "TERLAMBAT"],
     ["server-derived overdue sent", row("sent", "overdue", "2026-06-15"), "TERLAMBAT"],
     ["server-derived overdue draft", row("draft", "overdue", "2026-06-15"), "TERLAMBAT"],
-    // The server says sent, so a stale browser clock cannot flip it.
+    // Server says sent, browser clock ignored.
     ["sent the server still calls sent", row("sent", "sent", "2000-01-01"), "DIKIRIM"],
     ["cancelled falls through to DRAF", row("cancelled", "cancelled", "2000-01-01"), "DRAF"],
   ])("%s", (_name, inv, want) => {

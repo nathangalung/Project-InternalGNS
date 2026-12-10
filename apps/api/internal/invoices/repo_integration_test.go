@@ -44,24 +44,26 @@ func oneLineQuotation() quotations.CreateRequest {
 	}
 }
 
-// deliverQuotation invoices any quotation.
-// It returns the quotation, PO and invoice ids.
+// deliverQuotation returns quotation, PO and invoice ids.
 func deliverQuotation(t *testing.T, tx pgx.Tx, req quotations.CreateRequest) (int64, int64, int64) {
 	t.Helper()
 	ctx := context.Background()
 	qid, poID := uploadedPO(t, tx, req)
 	porepo := purchaseorders.NewRepo(tx, testutil.Store(t))
-	require.NoError(t, porepo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, porepo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, porepo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, porepo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
+	// Addressed after filing, for the Pengganti gate.
+	_, err := tx.Exec(ctx, `
+		UPDATE purchase_order_items SET ship_destination = 'Pelabuhan Tanjung Priok'
+		WHERE po_id = $1 AND item_type = 'product' AND ship_destination IS NULL`, poID)
+	require.NoError(t, err)
 
-	inv, err := invoices.NewRepo(tx, testutil.Store(t)).GetByQuotation(ctx, qid)
+	inv, err := invoices.NewRepo(tx, testutil.Store(t)).GetDetailByQuotation(ctx, qid)
 	require.NoError(t, err)
 	return qid, poID, inv.ID
 }
 
-// uploadedPO accepts a quotation.
-// Its PO carries the file and the client's number, ready for ON_PROGRESS.
-// It returns the quotation and PO ids.
+// uploadedPO accepts a quotation, ready for ON_PROGRESS.
 func uploadedPO(t *testing.T, tx pgx.Tx, req quotations.CreateRequest) (int64, int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -81,12 +83,12 @@ func uploadedPO(t *testing.T, tx pgx.Tx, req quotations.CreateRequest) (int64, i
 	return qid, po.ID
 }
 
-func TestRepo_GetByQuotation(t *testing.T) {
+func TestRepo_GetDetailByQuotation(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qid, _, invID := deliveredPOWithInvoice(t, tx)
 
 	repo := invoices.NewRepo(tx, testutil.Store(t))
-	inv, err := repo.GetByQuotation(ctx, qid)
+	inv, err := repo.GetDetailByQuotation(ctx, qid)
 	require.NoError(t, err)
 	assert.Equal(t, invID, inv.ID)
 	assert.Equal(t, invoices.StatusDraft, inv.Status)
@@ -161,14 +163,12 @@ func parseF(t *testing.T, s *string) float64 {
 	return v
 }
 
-// Header tax sums rounded lines.
-// That matches the DJP e-faktur filing, not ROUND of the summed base.
+// Header tax sums rounded lines, like DJP.
 func TestRepo_InvoiceHeaderEqualsLineSums(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
 
-	// Two lines of 100000: each line's dpp_nilai_lain rounds to 91666.67,
-	// summing to 183333.34, whereas ROUND(200000*11/12) is 183333.33.
+	// Rounded lines sum to 183333.34, not 183333.33.
 	qrepo := quotations.NewRepo(tx, store)
 	qid, err := qrepo.Create(ctx, quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
@@ -187,11 +187,11 @@ func TestRepo_InvoiceHeaderEqualsLineSums(t *testing.T) {
 	po, err := porepo.GetByQuotation(ctx, qid)
 	require.NoError(t, err)
 	attachPOFile(ctx, t, porepo, po.ID)
-	require.NoError(t, porepo.ChangeStatus(ctx, po.ID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, porepo.ChangeStatus(ctx, po.ID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, porepo.Transition(ctx, po.ID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, porepo.Transition(ctx, po.ID, purchaseorders.StatusDelivered, "", seedUserID))
 
 	repo := invoices.NewRepo(tx, store)
-	inv, err := repo.GetByQuotation(ctx, qid)
+	inv, err := repo.GetDetailByQuotation(ctx, qid)
 	require.NoError(t, err)
 	items, err := repo.ListItems(ctx, inv.ID)
 	require.NoError(t, err)
@@ -205,7 +205,7 @@ func TestRepo_InvoiceHeaderEqualsLineSums(t *testing.T) {
 	// Header must equal the per-line sums exactly.
 	assert.InDelta(t, sumDnl, parseF(t, inv.DppNilaiLain), 0.001)
 	assert.InDelta(t, sumPpn, parseF(t, inv.PpnAmount), 0.001)
-	// Grand total is dpp plus the summed ppn.
+	// Grand total is dpp plus ppn.
 	assert.InDelta(t, parseF(t, inv.Dpp)+sumPpn, parseF(t, inv.Total), 0.001)
 }
 
@@ -303,8 +303,7 @@ func TestRepo_ListItemsBulk_MatchesListItems(t *testing.T) {
 	_, _, invB := deliveredPOWithInvoice(t, tx)
 	require.NotEqual(t, invA, invB)
 
-	// A NULL line number must sort as 0 (first), not last, and invoice A must
-	// carry several lines so within-invoice ordering is actually exercised.
+	// A NULL line number sorts first.
 	high := int16(9)
 	addInvoiceLine(t, ctx, tx, invA, &high)
 	addInvoiceLine(t, ctx, tx, invA, nil)
@@ -328,8 +327,7 @@ func TestRepo_ListItemsBulk_MatchesListItems(t *testing.T) {
 	require.Len(t, want[invA], 3)
 	require.Nil(t, want[noItems])
 	assert.Equal(t, want, bulk)
-	// An id with no lines is absent, not present with an empty slice: the
-	// coretax export keys its skip on exactly that.
+	// A lineless id is absent, not empty.
 	_, present := bulk[noItems]
 	assert.False(t, present)
 }
@@ -359,9 +357,7 @@ func TestRepo_Summary(t *testing.T) {
 	assert.Equal(t, s.Total, s.Draft+s.Sent+s.Paid+s.Overdue)
 }
 
-// attachPOFile uploads the client PO.
-// It moves PENDING to UPLOADED and enters the client's PO number, which
-// work requires.
+// attachPOFile uploads the PO with its number.
 func attachPOFile(ctx context.Context, t *testing.T, porepo *purchaseorders.Repo, poID int64) {
 	t.Helper()
 	require.NoError(t, porepo.UpdateFile(ctx, poID, purchaseorders.UpdateFileRequest{

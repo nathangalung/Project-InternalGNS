@@ -11,7 +11,6 @@ import (
 )
 
 // A delivered PO names its invoice.
-// The PO page links to it; before delivery there is none.
 func TestRepo_InvoiceNo(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))

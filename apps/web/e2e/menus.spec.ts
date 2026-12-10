@@ -1,10 +1,6 @@
 import { expect, test } from "./fixtures"
 
-// Menus from the keyboard.
-//
-// The Base UI dropdown menus in a real browser: arrow keys and Enter pick,
-// Escape closes and returns focus to the trigger, and an open menu locks no
-// scroll, so the page behind it behaves as it did with the old panels.
+// Base UI menus by keyboard.
 
 test("the Grafik year menu picks a year by keyboard", async ({ page }) => {
   await page.goto("/")

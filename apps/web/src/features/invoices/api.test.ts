@@ -28,6 +28,15 @@ describe("invoices api", () => {
     expect(apiList).toHaveBeenCalledWith({ path })
   })
 
+  it("counts the listed invoices already exported", async () => {
+    vi.mocked(apiList).mockResolvedValueOnce({ rows: [], total: 3 })
+    const n = await api.countCoretaxExported({ effectiveStatus: "sent", limit: 10, offset: 20 })
+    expect(n).toBe(3)
+    expect(apiList).toHaveBeenCalledWith({
+      path: "/invoices?effectiveStatus=sent&limit=1&offset=0&coretaxExported=true",
+    })
+  })
+
   it.each<
     [string, (p?: api.ListParams) => Promise<void>, api.ListParams | undefined, string, string]
   >([
@@ -97,6 +106,16 @@ describe("invoices api", () => {
         path: "/invoices/4/descriptions",
         method: "PATCH",
         body: { lines: [{ lineId: 9, description: "Warna abu abu" }] },
+        headers: { "If-Match": "2" },
+      },
+    ],
+    [
+      "recipient",
+      () => api.updateRecipient(4, { billToCompany: true }, 2),
+      {
+        path: "/invoices/4/contact",
+        method: "PATCH",
+        body: { billToCompany: true },
         headers: { "If-Match": "2" },
       },
     ],

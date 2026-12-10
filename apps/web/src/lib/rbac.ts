@@ -16,8 +16,7 @@ export type Section =
 
 const COMMON: Section[] = ["dashboard", "clients", "vendors", "products"]
 
-// Mirrors the API mount gates (apps/api/internal/app/router.go). The
-// finance head reads quotations and POs; finance input reads POs.
+// Mirrors the API mount gates.
 const EXTRA: Record<Role, Section[]> = {
   superadmin: [
     "dashboard-financial",
@@ -41,11 +40,7 @@ export function roleCanAccess(role: Role | undefined, section: Section): boolean
   return EXTRA[role]?.includes(section) ?? false
 }
 
-// Capabilities per role.
-//
-// Each mirrors apps/api/internal/shared/roles or a route gate. An unknown
-// role fails closed, so an action never flashes in before /auth/me loads,
-// and the server refuses it anyway.
+// Unknown role fails closed.
 
 const OPS_WRITE: readonly Role[] = ["superadmin", "operational", "operational_input"]
 
@@ -87,22 +82,30 @@ export function canViewFinancial(role: Role | undefined): boolean {
   return role === "superadmin" || role === "finance"
 }
 
-// Client writes.
 // Finance input only reads clients.
 const CLIENT_WRITE: readonly Role[] = ["superadmin", "operational", "operational_input", "finance"]
 export function editsClients(role: Role | undefined): boolean {
   return role !== undefined && CLIENT_WRITE.includes(role)
 }
 
-// PO file, number, status and Surat Jalan notes.
-// Operational input edits only harga beli and vendor in Ubah PO.
+// Operational input edits only purchase data.
 export function managesPOs(role: Role | undefined): boolean {
   return role === "superadmin" || role === "operational"
+}
+
+// The client PO file carries harga jual.
+export function seesPoFile(role: Role | undefined): boolean {
+  return seesSelling(role)
 }
 
 // Invoice writes beyond payment.
 export function managesInvoices(role: Role | undefined): boolean {
   return role === "superadmin" || role === "finance"
+}
+
+// Lunas needs proof from finance input.
+export function needsPaymentProof(role: Role | undefined): boolean {
+  return role === "finance_input"
 }
 
 // Pathname to its section.
@@ -137,10 +140,7 @@ export function sectionFromPathname(pathname: string): Section {
 // Draft and PO editors.
 const WRITE_PAGE = /^\/(quotations\/add|quotations\/[^/]+\/edit|purchase-orders\/[^/]+\/edit)\/?$/
 
-// Page the role may open.
-//
-// The section gate, plus the editors, which a read-only role is never sent
-// to: the finance head reads quotations and POs, finance input reads POs.
+// Read-only roles never open the editors.
 export function roleCanOpen(role: Role | undefined, pathname: string): boolean {
   if (!roleCanAccess(role, sectionFromPathname(pathname))) return false
   return !WRITE_PAGE.test(pathname) || canWriteCatalog(role)

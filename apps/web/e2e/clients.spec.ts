@@ -5,8 +5,6 @@ import { type ApiError, api, deactivate, idFrom, rupiah } from "./support/sales"
 import { expect, test } from "./support/seed"
 
 // Client master data flows.
-//
-// Create, edit, contacts, logo and deactivation through the UI.
 
 type Contact = { id: number; name: string; email?: string; title?: string; phone?: string }
 
@@ -24,7 +22,7 @@ test("Tambah Klien creates a server-numbered client the list finds", async ({ pa
   await modal.getByLabel("Nama Perusahaan *").fill(name)
   await modal.getByLabel("Alamat (Opsional)").fill("Jl. Raya Pelabuhan No. 8, Surabaya")
   await modal.getByLabel("Nama Narahubung *").fill(`${seed.prefix} Rina`)
-  // A contact needs a phone or an email.
+  // A contact needs phone or email.
   await expect(save).toBeDisabled()
   await modal.getByLabel("Nomor Telepon (Opsional)").fill("812345678901")
   await save.click()
@@ -55,7 +53,7 @@ test("a contact's email and title can be cleared", async ({ page, seed }) => {
   await card.getByLabel("Email").fill("")
   await card.getByRole("button", { name: "Simpan", exact: true }).click()
 
-  // MD-06: an emptied email or title is removed, not kept.
+  // MD-06: emptied fields are removed.
   await expect
     .poll(async () => {
       const [c] = await api<Contact[]>("GET", `/clients/${client.id}/contacts`)
@@ -91,15 +89,13 @@ test("renaming and deactivating a client saves both", async ({ page, seed }) => 
     idFrom(await row.getByRole("link", { name: renamed, exact: true }).getAttribute("href")),
   ).toBe(client.id)
 
-  // A deactivated client is not offered for a new quotation.
+  // Deactivated clients are not offered.
   await page.goto("/quotations/add")
   await page.getByLabel("Cari klien").fill(seed.prefix)
   await expect(page.getByRole("button", { name: new RegExp(renamed) })).toHaveCount(0)
 })
 
-// Hapus Permanen.
-// A client entered by mistake goes for good; a used one stays, and the
-// dialog says where it is used.
+// Hapus Permanen keeps a used client.
 test("Hapus Permanen deletes an unused client and returns to the list", async ({ page, seed }) => {
   const client = await seed.client()
   await page.goto(`/clients/${client.id}`)
@@ -200,7 +196,7 @@ test("a logo over 2 MB is refused and a small one is saved", async ({ page, seed
     mimeType: "image/png",
     buffer: Buffer.alloc(2 * 1024 * 1024 + 1, 1),
   })
-  // MD-13: the rejected file never shows as if saved.
+  // MD-13: rejected file never shows saved.
   await expect(page.getByText("Ukuran logo klien melebihi 2 MB.")).toBeVisible()
   await expect(logo.locator("img")).toHaveCount(0)
 
@@ -219,7 +215,7 @@ test("a logo over 2 MB is refused and a small one is saved", async ({ page, seed
 })
 
 // Phone takes 9-12 digits.
-const PHONE_ERROR = "Nomor telepon harus 9 sampai 12 digit angka."
+const PHONE_ERROR = "Nomor telepon harus 9 sampai 15 digit angka."
 // Taken contact email copy.
 const EMAIL_TAKEN = "Email ini sudah dipakai narahubung lain di klien ini."
 
@@ -261,7 +257,7 @@ test("a refused Tambah Narahubung is reported once, as a toast", async ({ page, 
   const card = contactsCard(page)
   await card.getByRole("button", { name: "Tambah Narahubung" }).click()
   await card.getByLabel("Nama *").fill(`${seed.prefix} Ditolak`)
-  // A contact needs an email or a phone before Simpan opens.
+  // Simpan needs an email or phone.
   const save = card.getByRole("button", { name: "Simpan", exact: true })
   await expect(save).toBeDisabled()
   await expect(card.getByText(CONTACT_REACH_ERROR)).toBeVisible()
@@ -273,14 +269,14 @@ test("a refused Tambah Narahubung is reported once, as a toast", async ({ page, 
   await expect(card.getByLabel("Nama *")).toHaveValue(`${seed.prefix} Ditolak`)
 })
 
-test("Tambah Klien refuses a 13-digit phone inline", async ({ page, seed }) => {
+test("Tambah Klien refuses a 16-digit phone inline", async ({ page, seed }) => {
   await page.goto("/clients")
   await page.getByRole("button", { name: "Tambah Klien" }).click()
   const modal = page.getByRole("dialog", { name: "Tambah Klien" })
   const save = modal.getByRole("button", { name: "Simpan Data" })
   await modal.getByLabel("Nama Perusahaan *").fill(seed.name("Klien Telepon"))
   await modal.getByLabel("Nama Narahubung *").fill(`${seed.prefix} Rina`)
-  await modal.getByLabel("Nomor Telepon (Opsional)").fill("8123456789012")
+  await modal.getByLabel("Nomor Telepon (Opsional)").fill("8123456789012345")
   await expect(modal.getByText(PHONE_ERROR)).toBeVisible()
   await expect(save).toBeDisabled()
   await modal.getByLabel("Nomor Telepon (Opsional)").fill("812345678901")
@@ -308,12 +304,12 @@ test("Tambah Klien refuses an NPWP short of 16 digits inline", async ({ page, se
   await expect(modal).toBeHidden()
 })
 
-test("a contact edit refuses a 13-digit phone", async ({ page, seed }) => {
+test("a contact edit refuses a 16-digit phone", async ({ page, seed }) => {
   const client = await seed.client()
   await page.goto(`/clients/${client.id}`)
   const card = contactsCard(page)
   await card.getByRole("button", { name: `Ubah narahubung ${seed.prefix} Narahubung` }).click()
-  await card.getByLabel("No HP").fill("8123456789012")
+  await card.getByLabel("No HP").fill("8123456789012345")
   await expect(card.getByText(PHONE_ERROR)).toBeVisible()
   await expect(card.getByRole("button", { name: "Simpan", exact: true })).toBeDisabled()
   await card.getByLabel("No HP").fill("812345678901")
@@ -325,9 +321,7 @@ test("a contact edit refuses a 13-digit phone", async ({ page, seed }) => {
     .toBe("812345678901")
 })
 
-// Taken email sits on Email.
-// Unique per client: another client may hold the same address, since one
-// person can serve two clients of a group.
+// Contact email is unique per client.
 test("a contact email is unique per client, not across clients", async ({ page, seed }) => {
   const owner = await seed.client()
   const other = await seed.client()
@@ -389,10 +383,7 @@ test("the KPI cards show a dash, not zero, without a summary", async ({ page }) 
   await expect(card).not.toContainText("0")
 })
 
-// Total Pembelian reads the PO.
-//
-// A PO edited after acceptance is what is delivered and invoiced, so the
-// client and vendor lists total its lines, not the accepted quotation.
+// Client and vendor totals read PO lines.
 test("Total Pembelian follows the PO lines once they are edited", async ({ page, seed }) => {
   const client = await seed.client()
   const vendor = await seed.vendor()
@@ -423,7 +414,7 @@ test("Total Pembelian follows the PO lines once they are edited", async ({ page,
     { "If-Match": String(po.rowVersion) },
   )
   const edited = await seed.poByQuotation(q.id)
-  // 150.000 plus PPN; the quotation would read 499.500.
+  // 150.000 plus PPN, quotation says 499.500.
   expect(edited.poGrandTotal).toBe("166500.00")
 
   await page.goto("/clients")
@@ -439,11 +430,7 @@ test("Total Pembelian follows the PO lines once they are edited", async ({ page,
   )
 })
 
-// Table edit survives the form.
-//
-// No HP on the company form is the main contact's phone. A phone changed in
-// the contacts table must show in the form and must not be written back by
-// a later Simpan Perubahan.
+// Company save keeps the table phone.
 test("a main contact edit in the table survives a company save", async ({ page, seed }) => {
   const client = await seed.client()
   await page.goto(`/clients/${client.id}`)
@@ -471,7 +458,7 @@ test("a client status filter shows as a chip that removes it", async ({ page, se
   const client = await seed.client()
   await page.goto("/clients")
   await page.getByPlaceholder("Cari nama klien...").fill(client.name)
-  // The client's own link; the empty row also names the search term.
+  // The empty row names the search.
   const rows = page.getByRole("link", { name: client.name, exact: true })
   await expect(rows).toHaveCount(1)
   await page.getByRole("button", { name: "Filter", exact: true }).click()
@@ -484,9 +471,7 @@ test("a client status filter shows as a chip that removes it", async ({ page, se
   await expect(rows).toHaveCount(1)
 })
 
-// The main contact keeps a channel.
-// Clearing No HP when the main contact has no email is refused on the phone
-// field itself, never on the company email, and nothing is saved.
+// Main contact must keep a channel.
 test("clearing the only phone of the main contact is refused on No HP", async ({ page, seed }) => {
   const client = await seed.client({ complete: false })
   await api("POST", `/clients/${client.id}/contacts`, {

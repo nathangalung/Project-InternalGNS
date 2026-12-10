@@ -32,9 +32,7 @@ func newStaff(t *testing.T, c *testutil.Cleaner, srv *httptest.Server, email str
 	return u
 }
 
-// Server enforces form password policy.
-// AU-9, AU-6: the server enforces the same policy the form shows, and a
-// password bcrypt cannot hash is a 422 rather than a 500.
+// AU-9, AU-6: server enforces form password policy.
 func TestHandler_Create_PasswordAndEmailPolicy(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -100,8 +98,7 @@ func TestHandler_ChangePassword_SharesPolicy(t *testing.T) {
 	}
 }
 
-// Duplicate update email is 409.
-// AU-3: an email another user holds is a 409, not a 500.
+// AU-3: duplicate update email is 409.
 func TestHandler_Update_DuplicateEmailIsConflict(t *testing.T) {
 	c := testutil.NewCleaner(t)
 	srv := newUsersServer(t)
@@ -121,8 +118,7 @@ func TestHandler_Update_DuplicateEmailIsConflict(t *testing.T) {
 	assert.Contains(t, problem.Detail, "Email")
 }
 
-// Duplicate message is Indonesian.
-// AU-12: the duplicate message on create reaches the UI in Indonesian.
+// AU-12: duplicate email message is Indonesian.
 func TestHandler_Create_DuplicateEmailMessageIsIndonesian(t *testing.T) {
 	c := testutil.NewCleaner(t)
 	srv := newUsersServer(t)
@@ -141,8 +137,7 @@ func TestHandler_Create_DuplicateEmailMessageIsIndonesian(t *testing.T) {
 	assert.Equal(t, "Email sudah digunakan pengguna lain.", problem.Detail)
 }
 
-// Inactive accounts stay readable.
-// AU-5: otherwise nobody can reactivate them.
+// AU-5: inactive accounts stay readable.
 func TestHandler_Get_InactiveUserIsReadable(t *testing.T) {
 	c := testutil.NewCleaner(t)
 	srv := newUsersServer(t)
@@ -162,8 +157,7 @@ func TestHandler_Get_InactiveUserIsReadable(t *testing.T) {
 	assert.False(t, got.IsActive)
 }
 
-// Create trims name padding.
-// AU-13: a padded name must not be stored with its padding.
+// AU-13: create trims name padding.
 func TestHandler_Create_TrimsName(t *testing.T) {
 	c := testutil.NewCleaner(t)
 	srv := newUsersServer(t)
@@ -181,10 +175,7 @@ func TestHandler_Create_TrimsName(t *testing.T) {
 	assert.Equal(t, "Nama Berspasi", u.Name)
 }
 
-// Legacy email stays editable.
-// Accounts made under the older net/mail rule can hold an address the shared
-// rule refuses. An admin must still rename, re-role or deactivate them while
-// the address is unchanged; only a new address has to pass the rule.
+// Unchanged legacy email stays editable.
 func TestHandler_Update_KeepsLegacyEmail(t *testing.T) {
 	c := testutil.NewCleaner(t)
 	srv := newUsersServer(t)
@@ -214,8 +205,7 @@ func TestHandler_Update_KeepsLegacyEmail(t *testing.T) {
 	}
 }
 
-// Unknown user keeps the 422.
-// The stored-address lookup finds nothing, so the format error stands.
+// Unknown user keeps the format 422.
 func TestHandler_Update_InvalidEmailUnknownUser(t *testing.T) {
 	srv := newUsersServer(t)
 	res := doJSON(t, srv, http.MethodPut, "/users/99999999", map[string]any{

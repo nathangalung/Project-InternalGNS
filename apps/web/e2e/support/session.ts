@@ -10,19 +10,11 @@ import { ownIp } from "./api"
 import { guardCsp } from "./csp"
 import { apiURL, baseURL } from "./env"
 
-// Throwaway-user browser sessions.
-//
-// Each context signs in from its own client address, so login and
-// password-change limits never spill over to the setup project or another
-// worker.
+// Own address per context.
 
 export type StorageState = Awaited<ReturnType<APIRequestContext["storageState"]>>
 
-// Client address on API requests.
-//
-// Added by interception, not as an extra header: a header the page itself
-// sends to a cross-origin API has to pass CORS, and the API never allows
-// X-Forwarded-For, which only its proxy writes. The newest route wins.
+// Routed, since CORS refuses X-Forwarded-For.
 export async function routeClientIp(context: BrowserContext, ip: string): Promise<void> {
   await context.route(
     (url) => url.href.startsWith(apiURL),
@@ -37,12 +29,7 @@ export async function isolateIp(context: BrowserContext): Promise<string> {
   return ip
 }
 
-// A real login, as storageState.
-//
-// The API answers with the refresh cookie on its own host, which is where
-// the browser sends its refresh, so the state carries that cookie and
-// nothing else. Login is limited to 10 per minute per address and account;
-// wait once when throttled.
+// State carries only the refresh cookie.
 export async function loginState(
   email: string,
   password: string,
@@ -64,9 +51,7 @@ export async function loginState(
   }
 }
 
-// Submits the login form.
-//
-// Resolves with the API answer, so a caller can wait out each attempt.
+// Resolves with the API answer.
 export async function submitLogin(page: Page, email: string, password: string): Promise<Response> {
   await page.getByLabel("Email").fill(email)
   await page.getByLabel("Kata Sandi", { exact: true }).fill(password)

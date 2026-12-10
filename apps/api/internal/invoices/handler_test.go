@@ -13,11 +13,11 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/invoices"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Filtered list exports as XLSX.
-// The sheet starts with a header row.
+// Filtered list exports as XLSX with header.
 func TestHandler_Export_XLSX(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodGet, "/invoices/export.xlsx", nil)
@@ -248,7 +248,7 @@ func TestHandler_PresignAttachmentDownload_StorageUnavailable(t *testing.T) {
 func TestHandler_UpdateAttachment_BadID(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPatch, "/invoices/abc/attachment",
-		invoices.UpdateAttachmentRequest{ObjectKey: "x"})
+		assetproxy.KeyRequest{ObjectKey: "x"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
@@ -256,7 +256,7 @@ func TestHandler_UpdateAttachment_BadID(t *testing.T) {
 func TestHandler_UpdateAttachment_EmptyObjectKey(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPatch, "/invoices/1/attachment",
-		invoices.UpdateAttachmentRequest{ObjectKey: " "})
+		assetproxy.KeyRequest{ObjectKey: " "})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -264,7 +264,7 @@ func TestHandler_UpdateAttachment_EmptyObjectKey(t *testing.T) {
 func TestHandler_UpdateAttachment_NotFound(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPatch, "/invoices/99999999/attachment",
-		invoices.UpdateAttachmentRequest{ObjectKey: "invoices/1/x.pdf"})
+		assetproxy.KeyRequest{ObjectKey: "invoices/1/x.pdf"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 }

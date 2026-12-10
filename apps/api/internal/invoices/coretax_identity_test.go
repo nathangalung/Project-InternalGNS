@@ -10,8 +10,6 @@ import (
 )
 
 // Indonesian buyers need an NPWP.
-// Labelling them a passport holder files a tax invoice DJP cannot match to
-// the buyer.
 func TestValidateBuyerIdentity(t *testing.T) {
 	t.Parallel()
 	ptr := func(s string) *string { return &s }
@@ -42,8 +40,7 @@ func TestValidateBuyerIdentity(t *testing.T) {
 	}
 }
 
-// Printed NPWP reaches Coretax normalized.
-// Coretax validates the bare 16 digits.
+// Coretax receives the bare 16 NPWP digits.
 func TestCoretaxInvoiceFor_EmitsNormalizedTin(t *testing.T) {
 	t.Parallel()
 	npwp := "01.234.567.89.012.345"

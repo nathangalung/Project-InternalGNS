@@ -18,14 +18,9 @@ import (
 
 var (
 	ErrNotFound = errors.New("user not found")
-	// Last superadmin must stay active.
-	// Demoting or deactivating it locks everyone out of user management for
-	// good: SeedSuperadmin is ON CONFLICT DO NOTHING, so a restart does not
-	// restore the account.
+	// ErrLastSuperadmin keeps one superadmin active.
 	ErrLastSuperadmin = errors.New("cannot demote or deactivate the last active superadmin")
-	// Duplicate email is a 409.
-	// ErrEmailTaken carries a sentence the user can act on, instead of the
-	// untyped error that rendered as a 500.
+	// ErrEmailTaken renders as a 409, not 500.
 	ErrEmailTaken = errors.New("email already used")
 )
 
@@ -38,12 +33,10 @@ const (
 // isUniqueViolation spots email duplicates.
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	return errors.As(err, &pgErr) && pgErr.Code == db.SQLStateUniqueViolation
 }
 
-// normalizeEmail case-folds stored addresses.
-// That matches the LOWER(email) lookups and the users_email_lower_idx unique
-// index.
+// normalizeEmail matches the users_email_lower_idx unique index.
 func normalizeEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
@@ -88,18 +81,13 @@ func (r *Repo) LockStatus(ctx context.Context, email string) (LockStatus, error)
 	return s, err
 }
 
-// RecordFailedLogin counts a miss.
-// No hard lock is written; the count sets the next attempt's backoff.
+// RecordFailedLogin counts a miss, never locks.
 func (r *Repo) RecordFailedLogin(ctx context.Context, email string) error {
 	_, err := r.db.Exec(ctx, r.store.Get("users.record_failed_login"), email)
 	return err
 }
 
-// ClaimLogin locks a verified login.
-// It clears the attempt counter for a verified password and holds
-// the account row until the caller's transaction ends. It returns the
-// session version read under that lock. ErrNotFound means the password
-// changed or the account was deactivated since hash was read.
+// ClaimLogin locks the row, clears verified attempts.
 func (r *Repo) ClaimLogin(ctx context.Context, id int64, hash string) (int64, error) {
 	var version int64
 	err := r.db.QueryRow(ctx, r.store.Get("users.reset_login_attempts"), id, hash).Scan(&version)
@@ -112,16 +100,14 @@ func (r *Repo) ClaimLogin(ctx context.Context, id int64, hash string) (int64, er
 	return version, nil
 }
 
-// AuthContext is live account state.
-// It is what backs an access token.
+// AuthContext is the live state behind tokens.
 type AuthContext struct {
 	Role           Role  `db:"role"`
 	IsActive       bool  `db:"is_active"`
 	SessionVersion int64 `db:"session_version"`
 }
 
-// AuthContext reads middleware auth state.
-// The auth middleware checks it per request.
+// AuthContext reads auth state per request.
 func (r *Repo) AuthContext(ctx context.Context, id int64) (AuthContext, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("users.auth_context"), id)
 	if err != nil {
@@ -137,8 +123,7 @@ func (r *Repo) AuthContext(ctx context.Context, id int64) (AuthContext, error) {
 	return a, nil
 }
 
-// GetByIDAdmin reads any account.
-// Active or not, for the admin detail page.
+// GetByIDAdmin reads any account, active or not.
 func (r *Repo) GetByIDAdmin(ctx context.Context, id int64) (User, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("users.get_by_id_admin"), id)
 	if err != nil {
@@ -179,8 +164,7 @@ func (r *Repo) Create(ctx context.Context, req CreateUserRequest, actorID int64)
 		return User{}, err
 	}
 	u, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[User])
-	// The unique index is the only thing that sees a concurrent insert, so
-	// the sentinel has to be recognised here too and not only on update.
+	// Only the unique index sees concurrent inserts.
 	if isUniqueViolation(err) {
 		return User{}, ErrEmailTaken
 	}
@@ -249,14 +233,10 @@ type updatePrecheck struct {
 	OtherActiveSuperadmin bool `db:"other_active_superadmin"`
 }
 
-// ErrNoTx marks a non-transactional executor.
-// It cannot open a transaction, so the guard could not be serialised.
+// ErrNoTx marks an executor without transactions.
 var ErrNoTx = errors.New("users: executor cannot begin a transaction")
 
-// inTx runs fn transactionally.
-// fn gets a repo bound to it. Under a pool that is a real transaction; under
-// a caller's pgx.Tx it is a savepoint, so a failure here leaves the caller's
-// transaction usable.
+// inTx uses a savepoint under caller's tx.
 func (r *Repo) inTx(ctx context.Context, fn func(q *Repo) error) error {
 	b, ok := r.db.(db.TxBeginner)
 	if !ok {
@@ -276,18 +256,12 @@ func (r *Repo) inTx(ctx context.Context, fn func(q *Repo) error) error {
 	return nil
 }
 
-// InTx runs fn transactionally.
-// fn gets this repo bound to it and the transaction itself, so the caller
-// can bind its own repos alongside.
+// InTx passes the bound repo and transaction.
 func (r *Repo) InTx(ctx context.Context, fn func(q *Repo, tx db.Executor) error) error {
 	return r.inTx(ctx, func(q *Repo) error { return fn(q, q.db) })
 }
 
-// Update applies one guarded unit.
-// The email check, the last-superadmin guard, the write and the session
-// revocation run as one unit behind the guard lock. Stays READ COMMITTED on
-// purpose: each statement after the lock sees the state the previous holder
-// committed, which a REPEATABLE READ snapshot would not.
+// Update runs as one unit under guard.
 func (r *Repo) Update(ctx context.Context, id int64, req UpdateUserRequest, actorID int64) (User, error) {
 	var out User
 	err := r.inTx(ctx, func(q *Repo) error {
@@ -333,7 +307,7 @@ func (r *Repo) update(ctx context.Context, id int64, req UpdateUserRequest, acto
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
-	// The email check cannot see a concurrent insert; the index can.
+	// Only the index sees a concurrent insert.
 	if isUniqueViolation(err) {
 		return User{}, ErrEmailTaken
 	}
@@ -341,10 +315,7 @@ func (r *Repo) update(ctx context.Context, id int64, req UpdateUserRequest, acto
 		return User{}, fmt.Errorf("update user: %w", err)
 	}
 
-	// A role change or a deactivation must not leave live sessions behind; a
-	// plain rename is not security-relevant, so it keeps them. Inside the
-	// transaction, so a failed bump or revoke undoes the change and a retry
-	// redoes all three.
+	// Role change or deactivation ends sessions.
 	if prior.Role != u.Role || (prior.IsActive && !u.IsActive) {
 		if err := r.bumpSessionVersion(ctx, id); err != nil {
 			return User{}, err
@@ -356,9 +327,7 @@ func (r *Repo) update(ctx context.Context, id int64, req UpdateUserRequest, acto
 	return u, nil
 }
 
-// precheck reads prior state unfiltered.
-// It skips the is_active filter GetByID applies, so reactivating a disabled
-// account still works.
+// precheck skips is_active so reactivation works.
 func (r *Repo) precheck(ctx context.Context, id int64) (updatePrecheck, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("users.update_precheck"), id)
 	if err != nil {
@@ -382,9 +351,7 @@ func (r *Repo) bumpSessionVersion(ctx context.Context, id int64) error {
 	return nil
 }
 
-// revokeRefreshTokens ends every session.
-// It runs after a security-relevant credential change. The auth query is
-// reached through the store because auth already imports users.
+// revokeRefreshTokens ends every session of the user.
 func (r *Repo) revokeRefreshTokens(ctx context.Context, id int64) error {
 	_, err := r.db.Exec(ctx, r.store.Get("auth.refresh_revoke_user"), id, "admin")
 	if err != nil {
@@ -393,9 +360,7 @@ func (r *Repo) revokeRefreshTokens(ctx context.Context, id int64) error {
 	return nil
 }
 
-// UpdatePassword swaps hash, ends sessions.
-// Both happen in one transaction: a reset that kept a stolen refresh token
-// alive would be worse than none.
+// UpdatePassword swaps hash and ends sessions atomically.
 func (r *Repo) UpdatePassword(ctx context.Context, id int64, newPassword string, actorID int64) error {
 	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
 	if err != nil {

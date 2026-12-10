@@ -121,8 +121,7 @@ func dec(s string) decimal.Decimal {
 	return d
 }
 
-// callOnInvoice requests an invoice path.
-// {id} stands for the scenario invoice.
+// callOnInvoice fills {id} with the scenario invoice.
 func (s *scenarioState) callOnInvoice(method, path string) error {
 	path = strings.ReplaceAll(path, "{id}", strconv.FormatInt(s.invoiceID, 10))
 	var body any

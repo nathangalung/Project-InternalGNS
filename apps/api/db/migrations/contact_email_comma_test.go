@@ -63,8 +63,6 @@ func storedEmails(ctx context.Context, t *testing.T, tx pgx.Tx, ids []int64) []s
 }
 
 // Trailing commas are stripped safely.
-// Only a value that passes the server email rule once one trailing comma
-// goes is changed; a second run changes nothing.
 func TestMigration00075_StripsTrailingComma(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	rows := []contactRow{
@@ -79,7 +77,7 @@ func TestMigration00075_StripsTrailingComma(t *testing.T) {
 		// An active twin already holds the address.
 		{"kembar@kantor.id", true, "kembar@kantor.id"},
 		{"KEMBAR@kantor.id,", true, "KEMBAR@kantor.id,"},
-		// Two active rows would collapse onto one address.
+		// Two active rows would share one address.
 		{"sama@kantor.id,", true, "sama@kantor.id,"},
 		{"sama@kantor.id ,", true, "sama@kantor.id ,"},
 	}
@@ -104,8 +102,6 @@ func TestMigration00075_StripsTrailingComma(t *testing.T) {
 var goFix = regexp.MustCompile(`\s*,\s*$`)
 
 // The SQL rule matches Go.
-// Every shared email case gets a trailing comma; the row changes exactly
-// when validate.Email passes the value without it.
 func TestMigration00075_FollowsSharedEmailRule(t *testing.T) {
 	raw, err := os.ReadFile("../../internal/shared/validate/testdata/contact_rules.json")
 	require.NoError(t, err)

@@ -17,9 +17,6 @@ import (
 const revokeMigration = "00076_revoke_pre_cookie_refresh_tokens.sql"
 
 // Pre-cookie refresh tokens die.
-// A token issued before the migration is refused as revoked, not as a
-// replay, so sessions started after the deploy survive it; a token already
-// rotated keeps its reason.
 func TestMigration00076_RevokesPreCookieRefreshTokens(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)

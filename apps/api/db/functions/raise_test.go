@@ -9,12 +9,9 @@ import (
 )
 
 // englishTell flags untranslated raise text.
-// A user can reach most raises through the API, and httperr passes the
-// message of a typed raise straight into the problem detail.
 var englishTell = regexp.MustCompile(`(?i)\b(not found|must|cannot|mismatch|does not|read-only|has an?|belong)\b`)
 
 // raises lists RAISE EXCEPTION statements.
-// Each runs to the first semicolon outside a string literal.
 func raises(body string) []string {
 	var out []string
 	for {
@@ -38,9 +35,7 @@ func raises(body string) []string {
 	}
 }
 
-// Raises are typed, Indonesian.
-// httperr maps the SQLSTATE to a status; an untyped raise (P0001) or an
-// English message would reach the user as it is.
+// Raises are typed and Indonesian.
 func TestRaises_TypedAndIndonesian(t *testing.T) {
 	files, err := filepath.Glob("*.sql")
 	if err != nil {
@@ -74,16 +69,13 @@ func TestRaisesScanner(t *testing.T) {
 	}
 }
 
-// sqlLiteral matches a quoted string.
-// sqlComment drops line comments, whose apostrophes would pair with code.
+// sqlComment drops line comments before matching.
 var sqlComment = regexp.MustCompile(`--[^\n]*`)
 
-// sqlLiteral matches a quoted string on one line.
+// sqlLiteral matches a one-line quoted string.
 var sqlLiteral = regexp.MustCompile(`'(?:[^'\n]|'')*'`)
 
 // Function text reads as sentences.
-// A raise reaches the user as a problem detail and a stored name reaches
-// screens and documents, so no literal carries a semicolon or a dash.
 func TestLiterals_NoSemicolonOrDash(t *testing.T) {
 	files, err := filepath.Glob("*.sql")
 	if err != nil {

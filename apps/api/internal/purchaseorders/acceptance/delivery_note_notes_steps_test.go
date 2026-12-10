@@ -18,7 +18,6 @@ import (
 )
 
 // A PO with two destinations.
-// The shipping line goes to address and the second product line to dest.
 func (s *scenarioState) acceptedQuotationShippingTo(address, dest string) error {
 	return s.acceptedQuotationFrom(quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
@@ -32,8 +31,7 @@ func (s *scenarioState) acceptedQuotationShippingTo(address, dest string) error 
 	})
 }
 
-// productLine reads the nth product line.
-// It reads the items fresh, so s.last holds the items read.
+// productLine rereads items into s.last.
 func (s *scenarioState) productLine(n int) (purchaseorders.PurchaseOrderItem, error) {
 	if err := s.listPOItems(); err != nil {
 		return purchaseorders.PurchaseOrderItem{}, err
@@ -113,8 +111,7 @@ func (s *scenarioState) saveNoteStale(n int) error {
 		map[string]string{"If-Match": "999"})
 }
 
-// The role refusal comes first.
-// The mount refuses before the body or the version is read.
+// The mount refuses before reading the body.
 func (s *scenarioState) roleUserSavesNote(n int) error {
 	body, err := s.noteBody(n, "Serahkan ke mualim")
 	if err != nil {
@@ -123,10 +120,9 @@ func (s *scenarioState) roleUserSavesNote(n int) error {
 	return s.sendAsRole(http.MethodPatch, "/api/v1"+s.poPath("/delivery-note"), body)
 }
 
-// deliveryNoteText reads the downloaded PDF.
-// It skips without xelatex or pdftotext.
+// It skips without lualatex or pdftotext.
 func (s *scenarioState) deliveryNoteText() (string, error) {
-	for _, bin := range []string{"xelatex", "pdftotext"} {
+	for _, bin := range []string{"lualatex", "pdftotext"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			return "", godog.ErrSkip
 		}

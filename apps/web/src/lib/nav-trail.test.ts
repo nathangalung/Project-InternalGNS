@@ -67,7 +67,7 @@ describe("readTrail", () => {
   })
 
   it("cuts the trail where the page itself appears, so back and forth adds nothing", () => {
-    // Quotation, product, then the quotation again through a link.
+    // Quotation, product, then quotation again.
     expect(readTrail({ trail: [q, p] }, "/quotations/12")).toEqual([])
     expect(readTrail({ trail: [q, p, v] }, "/products/7")).toEqual([q])
   })

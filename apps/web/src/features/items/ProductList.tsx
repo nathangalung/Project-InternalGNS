@@ -37,10 +37,7 @@ type ProductListProps = {
   onViewDetail?: (id: number) => void
 }
 
-// Tier badge labels.
-//
-// A small inline label shown next to the product name. Layout-neutral: same
-// line, same height, only adds badge content.
+// Inline tier badge labels.
 const TIER_BADGE: Record<AdvancedSearchTier, { label: string; cls: string }> = {
   ITEM_AUTO: { label: "EXACT", cls: "bg-[#DCFCE7] text-[#15803D]" },
   VENDOR_OFFER: { label: "VENDOR", cls: "bg-primary-100 text-[#6D28D9]" },
@@ -95,7 +92,7 @@ export default function ProductList({ onViewDetail }: ProductListProps) {
   const filterInactive = filters.status === "inactive"
   const filterIsActive = filterActive ? true : filterInactive ? false : undefined
 
-  // Skipped while searching: the search layer supplies the rows instead.
+  // Skipped while searching, search supplies rows.
   const { data: listData, isLoading: itemsLoading } = useItems(listParams, {
     enabled: debouncedSearch.length === 0,
   })

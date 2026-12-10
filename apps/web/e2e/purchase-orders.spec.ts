@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test"
 import type { InvoiceDetail, PurchaseOrderItemRow } from "../src/types/generated"
 import {
   api,
+  clearVendorStoreUrl,
   idFrom,
   pdfFile,
   rupiah,
@@ -12,14 +13,8 @@ import {
 import { expect, test } from "./support/seed"
 
 // PO flows through the UI.
-//
-// The PO an accepted quotation creates, its file, the server-driven status
-// moves and cancellation.
 
-// Accepted quotation and its PO.
-//
-// A draft made first keeps the quotation and PO ids apart, so a route that
-// mixes them up lands on the wrong row.
+// A draft first keeps the ids apart.
 async function acceptedPo(
   seed: SalesSeed,
   opts: { client?: SeedClient; discountPct?: number; poNumber?: string | null } = {},
@@ -54,7 +49,7 @@ test.describe("purchase order detail", () => {
     await page.getByPlaceholder("Cari purchase order, klien, atau nomor...").fill(seed.prefix)
     const row = page.getByRole("row", { name: new RegExp(client.name) })
     await expect(row).toHaveCount(1)
-    // Both PO routes are keyed by the quotation id.
+    // PO routes are keyed by quotation id.
     const poLink = row.getByRole("link", { name: po.poNumber ?? "", exact: true })
     await expect(poLink).toHaveAttribute("href", `/purchase-orders/${q.id}`)
     await expect(row.getByRole("link", { name: client.name })).toHaveAttribute(
@@ -74,13 +69,13 @@ test.describe("purchase order detail", () => {
       "href",
       `/clients/${client.id}`,
     )
-    // PO-11: the card shows the client's own data, not "Belum diisi".
+    // PO-11: card shows the client's own data.
     await expect(card).toContainText("0123456789012345")
     await expect(card).toContainText("Jl. Pelabuhan Raya No. 12, Tanjung Priok, Jakarta Utara")
     await expect(card).toContainText(client.contactEmail ?? "")
-    await expect(card).toContainText("81234567890")
+    await expect(card).toContainText("+62 81234567890")
 
-    // PO-05: the breakdown is the discounted PO the invoice will bill.
+    // PO-05: breakdown is the discounted PO.
     const breakdown = page.getByRole("heading", { name: "Rincian Biaya" }).locator("xpath=..")
     await expect(breakdown).toContainText("Diskon Produk 10%")
     await expect(
@@ -94,14 +89,14 @@ test.describe("purchase order detail", () => {
 
     await page.goto(`/purchase-orders/${q.id}`)
     await page.getByRole("button", { name: "Ubah", exact: true }).click()
-    // PO-01: the edit route resolves the PO through the quotation id too.
+    // PO-01: edit route uses quotation id.
     await expect(page).toHaveURL(new RegExp(`/purchase-orders/${q.id}/edit$`))
     await expect(page.getByRole("heading", { name: "Ubah Purchase Order" })).toBeVisible()
-    // PO-02: the wizard opens with the PO's discount, not zero.
+    // PO-02: wizard opens with the PO discount.
     await expect(page.getByRole("button", { name: "Diskon (5%)" })).toBeVisible()
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByRole("button", { name: "Lanjut" }).click()
-    // The PO keeps its quotation's terms, so the summary asks for none.
+    // PO keeps its quotation's terms.
     await expect(page.getByRole("heading", { name: "Ringkasan Klien" })).toBeVisible()
     await expect(page.getByRole("heading", { name: "Tenggat Waktu Penawaran" })).toHaveCount(0)
     await expect(page.locator("main")).not.toContainText("wajib diisi sebelum menyimpan")
@@ -157,7 +152,7 @@ test.describe("purchase order detail", () => {
     await modal.getByLabel("Nama Vendor *").click()
     await modal.getByLabel("Nama Vendor *").fill(other.name)
     await page.getByRole("option", { name: new RegExp(other.name) }).click()
-    // The pick brings the vendor's own harga beli, so no price prompt.
+    // Pick brings the vendor's harga beli.
     await expect(modal.getByLabel("Harga Beli Satuan *")).toHaveValue("50.000")
     await modal.getByRole("button", { name: "Simpan Perubahan" }).click()
     await expect(modal).toBeHidden()
@@ -173,7 +168,7 @@ test.describe("purchase order detail", () => {
         return [line?.vendorId, line?.costPrice]
       })
       .toEqual([other.id, "50000.00"])
-    // The editor reopens on the vendor saved, not the quoted one.
+    // Editor reopens on the saved vendor.
     await page.goto(`/purchase-orders/${q.id}/edit`)
     await expect(page.locator("main")).toContainText(other.name)
     await expect(page.locator("main")).not.toContainText(vendor.name)
@@ -188,7 +183,7 @@ test.describe("purchase order detail", () => {
     await modal.getByLabel("Jumlah Produk *").fill("0")
     await modal.getByRole("button", { name: "Simpan Perubahan" }).click()
     await expect(modal).toBeHidden()
-    // A PO line may stay at 0, so nothing asks to fix it.
+    // A PO line may stay at 0.
     await expect(page.locator("main").getByText("Jumlah harus")).toHaveCount(0)
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByRole("button", { name: "Lanjut" }).click()
@@ -201,7 +196,7 @@ test.describe("purchase order detail", () => {
         return Number(items.find((it) => it.itemType === "product")?.qty)
       })
       .toBe(0)
-    // The editor reopens on the stored 0 without flagging it.
+    // Stored 0 is not flagged.
     await page.goto(`/purchase-orders/${q.id}/edit`)
     await expect(page.getByRole("button", { name: "Ubah produk 1" })).toBeVisible()
     await expect(page.locator("main").getByText("Jumlah harus")).toHaveCount(0)
@@ -218,7 +213,7 @@ test.describe("purchase order file", () => {
 
     await page.goto(`/purchase-orders/${q.id}`)
     await expect(page.getByRole("button", { name: "Pending", exact: true })).toBeVisible()
-    // An accepted quotation leaves the client's number to be entered.
+    // Client PO number starts empty.
     await expect(
       page.getByRole("heading", { name: "Purchase Order Belum ada No. PO" }),
     ).toBeVisible()
@@ -247,7 +242,7 @@ test.describe("purchase order file", () => {
     expect((await seed.poByQuotation(q.id)).status).toBe("PENDING")
   })
 
-  // The enforced CSP allows the blob frame; the fixture fails on a refusal.
+  // Fixture fails on any CSP refusal.
   test("Lihat Berkas frames the PDF from a blob and drops it on close", async ({ page, seed }) => {
     const { q, po } = await acceptedPo(seed)
     await seed.attachPoFile(po, "lembar-po.pdf")
@@ -260,7 +255,7 @@ test.describe("purchase order file", () => {
     await expect(dialog.getByRole("button", { name: "Buka di Tab Baru" })).toBeEnabled()
     await expect(dialog.getByRole("button", { name: "Unduh Berkas" })).toBeVisible()
 
-    // Closing unmounts the frame; useObjectUrl revokes its URL then.
+    // Closing unmounts the frame, revoking its URL.
     await dialog.getByRole("button", { name: "Tutup" }).click()
     await expect(dialog).toBeHidden()
     await expect(page.locator("iframe")).toHaveCount(0)
@@ -294,12 +289,13 @@ test.describe("purchase order file", () => {
 })
 
 test.describe("purchase order status", () => {
-  test("Dalam Progres is refused until client and vendor data are complete", async ({
+  test("Dalam Progres is refused until client data and vendor reach are complete", async ({
     page,
     seed,
   }) => {
     const client = await seed.client({ complete: false })
     const vendor = await seed.vendor({ complete: false })
+    clearVendorStoreUrl(vendor.id)
     const item = await seed.item({ vendor, cost: 10_000 })
     const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 15_000 }] })
     const po = await seed.accept(q.id)
@@ -318,13 +314,12 @@ test.describe("purchase order status", () => {
       `/vendors/${vendor.id}`,
     )
     await expect(modal.getByRole("listitem").getByText("NPWP", { exact: true })).toBeVisible()
-    // Client and vendor both lack an address; this one is the vendor's.
+    // Reach only, never the address.
+    const vendorGaps = modal.getByRole("listitem").filter({ hasText: vendor.name })
     await expect(
-      modal
-        .getByRole("listitem")
-        .filter({ hasText: vendor.name })
-        .getByText("Alamat", { exact: true }),
+      vendorGaps.getByText("Link Toko, Telepon atau Email", { exact: true }),
     ).toBeVisible()
+    await expect(vendorGaps.getByText("Alamat", { exact: true })).toHaveCount(0)
     await modal.getByRole("button", { name: "Mengerti" }).click()
     await expect(modal).toBeHidden()
     expect((await seed.poByQuotation(q.id)).status).toBe("UPLOADED")
@@ -382,7 +377,7 @@ test.describe("purchase order status", () => {
     await expect(details).toBeHidden()
     await expect(page.getByRole("heading", { name: `Purchase Order ${clientPo}` })).toBeVisible()
 
-    // The refused move is still picked; saving it now passes the gate.
+    // Refused move stays picked, now passes.
     await expect(page.getByRole("button", { name: "Dalam Progres", exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Simpan Data" }).click()
     await expect(page).toHaveURL(/\/purchase-orders$/)
@@ -441,11 +436,11 @@ test.describe("purchase order status", () => {
 
     const saved = await seed.poByQuotation(q.id)
     expect(saved.deliveryNoteNumber).toBeTruthy()
-    // Even the first file is named after the new number.
+    // First file is named after the number.
     expect(file.suggestedFilename()).toBe(
       `${saved.deliveryNoteNumber?.replace(/[^A-Za-z0-9._-]/g, "_")}.pdf`,
     )
-    // The note is dated the WIB day its number was issued.
+    // Note dated the WIB day issued.
     const todayWib = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })
     expect(saved.deliveryNoteDate?.slice(0, 10)).toBe(todayWib)
 
@@ -475,7 +470,7 @@ test.describe("purchase order status", () => {
     expect((await seed.poByQuotation(q.id)).status).toBe("DELIVERED")
 
     await page.goto(`/purchase-orders/${q.id}`)
-    // The header names the invoice it issued and opens it.
+    // Header links the issued invoice.
     const delivered = await seed.poByQuotation(q.id)
     expect(delivered.invoiceNo).toBeTruthy()
     const invoiceLink = page.getByRole("link", { name: delivered.invoiceNo ?? "" })
@@ -483,7 +478,7 @@ test.describe("purchase order status", () => {
     await expect(page.getByRole("button", { name: "Dikirim", exact: true })).toBeDisabled()
     await expect(page.getByText("Status ini sudah final dan tidak dapat diubah.")).toBeVisible()
     await expect(page.getByRole("button", { name: "Ubah", exact: true })).toBeDisabled()
-    // The file stays; only the number and date remain editable.
+    // Only number and date stay editable.
     await expect(page.getByRole("button", { name: "Hapus Berkas" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Ubah Detail" })).toBeVisible()
     await page.goto(`/purchase-orders/${q.id}/edit`)
@@ -495,7 +490,7 @@ test.describe("purchase order status", () => {
     const reason = `${seed.prefix} klien membatalkan pesanan`
 
     await page.goto(`/purchase-orders/${q.id}`)
-    // Pending follows the file; the only manual move is cancelling.
+    // Cancelling is the only manual move.
     await page.getByRole("button", { name: "Pending", exact: true }).click()
     await expect(page.getByRole("menuitemradio")).toHaveText(["Pending", "Dibatalkan"])
     await page.getByRole("menuitemradio", { name: "Dibatalkan", exact: true }).click()
@@ -508,7 +503,7 @@ test.describe("purchase order status", () => {
     await save.click()
     await expect(page).toHaveURL(/\/purchase-orders$/)
     expect((await seed.poByQuotation(q.id)).status).toBe("CANCELLED")
-    // The quotation keeps its answer; only the PO is withdrawn.
+    // The quotation stays accepted.
     expect((await seed.getQuotation(q.id)).status).toBe("accepted")
 
     await page.goto(`/purchase-orders/${q.id}`)
@@ -527,12 +522,12 @@ test.describe("purchase order after invoicing", () => {
     const { q, po } = await acceptedPo(seed)
     const invoice = await seed.deliver(po)
     await page.goto(`/purchase-orders/${q.id}`)
-    // Delivered but still a draft invoice: number and date stay editable.
+    // Draft invoice, number and date editable.
     await expect(page.getByRole("button", { name: "Ubah Detail" })).toBeVisible()
 
     await api("PATCH", `/invoices/${invoice.id}/status`, { status: "sent" })
     await page.reload()
-    // PO-04: once filed, nothing on the PO file card can change it.
+    // PO-04: filed PO file cannot change.
     await expect(page.getByRole("heading", { name: `Purchase Order ${po.poNumber}` })).toBeVisible()
     await expect(page.getByRole("button", { name: "Ubah Detail" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Unggah Berkas" })).toHaveCount(0)
@@ -576,7 +571,7 @@ test.describe("purchase order after invoicing", () => {
       await dialog.getByLabel("Alasan Pembatalan").fill("Salah jumlah")
       await dialog.getByRole("button", { name: "Batalkan Invoice", exact: true }).click()
       await expect(dialog).toBeHidden()
-      // No Pengganti yet, so the lines stay open.
+      // No Pengganti yet, lines stay open.
       await expect(bar.getByRole("button", { name: "Terbitkan Pengganti" })).toBeVisible()
     })
 
@@ -624,10 +619,7 @@ test.describe("purchase order after invoicing", () => {
   })
 })
 
-// A PO in work with two destinations.
-//
-// The second line goes somewhere other than the shipping address, so its
-// note starts with where it goes.
+// Second line ships elsewhere, noted on note.
 async function workingPoWithTwoPlaces(seed: SalesSeed) {
   const client = await seed.client()
   const vendor = await seed.vendor()
@@ -646,10 +638,7 @@ async function workingPoWithTwoPlaces(seed: SalesSeed) {
   return { q, po }
 }
 
-// Stand in for the rendered PDF.
-//
-// The CI browser job has no xelatex; the Go tests check the text. The real
-// request still runs, so the API's own CORS headers stay.
+// Stub the PDF, CI has no lualatex.
 async function stubDeliveryNote(page: Page, poId: number): Promise<void> {
   await page.addInitScript(() => {
     Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
@@ -692,7 +681,7 @@ test.describe("purchase order delivery note", () => {
       "Kirim ke: Gudang Cakung Blok C7, Jakarta Timur",
     ])
 
-    // The reprint shows the saved notes and saves nothing.
+    // Reprint shows saved notes, saves nothing.
     const { rowVersion } = await seed.poByQuotation(q.id)
     await page.getByRole("button", { name: "Unduh Surat Jalan" }).click()
     await expect(notes.nth(0)).toHaveValue("Serahkan ke mualim")
@@ -775,10 +764,7 @@ test.describe("purchase order list", () => {
   })
 })
 
-// Addressless quotation through the wizard.
-//
-// A new client with no Alamat and a shipping cost with no address; the
-// vendor is complete, so the gate names only the address gaps.
+// Gate names only the address gaps.
 async function addresslessQuotation(page: Page, seed: SalesSeed): Promise<number> {
   const vendor = await seed.vendor()
   const item = await seed.item({ vendor, cost: 40_000 })
@@ -811,11 +797,11 @@ async function addresslessQuotation(page: Page, seed: SalesSeed): Promise<number
   await expect(product).toBeHidden()
   await page.getByRole("button", { name: "Lanjut" }).click()
 
-  // The address is optional, so days and cost open without it.
+  // Address is optional for days and cost.
   await expect(page.getByLabel("Alamat Lengkap (Opsional)")).toHaveValue("")
   await page.getByLabel("Waktu Pengiriman (Hari) *").fill("5")
   await page.getByLabel("Biaya Pengiriman *").fill("75000")
-  // A short address is refused but keeps the days and cost.
+  // Short address refused, days and cost kept.
   const address = page.getByLabel("Alamat Lengkap (Opsional)")
   await address.fill("Jl.")
   await expect(
@@ -863,7 +849,7 @@ test.describe("purchase order address gaps", () => {
       `/clients/${client.id}`,
     )
     await expect(modal.getByRole("listitem").getByText("Alamat", { exact: true })).toBeVisible()
-    // One address for the whole PO, set on the PO editor's shipping step.
+    // PO address is set in Ubah PO.
     await expect(modal.getByRole("link", { name: "Ubah PO", exact: true })).toHaveAttribute(
       "href",
       `/purchase-orders/${qid}/edit?step=2`,
@@ -879,7 +865,7 @@ test.describe("purchase order address gaps", () => {
     page,
     seed,
   }) => {
-    // Walks the client edit, Ubah PO and two status moves.
+    // Covers client edit, Ubah PO, two moves.
     test.slow()
     const qid = await addresslessQuotation(page, seed)
     const po = await seed.accept(qid)
@@ -906,7 +892,7 @@ test.describe("purchase order address gaps", () => {
     const cost = page.getByLabel("Biaya Pengiriman *")
     await expect(days).toHaveValue("5")
     await expect(cost).toHaveValue("75.000")
-    // Key by key, as a person types: no keystroke wipes the stored charge.
+    // Type by key, charge must survive.
     await page
       .getByLabel("Alamat Lengkap (Opsional)")
       .pressSequentially("Jl. Pelabuhan Raya No. 12, Tanjung Priok")
@@ -919,7 +905,7 @@ test.describe("purchase order address gaps", () => {
     await choosePoStatus(page, "PO Diunggah", "Dalam Progres")
     await expect(page).toHaveURL(/\/purchase-orders$/)
     expect((await seed.poByQuotation(qid)).status).toBe("ON_PROGRESS")
-    // The Rp 75.000 charge survived the address fill.
+    // The Rp 75.000 charge survived.
     const lines = await api<{ itemType: string; sellingPrice: string; shippingDays?: number }[]>(
       "GET",
       `/purchase-orders/${po.id}/items`,
@@ -929,7 +915,7 @@ test.describe("purchase order address gaps", () => {
       shippingDays: 5,
     })
 
-    // In progress, the lines rely on the PO address, so it cannot be cleared.
+    // In progress, the address cannot clear.
     await page.goto(`/purchase-orders/${qid}/edit`)
     await page.getByRole("button", { name: "Lanjut" }).click()
     const required = page.getByLabel("Alamat Lengkap *")
@@ -986,14 +972,14 @@ test.describe("purchase order contact gap", () => {
     await choosePoStatus(page, "PO Diunggah", "Dalam Progres")
     const modal = page.getByRole("dialog", { name: "Data Belum Lengkap" })
     await expect(modal.getByRole("listitem").getByText("Narahubung aktif")).toBeVisible()
-    // Other client gaps still open the client record.
+    // Other client gaps open the client.
     await expect(modal.getByRole("link", { name: client.name })).toHaveAttribute(
       "href",
       `/clients/${client.id}`,
     )
     await modal.getByRole("button", { name: "Ganti Narahubung" }).click()
 
-    // The PO's own client stays picked; only its narahubung changes.
+    // Client stays, only narahubung changes.
     const picker = page.getByRole("dialog", { name: "Ganti Klien" })
     await picker.getByRole("button").filter({ hasText: replacement }).click()
     await picker.getByRole("button", { name: "Simpan Klien" }).click()
@@ -1005,7 +991,7 @@ test.describe("purchase order contact gap", () => {
       card.getByText("Narahubung", { exact: true }).locator("xpath=following-sibling::*[1]"),
     ).toHaveText(replacement)
 
-    // The refused move is still picked, so saving it again passes the gate.
+    // Refused move stays picked, now passes.
     await page.getByRole("button", { name: "Simpan Data" }).click()
     await expect(page).toHaveURL(/\/purchase-orders$/)
     expect((await seed.poByQuotation(q.id)).status).toBe("ON_PROGRESS")
@@ -1017,7 +1003,7 @@ test.describe("purchase order contact gap", () => {
   }) => {
     const client = await seed.client()
     const { q } = await acceptedPo(seed, { client })
-    // The first load and its one retry fail.
+    // First load and its retry fail.
     let failures = 2
     await page.route(`**/api/v1/clients/${client.id}/contacts`, (route) => {
       if (failures === 0) return route.fallback()
@@ -1075,7 +1061,7 @@ test.describe("purchase order client", () => {
     expect(moved).toMatchObject({ companyClientId: sister.id, contactId: sariId })
     expect((await seed.getQuotation(q.id)).companyClientId).toBe(client.id)
 
-    // Delivery bills the sister and closes the change.
+    // Delivery bills the sister client.
     const invoice = await seed.deliver(moved)
     expect(invoice).toMatchObject({ companyClientId: sister.id, companyName: sister.name })
     expect(invoice.contactName).toBe(sari)
@@ -1147,6 +1133,16 @@ test.describe("purchase order client", () => {
       const card = page.getByRole("heading", { name: "Ringkasan Klien" }).locator("xpath=..")
       await expect(card.getByRole("link", { name: client.name })).toBeVisible()
       await expect(card.getByRole("button", { name: "Ganti Klien" })).toHaveCount(0)
+    })
+
+    // The client PO carries harga jual.
+    test("the PO file stays closed", async ({ page, seed }) => {
+      const { q, po } = await acceptedPo(seed)
+      await seed.attachPoFile(po, "lembar-po.pdf")
+      await page.goto(`/purchase-orders/${q.id}`)
+      await expect(page.getByText("lembar-po.pdf")).toBeVisible()
+      await expect(page.getByRole("button", { name: "Lihat Berkas" })).toHaveCount(0)
+      await expect(page.getByRole("button", { name: "Unduh Berkas" })).toHaveCount(0)
     })
   })
 })

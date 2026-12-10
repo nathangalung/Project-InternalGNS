@@ -8,8 +8,10 @@ import * as api from "./api"
 import {
   useCashCategories,
   useCashEntries,
+  useCashHistory,
   useCashSummary,
   useDeleteCashEntry,
+  useDeletedCashEntries,
   useSaveCashEntry,
 } from "./hooks"
 
@@ -70,5 +72,23 @@ describe("cash entry writes", () => {
       await result.current.mutateAsync(2).catch(() => {})
     })
     expect(toast.error).toHaveBeenCalledWith("offline")
+  })
+})
+
+describe("cash entry trail", () => {
+  it("reads an entry's history only with an id", async () => {
+    m.history.mockResolvedValue([])
+    const none = renderQueryHook(() => useCashHistory(undefined))
+    expect(none.result.current.fetchStatus).toBe("idle")
+    const h = renderQueryHook(() => useCashHistory(4))
+    await until(() => expect(h.result.current.isSuccess).toBe(true))
+    expect(m.history).toHaveBeenCalledWith(4)
+  })
+
+  it("pages deleted entries", async () => {
+    m.deleted.mockResolvedValue({ rows: [], total: 0 })
+    const d = renderQueryHook(() => useDeletedCashEntries({ limit: 10, offset: 0 }))
+    await until(() => expect(d.result.current.isSuccess).toBe(true))
+    expect(m.deleted).toHaveBeenCalledWith({ limit: 10, offset: 0 })
   })
 })

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { unitIndex } from "@/features/units/match"
+import { formatRupiah } from "@/lib/format"
 import { button, byRole, click, mount, unmount } from "@/test/dom"
 import { PO_QTY_ERROR, QTY_ERROR } from "./lines"
 import Step2Product from "./Step2Product"
@@ -35,13 +36,14 @@ const base = {
   setIsRowDropdownOpen: vi.fn(),
   setShowDiscountModal: vi.fn(),
   discountPct: 0,
-  formatRp: String,
+  formatRp: formatRupiah,
   summaryTotalHargaBeli: 0,
   summaryTotal: 0,
-  nominalDiskon: 0,
+  discounts: [],
   summarySubTotal: 0,
   summaryDpp: 0,
   summaryPpn: 0,
+  summaryProfit: 0,
   summaryGrandTotal: 0,
   onImportProducts: vi.fn(),
   unitByText: unitIndex([{ id: 1, code: "PCS", isActive: true, aliases: [] }]),
@@ -59,7 +61,7 @@ describe("Step2Product qty", () => {
     expect(alerts()).toEqual([`${QTY_ERROR} Ubah Produk`])
   })
 
-  // A PO line may stay at qty 0.
+  // PO lines may stay at qty 0.
   it("keeps a qty 0 PO line quiet", async () => {
     await mount(<Step2Product {...base} products={[line(0)]} allowZeroQty />)
     expect(alerts()).toEqual([])
@@ -105,7 +107,7 @@ describe("Step2Product cost rows", () => {
         {...base}
         products={[line(2)]}
         discountPct={5}
-        nominalDiskon={10}
+        discounts={[{ label: "Diskon Produk 5%", amount: 10 }]}
         summaryTotal={200}
         summarySubTotal={190}
         summaryGrandTotal={212.8}
@@ -121,7 +123,7 @@ describe("Step2Product cost rows", () => {
       "DPP Nilai Lain",
       "PPN 12%",
     ])
-    expect(document.body.textContent).toContain("Rp 212.8")
+    expect(document.body.textContent).toContain("Rp212,80")
   })
 
   it("drops the discount row at 0 and the tax rows without PPN", async () => {

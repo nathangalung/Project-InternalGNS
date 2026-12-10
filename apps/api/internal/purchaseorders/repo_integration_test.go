@@ -16,6 +16,14 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
+// poVersion reads the PO's row version.
+func poVersion(t *testing.T, ctx context.Context, repo *purchaseorders.Repo, id int64) int32 {
+	t.Helper()
+	po, err := repo.GetByID(ctx, id)
+	require.NoError(t, err)
+	return po.RowVersion
+}
+
 const (
 	seedUserID    int64 = 1
 	seedCompanyID int64 = 1
@@ -27,8 +35,7 @@ var testPOFile = purchaseorders.UpdateFileRequest{
 	FileName: "po.pdf", FileSize: 1024, ObjectKey: "po/test/1-po.pdf",
 }
 
-// Accept quotation, return PO.
-// The client's PO number is entered, as work requires.
+// Accept a quotation with PO number.
 func acceptedQuotationWithPO(t *testing.T, tx pgx.Tx) (int64, int64) {
 	t.Helper()
 	qid, poID := acceptedQuotationWithBarePO(t, tx)
@@ -111,8 +118,8 @@ func TestRepo_ChangeStatus_FullLifecycle(t *testing.T) {
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
 	require.NoError(t, repo.UpdateFile(ctx, poID, testPOFile, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
 
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
@@ -125,8 +132,8 @@ func TestRepo_ChangeStatus_DeliveredStampsDeliveryNote(t *testing.T) {
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
 	require.NoError(t, repo.UpdateFile(ctx, poID, testPOFile, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
 
 	var dn *string
 	require.NoError(t, tx.QueryRow(ctx,
@@ -134,40 +141,35 @@ func TestRepo_ChangeStatus_DeliveredStampsDeliveryNote(t *testing.T) {
 	require.NotNil(t, dn)
 	assert.Contains(t, *dn, "DN-")
 
-	// Reverting from DELIVERED is blocked once the invoice exists. The raise
-	// aborts the surrounding transaction, so the error itself is the assertion.
-	require.Error(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
+	// The invoice blocks reverting from DELIVERED.
+	require.Error(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
 }
 
-// DELIVERED is terminal.
-// Migration 00061 made it so; the refusal is an invalid transition carrying
-// Indonesian prose. The raise aborts the transaction.
+// DELIVERED is terminal since migration 00061.
 func TestRepo_ChangeStatus_DeliveredIsTerminal(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
 	require.NoError(t, repo.UpdateFile(ctx, poID, testPOFile, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
 
-	err := repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID)
+	err := repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, purchaseorders.ErrInvalidTransition)
 	assert.Equal(t, "PO yang sudah dikirim atau dibatalkan tidak dapat diubah statusnya.", err.Error())
 }
 
-// DELIVERED locks item edits.
-// The lock shares P0013 with the invoice guard; the handler matches
-// ErrLocked and renders the shared 409 po_locked problem.
+// DELIVERED locks item edits with ErrLocked.
 func TestRepo_UpdateItems_DeliveredIsLocked(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
 	require.NoError(t, repo.UpdateFile(ctx, poID, testPOFile, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
 
 	var rowVersion int32
 	require.NoError(t, tx.QueryRow(ctx,
@@ -176,16 +178,13 @@ func TestRepo_UpdateItems_DeliveredIsLocked(t *testing.T) {
 	_, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0",
 		Items:       []purchaseorders.UpdateItemsLine{},
-	}, seedUserID, &rowVersion)
+	}, seedUserID, rowVersion)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, purchaseorders.ErrLocked)
 	assert.Equal(t, "PO yang sudah dikirim hanya bisa diubah jika invoicenya dibatalkan dan invoice pengganti belum diterbitkan.", err.Error())
 }
 
-// Out-of-range discount is 422.
-// Since migration 00046 fn_update_po_items validation raises the typed P0014
-// rather than the untyped P0001, and the handler's default branch still
-// renders 422 carrying the raise message.
+// Out-of-range discount is a P0014 422.
 func TestRepo_UpdateItems_DiscountOutOfRangeIsUnprocessable(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -198,7 +197,7 @@ func TestRepo_UpdateItems_DiscountOutOfRangeIsUnprocessable(t *testing.T) {
 	_, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{
 		DiscountPct: "150",
 		Items:       []purchaseorders.UpdateItemsLine{},
-	}, seedUserID, &rowVersion)
+	}, seedUserID, rowVersion)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, purchaseorders.ErrNotFound)
 	assert.NotErrorIs(t, err, purchaseorders.ErrLocked)
@@ -208,10 +207,10 @@ func TestRepo_UpdateItems_DiscountOutOfRangeIsUnprocessable(t *testing.T) {
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, "P0014", pgErr.Code)
 
-	// The handler falls through to RenderDBErrCtx, so FromDBErr is the contract.
+	// FromDBErr is the handler contract.
 	e := httperr.FromDBErr(err)
 	assert.Equal(t, http.StatusUnprocessableEntity, e.Status)
-	// Prose, so it rides in Detail; a "db" field key would toast as a label.
+	// Prose rides in Detail, not a field.
 	assert.Equal(t, "Diskon harus antara 0 dan 100.", e.Detail)
 }
 
@@ -221,8 +220,8 @@ func TestRepo_ChangeStatus_DeliveredSnapshotsGoodsOrService(t *testing.T) {
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
 	require.NoError(t, repo.UpdateFile(ctx, poID, testPOFile, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
 
 	rows, err := tx.Query(ctx, `
 		SELECT line_type, goods_or_service
@@ -251,7 +250,7 @@ func TestRepo_ChangeStatus_RejectsInvalidTransition(t *testing.T) {
 	_, poID := acceptedQuotationWithPO(t, tx)
 
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
-	err := repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID)
+	err := repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID)
 	assert.ErrorIs(t, err, purchaseorders.ErrInvalidTransition)
 }
 
@@ -259,7 +258,7 @@ func TestRepo_ChangeStatus_NotFound(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
-	err := repo.ChangeStatus(ctx, 99999999, purchaseorders.StatusOnProgress, seedUserID)
+	err := repo.Transition(ctx, 99999999, purchaseorders.StatusOnProgress, "", seedUserID)
 	assert.ErrorIs(t, err, purchaseorders.ErrNotFound)
 }
 
@@ -325,7 +324,7 @@ func TestRepo_UpdateItems_ReplacesAndUpdatesDiscount(t *testing.T) {
 			CostPrice:    strPtr("150000"),
 		}},
 	}
-	newVersion, err := repo.UpdateItems(ctx, poID, req, seedUserID, nil)
+	newVersion, err := repo.UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
 	assert.Greater(t, newVersion, int32(0))
 
@@ -336,30 +335,19 @@ func TestRepo_UpdateItems_ReplacesAndUpdatesDiscount(t *testing.T) {
 	assert.Equal(t, "shipping", items[1].ItemType)
 }
 
-func TestRepo_UpdateItems_NotFound(t *testing.T) {
-	ctx, tx := testutil.BeginTx(t)
-	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
-
-	_, err := repo.UpdateItems(ctx, 99999999, purchaseorders.UpdateItemsRequest{
-		DiscountPct: "0",
-		Items:       []purchaseorders.UpdateItemsLine{},
-	}, seedUserID, nil)
-	assert.ErrorIs(t, err, purchaseorders.ErrNotFound)
-}
-
 func TestRepo_UpdateItems_LockedWhenDelivered(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
 
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	require.NoError(t, repo.UpdateFile(ctx, poID, testPOFile, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
 
 	_, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0",
 		Items:       []purchaseorders.UpdateItemsLine{},
-	}, seedUserID, nil)
+	}, seedUserID, poVersion(t, ctx, repo, poID))
 	assert.ErrorIs(t, err, purchaseorders.ErrLocked)
 }
 
@@ -377,7 +365,7 @@ func TestRepo_UpdateItems_VersionMatch(t *testing.T) {
 		Items: []purchaseorders.UpdateItemsLine{{
 			ItemName: "X", Qty: "1", UnitID: int16Ptr(seedUnitID), SellingPrice: "1000",
 		}},
-	}, seedUserID, &current)
+	}, seedUserID, current)
 	require.NoError(t, err)
 	assert.Greater(t, newVersion, current)
 }
@@ -393,7 +381,7 @@ func TestRepo_UpdateItems_VersionMismatch(t *testing.T) {
 		Items: []purchaseorders.UpdateItemsLine{{
 			ItemName: "X", Qty: "1", UnitID: int16Ptr(seedUnitID), SellingPrice: "1000",
 		}},
-	}, seedUserID, &stale)
+	}, seedUserID, stale)
 	assert.ErrorIs(t, err, purchaseorders.ErrVersionMismatch)
 }
 
@@ -401,16 +389,14 @@ func TestRepo_UpdateItems_VersionedNotFound(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
-	zero := int32(0)
 	_, err := repo.UpdateItems(ctx, 99999999, purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0",
 		Items:       []purchaseorders.UpdateItemsLine{},
-	}, seedUserID, &zero)
+	}, seedUserID, 0)
 	assert.ErrorIs(t, err, purchaseorders.ErrNotFound)
 }
 
-// Shipping days round-trip.
-// They survive create then update.
+// Shipping days survive create, then update.
 func TestRepo_ShippingDays_RoundTrip(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	poID := acceptedQuotationWithShipping(t, tx, strPtr("Tanjung Priok"), 7, strPtr("75000"))
@@ -436,7 +422,7 @@ func TestRepo_ShippingDays_RoundTrip(t *testing.T) {
 			UnitID:       int16Ptr(seedUnitID),
 			SellingPrice: "200000",
 		}},
-	}, seedUserID, nil)
+	}, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
 
 	updated, err := repo.ListItems(ctx, poID)
@@ -447,8 +433,6 @@ func TestRepo_ShippingDays_RoundTrip(t *testing.T) {
 }
 
 // Days alone survive Ubah PO.
-// A quotation may carry Waktu Pengiriman without an address; the PO keeps
-// that no-charge line through an edit, as the quotation does.
 func TestRepo_ShippingDays_KeptWithoutAddress(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	poID := acceptedQuotationWithShipping(t, tx, nil, 7, nil)
@@ -464,7 +448,7 @@ func TestRepo_ShippingDays_KeptWithoutAddress(t *testing.T) {
 		Items: []purchaseorders.UpdateItemsLine{{
 			ItemName: "Edited Item", Qty: "3", UnitID: int16Ptr(seedUnitID), SellingPrice: "200000",
 		}},
-	}, seedUserID, nil)
+	}, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
 
 	updated, err := repo.ListItems(ctx, poID)
@@ -517,10 +501,16 @@ func shippingLine(t *testing.T, items []purchaseorders.PurchaseOrderItem) purcha
 }
 
 func int16Ptr(v int16) *int16 { return &v }
+
+// sourced gives a line the fixture vendor.
+func sourced(line purchaseorders.UpdateItemsLine, cost string) purchaseorders.UpdateItemsLine {
+	item, vendor := int64(1), testutil.SeedVendorID
+	line.OfferedItemID, line.VendorID, line.CostPrice = &item, &vendor, &cost
+	return line
+}
 func strPtr(v string) *string { return &v }
 
-// The first download issues the number.
-// Dalam Progres issues none, and nothing reissues it after.
+// Only the first download issues the number.
 func TestRepo_ChangeStatus_KeepsIssuedDeliveryNote(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -528,7 +518,7 @@ func TestRepo_ChangeStatus_KeepsIssuedDeliveryNote(t *testing.T) {
 
 	dnAfter := func(target purchaseorders.Status) *string {
 		t.Helper()
-		require.NoError(t, repo.ChangeStatus(ctx, poID, target, seedUserID))
+		require.NoError(t, repo.Transition(ctx, poID, target, "", seedUserID))
 		po, err := repo.GetByID(ctx, poID)
 		require.NoError(t, err)
 		return po.DeliveryNoteNumber

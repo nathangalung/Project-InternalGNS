@@ -15,8 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// deliveredPOWithVessel populates header fields.
-// Same walk as deliveredPOWithInvoice, plus a vessel and a client contact.
+// deliveredPOWithVessel adds a vessel and client contact.
 func deliveredPOWithVessel(t *testing.T, tx pgx.Tx) (int64, int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -46,14 +45,12 @@ func deliveredPOWithVessel(t *testing.T, tx pgx.Tx) (int64, int64) {
 	po, err := porepo.GetByQuotation(ctx, qid)
 	require.NoError(t, err)
 	attachPOFile(ctx, t, porepo, po.ID)
-	require.NoError(t, porepo.ChangeStatus(ctx, po.ID, purchaseorders.StatusOnProgress, seedUserID))
-	require.NoError(t, porepo.ChangeStatus(ctx, po.ID, purchaseorders.StatusDelivered, seedUserID))
+	require.NoError(t, porepo.Transition(ctx, po.ID, purchaseorders.StatusOnProgress, "", seedUserID))
+	require.NoError(t, porepo.Transition(ctx, po.ID, purchaseorders.StatusDelivered, "", seedUserID))
 	return qid, po.ID
 }
 
-// Detail carries every header field.
-// The invoice page runs on finance credentials, which cannot read quotations
-// or purchase orders.
+// Detail carries headers finance cannot otherwise read.
 func TestRepo_GetDetailByQuotation_CarriesClientAndPoHeader(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qid, poID := deliveredPOWithVessel(t, tx)
@@ -106,9 +103,7 @@ func TestRepo_GetDetail_NotFound(t *testing.T) {
 	assert.ErrorIs(t, err, invoices.ErrNotFound)
 }
 
-// Terlambat is never offered.
-// It is derived from the due date, so a sent invoice that is not yet due
-// cannot be marked overdue by hand.
+// Terlambat is derived, never offered as move.
 func TestAllowedTransitions_OmitOverdue(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)
@@ -119,9 +114,7 @@ func TestAllowedTransitions_OmitOverdue(t *testing.T) {
 	assert.ErrorIs(t, repo.ChangeStatus(ctx, invID, move(invoices.StatusOverdue), seedUserID), invoices.ErrOverdueDerived)
 }
 
-// Fresh invoice history is [].
-// Rows land only on a status change, so a new invoice has none, and the
-// page iterates the field: it must serialize as [] rather than null.
+// Fresh invoice history serializes as [], not null.
 func TestRepo_GetDetail_FreshInvoiceHasEmptyHistory(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)

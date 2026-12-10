@@ -8,14 +8,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
+	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
+	"github.com/nathangalung/internalgns/apps/api/internal/purchaseorders"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/listq"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/paginate"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/rolegate"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/sheet"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
@@ -23,8 +24,7 @@ import (
 
 type Handler struct {
 	repo *Repo
-	// proofs may be nil.
-	// It is nil when storage is not configured.
+	// proofs is nil without storage.
 	proofs ProofStore
 }
 
@@ -64,6 +64,8 @@ func parseListFilter(r *http.Request) ListFilter {
 	if s := strings.TrimSpace(q.Get("maxTotal")); s != "" {
 		f.MaxTotal = &s
 	}
+	f.AwaitingReplacement = q.Get("awaitingReplacement") == "true"
+	f.CoretaxExported = q.Get("coretaxExported") == "true"
 	return f
 }
 
@@ -80,9 +82,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, res.Rows)
 }
 
-// Export streams the filtered list.
-// The list goes out as an XLSX table with who to remind and how many days
-// a Terlambat invoice is past due, so a payment reminder is built from it.
+// Export writes the filtered list as XLSX.
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	f := parseListFilter(r)
 	f.Limit, f.Offset = listq.Unbounded, 0
@@ -105,7 +105,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	headers := []string{
 		"No. Invoice", "No. Quotation", "Tanggal", "Jatuh Tempo", "Klien", "Status", "Total",
-		"Hari Terlambat", "Narahubung", "Email Narahubung", "Telepon Narahubung", "Email Klien",
+		"Hari Terlambat", "Penerima", "Email Penerima", "Telepon Penerima", "Email Klien",
 	}
 	rows := make([][]string, 0, len(res.Rows))
 	for _, inv := range res.Rows {
@@ -123,14 +123,14 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 			inv.InvoiceDate.In(tz.Jakarta()).Format("2006-01-02"),
 			due,
 			inv.CompanyName,
-			// Terlambat is derived, never stored, as in the list.
+			// Terlambat is derived, as in the list.
 			StatusLabel(inv.EffectiveStatus),
 			total,
 			daysPastDue(inv, now),
-			deref(contacts[inv.ID].ContactName),
-			deref(contacts[inv.ID].ContactEmail),
-			deref(contacts[inv.ID].ContactPhone),
-			deref(contacts[inv.ID].CompanyEmail),
+			pdfgen.StrDeref(contacts[inv.ID].ContactName),
+			pdfgen.StrDeref(contacts[inv.ID].ContactEmail),
+			pdfgen.StrDeref(contacts[inv.ID].ContactPhone),
+			pdfgen.StrDeref(contacts[inv.ID].CompanyEmail),
 		})
 	}
 	data, err := sheet.Write("Invoice", headers, rows, 6)
@@ -151,9 +151,8 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	inv, err := h.repo.GetDetail(r.Context(), id)
@@ -170,9 +169,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetByQuotation(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "quotationId"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid quotation id"))
+	id, ok := httpx.PathID(w, r, "quotationId", "invalid quotation id")
+	if !ok {
 		return
 	}
 	inv, err := h.repo.GetDetailByQuotation(r.Context(), id)
@@ -189,9 +187,8 @@ func (h *Handler) GetByQuotation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	items, err := h.repo.ListItems(r.Context(), id)
@@ -206,9 +203,8 @@ func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	var req ChangeStatusRequest
@@ -221,6 +217,10 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if !canMove(deps.CurrentUserRole(r.Context()), req.Status) {
 		rolegate.Refused(w)
+		return
+	}
+	if msg := proofRequired(deps.CurrentUserRole(r.Context()), req); msg != "" {
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"paymentProofKey": msg}))
 		return
 	}
 	if msg := proofKeyProblem(id, req); msg != "" {
@@ -255,12 +255,18 @@ func (h *Handler) Replace(w http.ResponseWriter, r *http.Request) {
 	}
 	actor := deps.CurrentUserID(r.Context())
 	det, err := h.repo.Replace(r.Context(), id, actor)
+	// The PO gate, as at delivery.
+	if gate := (*GateError)(nil); errors.As(err, &gate) {
+		p := purchaseorders.NewIncompleteProblem(gate.Issues)
+		httperr.RenderAs(w, p.Status, p)
+		return
+	}
 	if errors.Is(err, ErrNotFound) {
 		httperr.Render(w, httperr.NotFound("invoice not found"))
 		return
 	}
 	if err != nil {
-		// P0012 not cancelled: 422. P0013 already replaced or live: 409.
+		// P0012 not cancelled is 422, P0013 409.
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
@@ -268,9 +274,8 @@ func (h *Handler) Replace(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UpdateDates(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 	var req UpdateDatesRequest
@@ -300,7 +305,7 @@ func (h *Handler) UpdateDates(w http.ResponseWriter, r *http.Request) {
 				"dueDate": "Tanggal jatuh tempo tidak boleh sebelum tanggal invoice.",
 			}))
 		case errors.Is(err, ErrVersionMismatch):
-			// Use 409 per round3_plan optimistic-lock contract (not RFC 7232 412).
+			// 409 per the optimistic-lock contract, not 412.
 			httperr.Render(w, httperr.VersionConflict())
 		default:
 			httperr.RenderDBErrCtx(r.Context(), w, err)
@@ -310,9 +315,18 @@ func (h *Handler) UpdateDates(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, DatesUpdatedResponse{RowVersion: newVersion})
 }
 
-// proofKeyProblem vets the proof key.
-// The key must address an upload made for this invoice, never any object in
-// the bucket or a traversal path, and it only accompanies a payment.
+// proofRequired makes finance input attach proof.
+func proofRequired(role string, req ChangeStatusRequest) string {
+	if req.Status != StatusPaid || role != roles.FinanceInput {
+		return ""
+	}
+	if req.PaymentProofKey == nil || strings.TrimSpace(*req.PaymentProofKey) == "" {
+		return "Lampirkan bukti pembayaran untuk menandai invoice Dibayar."
+	}
+	return ""
+}
+
+// proofKeyProblem vets a key under this invoice.
 func proofKeyProblem(id int64, req ChangeStatusRequest) string {
 	if req.PaymentProofKey == nil || strings.TrimSpace(*req.PaymentProofKey) == "" {
 		return ""
@@ -328,16 +342,11 @@ func proofKeyProblem(id int64, req ChangeStatusRequest) string {
 }
 
 func isValidStatus(s Status) bool {
-	switch s {
-	case StatusDraft, StatusSent, StatusPaid, StatusOverdue, StatusCancelled:
-		return true
-	}
-	return false
+	_, ok := statusLabels[s]
+	return ok
 }
 
-// proofUploaded confirms the proof exists.
-// A valid key only says where an upload would land; a payment must never
-// point at a file that never arrived.
+// proofUploaded refuses a key with no upload.
 func (h *Handler) proofUploaded(w http.ResponseWriter, r *http.Request, req ChangeStatusRequest) bool {
 	if req.PaymentProofKey == nil || strings.TrimSpace(*req.PaymentProofKey) == "" {
 		return true

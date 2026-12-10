@@ -49,7 +49,7 @@ func TestBigMul(t *testing.T) {
 		{"bad", "1", "0.00"},
 		{"1", "bad", "0.00"},
 		{"2.5", "4", "10.00"},
-		// Half away from zero, like Postgres ROUND(numeric, 2).
+		// Half away from zero, like Postgres.
 		{"2.5", "1234.57", "3086.43"},
 		{"0.5", "0.01", "0.01"},
 		{"2.5", "0.01", "0.03"},
@@ -58,21 +58,6 @@ func TestBigMul(t *testing.T) {
 	for _, c := range cases {
 		if got := BigMul(c.a, c.b); got != c.want {
 			t.Errorf("BigMul(%q,%q)=%q want %q", c.a, c.b, got, c.want)
-		}
-	}
-}
-
-func TestBigSub(t *testing.T) {
-	cases := []struct{ a, b, want string }{
-		{"100", "30", "70.00"},
-		{"", "10", "-10.00"},
-		{"10", "", "10.00"},
-		{"bad", "5", "-5.00"},
-		{"5", "bad", "5.00"},
-	}
-	for _, c := range cases {
-		if got := BigSub(c.a, c.b); got != c.want {
-			t.Errorf("BigSub(%q,%q)=%q want %q", c.a, c.b, got, c.want)
 		}
 	}
 }
@@ -87,21 +72,6 @@ func TestBigAdd(t *testing.T) {
 	for _, c := range cases {
 		if got := BigAdd(c.a, c.b); got != c.want {
 			t.Errorf("BigAdd(%q,%q)=%q want %q", c.a, c.b, got, c.want)
-		}
-	}
-}
-
-func TestBigMulDiv(t *testing.T) {
-	cases := []struct{ a, num, den, want string }{
-		{"120", "11", "12", "110.00"},
-		{"0", "11", "12", "0.00"},
-		{"100", "1", "0", "0"},
-		{"100", "1", "", "0"},
-		{"abc", "1", "1", "0.00"},
-	}
-	for _, c := range cases {
-		if got := BigMulDiv(c.a, c.num, c.den); got != c.want {
-			t.Errorf("BigMulDiv(%q,%q,%q)=%q want %q", c.a, c.num, c.den, got, c.want)
 		}
 	}
 }

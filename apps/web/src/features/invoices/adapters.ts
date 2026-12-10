@@ -9,13 +9,12 @@ export function invoiceItemsToProducts(items: InvoiceItemRow[] | undefined): Pro
     .filter((it) => it.lineType === "product")
     .map((it) => {
       const qty = toNum(it.qty)
-      // unitPrice is net of the line discount; show gross and let the
-      // discount row carry it. Historical rows have no gross snapshot.
+      // Show gross, discount row carries it.
       const net = toNum(it.unitPrice)
       const gross = toNum(it.grossUnitPrice) || net
       const cost = toNum(it.costPrice)
       return {
-        // Catalog link; free text has none
+        // Catalog link, free text has none
         itemId: it.offeredItemId,
         lineId: it.id,
         kode: it.itemCode ?? "",
@@ -23,7 +22,7 @@ export function invoiceItemsToProducts(items: InvoiceItemRow[] | undefined): Pro
         qty,
         satuan: it.unitCode ?? "",
         hargaSatuan: gross,
-        // Profit is realised on what is actually billed, i.e. the net price.
+        // Profit is on the net price.
         profitSatuan: net - cost,
       }
     })

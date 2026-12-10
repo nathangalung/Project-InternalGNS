@@ -1,4 +1,5 @@
 import { useId } from "react"
+import { CheckIcon } from "@/components/document/icons"
 import LoadError from "@/components/shared/LoadError"
 import {
   Autocomplete,
@@ -22,7 +23,6 @@ import { dropdownLabel, ui } from "@/lib/ui"
 import {
   AddNewButton,
   type CatalogItem,
-  CheckmarkIcon,
   type DropdownKey,
   type ProductAddFormData,
 } from "./helpers"
@@ -44,7 +44,7 @@ type IdentityCardProps = {
   onPickProduct?: (item: CatalogItem) => void
   onPickRequestSuggestion?: (item: CatalogItem) => void
   onCopyRequestToOffer?: () => void
-  // Salin ke Offer in flight, and what it did
+  // Salin ke Offer status and result
   copying?: boolean
   copyMessage?: { text: string; ok: boolean } | null
   // Lowest qty the document takes
@@ -56,8 +56,7 @@ type IdentityCardProps = {
   requestImpaError?: string | null
 }
 
-// One catalog row.
-// The code and the name sit apart, a missing code as "-".
+// One catalog row, code apart from name.
 function CatalogOption({
   item,
   active,
@@ -73,7 +72,7 @@ function CatalogOption({
         {impaLabel(item.kode)}
       </span>
       <span className={`min-w-0 flex-1 ${dropdownLabel(active)}`}>{item.nama}</span>
-      {active && <CheckmarkIcon />}
+      {active && <CheckIcon />}
     </AutocompleteItem>
   )
 }
@@ -266,7 +265,7 @@ export default function IdentityCard({
             <label htmlFor={offerCodeId} className={ui.fieldLabel}>
               Kode IMPA Offer
             </label>
-            {/* The picked product's own code, never typed here. */}
+            {/* Picked product's code, never typed here. */}
             <input
               id={offerCodeId}
               className={`${ui.fieldInput} font-sans`}

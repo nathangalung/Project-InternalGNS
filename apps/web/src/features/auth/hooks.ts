@@ -10,7 +10,7 @@ export function useAuth() {
 
   const login = useCallback((token: string) => signIn(token), [])
 
-  // Local state clears at once; the server revoke runs behind any refresh.
+  // Clear locally now, revoke after refresh.
   const logout = useCallback(() => {
     void signOut()
   }, [])
@@ -18,19 +18,12 @@ export function useAuth() {
   return { isAuthenticated, login, logout }
 }
 
-export function isAuthenticatedSync(): boolean {
-  return isSignedIn()
-}
-
 // Local sign-out, server untouched.
 export function clearAuthState(): void {
   endSession()
 }
 
-// A signed-out tab keeps no data.
-//
-// Whatever ended the session (logout, expiry, another tab), the previous
-// user's cache goes with it so the next login never renders it.
+// Session end drops the previous user's cache.
 subscribeSession(() => {
   if (!isSignedIn()) queryClient.clear()
 })

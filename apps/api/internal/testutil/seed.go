@@ -42,7 +42,7 @@ func SeedMasterIfMissing(ctx context.Context, pool *pgxpool.Pool) error {
 
 		`SELECT setval('units_id_seq', GREATEST(40, (SELECT COALESCE(MAX(id), 1) FROM units)), true)`,
 
-		// Same list as migrations 00109, 00111, 00118 and 00122, kept in step by their test.
+		// Same list as the alias migrations.
 		`INSERT INTO unit_aliases (alias, unit_id)
 		 SELECT v.alias, u.id
 		 FROM (VALUES
@@ -90,19 +90,20 @@ func SeedMasterIfMissing(ctx context.Context, pool *pgxpool.Pool) error {
 
 		`SELECT setval('company_contacts_id_seq', GREATEST(1, (SELECT COALESCE(MAX(id), 1) FROM company_contacts)), true)`,
 
-		`INSERT INTO vendors (id, name, location, contact_info, created_by, updated_by)
+		`INSERT INTO vendors (id, name, location, email, phone, created_by, updated_by, store_url)
 		 VALUES (1, 'Toko ABC Jakarta', 'Jakarta Barat',
-		         '{"email":"abc@vendor.com","phone":"+6281234567890"}'::jsonb, 1, 1)
+		         'abc@vendor.com', '+6281234567890', 1, 1,
+		         'https://toko.example/abc')
 		 ON CONFLICT (id) DO NOTHING`,
 
-		`INSERT INTO vendors (id, name, location, contact_info, created_by, updated_by)
-		 VALUES (2, 'CV Marine Supply', 'Surabaya',
-		         '{"whatsapp":"+6287712345678"}'::jsonb, 1, 1)
+		// No reach, the incomplete vendor.
+		`INSERT INTO vendors (id, name, location, contact_name, created_by, updated_by)
+		 VALUES (2, 'CV Marine Supply', 'Surabaya', 'Bp. Marine', 1, 1)
 		 ON CONFLICT (id) DO NOTHING`,
 
-		`INSERT INTO vendors (id, name, location, contact_info, created_by, updated_by)
+		`INSERT INTO vendors (id, name, location, email, created_by, updated_by, store_url)
 		 VALUES (3, 'PT Tekiro Indonesia', 'Jakarta Timur',
-		         '{"email":"sales@tekiro.example"}'::jsonb, 1, 1)
+		         'sales@tekiro.example', 1, 1, 'https://toko.example/tekiro')
 		 ON CONFLICT (id) DO NOTHING`,
 
 		`SELECT setval('vendors_id_seq', GREATEST(3, (SELECT COALESCE(MAX(id), 1) FROM vendors)), true)`,
@@ -140,8 +141,9 @@ func SeedMasterIfMissing(ctx context.Context, pool *pgxpool.Pool) error {
 		 VALUES (9000001, 1, 'Test Fixture Contact', 'fixture@test.local', 'IDN', 1, 1)
 		 ON CONFLICT (id) DO NOTHING`,
 
-		`INSERT INTO vendors (id, name, location, contact_info, created_by, updated_by)
-		 VALUES (9000001, 'Test Fixture Vendor', 'Jakarta', '{"email":"fixture@test.local"}'::jsonb, 1, 1)
+		`INSERT INTO vendors (id, name, location, email, created_by, updated_by, store_url)
+		 VALUES (9000001, 'Test Fixture Vendor', 'Jakarta', 'fixture@test.local', 1, 1,
+		         'https://toko.example/fixture')
 		 ON CONFLICT (id) DO NOTHING`,
 
 		`INSERT INTO items (id, name, impa_code, default_unit_id, created_by, updated_by)

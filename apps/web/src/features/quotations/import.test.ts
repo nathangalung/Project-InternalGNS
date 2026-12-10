@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { unitIndex } from "@/features/units/match"
 import type { LineRecommendation, MatchRowResult } from "@/types/api"
-import { importedLines, importSummary } from "./import"
+import { importedLines, importReview, importSummary } from "./import"
 import type { ProductItem } from "./wizard"
 
 function row(i: number, over: Partial<MatchRowResult> = {}): MatchRowResult {
@@ -80,7 +80,7 @@ describe("importedLines", () => {
     expect([line.hargaBeli, line.hargaJual]).toEqual([0, 0])
   })
 
-  it("keeps an unmatched request as asked, upper-casing its codes", () => {
+  it("keeps an unmatched request as asked and offers nothing", () => {
     const [line] = importedLines(
       [row(0, { requested: { name: "Tali", impaCode: "ab12", qty: 0, unit: "roll" } })],
       recs,
@@ -88,8 +88,9 @@ describe("importedLines", () => {
     )
     expect(line).toMatchObject({
       itemId: undefined,
-      nama: "Tali",
-      kodeImpa: "AB12",
+      nama: "",
+      kodeImpa: "",
+      requestedNama: "Tali",
       requestedKodeImpa: "AB12",
       satuan: "ROLL",
       jumlah: 0,
@@ -116,9 +117,13 @@ describe("importedLines", () => {
 })
 
 describe("importSummary", () => {
-  const created = (i: number, itemId: number): MatchRowResult => ({
+  const history = (i: number, itemId: number): MatchRowResult => ({
     ...matched(i, itemId),
-    source: "CREATED",
+    source: "HISTORY",
+  })
+  const check = (i: number, itemId: number): MatchRowResult => ({
+    ...matched(i, itemId),
+    review: "Nama offer hanya mirip dengan request. Periksa lagi sebelum dikirim.",
   })
   const filled: LineRecommendation = {
     itemId: 11,
@@ -129,17 +134,19 @@ describe("importSummary", () => {
     sellingPrice: "2",
   }
 
-  it("counts matches, new products, and what still needs work", () => {
-    const rows = [matched(0, 11), matched(1, 12), created(2, 13)]
+  it("puts every row in one group and says what still needs work", () => {
+    const rows = [history(0, 11), matched(1, 12), check(2, 13), row(3)]
     expect(importSummary(importedLines(rows, [filled], 0), rows, 0)).toBe(
-      "3 produk diimpor (2 cocok dengan katalog, 1 produk baru). 1 terisi otomatis. 2 perlu vendor dan harga sebelum dikirim.",
+      "4 produk diimpor: 1 dari quotation sebelumnya, 1 cocok dengan katalog, 1 perlu dicek, 1 belum dikenali. " +
+        "1 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
+        "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
     )
   })
 
   it("says when every line is filled", () => {
     const rows = [matched(0, 11)]
     expect(importSummary(importedLines(rows, [filled], 0), rows, 0)).toBe(
-      "1 produk diimpor (1 cocok dengan katalog, 0 produk baru). Semua terisi otomatis.",
+      "1 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, 0 belum dikenali. Semua terisi otomatis.",
     )
   })
 
@@ -147,14 +154,38 @@ describe("importSummary", () => {
     const rows = [matched(0, 11)]
     const { sellingPrice: _, ...costOnly } = filled
     const lines = importedLines(rows, [costOnly], 0)
-    expect(importSummary(lines, rows, 0)).toContain("1 perlu vendor dan harga")
+    expect(importSummary(lines, rows, 0)).toContain("1 perlu dilengkapi")
     expect(importSummary(lines, rows, 0, false)).toContain("Semua terisi otomatis.")
   })
 
   it("adds the lines whose unit is unknown", () => {
     const rows = [matched(0, 11)]
-    expect(importSummary(importedLines(rows, [filled], 0), rows, 1)).toBe(
-      "1 produk diimpor (1 cocok dengan katalog, 0 produk baru). Semua terisi otomatis. 1 produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah.",
+    expect(importSummary(importedLines(rows, [filled], 0), rows, 1)).toContain(
+      "Semua terisi otomatis. 1 produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah.",
     )
+  })
+})
+
+describe("importReview", () => {
+  it("names each line to check by its place in the whole list", () => {
+    const rows = [
+      matched(0, 11),
+      row(1, {
+        ...matched(1, 12),
+        review: "Angka 6205 di request tidak ada di nama offer. Periksa lagi sebelum dikirim.",
+      }),
+      row(2),
+    ]
+    const lines = importedLines(rows, [], 7)
+    expect(importReview(lines, rows, 5)).toEqual([
+      {
+        id: 9,
+        position: 7,
+        name: "Permintaan 1",
+        problems: [
+          "ditawarkan Katalog 12. Angka 6205 di request tidak ada di nama offer. Periksa lagi sebelum dikirim.",
+        ],
+      },
+    ])
   })
 })

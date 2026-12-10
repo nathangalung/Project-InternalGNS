@@ -23,16 +23,14 @@ func NewRepo(exec db.Executor, store queries.Store) *Repo {
 	return &Repo{db: exec, store: store}
 }
 
-// WithExec rebinds the executor.
-// Pass a pgx.Tx to run inside a transaction.
+// WithExec rebinds the executor, e.g. a tx.
 func (r *Repo) WithExec(exec db.Executor) *Repo {
 	return &Repo{db: exec, store: r.store}
 }
 
 var ErrNotFound = errors.New("not found")
 
-// ErrIMPATaken marks a duplicate code.
-// Another active item already owns the IMPA code.
+// ErrIMPATaken marks a code another item holds.
 var ErrIMPATaken = errors.New("items: impa code taken")
 
 // Vendor link failures.
@@ -131,9 +129,7 @@ func (r *Repo) Update(ctx context.Context, id int64, req UpdateItemRequest, user
 	return item, impaErr(err)
 }
 
-// IMPAHolder finds a code's active owner.
-// self is never returned, so an update never names the item being saved;
-// no other active owner is ErrNotFound.
+// IMPAHolder finds a code's other active owner.
 func (r *Repo) IMPAHolder(ctx context.Context, code string, self int64) (IMPAHolder, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("items.impa_holder"), code, self)
 	if err != nil {
@@ -147,7 +143,6 @@ func (r *Repo) IMPAHolder(ctx context.Context, code string, self int64) (IMPAHol
 }
 
 // Rename changes the name only.
-// A missing product is ErrNotFound.
 func (r *Repo) Rename(ctx context.Context, id int64, name string, userID int64) (Item, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("items.rename"), id, name, userID)
 	if err != nil {
@@ -160,9 +155,7 @@ func (r *Repo) Rename(ctx context.Context, id int64, name string, userID int64) 
 	return item, err
 }
 
-// impaErr marks taken codes.
-// The database error stays wrapped, so a caller without a field to show it
-// on still renders the generic conflict.
+// impaErr wraps taken codes as ErrIMPATaken.
 func impaErr(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "uq_items_impa_code_active" {
@@ -171,8 +164,7 @@ func impaErr(err error) error {
 	return err
 }
 
-// Images lists the gallery.
-// An unknown item has no photos; the handler checks it exists first.
+// Images lists the item's gallery.
 func (r *Repo) Images(ctx context.Context, id int64) ([]ItemImage, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("items.images"), id)
 	if err != nil {
@@ -181,16 +173,14 @@ func (r *Repo) Images(ctx context.Context, id int64) ([]ItemImage, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByName[ItemImage])
 }
 
-// AddImage appends a gallery photo.
-// The first photo becomes the cover; past MaxItemImages it is refused.
+// AddImage appends a photo, first becomes cover.
 func (r *Repo) AddImage(ctx context.Context, id int64, objectKey string, userID int64) (int64, error) {
 	var imageID int64
 	err := r.db.QueryRow(ctx, r.store.Get("items.image_add"), id, objectKey, userID).Scan(&imageID)
 	return imageID, err
 }
 
-// DeleteImage removes one photo.
-// A removed cover passes to the oldest photo left.
+// DeleteImage removes a photo, cover passes on.
 func (r *Repo) DeleteImage(ctx context.Context, id, imageID, userID int64) error {
 	_, err := r.db.Exec(ctx, r.store.Get("items.image_delete"), id, imageID, userID)
 	return err
@@ -202,9 +192,7 @@ func (r *Repo) SetCover(ctx context.Context, id, imageID, userID int64) error {
 	return err
 }
 
-// Recommend picks line defaults.
-// The rules live in fn_recommend_lines; a nil client takes no client's
-// history into account.
+// Recommend picks line defaults via fn_recommend_lines.
 func (r *Repo) Recommend(ctx context.Context, clientID *int64, itemIDs []int64) ([]Recommendation, error) {
 	if len(itemIDs) == 0 {
 		return []Recommendation{}, nil
@@ -219,7 +207,7 @@ func (r *Repo) Recommend(ctx context.Context, clientID *int64, itemIDs []int64) 
 // Upsert vendor_products row.
 func (r *Repo) AddVendor(ctx context.Context, itemID int64, req AddVendorToItemRequest, userID int64) (VendorForItem, error) {
 	cost := "0"
-	// An unsent price keeps the stored one; a blank one stores zero
+	// Unsent price keeps stored, blank stores zero.
 	priced := req.CostPrice != nil
 	if priced && strings.TrimSpace(*req.CostPrice) != "" {
 		cost = strings.TrimSpace(*req.CostPrice)
@@ -248,13 +236,11 @@ func (r *Repo) vendorLinkErr(ctx context.Context, vendorID int64) error {
 	case err != nil:
 		return fmt.Errorf("load vendor %d: %w", vendorID, err)
 	}
-	// Inactive, or reactivated since the insert refused it.
+	// Inactive, or reactivated since the refusal.
 	return ErrVendorInactive
 }
 
 // SearchCatalog runs the name layer.
-//
-// A nil isActive keeps active and inactive items alike.
 func (r *Repo) SearchCatalog(ctx context.Context, q string, minScore float32, limit int, isActive *bool) ([]SearchResult, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("items.search_catalog"), q, minScore, limit, isActive)
 	if err != nil {
@@ -263,9 +249,7 @@ func (r *Repo) SearchCatalog(ctx context.Context, q string, minScore float32, li
 	return pgx.CollectRows(rows, pgx.RowToStructByName[SearchResult])
 }
 
-// ItemMeta is catalog identity.
-// It supplies the true is_active flag and backfills name/impa/unit for hits
-// that came only from the vendor-offer or request-history layers.
+// ItemMeta is an item's catalog identity.
 type ItemMeta struct {
 	Active         bool
 	Name           string
@@ -275,8 +259,6 @@ type ItemMeta struct {
 }
 
 // ItemMetaByIDs maps ids to identity.
-// Ids with no row are absent from the map (treated as inactive by the
-// caller).
 func (r *Repo) ItemMetaByIDs(ctx context.Context, ids []int64) (map[int64]ItemMeta, error) {
 	out := map[int64]ItemMeta{}
 	if len(ids) == 0 {
@@ -334,9 +316,7 @@ func (r *Repo) SearchRequestHistory(ctx context.Context, q string, limit int, is
 	return pgx.CollectRows(rows, pgx.RowToStructByName[RequestHistoryHit])
 }
 
-// RecentQuotations lists the newest quotations.
-// Only quotations that reached the client count (every status but draft
-// and cancelled), newest first; these are the lines offered the product.
+// RecentQuotations lists quotations that reached clients.
 func (r *Repo) RecentQuotations(ctx context.Context, id int64) ([]ItemQuotation, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("items.recent_quotations"), id, RecentQuotationCount)
 	if err != nil {
@@ -346,6 +326,6 @@ func (r *Repo) RecentQuotations(ctx context.Context, id int64) ([]ItemQuotation,
 	if err != nil {
 		return nil, fmt.Errorf("recent quotations: %w", err)
 	}
-	// Always a list, so the web never reads null.
+	// Never nil, so the web reads [].
 	return append([]ItemQuotation{}, out...), nil
 }

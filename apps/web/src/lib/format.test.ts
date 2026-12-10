@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  applyDiscountSteps,
   computeTaxBreakdown,
+  discountShares,
   formatAddress,
   formatDate,
   formatDateShort,
   formatDateTime,
   formatNumber,
   formatPercent,
+  formatPhone,
   formatRupiah,
   formatRupiahAxis,
   lineNet,
@@ -31,29 +34,29 @@ describe("formatRupiah", () => {
 
 describe("formatRupiahAxis", () => {
   it("returns the raw value below one thousand", () => {
-    expect(formatRupiahAxis(0)).toBe("Rp 0")
-    expect(formatRupiahAxis(750)).toBe("Rp 750")
+    expect(formatRupiahAxis(0)).toBe("Rp0")
+    expect(formatRupiahAxis(750)).toBe("Rp750")
   })
 
   it("suffixes thousands with K", () => {
-    expect(formatRupiahAxis(5_000)).toBe("Rp 5K")
-    expect(formatRupiahAxis(999_000)).toBe("Rp 999K")
+    expect(formatRupiahAxis(5_000)).toBe("Rp5K")
+    expect(formatRupiahAxis(999_000)).toBe("Rp999K")
   })
 
   it("suffixes millions with Jt (juta)", () => {
-    expect(formatRupiahAxis(1_000_000)).toBe("Rp 1Jt")
-    expect(formatRupiahAxis(250_000_000)).toBe("Rp 250Jt")
+    expect(formatRupiahAxis(1_000_000)).toBe("Rp1Jt")
+    expect(formatRupiahAxis(250_000_000)).toBe("Rp250Jt")
   })
 
   it("suffixes billions with M (miliar)", () => {
-    expect(formatRupiahAxis(1_000_000_000)).toBe("Rp 1M")
-    expect(formatRupiahAxis(12_000_000_000)).toBe("Rp 12M")
+    expect(formatRupiahAxis(1_000_000_000)).toBe("Rp1M")
+    expect(formatRupiahAxis(12_000_000_000)).toBe("Rp12M")
   })
 
   it("keeps ticks increasing across the million/billion boundary", () => {
-    // Regression: both branches used to emit "M", so 500M read larger than 1B.
-    expect(formatRupiahAxis(500_000_000)).toBe("Rp 500Jt")
-    expect(formatRupiahAxis(1_000_000_000)).toBe("Rp 1M")
+    // Regression: 500M once read larger than 1B.
+    expect(formatRupiahAxis(500_000_000)).toBe("Rp500Jt")
+    expect(formatRupiahAxis(1_000_000_000)).toBe("Rp1M")
     expect(formatRupiahAxis(500_000_000)).not.toBe(formatRupiahAxis(1_000_000_000))
   })
 })
@@ -80,8 +83,7 @@ describe("sumRupiah", () => {
 
 describe("computeTaxBreakdown", () => {
   it("rounds per line, as the server stores it", () => {
-    // The Go TestQuotationTax_PerLine case: 2.5% off three lines plus 100.01
-    // shipping. The header formula would give 8115.97, 973.92 and 9827.71.
+    // Mirrors Go TestQuotationTax_PerLine.
     const nets = [lineNet(1, 333.33, 2.5), lineNet(3, 0.97, 2.5), lineNet(7, 1234.57, 2.5), 100.01]
     expect(computeTaxBreakdown(nets)).toEqual({
       subtotal: 8853.79,
@@ -107,6 +109,17 @@ describe("computeTaxBreakdown", () => {
       ppnAmount: 132,
       grandTotal: 1332,
     })
+  })
+
+  // Mirrors Go TestShippingPPN_HeaderToggles.
+  it("charges untaxed shipping at face value", () => {
+    expect(computeTaxBreakdown([120000], true, 50000)).toEqual({
+      subtotal: 170000,
+      dppNilaiLain: 110000,
+      ppnAmount: 13200,
+      grandTotal: 183200,
+    })
+    expect(computeTaxBreakdown([120000], false, 50000).grandTotal).toBe(170000)
   })
 
   it("is zero without lines", () => {
@@ -203,10 +216,7 @@ describe("formatDate and formatDateTime", () => {
   })
 })
 
-// A browser outside Jakarta.
-//
-// Document dates are WIB days: a date-only value keeps its day, and a
-// timestamp lands on the WIB calendar, whatever zone the browser runs in.
+// Dates stay WIB in any browser zone.
 describe("dates read in WIB from any browser zone", () => {
   beforeEach(() => vi.stubEnv("TZ", "America/Los_Angeles"))
   afterEach(() => vi.unstubAllEnvs())
@@ -261,3 +271,103 @@ describe("formatAddress", () => {
     expect(formatAddress(input)).toBe(want)
   })
 })
+
+describe("formatRupiahAxis fractions", () => {
+  it("keeps one decimal on half steps", () => {
+    expect(formatRupiahAxis(1_500_000_000)).toBe("Rp1,5M")
+    expect(formatRupiahAxis(2_500_000)).toBe("Rp2,5Jt")
+  })
+})
+
+describe("formatPhone", () => {
+  it.each([
+    ["+62", "81234567890", "+62 81234567890"],
+    ["+62", "081234567890", "+62 81234567890"],
+    ["+65", " 91234567 ", "+65 91234567"],
+    ["+62", "+6581234567", "+6581234567"],
+    [undefined, "81234567890", "81234567890"],
+    ["+62", "", undefined],
+    ["+62", undefined, undefined],
+  ])("%s %s", (dial, phone, want) => {
+    expect(formatPhone(dial, phone)).toBe(want)
+  })
+})
+
+// Same cases as TestFnDiscountShares in Go.
+describe("discountShares", () => {
+  it.each([
+    ["remainder by fraction, tie to first", 5, [1, 1, 1, 3], [0.84, 0.83, 0.83, 2.5]],
+    ["largest fractions take the sen", 100, [30, 30.01, 40], [30, 30.01, 39.99]],
+    ["equal lines, one sen left", 100, [100, 100, 100], [33.34, 33.33, 33.33]],
+    ["equal halves, tie to first", 100.01, [5000, 5000], [50.01, 50]],
+    ["fraction tie to larger gross", 0.04, [0.01, 0.03, 0.04], [0, 0.02, 0.02]],
+    ["three equal, remainder one", 0.04, [1, 1, 1], [0.02, 0.01, 0.01]],
+    ["three equal, remainder two", 0.05, [1, 1, 1], [0.02, 0.02, 0.01]],
+    ["zero gross lines take nothing", 10, [0, 20, 0], [0, 10, 0]],
+    ["no discount", 0, [10, 20], [0, 0]],
+    ["nothing to spread", 0, [0, 0], [0, 0]],
+    ["whole gross", 35000, [30000, 5000], [30000, 5000]],
+    ["whole gross, fractional lines", 100, [33.33, 33.33, 33.34], [33.33, 33.33, 33.34]],
+    ["one sen below gross", 99.99, [33.33, 33.33, 33.34], [33.33, 33.33, 33.33]],
+    ["one sen below, small lines", 0.05, [0.01, 0.01, 0.01, 0.03], [0.01, 0.01, 0.01, 0.02]],
+    ["no lines", 0, [], []],
+  ])("%s", (_, nominal, gross, want) => {
+    expect(discountShares(nominal, gross)).toEqual(want)
+  })
+
+  it.each([
+    [30.01, [10, 20]],
+    [1, [0]],
+    [-1, [10]],
+  ])("refuses %s over %j", (nominal, gross) => {
+    expect(discountShares(nominal, gross)).toBeNull()
+  })
+
+  // Random tables: no net below zero.
+  it("never takes more than a line's gross", () => {
+    let seed = 134
+    const next = (max: number) => {
+      seed = (seed * 48_271) % 2_147_483_647
+      return seed % (max + 1)
+    }
+    for (let c = 0; c < 500; c++) {
+      const sizes = [4, 999, 99_999_999]
+      const gross = Array.from({ length: 1 + next(7) }, () => next(sizes[next(2)]))
+      const total = gross.reduce((s, v) => s + v, 0)
+      const nominal = next(1) ? next(total) : Math.max(0, total - next(3))
+      const shares = discountShares(
+        nominal / 100,
+        gross.map((g) => g / 100),
+      )
+      expect(shares).not.toBeNull()
+      const sen = (shares ?? []).map((s) => Math.round(s * 100))
+      sen.forEach((s, i) => {
+        expect(s).toBeGreaterThanOrEqual(0)
+        expect(s).toBeLessThanOrEqual(gross[i])
+      })
+      expect(sen.reduce((s, v) => s + v, 0)).toBe(nominal)
+    }
+  })
+})
+
+describe("applyDiscountSteps", () => {
+  // Same table as the API.
+  const tables = import.meta.glob<{
+    cases: { name: string; gross: string; steps: StepValueText[]; amounts?: string[] }[]
+  }>("../../../api/internal/shared/validate/testdata/discount_steps.json", {
+    eager: true,
+    import: "default",
+  })
+  const priced = Object.values(tables)[0].cases.filter((c) => c.amounts)
+
+  it.each(priced)("$name", (c) => {
+    const steps = c.steps.map((s) => ({ kind: s.kind, value: Number(s.value) }))
+    expect(applyDiscountSteps(steps, Number(c.gross))).toEqual(c.amounts?.map(Number))
+  })
+
+  it("lets a nominal run past the gross", () => {
+    expect(applyDiscountSteps([{ kind: "nominal", value: 150 }], 100)).toEqual([150])
+  })
+})
+
+type StepValueText = { kind: "pct" | "nominal"; value: string }

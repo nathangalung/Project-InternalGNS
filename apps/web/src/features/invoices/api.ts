@@ -14,10 +14,12 @@ import type {
   InvoiceDetail,
   InvoiceItemRow,
   InvoiceLineDescriptionInput,
+  InvoiceRecipientSaved,
   InvoiceSummary,
   ObjectKeyInput,
   PresignDownload,
   PresignUpload,
+  UpdateInvoiceRecipientInput,
 } from "@/types/api"
 import type { ChangeInvoiceStatusInput, UpdateInvoiceDatesInput } from "./types"
 
@@ -34,6 +36,8 @@ export type ListParams = {
   dueTo?: string
   minTotal?: string
   maxTotal?: string
+  awaitingReplacement?: "true"
+  coretaxExported?: "true"
   sortBy?: "invoiceDate" | "dueDate" | "total" | "createdAt"
   sortDir?: "asc" | "desc"
   limit?: number
@@ -51,9 +55,7 @@ export function exportXlsx(params: ListParams = {}): Promise<void> {
   return downloadXlsx(`/invoices/export.xlsx${qs ? `?${qs}` : ""}`, "invoice-export.xlsx")
 }
 
-// Filtered list as Coretax workbook.
-//
-// The DJP Coretax bulk-import workbook.
+// DJP Coretax bulk-import workbook.
 export function exportCoretaxXlsx(params: ListParams = {}): Promise<void> {
   const qs = buildQuery(params)
   return downloadXlsx(`/invoices/coretax.xlsx${qs ? `?${qs}` : ""}`, "coretax-export.xlsx")
@@ -67,8 +69,6 @@ export async function listItems(id: number): Promise<InvoiceItemRow[]> {
   return apiRequest<InvoiceItemRow[]>({ path: `/invoices/${id}/items` })
 }
 
-// Newest invoice for a quotation.
-//
 // The Pengganti when one exists.
 export async function getByQuotation(quotationId: number): Promise<InvoiceDetail | null> {
   return nullOn404(() =>
@@ -122,6 +122,20 @@ export async function updateDescriptions(
   })
 }
 
+// Who the invoice goes to, under If-Match.
+export async function updateRecipient(
+  id: number,
+  input: UpdateInvoiceRecipientInput,
+  rowVersion: number,
+): Promise<InvoiceRecipientSaved> {
+  return apiRequest<InvoiceRecipientSaved>({
+    path: `/invoices/${id}/contact`,
+    method: "PATCH",
+    body: input,
+    headers: { "If-Match": String(rowVersion) },
+  })
+}
+
 export async function presignPaymentProofUpload(
   id: number,
   fileName: string,
@@ -154,4 +168,10 @@ export async function updateAttachment(id: number, objectKey: string): Promise<v
     method: "PATCH",
     body: { objectKey } satisfies ObjectKeyInput,
   })
+}
+
+// Count of listed invoices already exported.
+export async function countCoretaxExported(params: ListParams): Promise<number> {
+  const res = await list({ ...params, coretaxExported: "true", limit: 1, offset: 0 })
+  return res.total
 }

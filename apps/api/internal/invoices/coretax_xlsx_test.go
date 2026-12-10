@@ -71,7 +71,7 @@ func TestBuildCoretaxWorkbook_Fills(t *testing.T) {
 	}
 
 	fakturRows, _ := f.GetRows(coretaxSheetFaktur)
-	// Rows: 1 NPWP header, 2 blank, 3 header, then one row per invoice.
+	// Rows: NPWP, blank, header, then invoices.
 	dataFaktur := 0
 	for i, row := range fakturRows {
 		if i < 3 || len(row) == 0 || row[0] == "" || row[0] == coretaxEndMarker {
@@ -93,7 +93,7 @@ func TestBuildCoretaxWorkbook_Fills(t *testing.T) {
 		t.Fatalf("DetailFaktur data rows = %d, want %d", dataDetail, totalLines)
 	}
 
-	// Each row files its invoiced buyer (Nama, Alamat Pembeli).
+	// Each row files its invoiced buyer.
 	for row, want := range map[int][2]string{4: {"PT. Test Buyer", "Jakarta"}, 5: {"PT. Nama Lama", "Bekasi"}} {
 		name, _ := f.GetCellValue(coretaxSheetFaktur, fmt.Sprintf("O%d", row))
 		addr, _ := f.GetCellValue(coretaxSheetFaktur, fmt.Sprintf("P%d", row))
@@ -107,12 +107,12 @@ func TestBuildCoretaxWorkbook_Fills(t *testing.T) {
 		t.Fatalf("NPWP header = %q, want %q", v, settings.SellerTIN)
 	}
 
-	// The last line belongs to the second faktur.
+	// The last line is the second faktur's.
 	if last := detailRows[len(detailRows)-2][0]; last != "2" {
 		t.Fatalf("last detail Baris = %q, want 2", last)
 	}
 
-	// Spot-check first line's DPP (col I, index 8) and PPN (col L, index 11).
+	// Check DPP (col I), PPN (col L).
 	first := detailRows[1]
 	if first[8] != "5510000" {
 		t.Fatalf("first line DPP = %q, want 5510000", first[8])
@@ -120,8 +120,7 @@ func TestBuildCoretaxWorkbook_Fills(t *testing.T) {
 	if first[11] != "606100" {
 		t.Fatalf("first line PPN = %q, want 606100", first[11])
 	}
-	// Decimal DPP Nilai Lain (col J, index 9) must survive without scientific
-	// notation or precision loss.
+	// DPP Nilai Lain keeps full decimal precision.
 	if first[9] != "5050833.33" {
 		t.Fatalf("first line DPP Nilai Lain = %q, want 5050833.33", first[9])
 	}
@@ -145,9 +144,7 @@ func TestBuildCoretaxWorkbook_EmptySellerTIN(t *testing.T) {
 	}
 }
 
-// Columns fit their widest cell.
-// A column narrower than a date or a number shows ### in Excel, so every
-// written cell's text must fit its column.
+// Columns fit their widest cell, avoiding ###.
 func TestBuildCoretaxWorkbook_ColumnsFitCells(t *testing.T) {
 	t.Parallel()
 	invs, items, buyers := djpFixture()

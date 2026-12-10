@@ -13,7 +13,6 @@ import (
 )
 
 // Old delivery notes answer typed text.
-// The period search reads only the current numbers, and a new PO has none.
 func TestLegacyDnNo_SearchAndRead(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -86,14 +87,32 @@ func TestCoretaxXML_NamesTheFile(t *testing.T) {
 	rec := serve(coretaxRouter(t, tx, coretaxSettings, ""), "/invoices/"+strconv.FormatInt(invID, 10)+"/coretax.xml")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "application/xml; charset=utf-8", rec.Header().Get("Content-Type"))
-	assert.Equal(t, `attachment; filename="`+inv.InvoiceNo+`.xml"`, rec.Header().Get("Content-Disposition"))
+	assert.Equal(t, `attachment; filename="`+strings.ReplaceAll(inv.InvoiceNo, "/", "_")+`.xml"`, rec.Header().Get("Content-Disposition"))
 	assert.Contains(t, rec.Body.String(), "<RefDesc>"+inv.InvoiceNo+"</RefDesc>")
+}
+
+// A Pengganti file name drops slash and space.
+func TestCoretaxXML_NamesPenggantiFile(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	_, _, oldID := deliveredPOWithInvoice(t, tx)
+	repo := invoices.NewRepo(tx, testutil.Store(t))
+	require.NoError(t, repo.ChangeStatus(ctx, oldID, move(invoices.StatusSent), seedUserID))
+	require.NoError(t, repo.ChangeStatus(ctx, oldID, move(invoices.StatusCancelled), seedUserID))
+	det, err := repo.Replace(ctx, oldID, seedUserID)
+	require.NoError(t, err)
+	require.True(t, strings.HasSuffix(det.InvoiceNo, " Rev.1"), det.InvoiceNo)
+
+	rec := serve(coretaxRouter(t, tx, coretaxSettings, ""), "/invoices/"+strconv.FormatInt(det.ID, 10)+"/coretax.xml")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	base := strings.TrimSuffix(det.InvoiceNo, " Rev.1")
+	want := `attachment; filename="` + strings.ReplaceAll(base, "/", "_") + `_Rev.1.xml"`
+	assert.Equal(t, want, rec.Header().Get("Content-Disposition"))
 }
 
 // Bulk XLSX failure statuses.
 func TestCoretaxXLSX_Refusals(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	// No other buyer may trip the NPWP check first.
+	// No other buyer may trip the check.
 	require.NoError(t, testutil.ResetCommercialDomain(ctx, tx))
 	deliveredPOWithInvoice(t, tx)
 	cases := []struct {
@@ -112,9 +131,7 @@ func TestCoretaxXLSX_Refusals(t *testing.T) {
 	}
 }
 
-// Refusal names each invoice.
-// The invoiced NPWP is what is filed, so completing the client later does
-// not clear the refusal.
+// Completing the client later never clears refusal.
 func TestCoretaxXLSX_RefusesInvoicesWithoutNPWP(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	require.NoError(t, testutil.ResetCommercialDomain(ctx, tx))
@@ -137,8 +154,6 @@ func TestCoretaxXLSX_RefusesInvoicesWithoutNPWP(t *testing.T) {
 }
 
 // A TKU on another NPWP is refused.
-// The client's NPWP changed after issue: an open invoice goes through a
-// Pengganti, a paid one is named to leave out.
 func TestCoretaxXML_RefusesTKUOfAnotherNPWP(t *testing.T) {
 	cases := []struct {
 		name, status, want string

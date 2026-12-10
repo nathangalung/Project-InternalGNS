@@ -4,6 +4,7 @@ import LoadError from "@/components/shared/LoadError"
 import Modal from "@/components/shared/Modal"
 import { useClientContacts } from "@/features/clients/hooks"
 import { useUpdateQuotationContact } from "@/features/quotations/hooks"
+import { formatPhone } from "@/lib/format"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 
@@ -15,12 +16,7 @@ type ContactModalProps = {
   onClose: () => void
 }
 
-// Ganti Narahubung picker.
-//
-// The editor is closed once a quotation leaves draft, but an accepted
-// quotation re-picks here, and its PO follows while it keeps the
-// quotation's client.
-// Only active contacts are listed.
+// Accepted quotation re-picks here, PO follows.
 export default function ContactModal({
   quotationId,
   companyId,
@@ -106,7 +102,7 @@ export default function ContactModal({
                   </span>
                   {(c.phone || c.email) && (
                     <span className="mt-0.5 text-xs text-dark-500">
-                      {[c.phone, c.email].filter(Boolean).join(" · ")}
+                      {[formatPhone(c.dialCode, c.phone), c.email].filter(Boolean).join(" · ")}
                     </span>
                   )}
                 </button>

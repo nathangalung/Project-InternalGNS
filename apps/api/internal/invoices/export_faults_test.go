@@ -14,9 +14,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// noBuyerExec loses the buyer rows.
-// The bulk buyer read comes back empty, as when a client is gone between
-// the list read and the buyer read.
+// noBuyerExec returns no buyer rows.
 type noBuyerExec struct {
 	db.Executor
 	sql string
@@ -29,9 +27,7 @@ func (e noBuyerExec) Query(ctx context.Context, sql string, args ...any) (pgx.Ro
 	return e.Executor.Query(ctx, sql, args...)
 }
 
-// Reminder read failures are 500.
-// The list reads, then the contacts to remind fail: the export is refused
-// whole instead of going out without them.
+// Reminder read failures refuse the whole export.
 func TestHandler_ExportReminderFaults(t *testing.T) {
 	_, tx := testutil.BeginTx(t)
 	deliveredPOWithInvoice(t, tx)
@@ -39,9 +35,9 @@ func TestHandler_ExportReminderFaults(t *testing.T) {
 		name string
 		exec db.Executor
 	}{
-		// Count and rows pass; the contact query fails.
+		// Count and rows pass, contacts fail.
 		{"contact query", &testutil.CountingExec{Inner: tx, FailAfter: 2}},
-		// The list rows stream; the contact stream drops.
+		// List rows stream, the contact stream drops.
 		{"contact stream", &testutil.BrokenStreamExec{Inner: tx, Skip: 1}},
 	}
 	for _, tc := range cases {
@@ -53,9 +49,7 @@ func TestHandler_ExportReminderFaults(t *testing.T) {
 	}
 }
 
-// Missing buyer refuses the workbook.
-// An invoice whose buyer row is gone fails the bulk export instead of
-// filing a faktur with a blank buyer.
+// A missing buyer refuses the workbook.
 func TestCoretaxXLSX_MissingBuyer(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	require.NoError(t, testutil.ResetCommercialDomain(ctx, tx))

@@ -99,7 +99,7 @@ describe("IdentityCard pickers", () => {
     const request = field("Nama Produk Request")
     await type(request, "baut")
     expect(document.body.textContent).toContain("Rekomendasi dari katalog")
-    // The code and the name sit apart, a missing code as "-".
+    // Code and name apart, missing code "-".
     expect(byRole("option").map((o) => o.textContent)).toEqual(["330212Baut Baja", "-Mur Kuningan"])
 
     await press("ArrowDown", request)
@@ -149,7 +149,7 @@ describe("IdentityCard pickers", () => {
     await type(field("Nama Produk Offer"), "mur")
     expect(document.body.textContent).toContain("Gagal memuat katalog produk.")
     expect(document.body.textContent).not.toContain("Tidak ada hasil")
-    // A product outside the catalog can still be added.
+    // Off-catalog products can still be added.
     expect(button("Tambah Produk Baru")).toBeTruthy()
   })
 

@@ -8,10 +8,7 @@ import (
 	"testing"
 )
 
-// An unknown length is refused.
-// minio-go buffers a whole ~512 MiB part for a body of unknown size, so a
-// few chunked uploads could exhaust the API's memory. The browser always
-// sends a File, which carries Content-Length.
+// Unknown upload length is refused.
 func TestHandler_Put_RequiresLength(t *testing.T) {
 	store := &fakeStore{}
 	h := newHandlerWithStore(store)

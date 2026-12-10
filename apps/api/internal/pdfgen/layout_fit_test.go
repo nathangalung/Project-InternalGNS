@@ -7,10 +7,7 @@ import (
 	"testing"
 )
 
-// Void and Pengganti marks fit.
-// A cancelled Pengganti carries both marks; one A4 sheet still holds five
-// products and shipping on one clean page, long tables stay clean, and the
-// text layer carries both marks.
+// Void, Pengganti and status marks fit.
 func TestLatexExports_InvoiceMarks(t *testing.T) {
 	withShipping := sampleItems(5)
 	withShipping = append(withShipping, map[string]any{
@@ -23,20 +20,33 @@ func TestLatexExports_InvoiceMarks(t *testing.T) {
 		d["ReplacesInvoiceNo"] = "INV-26400393 1/GNS/IV/2026"
 		return d
 	}
+	quotation := func(mark string, items []map[string]any) map[string]any {
+		d := quotationData(items)
+		d["Mark"] = mark
+		return d
+	}
+	const invoice, quote = "invoice/Invoice.tex.tmpl", "quotation/Quotation.tex.tmpl"
+	pengganti := []string{"Pengganti dari", "INV-26400393 1/GNS/IV/2026"}
 	cases := []struct {
 		name      string
+		tmpl      string
 		data      map[string]any
+		title     string
+		also      []string
 		wantPages int
 	}{
-		{"five products and shipping", marked(withShipping), 1},
-		{"seven products", marked(sampleItems(7)), 1},
-		{"multi-page", marked(sampleItems(60)), 0},
+		{"five products and shipping", invoice, marked(withShipping), "INVOICE DIBATALKAN", pengganti, 1},
+		{"seven products", invoice, marked(sampleItems(7)), "INVOICE DIBATALKAN", pengganti, 1},
+		{"multi-page", invoice, marked(sampleItems(60)), "INVOICE DIBATALKAN", pengganti, 0},
+		{"quotation draft", quote, quotation("DRAF", sampleItems(2)), "QUOTATION DRAF", nil, 1},
+		{"quotation cancelled", quote, quotation("DIBATALKAN", sampleItems(5)), "QUOTATION DIBATALKAN", nil, 0},
+		{"quotation rejected multi-page", quote, quotation("DITOLAK", sampleItems(60)), "QUOTATION DITOLAK", nil, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			log, dir := compileDir(t, "invoice/Invoice.tex.tmpl", c.data)
+			log, dir := compileDir(t, c.tmpl, c.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 				t.Errorf("overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)
@@ -53,22 +63,22 @@ func TestLatexExports_InvoiceMarks(t *testing.T) {
 			if err != nil {
 				t.Fatalf("pdftotext: %v", err)
 			}
-			text := string(out)
-			// The title or the running head names it on every page; the
-			// rotated watermark comes out letter by letter, so it is not counted.
-			if got := strings.Count(text, "INVOICE DIBATALKAN"); got < pages {
-				t.Errorf("INVOICE DIBATALKAN printed %d times over %d page(s), want one per page", got, pages)
+			// pdftotext may split the title line.
+			text := strings.Join(strings.Fields(string(out)), " ")
+			// The rotated watermark is not counted.
+			if got := strings.Count(text, c.title); got < pages {
+				t.Errorf("%s printed %d times over %d page(s), want one per page", c.title, got, pages)
 			}
-			if !strings.Contains(text, "Pengganti dari") || !strings.Contains(text, "INV-26400393 1/GNS/IV/2026") {
-				t.Errorf("Pengganti line missing:\n%s", text)
+			for _, want := range c.also {
+				if !strings.Contains(text, want) {
+					t.Errorf("%q missing:\n%s", want, text)
+				}
 			}
 		})
 	}
 }
 
 // A short invoice fits one sheet.
-// Five product lines plus a shipping line, with the Diskon row printed,
-// stay on one A4 sheet.
 func TestLatexExports_InvoiceOnePage(t *testing.T) {
 	withShipping := sampleItems(5)
 	withShipping = append(withShipping, map[string]any{
@@ -86,7 +96,7 @@ func TestLatexExports_InvoiceOnePage(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			log := compileLog(t, "invoice/Invoice.tex.tmpl", invoiceData(c.items))
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if pages := pageCount(log); pages != 1 {
 				t.Errorf("pages = %d, want 1", pages)
@@ -99,8 +109,6 @@ func TestLatexExports_InvoiceOnePage(t *testing.T) {
 }
 
 // Part numbers wrap in cells.
-// A 60-character code with no break point overflows its cell unless it is
-// passed through LatexBreakable; the escaped control proves the check bites.
 func TestLatexExports_LongPartNumberWraps(t *testing.T) {
 	part := "GNS" + strings.Repeat("7X4Q", 14) + "Z"
 	if len(part) != 60 {
@@ -124,7 +132,7 @@ func TestLatexExports_LongPartNumberWraps(t *testing.T) {
 			items[0]["Name"] = LatexBreakable(part)
 			log := compileLog(t, d.tmpl, d.data(items))
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 				t.Errorf("breakable: overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)
@@ -139,9 +147,6 @@ func TestLatexExports_LongPartNumberWraps(t *testing.T) {
 }
 
 // Destinations wrap in cells.
-// The invoice Description and a delivery-note Notes cell can print a ship
-// destination, which can be one long unbroken token. The escaped control
-// proves the check bites.
 func TestLatexExports_LongDestinationWraps(t *testing.T) {
 	dest := "GUDANG" + strings.Repeat("TANJUNGPRIOK", 4) + "BLOKC7"
 	docs := []struct {
@@ -162,7 +167,7 @@ func TestLatexExports_LongDestinationWraps(t *testing.T) {
 			items[0][d.field] = LatexBreakable(dest)
 			log := compileLog(t, d.tmpl, d.data(items))
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 				t.Errorf("breakable: overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)
@@ -177,8 +182,6 @@ func TestLatexExports_LongDestinationWraps(t *testing.T) {
 }
 
 // Long payment terms wrap.
-// The invoice prints its quotation's terms, up to the 100 characters the
-// column holds; they wrap inside the terms block, clear of the signature.
 func TestLatexExports_LongPaymentTermsWraps(t *testing.T) {
 	widest := "Payment in Advance (Before Delivery) by bank transfer to the account below, balance within 30 days"
 	if len(widest) > 100 {
@@ -196,7 +199,7 @@ func TestLatexExports_LongPaymentTermsWraps(t *testing.T) {
 			d["PaymentTerms"] = LatexEscape(c.terms)
 			log, dir := compileDir(t, "invoice/Invoice.tex.tmpl", d)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 				t.Errorf("overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)

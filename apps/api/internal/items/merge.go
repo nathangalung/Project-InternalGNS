@@ -1,6 +1,7 @@
 package items
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -23,8 +24,7 @@ func tierWeight(tier string) float32 {
 	}
 }
 
-// classifyItem maps to advanced tiers.
-// It turns an item match_tier into the canonical advanced tier.
+// classifyItem maps match_tier to advanced tier.
 func classifyItem(t string) string {
 	switch t {
 	case "AUTO_MATCH":
@@ -36,8 +36,7 @@ func classifyItem(t string) string {
 	}
 }
 
-// candidateItemIDs collects distinct layer ids.
-// Every item id the three layers produced appears once.
+// candidateItemIDs collects distinct layer item ids.
 func candidateItemIDs(items []SearchResult, offers []VendorOfferHit, requests []RequestHistoryHit) []int64 {
 	seen := map[int64]struct{}{}
 	out := make([]int64, 0, len(items)+len(offers)+len(requests))
@@ -60,12 +59,7 @@ func candidateItemIDs(items []SearchResult, offers []VendorOfferHit, requests []
 	return out
 }
 
-// mergeAdvanced ranks and pages hits.
-// It dedups the three search layers into tier-ranked hits and returns the
-// page at offset. meta carries the real is_active and catalog identity per
-// item id; onlyActive, when set, keeps just the hits matching it.
-// Total and counts cover every match after that filter, not only the page, so
-// they stay put while the caller pages.
+// mergeAdvanced dedups, ranks, filters and pages hits.
 func mergeAdvanced(q string, items []SearchResult, offers []VendorOfferHit, requests []RequestHistoryHit, meta map[int64]ItemMeta, onlyActive *bool, limit, offset int) AdvancedSearchResponse {
 	hits := map[int64]*AdvancedSearchHit{}
 	counts := map[string]int{}
@@ -76,7 +70,7 @@ func mergeAdvanced(q string, items []SearchResult, offers []VendorOfferHit, requ
 			h = &AdvancedSearchHit{ID: id, Score: score, Tier: tier, Tiers: []string{tier}}
 			hits[id] = h
 		} else {
-			if !contains(h.Tiers, tier) {
+			if !slices.Contains(h.Tiers, tier) {
 				h.Tiers = append(h.Tiers, tier)
 			}
 			if tierWeight(tier) > tierWeight(h.Tier) ||
@@ -123,14 +117,11 @@ func mergeAdvanced(q string, items []SearchResult, offers []VendorOfferHit, requ
 
 	out := make([]AdvancedSearchHit, 0, len(hits))
 	for _, h := range hits {
-		// A missing id means the item row is gone; treat it as inactive so a
-		// stale vendor-offer or request-history hit never claims to be active.
+		// A missing row counts as inactive.
 		m := meta[h.ID]
 		h.IsActive = m.Active
 		h.ImageObjectKey = m.ImageObjectKey
-		// The item loop only enriches fuzzy/suggested/auto hits, so a
-		// vendor-offer- or history-only hit reaches here nameless; backfill its
-		// catalog identity from meta.
+		// Offer or history hits lack a name.
 		if h.Name == "" {
 			h.Name = m.Name
 			if h.IMPACode == nil {
@@ -156,7 +147,7 @@ func mergeAdvanced(q string, items []SearchResult, offers []VendorOfferHit, requ
 		return out[i].ID < out[j].ID
 	})
 
-	// Each item counts once, under its winning tier.
+	// Each item counts under its winning tier.
 	for i := range out {
 		counts[out[i].Tier]++
 	}
@@ -171,17 +162,7 @@ func mergeAdvanced(q string, items []SearchResult, offers []VendorOfferHit, requ
 	}
 }
 
-func contains(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
-// autoCreateKey dedups import rows.
-// IMPA wins, else the normalized name.
+// autoCreateKey uses IMPA, else normalized name.
 func autoCreateKey(impa, name string) string {
 	if impa != "" {
 		return "impa:" + impa

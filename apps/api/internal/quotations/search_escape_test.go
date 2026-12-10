@@ -13,7 +13,6 @@ import (
 )
 
 // Search wildcards match literally.
-// A % or _ in the search box is text, not a LIKE wildcard.
 func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	id, err := repo.Create(ctx, sampleCreate(), seedUserID)
@@ -40,8 +39,6 @@ func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 }
 
 // Month-year search finds numbers.
-// The month is matched between slashes, so I/1999 never finds II/1999.
-// 1999 keeps every other row out.
 func TestRepo_List_PeriodSearch(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	tag := strconv.FormatInt(time.Now().UnixNano(), 36)

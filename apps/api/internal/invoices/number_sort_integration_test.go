@@ -11,8 +11,6 @@ import (
 )
 
 // Invoice numbers sort year first.
-// Numbers restart every year, so INV-00009 of 2031 lists before
-// INV-00001 of 2032.
 func TestList_SortByInvoiceNoYearFirst(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	numbers := []string{"INV-00001/GNS/I/2032", "INV-00009/GNS/XII/2031"}

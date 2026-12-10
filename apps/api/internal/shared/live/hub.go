@@ -1,9 +1,4 @@
-// Package live fans out quotation events.
-//
-// Postgres announces every change to a draft with
-// pg_notify('quotation_events', ...) (migration 00078). One connection per
-// API process listens and hands each event to the open editor streams of
-// that quotation, so the same change reaches every replica's viewers.
+// Package live fans out quotation_events NOTIFY payloads.
 package live
 
 import (
@@ -14,20 +9,13 @@ import (
 // Channel is the NOTIFY channel.
 const Channel = "quotation_events"
 
-// buffer per subscriber.
-// An event only tells a page to reload, so a few pending are plenty; more
-// are dropped rather than stalling the publisher.
+// buffer per subscriber, extra events dropped.
 const buffer = 8
 
-// KindResync means missed changes.
-// Sent after the listener reconnects: notices committed while it was down
-// are gone, so every viewer reloads instead.
+// KindResync tells viewers to reload after reconnect.
 const KindResync = "resync"
 
 // Event is one change to a quotation.
-// Kind is locked, unlocked, line, lines, header, requests, status or
-// resync; Part names the line ("line:<id>") or "header" when the change
-// concerns one.
 type Event struct {
 	QuotationID int64  `json:"quotationId"`
 	Kind        string `json:"kind"`
@@ -35,8 +23,7 @@ type Event struct {
 	UserID      int64  `json:"userId"`
 }
 
-// Parse reads a NOTIFY payload.
-// ok is false for a payload with no quotation, which nobody could receive.
+// Parse reads a NOTIFY payload with quotation.
 func Parse(payload string) (Event, bool) {
 	var raw struct {
 		QuotationID int64   `json:"quotationId"`
@@ -66,9 +53,7 @@ func NewHub() *Hub {
 	return &Hub{subs: map[int64]map[chan Event]struct{}{}}
 }
 
-// Subscribe follows one quotation.
-// The channel closes when stop runs or the hub closes; a closed hub hands
-// out a channel that is already closed.
+// Subscribe follows one quotation until stop.
 func (h *Hub) Subscribe(quotationID int64) (<-chan Event, func()) {
 	ch := make(chan Event, buffer)
 	h.mu.Lock()
@@ -111,9 +96,7 @@ func (h *Hub) Publish(ev Event) {
 	}
 }
 
-// Resync asks subscribers to reload.
-// Each gets a resync event for its own quotation, without blocking like
-// Publish.
+// Resync asks every subscriber to reload.
 func (h *Hub) Resync() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -128,9 +111,7 @@ func (h *Hub) Resync() {
 	}
 }
 
-// Close ends every subscription.
-// Registered with http.Server.RegisterOnShutdown: an open stream is never
-// idle, so without this a shutdown would wait out its whole drain budget.
+// Close ends every subscription on shutdown.
 func (h *Hub) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()

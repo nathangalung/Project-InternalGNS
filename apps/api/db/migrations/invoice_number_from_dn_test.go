@@ -15,7 +15,6 @@ import (
 const invoiceFromDNMigration = "00120_invoice_number_from_dn.sql"
 
 // deliveredPO adds a quotation and its PO.
-// It returns both ids; each PO needs its own quotation.
 func (f docFixture) deliveredPO(qno, dn string) (int64, int64) {
 	f.t.Helper()
 	q := f.quotation(qno, 1, nil, nil, nil)
@@ -34,8 +33,7 @@ func (f docFixture) invoiceWithoutPO(no string, quotationID int64) int64 {
 	return id
 }
 
-// refusedBy runs one statement in a savepoint.
-// It returns the unique index that refused it, or "" when it passed.
+// refusedBy names the refusing unique index.
 func (f docFixture) refusedBy(query string, args ...any) string {
 	f.t.Helper()
 	sp, err := f.tx.Begin(f.ctx)
@@ -51,10 +49,6 @@ func (f docFixture) refusedBy(query string, args ...any) string {
 }
 
 // Invoices take their note's number.
-// Each invoice of a PO with a current-format note is renumbered after it,
-// oldest first, a Pengganti with Rev.n. A changed number moves into an
-// empty legacy_no, notes that copy it follow, and invoices whose note is
-// older keep theirs. No row counts as edited.
 func TestMigration00120_InvoicesTakeTheirNote(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := docFixture{ctx: ctx, tx: tx, t: t}
@@ -74,7 +68,7 @@ func TestMigration00120_InvoicesTakeTheirNote(t *testing.T) {
 		VALUES ($1, 'sent', 'cancelled', 'Diganti INV-90083/GNS/X/2031, bukan INV-90999/GNS/X/2031', 1)`, invB1)
 	require.NoError(t, err)
 
-	// An imported invoice keeps the number the client received.
+	// Imported invoices keep the client's number.
 	qC, poC := f.deliveredPO("Q-91003/GNS/X/2031", "DN-90080/GNS/XI/2031")
 	invC := f.invoice("INV-90081/GNS/XI/2031", qC, poC, "paid", nil, ptr("001/INV-GNS/XI/2031"))
 
@@ -144,7 +138,6 @@ func TestMigration00120_InvoicesTakeTheirNote(t *testing.T) {
 	}
 
 	// The indexes keep it so.
-	// Cancelled rows leave uq_invoices_po_id_live out of it.
 	assert.Equal(t, "uq_invoices_po_id_base", f.refusedBy(`
 		INSERT INTO invoices (invoice_no, quotation_id, po_id, company_client_id, buyer_name, invoice_date,
 		                      status, created_by, updated_by)
@@ -167,8 +160,6 @@ func TestMigration00120_InvoicesTakeTheirNote(t *testing.T) {
 }
 
 // A shared number stops the migration.
-// Two invoices would end on one number, or two POs share a note, so it
-// refuses with the numbers named rather than renumber half.
 func TestMigration00120_RefusesClash(t *testing.T) {
 	cases := []struct {
 		name  string

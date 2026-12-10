@@ -43,8 +43,6 @@ func (h *errorRecorder) errors() []string {
 }
 
 // Shutdown logs no purge error.
-// Bootstrap builds the server and closes it at once: the refresh purge
-// must stop before the pool closes, so no sweep hits a closed pool.
 func TestServer_CloseRightAfterBuildLogsNoError(t *testing.T) {
 	testutil.RequireDB(t)
 	rec := &errorRecorder{}
@@ -52,7 +50,7 @@ func TestServer_CloseRightAfterBuildLogsNoError(t *testing.T) {
 	slog.SetDefault(slog.New(rec))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
-	// The seeded superadmin makes the boot seed a no-op.
+	// The seeded superadmin makes seeding a no-op.
 	srv, err := NewServer(t.Context(), Config{
 		DatabaseURL:        testutil.DSN(),
 		JWTSecret:          "server-close-secret",
@@ -66,7 +64,7 @@ func TestServer_CloseRightAfterBuildLogsNoError(t *testing.T) {
 	}
 	srv.Close()
 
-	// Close joins the sweep, so nothing can log after it returns.
+	// Close joins the sweep.
 	select {
 	case <-srv.purgeDone:
 	default:

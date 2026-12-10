@@ -12,8 +12,6 @@ import (
 )
 
 // QuotationHistory is one product's quotations.
-// Every quotation is for Client and offers Item from Vendor; Quotations
-// holds their ids oldest first, in the order of the statuses given.
 type QuotationHistory struct {
 	Client     int64
 	Contact    string
@@ -26,9 +24,6 @@ type QuotationHistory struct {
 }
 
 // SeedQuotationHistory writes one quotation per status.
-// Each is a day newer than the last and carries one offered line (qty 2,
-// harga beli 100, harga jual 150 + its position) plus one line marked Tidak
-// Ditawarkan for the same product, which recent lists must leave out.
 func SeedQuotationHistory(t testing.TB, ctx context.Context, exec db.Executor, statuses ...string) QuotationHistory {
 	t.Helper()
 	tag := strconv.FormatInt(time.Now().UnixNano(), 36)

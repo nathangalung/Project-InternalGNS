@@ -32,6 +32,14 @@ func newRepo(t *testing.T) (context.Context, *quotations.Repo, pgx.Tx) {
 	return ctx, quotations.NewRepo(tx, store), tx
 }
 
+// version reads the current row version.
+func version(t *testing.T, ctx context.Context, repo *quotations.Repo, id int64) int32 {
+	t.Helper()
+	v, err := repo.RowVersion(ctx, id)
+	require.NoError(t, err)
+	return v
+}
+
 func sampleCreate() quotations.CreateRequest {
 	notes := "test"
 	pay := "30 days"
@@ -134,7 +142,7 @@ func TestRepo_Update_DraftAllowed(t *testing.T) {
 			SellingPrice:  "20000",
 		}},
 	}
-	newVersion, err := repo.Update(ctx, id, upd, seedUserID, nil)
+	newVersion, err := repo.Update(ctx, id, upd, seedUserID, version(t, ctx, repo, id))
 	require.NoError(t, err)
 	assert.Greater(t, newVersion, int32(0))
 
@@ -159,7 +167,7 @@ func TestRepo_Update_RejectsNonDraft(t *testing.T) {
 			SellingPrice:  "1000",
 		}},
 	}
-	_, err = repo.Update(ctx, id, upd, seedUserID, nil)
+	_, err = repo.Update(ctx, id, upd, seedUserID, version(t, ctx, repo, id))
 	require.Error(t, err)
 }
 
@@ -181,7 +189,7 @@ func TestRepo_Update_VersionMatch(t *testing.T) {
 			SellingPrice:  "20000",
 		}},
 	}
-	newVersion, err := repo.Update(ctx, id, upd, seedUserID, &current)
+	newVersion, err := repo.Update(ctx, id, upd, seedUserID, current)
 	require.NoError(t, err)
 	assert.Greater(t, newVersion, current)
 }
@@ -201,13 +209,12 @@ func TestRepo_Update_VersionMismatch(t *testing.T) {
 			SellingPrice:  "20000",
 		}},
 	}
-	_, err = repo.Update(ctx, id, upd, seedUserID, &stale)
+	_, err = repo.Update(ctx, id, upd, seedUserID, stale)
 	require.ErrorIs(t, err, quotations.ErrVersionMismatch)
 }
 
 func TestRepo_Update_NotFound(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
-	zero := int32(0)
 	upd := quotations.UpdateRequest{
 		DiscountPct: "5",
 		Items: []quotations.CreateItem{{
@@ -217,7 +224,7 @@ func TestRepo_Update_NotFound(t *testing.T) {
 			SellingPrice:  "1000",
 		}},
 	}
-	_, err := repo.Update(ctx, 9999999, upd, seedUserID, &zero)
+	_, err := repo.Update(ctx, 9999999, upd, seedUserID, 0)
 	require.ErrorIs(t, err, quotations.ErrNotFound)
 }
 
@@ -432,8 +439,6 @@ func noKey(no string) string {
 }
 
 // Numbers sort year first.
-// Numbers restart every year, so a 2031 quotation lists before every 2032
-// one whatever its running number, and a revision after its base.
 func TestRepo_List_SortByNumberYearFirst(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	numbers := []string{
@@ -550,7 +555,7 @@ func TestRepo_ListRevisions_WalksChain(t *testing.T) {
 		FROM quotations WHERE id = $1
 		RETURNING id`, root).Scan(&childID))
 
-	// Query from child should return both, ordered by version.
+	// The child query returns both versions.
 	revs, err := repo.ListRevisions(ctx, childID)
 	require.NoError(t, err)
 	require.Len(t, revs, 2)
@@ -594,7 +599,7 @@ func TestRepo_UpdateContact_WrongCompany(t *testing.T) {
 	id, err := repo.Create(ctx, sampleCreate(), seedUserID)
 	require.NoError(t, err)
 
-	// Insert a contact for company 2 inside the tx.
+	// A contact for company 2.
 	var wrongContactID int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO company_contacts (company_id, name, country_code, created_by, updated_by)
@@ -614,7 +619,6 @@ func TestRepo_UpdateContact_NotFound(t *testing.T) {
 func int64Ptr(v int64) *int64 { return &v }
 
 // Count and data queries agree.
-// They must, under the same filter.
 func TestRepo_List_CountAgreesWithData(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 
@@ -639,12 +643,10 @@ func TestRepo_List_CountAgreesWithData(t *testing.T) {
 }
 
 // Tied sort keys page stably.
-// Paging must not repeat or drop a row.
 func TestRepo_List_PagingIsStableOnTiedSortKey(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 
-	// Rows created inside one transaction share created_at, the default
-	// sort key, so only the id tiebreaker makes paging deterministic.
+	// Same created_at, so id breaks ties.
 	const created = 6
 	for range created {
 		_, err := repo.Create(ctx, sampleCreate(), seedUserID)
@@ -669,7 +671,6 @@ func TestRepo_List_PagingIsStableOnTiedSortKey(t *testing.T) {
 func ptrStr(s string) *string { return &s }
 
 // List counts only product lines.
-// Shipping is a line too, so the count must skip it.
 func TestRepo_List_ProductCount(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -703,8 +704,6 @@ func TestRepo_List_ProductCount(t *testing.T) {
 }
 
 // Contact changes follow status.
-// Only a draft (edited in the wizard) and an accepted quotation (the PO
-// gate's Ganti Narahubung) may take another contact.
 func TestRepo_UpdateContact_StatusGate(t *testing.T) {
 	cases := []struct {
 		status  string

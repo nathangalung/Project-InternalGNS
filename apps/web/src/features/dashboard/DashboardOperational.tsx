@@ -151,7 +151,7 @@ export default function DashboardOperational() {
               )}
               {recentQuotations.map((row) => (
                 <tr key={row.id} className={ui.tr}>
-                  <td className={`${ui.tdCenter} font-bold text-primary-700`}>
+                  <td className={`${ui.tdCenter} whitespace-nowrap font-bold text-primary-700`}>
                     <EntityLink kind="quotation" id={row.id}>
                       {row.quotationNo}
                     </EntityLink>

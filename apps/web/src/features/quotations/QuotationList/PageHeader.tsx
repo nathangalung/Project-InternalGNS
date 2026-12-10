@@ -2,9 +2,9 @@ import { useNavigate } from "@tanstack/react-router"
 import { ui } from "@/lib/ui"
 
 type PageHeaderProps = {
-  // Absent for a role that may not export
+  // Absent when role may not export.
   onExport?: () => void
-  // Quotation Baru, for a role that writes drafts
+  // For roles that write drafts.
   canCreate?: boolean
 }
 

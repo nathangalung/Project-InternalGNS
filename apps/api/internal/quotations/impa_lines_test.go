@@ -25,8 +25,6 @@ func problemFields(t *testing.T, res *http.Response) map[string]string {
 }
 
 // Request lines store codes once.
-// A marked code is kept as six digits and leaves the request text; a code
-// that is not six digits is refused on its field.
 func TestHandler_Lines_RequestedImpa(t *testing.T) {
 	srv, _ := resetServer(t)
 
@@ -58,7 +56,6 @@ func TestHandler_Lines_RequestedImpa(t *testing.T) {
 }
 
 // Client requests store codes once.
-// The code a request text marks moves into its empty code field.
 func TestHandler_ItemRequests_RequestImpa(t *testing.T) {
 	srv, _ := resetServer(t)
 	res := doJSON(t, srv, http.MethodPost, "/quotations/", createBody{

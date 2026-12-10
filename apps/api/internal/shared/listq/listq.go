@@ -1,13 +1,4 @@
-// Package listq builds list queries.
-//
-// A list endpoint runs two statements over one filter: a COUNT and a paged
-// data SELECT. Conditions owns the argument slice and the placeholder
-// numbering so both statements render from a single arg set, and Page owns
-// the limit clamp so paginate.MaxLimit is the only definition of it.
-//
-// Sort keys arrive from the query string. OrderBy maps them through a closed
-// whitelist to a fixed column expression; a caller-supplied column name is
-// never interpolated into SQL.
+// Package listq builds whitelisted, paged list queries.
 package listq
 
 import (
@@ -26,18 +17,13 @@ const (
 	Desc Direction = "DESC"
 )
 
-// Column is one whitelist entry.
-//
-// Expr is a fixed SQL expression written by the repo, never by the client.
-// Dir is the direction used when the request omits sortDir.
+// Column is one whitelisted sort expression.
 type Column struct {
 	Expr string
 	Dir  Direction
 }
 
-// Whitelist lists allowed sort keys.
-//
-// Default names the entry used for an empty or unrecognised sort key.
+// Whitelist lists allowed sort keys and default.
 type Whitelist struct {
 	Default string
 	Columns map[string]Column
@@ -51,12 +37,7 @@ type Order struct {
 // Clause returns the rendered body.
 func (o Order) Clause() string { return o.clause }
 
-// OrderBy resolves whitelisted sort keys.
-//
-// An unknown key falls back to the whitelist default. sortDir overrides the
-// column direction only when it is exactly asc or desc; anything else keeps
-// the column default. The tiebreak column is appended for stable paging and
-// is skipped when it repeats the primary expression.
+// OrderBy resolves a whitelisted key with tiebreak.
 func OrderBy(w Whitelist, sortBy, sortDir string, tiebreak Column) Order {
 	col, ok := w.Columns[sortBy]
 	if !ok {
@@ -85,13 +66,10 @@ type Paging struct {
 	Offset int
 }
 
-// Unbounded opts out of pagination.
-// A caller sets it as the Limit.
-// Exports use it; it survives Page unclamped, unlike a large sentinel value.
+// Unbounded is the Limit that skips pagination.
 const Unbounded = -1
 
-// Page clamps a requested window.
-// The limit ends up in (0, paginate.MaxLimit].
+// Page clamps limit to paginate.MaxLimit.
 func Page(limit, offset int) Paging {
 	if limit == Unbounded {
 		return All()
@@ -108,18 +86,12 @@ func Page(limit, offset int) Paging {
 	return Paging{Limit: limit, Offset: offset}
 }
 
-// All returns an unclamped window.
-// Exports use it, since they must contain every matching row. Explicit rather
-// than a large Limit sentinel: overloading the limit is what let the repo
-// clamp silently truncate exports to 200 rows.
+// All returns an unclamped window for exports.
 func All() Paging {
 	return Paging{Limit: 0, Offset: 0}
 }
 
-// Conditions accumulates WHERE fragments.
-// It also keeps their arguments.
-//
-// The zero value is ready to use.
+// Conditions accumulates WHERE fragments and args.
 type Conditions struct {
 	where strings.Builder
 	args  []any
@@ -128,8 +100,7 @@ type Conditions struct {
 // New returns empty conditions.
 func New() *Conditions { return &Conditions{} }
 
-// Arg binds a placeholder value.
-// It returns the placeholder.
+// Arg binds a value, returning its placeholder.
 func (c *Conditions) Arg(v any) string {
 	c.args = append(c.args, v)
 	return "$" + strconv.Itoa(len(c.args))
@@ -140,22 +111,15 @@ func (c *Conditions) And(fragment string) {
 	c.where.WriteString(" AND " + fragment)
 }
 
-// Where returns the accumulated fragment.
-func (c *Conditions) Where() string { return c.where.String() }
-
 // Count renders the count statement.
 func (c *Conditions) Count(base string) (string, []any) {
 	return base + c.where.String(), c.cloneArgs()
 }
 
 // Data renders the paged statement.
-//
-// Page placeholders are numbered after the WHERE arguments, so Count and
-// Data stay consistent no matter which is rendered first or how often.
 func (c *Conditions) Data(base string, order Order, p Paging) (string, []any) {
 	args := c.cloneArgs()
-	// Limit 0 is the unbounded export window (see All): emit no LIMIT clause so
-	// the caller receives every matching row.
+	// Limit 0 is unbounded, so no LIMIT.
 	if p.Limit <= 0 {
 		return base + c.where.String() + " ORDER BY " + order.clause, args
 	}
@@ -167,47 +131,34 @@ func (c *Conditions) Data(base string, order Order, p Paging) (string, []any) {
 		" LIMIT " + limit + " OFFSET " + offset, args
 }
 
-// cloneArgs copies the args.
-// A render then never aliases the accumulator.
+// cloneArgs copies args so renders never alias.
 func (c *Conditions) cloneArgs() []any {
 	out := make([]any, len(c.args))
 	copy(out, c.args)
 	return out
 }
 
-// likeEscaper neutralises LIKE metacharacters.
-// The backslash goes first: it is the default LIKE escape character, so an
-// unescaped one in user input would consume the character after it.
+// likeEscaper escapes LIKE metacharacters, backslash first.
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// Contains builds literal ILIKE patterns.
-// Search text matches as typed, so a % or _ is not a wildcard.
+// Contains builds a literal ILIKE pattern.
 func Contains(s string) string {
 	return "%" + likeEscaper.Replace(s) + "%"
 }
 
-// DocNoOrder sorts numbers by year.
-//
-// Quotation, invoice and delivery-note numbers restart every year, so the
-// text alone would list Q-00001/GNS/I/2025 beside Q-00001/GNS/I/2026. The
-// key puts the year the number prints, before any revision suffix, in
-// front of the number; a number without one sorts on its own text. col is
-// a fixed column written by the repo, never by the client.
+// DocNoOrder sorts by year, number, Rev, text.
+// Legacy numbers (seven digits up) keep text order.
 func DocNoOrder(col string) string {
-	return `COALESCE(substring(` + col + ` FROM '/([0-9]{4})(?: Rev\.[0-9]+)?$'), '') || ` + col
+	year := `COALESCE(substring(` + col + ` FROM '/([0-9]{4})(?: Rev\.[0-9]+)?$'), '')`
+	seq := `substring(` + col + ` FROM '^[A-Z]+-([0-9]{5,6})/GNS/[IVX]+/[0-9]{4}(?: Rev\.[0-9]+)?$')::numeric`
+	rev := `COALESCE(substring(` + col + ` FROM '^[A-Z]+-[0-9]{5,6}/GNS/[IVX]+/[0-9]{4} Rev\.([0-9]+)$')::numeric, 0)`
+	return `(` + year + `, ` + seq + `, ` + rev + `, ` + col + `)`
 }
 
 // romanMonths are the number months.
 var romanMonths = []string{"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"}
 
-// Period builds a month-year pattern.
-//
-// Document numbers end in /GNS/{Roman month}/{year}, optionally followed by
-// a revision suffix. A query naming a month and a four-digit year, as
-// 10/2026, 1/2026, X/2026 or x / 2026, becomes the ILIKE pattern
-// %/X/2026% every number of that period contains. The leading slash anchors
-// the month, so I/2026 never matches II/2026, VII/2026 or XI/2026. ok is
-// false for anything else, month 0 and 13 included.
+// Period turns month/year into an anchored pattern.
 func Period(q string) (pattern string, ok bool) {
 	month, year, found := strings.Cut(q, "/")
 	if !found {

@@ -40,7 +40,6 @@ func countQuotations(t *testing.T) int64 {
 }
 
 // POST accepts only draft status.
-// Any other status is refused and nothing is inserted.
 func TestHandler_Create_RejectsNonDraftStatus(t *testing.T) {
 	srv, _ := resetServer(t)
 

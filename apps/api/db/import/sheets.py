@@ -243,7 +243,7 @@ def map_columns(g: Grid) -> Columns | None:
         cols.sell_end = end_of(s)
         cols.sell, cols.sell_amount = _section(g, sub, s, cols.sell_end)
         if amount_hdr is not None and amount_hdr > s:
-            # PRINT layout: the Amount column has its own header label.
+            # PRINT layout: Amount has its own header.
             cols.sell_amount = amount_hdr
             cols.sell_end = min(end_of(amount_hdr), amount_hdr + 3)
     if costs:
@@ -390,8 +390,7 @@ def read_lines(
         sell_amount = _first_number(g, r, cols.sell_amount, cols.sell_end)
         has_text = bool(request or offer)
         numbered = _is_numbered(no_raw)
-        # An unnumbered row needs a quantity or an amount to be a line: a cost
-        # alone is a supplier breakdown, a price alone a note (minimum order).
+        # Unnumbered rows need a quantity or amount.
         priced = bool(qty) or bool(sell_amount) or (numbered and bool(sell))
         if not has_text:
             if (
@@ -447,7 +446,7 @@ class PrintTotals:
     ppn_label: str | None = None
     ppn_rate: float | None = None
     grand: float | None = None
-    # (label, amount, before_ppn) for charges such as a delivery line.
+    # (label, amount, before_ppn) per extra charge.
     extras: list[tuple[str, float, bool]] = field(default_factory=list)
     rows: list[tuple[str, float | None]] = field(default_factory=list)
 
@@ -575,7 +574,7 @@ def _extra_charge(g: Grid, r: int, value_col: int | None) -> tuple[str, float] |
     texts = [clean_text(v) for c, v in enumerate(row) if c < value_col and isinstance(v, str)]
     label = re.sub(r"\s+", " ", " ".join(t for t in texts if t and not _is_residue(t)))
     if value is None or not label or _TOTALS_LABEL.match(norm_label(label)):
-        return None  # page subtotals ("Sub Total (4)") are not charges
+        return None  # page subtotals are not charges
     return label, value
 
 
@@ -662,7 +661,7 @@ def read_totals(g: Grid) -> tuple[PrintTotals | None, int | None]:
             t.discount = abs(value) if value is not None else None
             t.discount_label, t.discount_pct_label = label, _pct(label)
         elif lab.startswith("PPH"):
-            # Income tax withheld (PPh 23 on services), deducted after PPN.
+            # PPh 23 withheld, deducted after PPN.
             if value is not None:
                 t.extras.append((label, -abs(value), False))
         elif t.ppn_label is not None:
@@ -672,7 +671,7 @@ def read_totals(g: Grid) -> tuple[PrintTotals | None, int | None]:
         else:
             t.gross = value
     if t.grand is None and t.ppn_label is None:
-        # No PPN row: the last total is what the client pays.
+        # No PPN row: last total is payable.
         t.grand = t.net if t.net is not None else t.gross
     return t, first
 

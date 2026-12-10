@@ -39,13 +39,10 @@ var coretaxDetailHeaders = []string{
 	"DPP", "DPP Nilai Lain", "Tarif PPN", "PPN", "Tarif PPnBM", "PPnBM",
 }
 
-// coretaxEndMarker closes each sheet.
-// The DJP converter reads column A down to it.
+// coretaxEndMarker ends each sheet for DJP's converter.
 const coretaxEndMarker = "END"
 
-// ExportBulkXLSX serves GET /invoices/coretax.xlsx.
-// Every invoice matching the current list filter is written in the layout
-// of the DJP bulk-import template, Faktur and DetailFaktur only.
+// ExportBulkXLSX serves GET /invoices/coretax.xlsx in DJP layout.
 func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) {
 	if h.settings.SellerTIN == "" || h.settings.SellerIDTKU == "" {
 		httperr.Render(w, httperr.ServiceUnavailable("coretax seller identifiers not configured"))
@@ -62,8 +59,7 @@ func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) 
 	}
 	httpx.WarnIfTruncated(r.Context(), "invoices.coretax_export", res.Total, len(res.Rows))
 
-	// Two bulk reads, not two per invoice: the export is unbounded, so a
-	// per-invoice round-trip would scale the whole request with the result set.
+	// Two bulk reads, never one per invoice.
 	invoiceIDs := make([]int64, 0, len(res.Rows))
 	for _, inv := range res.Rows {
 		invoiceIDs = append(invoiceIDs, inv.ID)
@@ -74,7 +70,7 @@ func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Filter first, so a line-less invoice still never triggers a client read.
+	// Filter first, line-less invoices skip client reads.
 	invs := make([]Invoice, 0, len(res.Rows))
 	clientIDs := make([]int64, 0, len(res.Rows))
 	seenClient := make(map[int64]struct{}, len(res.Rows))
@@ -83,7 +79,7 @@ func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) 
 			continue // skip invoices with no lines
 		}
 		if inv.Status == StatusCancelled {
-			continue // void; its Pengganti is filed instead
+			continue // void, its Pengganti is filed
 		}
 		if !inv.PPNEnabled {
 			continue // no PPN, no faktur pajak
@@ -100,8 +96,7 @@ func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) 
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	// A bulk read returns fewer rows where GetByID returned ErrNotFound; keep
-	// the old hard failure instead of exporting a blank buyer.
+	// A missing client still fails the export.
 	for _, id := range clientIDs {
 		if _, ok := clientsByID[id]; !ok {
 			httperr.RenderDBErrCtx(r.Context(), w, clients.ErrNotFound)
@@ -109,8 +104,7 @@ func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	// One refusal for the whole workbook: a half-filed bulk import is worse
-	// than none, and the operator fixes every client in one pass.
+	// One refusal covers the whole workbook.
 	if refused := refusedBuyers(invs, clientsByID); len(refused) > 0 {
 		p := refused.problem()
 		httperr.RenderAs(w, p.Status, p)
@@ -120,6 +114,14 @@ func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) 
 	data, err := buildCoretaxWorkbook(h.settings, invs, itemsByID, clientsByID)
 	if err != nil {
 		httperr.Render(w, httperr.Internal("coretax workbook build failed"))
+		return
+	}
+	ids := make([]int64, 0, len(invs))
+	for _, inv := range invs {
+		ids = append(ids, inv.ID)
+	}
+	if err := h.repo.MarkCoretaxExported(r.Context(), ids); err != nil {
+		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
 	httpx.WriteXLSX(w, "coretax-export", data)
@@ -154,10 +156,7 @@ func refusedBuyers(invs []Invoice, clientsByID map[int64]clients.Client) buyerRe
 	return out
 }
 
-// buildCoretaxWorkbook writes the DJP layout.
-// It is a pure function (no DB/HTTP) so it can be unit-tested without
-// Postgres. The workbook holds only the two sheets the DJP converter reads,
-// with every column as wide as its widest cell, so no value shows as ###.
+// buildCoretaxWorkbook writes DJP's two sheets, columns fitted.
 func buildCoretaxWorkbook(
 	settings deps.CoretaxSettings,
 	invs []Invoice,
@@ -173,7 +172,7 @@ func buildCoretaxWorkbook(
 	faktur := newSheetWriter(f, coretaxSheetFaktur)
 	detail := newSheetWriter(f, coretaxSheetDetail)
 
-	// Faktur sheet: NPWP header, then column headers at row 3.
+	// Faktur: NPWP row, headers on row 3.
 	faktur.row(1, []any{"NPWP Penjual", nil, settings.SellerTIN}, s.cell)
 	faktur.row(3, stringsToAny(coretaxFakturHeaders), s.head)
 	// DetailFaktur sheet: column headers at row 1.
@@ -188,11 +187,9 @@ func buildCoretaxWorkbook(
 		if buyerDocNo == "" {
 			buyerDocNo = "-"
 		}
-		// DetailFaktur rows name their faktur by this Baris.
+		// DetailFaktur rows point back to this Baris.
 		baris := i + 1
-		// Keterangan Tambahan, the supporting document and Cap Fasilitas
-		// serve codes 07 and 08. The app records none, so they stay empty
-		// cells as in the DJP template.
+		// Codes 07 and 08 fields stay empty.
 		faktur.row(fakturRow, []any{
 			strconv.Itoa(baris), nil, tx.TaxInvoiceOpt, tx.TrxCode, nil,
 			nil, nil, tx.RefDesc,
@@ -200,7 +197,7 @@ func buildCoretaxWorkbook(
 			tx.BuyerDocument, tx.BuyerCountry, buyerDocNo, tx.BuyerName,
 			tx.BuyerAdress, tx.BuyerEmail, tx.BuyerIDTKU,
 		}, s.cell)
-		// Column B carries the real invoice date with a date number format.
+		// Column B holds the real date, date-formatted.
 		faktur.date(fakturRow, 2, inv.InvoiceDate, s.date)
 		fakturRow++
 
@@ -229,9 +226,7 @@ func buildCoretaxWorkbook(
 // coretaxStyles are the three cell styles.
 type coretaxStyles struct{ head, cell, date int }
 
-// newCoretaxSheets names both sheets and styles.
-// Every written cell sits mid-row and headers are bold. NumFmt 14 is the
-// DJP template's date format.
+// newCoretaxSheets names both sheets and builds styles.
 func newCoretaxSheets(f *excelize.File) (coretaxStyles, error) {
 	middle := &excelize.Alignment{Vertical: "center"}
 	var s coretaxStyles
@@ -266,8 +261,7 @@ func newSheetWriter(f *excelize.File, sheet string) *sheetWriter {
 	return &sheetWriter{f: f, sheet: sheet, width: map[int]int{}}
 }
 
-// row writes mixed row values.
-// Nil entries are skipped, so an optional field stays a truly empty cell.
+// row writes values, leaving nil cells empty.
 func (w *sheetWriter) row(row int, vals []any, style int) {
 	for c, v := range vals {
 		if v == nil {
@@ -292,8 +286,7 @@ func (w *sheetWriter) grow(col, chars int) {
 	w.width[col] = max(w.width[col], chars)
 }
 
-// fitColumns sizes each written column.
-// Two characters of padding cover the bold header and Excel's cell margin.
+// fitColumns sizes columns with two characters padding.
 func (w *sheetWriter) fitColumns() {
 	for col, chars := range w.width {
 		name, _ := excelize.ColumnNumberToName(col)
@@ -322,9 +315,7 @@ func stringsToAny(ss []string) []any {
 	return out
 }
 
-// num yields a numeric cell.
-// It parses a normalized decimal string into a float, matching the
-// template, and falls back to the raw string when unparseable.
+// num returns a float or the string.
 func num(s string) any {
 	if v, err := strconv.ParseFloat(s, 64); err == nil {
 		return v

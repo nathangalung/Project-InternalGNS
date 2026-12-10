@@ -14,7 +14,6 @@ keep the amounts printed on them.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime
 from decimal import Decimal
@@ -23,7 +22,7 @@ from seed_model import PAID_BEFORE, WIB, Model, Quotation, at
 
 CHUNK = 500
 
-# Business tables the seed fills; the load refuses unless all are empty.
+# Business tables, which must start empty.
 BUSINESS_TABLES = (
     "company_client",
     "company_contacts",
@@ -45,7 +44,7 @@ BUSINESS_TABLES = (
     "invoice_status_history",
 )
 
-# Tables whose id sequence the load moves past the loaded rows.
+# Id sequences moved past the loaded rows.
 ID_TABLES = tuple(t for t in BUSINESS_TABLES if t != "quotation_edit_locks")
 
 Col = tuple[str, str]
@@ -68,8 +67,6 @@ def lit(value: Value) -> str:
         return f"'{value.isoformat()}'"
     if isinstance(value, str):
         return "'" + value.replace("'", "''") + "'"
-    if isinstance(value, dict):
-        return lit(json.dumps(value, ensure_ascii=False, sort_keys=True))
     raise TypeError(f"no SQL literal for {type(value).__name__}")
 
 
@@ -103,11 +100,6 @@ def insert(
             f"CROSS JOIN seed_actor s\n{joins}ORDER BY {order};\n"
         )
     return "\n".join(out)
-
-
-def contact_info(phone: str | None) -> dict[str, str] | None:
-    """vendors.contact_info: the keys ContactInfo reads, blanks left out."""
-    return {"phone": phone} if phone else None
 
 
 def unit_id(col: str) -> str:
@@ -202,13 +194,10 @@ def masters(model: Model) -> str:
                 ("id", "bigint"),
                 ("name", "text"),
                 ("location", "text"),
-                ("contact_info", "jsonb"),
+                ("phone", "text"),
                 ("created_at", "timestamptz"),
             ],
-            [
-                (v.id, v.name, v.location, contact_info(v.phone), at(v.first_date))
-                for v in model.vendors
-            ],
+            [(v.id, v.name, v.location, v.phone, at(v.first_date)) for v in model.vendors],
             extra=[("updated_at", "v.created_at::timestamptz")],
         )
     )
@@ -437,6 +426,8 @@ def purchase_orders(model: Model) -> str:
                 ("legacy_dn_no", "text"),
                 ("notes", "text"),
                 ("discount_pct", "numeric"),
+                ("payment_terms", "text"),
+                ("client_ref_no", "text"),
                 ("created_at", "timestamptz"),
                 ("updated_at", "timestamptz"),
             ],
@@ -454,6 +445,8 @@ def purchase_orders(model: Model) -> str:
                     po.dn_original,
                     "\n".join(po.notes) or None,
                     po.discount_pct,
+                    po.quotation.payment_terms,
+                    po.quotation.client_ref,
                     at(po.po_date),
                     po.history[-1].at,
                 )
@@ -552,6 +545,7 @@ def invoices(model: Model) -> str:
                 ("buyer_name", "text"),
                 ("buyer_npwp", "text"),
                 ("buyer_address", "text"),
+                ("client_ref_no", "text"),
                 ("status", "text"),
                 ("paid_at", "timestamptz"),
                 ("created_at", "timestamptz"),
@@ -576,6 +570,7 @@ def invoices(model: Model) -> str:
                     inv.buyer_name,
                     inv.buyer_npwp,
                     inv.buyer_address,
+                    inv.po.quotation.client_ref,
                     inv.status,
                     inv.paid_at,
                     at(inv.invoice_date),
@@ -649,7 +644,7 @@ def invoices(model: Model) -> str:
 
 def year_tops(model: Model) -> dict[tuple[str, int], int]:
     """The highest loaded number per (type, year)."""
-    # An invoice carries its note's number, so INV has no counter.
+    # INV has no counter, it uses DN.
     drawn = [("Q", q.date.year, q.seq) for q in model.quotations if q.version == 1]
     drawn += [("DN", po.dn_date.year, po.dn_seq) for po in model.pos if po.dn_seq]
     tops: dict[tuple[str, int], int] = {}

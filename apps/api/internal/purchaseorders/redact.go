@@ -4,26 +4,24 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 )
 
-// Figures hidden per role.
-//
-// A hidden figure is blanked and its omitempty tag drops the key, so the
-// web tells hidden from zero. Operational input sees no selling figure,
-// finance input no cost, and profit needs both.
+// Hidden figures drop out by omitempty.
 
 func (po *PurchaseOrder) redact(role string) {
 	if !roles.SeesSelling(role) {
 		po.DiscountPct, po.QuotationTotal, po.QuotationSubtotal = "", nil, nil
+		po.DiscountSteps = nil
 		po.PoSubtotal, po.PoTotalProduk, po.PoDppNilaiLain = "", "", ""
 		po.PoPpnAmount, po.PoGrandTotal, po.PoTotalDiscount = "", "", ""
 	}
 	if !roles.SeesProfit(role) {
 		po.PoTotalProfit = ""
 	}
-	po.AllowedTransitions = movesFor(role, po.AllowedTransitions)
+	po.AllowedTransitions = movesFor(role, po.AllowedTransitions, dnIssued(po.DeliveryNoteNumber))
 }
 
 func (it *PurchaseOrderItem) redact(role string) {
@@ -38,24 +36,31 @@ func (it *PurchaseOrderItem) redact(role string) {
 	}
 }
 
-// movesFor filters moves by role.
-// Only superadmin and the operational head move a PO.
-func movesFor(role string, moves []Transition) []Transition {
+// Only superadmin and operational move POs.
+func movesFor(role string, moves []Transition, issued bool) []Transition {
 	out := []Transition{}
 	for _, m := range moves {
-		if canMove(role, m.To) {
+		if canMove(role, m.To, issued) {
 			out = append(out, m)
 		}
 	}
 	return out
 }
 
-func canMove(role string, _ Status) bool {
+// Cancelling an issued note is superadmin's.
+func canMove(role string, to Status, issued bool) bool {
+	if to == StatusCancelled && issued {
+		return role == roles.Superadmin
+	}
 	return roles.ManagesPOs(role)
 }
 
-// probesSelling reports a total probe.
-// A total filter or sort would let a role find a figure it cannot see.
+// dnIssued reports a stored note number.
+func dnIssued(dn *string) bool {
+	return dn != nil && strings.TrimSpace(*dn) != ""
+}
+
+// probesSelling flags a hidden total probe.
 func (f ListFilter) probesSelling() bool {
 	return f.MinTotal != nil || f.MaxTotal != nil || sortable.Columns[f.SortBy].Expr == poTotalExpr
 }
@@ -63,15 +68,13 @@ func (f ListFilter) probesSelling() bool {
 // errLinesChanged refuses line changes.
 var errLinesChanged = errors.New("po lines added or removed by a role that sets no price")
 
+// msgCancelIssued refuses a head's cancel.
+const msgCancelIssued = "Surat jalan PO ini sudah terbit. Hanya Super Admin yang dapat membatalkannya."
+
 // msgLinesChanged says why.
 const msgLinesChanged = "Hanya kepala operasional yang dapat menambah atau menghapus baris PO."
 
-// keepStoredSale restores all but purchase.
-//
-// For a role that sets no price, each line must name a stored product
-// line, all of them, and keeps everything the client ordered: product,
-// qty, unit, harga jual, availability and destination. Only harga beli and
-// the vendor are theirs; the discount, shipping and notes stay too.
+// Input roles change only harga beli, vendor.
 func (r *Repo) keepStoredSale(ctx context.Context, id int64, req *UpdateItemsRequest) error {
 	po, err := r.GetByID(ctx, id)
 	if err != nil {
@@ -82,8 +85,9 @@ func (r *Repo) keepStoredSale(ctx context.Context, id int64, req *UpdateItemsReq
 		return fmt.Errorf("stored po lines: %w", err)
 	}
 	stored := map[int64]PurchaseOrderItem{}
-	req.DiscountPct, req.Notes = po.DiscountPct, po.Notes
+	req.DiscountPct, req.DiscountSteps, req.Notes = po.DiscountPct, po.DiscountSteps, po.Notes
 	req.ShippingAddress, req.ShippingDays, req.ShippingCost = nil, nil, nil
+	req.ShippingPPN, req.PPNEnabled, req.PaymentTerms, req.ClientRefNo = nil, nil, nil, nil
 	for _, l := range lines {
 		if l.ItemType == "shipping" {
 			price := l.SellingPrice

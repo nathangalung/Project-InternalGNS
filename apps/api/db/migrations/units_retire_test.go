@@ -18,7 +18,6 @@ import (
 const retiredOTH = "Satuan OTH sudah tidak dipakai. Pilih satuan lain."
 
 // quotationWithLine makes a one line quotation.
-// The line starts on PCS, and the quotation is sent when asked.
 func quotationWithLine(ctx context.Context, t *testing.T, tx pgx.Tx, name string, send bool) (int64, int64) {
 	t.Helper()
 	repo := quotations.NewRepo(tx, testutil.Store(t))
@@ -61,9 +60,6 @@ func refusedAsRetired(t *testing.T, err error, column string) {
 }
 
 // CAN apart, OTH retired.
-// Down then Up over rows that name OTH: a product default and a draft line
-// are cleared, a sent line keeps what the client received, CAN and CANS
-// resolve to the new unit, and KALENG, which means either, names neither.
 func TestMigration00122_CanAndRetiredOTH(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	draft, _ := quotationWithLine(ctx, t, tx, "Migrasi 00122 draft", false)
@@ -121,7 +117,6 @@ func TestRetiredUnit_DraftLineRefused(t *testing.T) {
 }
 
 // A revision asks for a current unit.
-// The sent line keeps OTH, its clone starts with none.
 func TestRetiredUnit_RevisionDropsIt(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	sent, _ := quotationWithLine(ctx, t, tx, "Revisi satuan lama", true)
@@ -136,7 +131,7 @@ func TestRetiredUnit_RevisionDropsIt(t *testing.T) {
 	assert.Equal(t, "OTH", *lineUnit(ctx, t, tx, sent))
 }
 
-// An Ubah PO line keeps OTH, a new one cannot pick it.
+// Ubah PO keeps OTH, never picks it.
 func TestRetiredUnit_POLines(t *testing.T) {
 	cases := []struct {
 		name    string

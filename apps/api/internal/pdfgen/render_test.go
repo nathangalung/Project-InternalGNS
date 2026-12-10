@@ -35,7 +35,7 @@ func writeStub(t *testing.T, body string) string {
 		t.Skip("bash stub unavailable on windows")
 	}
 	dir := t.TempDir()
-	path := filepath.Join(dir, "xelatex-stub")
+	path := filepath.Join(dir, "lualatex-stub")
 	if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
 		t.Fatalf("write stub: %v", err)
 	}
@@ -57,8 +57,8 @@ func TestNewRenderer_Defaults(t *testing.T) {
 	if r.templatesRoot != "/tmp/x" {
 		t.Errorf("templatesRoot = %q", r.templatesRoot)
 	}
-	if r.xelatexBinary != "xelatex" {
-		t.Errorf("xelatexBinary = %q", r.xelatexBinary)
+	if r.latexBinary != "lualatex" {
+		t.Errorf("latexBinary = %q", r.latexBinary)
 	}
 	if r.timeout <= 0 {
 		t.Errorf("timeout = %v", r.timeout)
@@ -100,7 +100,7 @@ func TestRender_HappyPath(t *testing.T) {
 	bin := writeStub(t, stubBinary)
 
 	r := NewRenderer(root)
-	r.xelatexBinary = bin
+	r.latexBinary = bin
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -129,7 +129,7 @@ func TestRender_BadTemplateExpr(t *testing.T) {
 	root, name := writeTemplate(t, `[[.Missing.Inner]]`)
 	bin := writeStub(t, stubBinary)
 	r := NewRenderer(root)
-	r.xelatexBinary = bin
+	r.latexBinary = bin
 
 	type empty struct{}
 	_, err := r.Render(context.Background(), name, empty{})
@@ -145,13 +145,13 @@ func TestRender_BinaryFails(t *testing.T) {
 	root, name := writeTemplate(t, `static body`)
 	bin := writeStub(t, stubFail)
 	r := NewRenderer(root)
-	r.xelatexBinary = bin
+	r.latexBinary = bin
 
 	_, err := r.Render(context.Background(), name, nil)
 	if err == nil {
 		t.Fatal("expected binary failure")
 	}
-	if !strings.Contains(err.Error(), "xelatex failed") {
+	if !strings.Contains(err.Error(), "lualatex failed") {
 		t.Errorf("wrong error: %v", err)
 	}
 }
@@ -159,7 +159,7 @@ func TestRender_BinaryFails(t *testing.T) {
 func TestRender_BinaryMissing(t *testing.T) {
 	root, name := writeTemplate(t, `body`)
 	r := NewRenderer(root)
-	r.xelatexBinary = "/nonexistent/xelatex-stub-xyz"
+	r.latexBinary = "/nonexistent/lualatex-stub-xyz"
 
 	_, err := r.Render(context.Background(), name, nil)
 	if err == nil {
@@ -173,7 +173,7 @@ func TestRender_BinaryProducesNoPDF(t *testing.T) {
 exit 0
 `)
 	r := NewRenderer(root)
-	r.xelatexBinary = bin
+	r.latexBinary = bin
 
 	_, err := r.Render(context.Background(), name, nil)
 	if err == nil {

@@ -1,4 +1,4 @@
--- Canonical current body of fn_change_po_status (deployed by migration 00124).
+-- Canonical current body of fn_change_po_status (deployed by migration 00127).
 CREATE OR REPLACE FUNCTION public.fn_change_po_status(p_po_id bigint, p_new_status text, p_user_id bigint, p_note text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
@@ -78,6 +78,16 @@ BEGIN
     )
   ) THEN
     RAISE EXCEPTION 'PO harus memiliki minimal satu baris produk dan setiap baris produk harus memiliki harga jual. Lengkapi melalui Ubah PO.'
+      USING ERRCODE = 'P0012';
+  END IF;
+
+  -- Every product line needs its supplier and cost.
+  IF p_new_status IN ('ON_PROGRESS', 'DELIVERED') AND EXISTS (
+    SELECT 1 FROM purchase_order_items
+    WHERE po_id = p_po_id AND item_type = 'product'
+      AND (vendor_product_id IS NULL OR cost_price IS NULL OR cost_price <= 0)
+  ) THEN
+    RAISE EXCEPTION 'Setiap baris produk harus memiliki vendor dan harga beli. Lengkapi melalui Ubah PO.'
       USING ERRCODE = 'P0012';
   END IF;
 

@@ -31,7 +31,7 @@ import type { ClientRow } from "@/types/api"
 export default function ClientList() {
   const trail = useTrailState()
   const role = useMe().data?.role
-  // Total purchase is a selling figure; finance input adds no client
+  // Total is a selling figure
   const showTotal = seesSelling(role)
   const canAdd = editsClients(role)
   const { data: countriesData } = useCountries()
@@ -43,8 +43,7 @@ export default function ClientList() {
   const list = useListScreen(clientListSchema, "/clients")
   const { debouncedSearch, filters, itemsPerPage, startIndex } = list
 
-  // A total filter is refused for a role that cannot see totals, so a
-  // shared URL carrying one is read without it.
+  // Drop total filters the role cannot see.
   const queryParams = useMemo(
     () => ({
       q: debouncedSearch || undefined,

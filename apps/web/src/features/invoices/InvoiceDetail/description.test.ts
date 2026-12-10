@@ -42,6 +42,13 @@ describe("descriptionRows", () => {
     ])
   })
 
+  it("leaves the destination out when the shipping name carries it", () => {
+    const [row] = descriptionRows([
+      line({ lineType: "shipping", itemName: "SHIPPING - Gudang A", shipDestination: "Gudang A" }),
+    ])
+    expect(row?.description).toBe("")
+  })
+
   it("has no rows before the lines load", () => {
     expect(descriptionRows(undefined)).toEqual([])
   })

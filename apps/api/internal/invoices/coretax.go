@@ -5,25 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/shopspring/decimal"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
+	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// CoretaxHandler renders e-faktur XML.
-//
-// Schema reference: "Manual Book of CoreTax: Export Faktur Pajak Keluaran"
-// (Direktorat Jenderal Pajak / imamatek). Root element `TaxInvoiceBulk` carries
-// the seller `TIN`, then a `ListOfTaxInvoice` of one `TaxInvoice` per upload.
-// Field names use DJP's casing — including the literal `BuyerAdress` typo —
-// because the coretax importer does string-match validation.
+// CoretaxHandler renders e-faktur XML, DJP casing kept.
 type CoretaxHandler struct {
 	repo     *Repo
 	clients  *clients.Repo
@@ -36,6 +30,9 @@ func NewCoretaxHandler(repo *Repo, c *clients.Repo, s deps.CoretaxSettings) *Cor
 
 // coretaxNoGoodsCode is DJP's catch-all code.
 const coretaxNoGoodsCode = "000000"
+
+// DJP imports only Normal, Pengganti made in Coretax.
+const coretaxFakturNormal = "Normal"
 
 type coretaxGoodService struct {
 	XMLName       xml.Name `xml:"GoodService"`
@@ -92,9 +89,8 @@ func (h *CoretaxHandler) Export(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.ServiceUnavailable("coretax seller IDTKU not configured"))
 		return
 	}
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -107,7 +103,7 @@ func (h *CoretaxHandler) Export(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	// A void invoice is never filed; its Pengganti is.
+	// A void invoice is never filed.
 	if inv.Status == StatusCancelled {
 		httperr.Render(w, httperr.UnprocessableDetail(
 			"Invoice yang dibatalkan tidak dapat diekspor ke Coretax.", nil))
@@ -145,9 +141,13 @@ func (h *CoretaxHandler) Export(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Internal("xml marshal failed"))
 		return
 	}
+	if err := h.repo.MarkCoretaxExported(r.Context(), []int64{inv.ID}); err != nil {
+		httperr.RenderDBErrCtx(r.Context(), w, err)
+		return
+	}
 
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+inv.InvoiceNo+`.xml"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+pdfgen.SanitizeFilename(inv.InvoiceNo)+`.xml"`)
 	_, _ = w.Write([]byte(xml.Header))
 	_, _ = w.Write(body)
 }
@@ -159,19 +159,12 @@ func (h *CoretaxHandler) buildBulk(inv Invoice, items []InvoiceItem, client clie
 	}
 }
 
-// coretaxInvoiceFor builds one TaxInvoice.
-// It maps an invoice, its items and the buyer.
-// Shared by the single-invoice XML export and the bulk XLSX export so the
-// field derivation lives in one place.
+// coretaxInvoiceFor builds a TaxInvoice for both exports.
 func coretaxInvoiceFor(settings deps.CoretaxSettings, inv Invoice, items []InvoiceItem, client clients.Client) coretaxTaxInvoice {
 	client = invoiceBuyer(inv, client)
 	trxCode := "04"
 	if inv.TaxTransactionCode != nil && *inv.TaxTransactionCode != "" {
 		trxCode = *inv.TaxTransactionCode
-	}
-	fakturType := "Normal"
-	if inv.FakturType != nil && *inv.FakturType != "" {
-		fakturType = *inv.FakturType
 	}
 
 	buyerCountry := "IDN"
@@ -179,27 +172,29 @@ func coretaxInvoiceFor(settings deps.CoretaxSettings, inv Invoice, items []Invoi
 		buyerCountry = client.CountryCode
 	}
 	buyerTIN := buyerTin(client)
-	buyerIDTKU := strDeref(client.TkuID)
+	buyerIDTKU := pdfgen.StrDeref(client.TkuID)
 	if buyerIDTKU == "" && buyerTIN != "" {
-		// DJP convention: headquarters branch suffix when no TKU recorded.
+		// DJP: headquarters suffix when no TKU recorded.
 		buyerIDTKU = buyerTIN + "000000"
 	}
 	buyerDoc := "TIN"
 	if buyerTIN == "" {
-		// A foreign buyer with no TIN is filed on an alt document. An
-		// Indonesian one never reaches here: validateBuyerIdentity refuses
-		// the export first.
+		// A foreign buyer without TIN files Passport.
 		buyerDoc = "Passport"
 	}
 
 	goods := make([]coretaxGoodService, 0, len(items))
 	for _, it := range items {
+		// Untaxed shipping is not on the faktur.
+		if it.LineType == "shipping" && !inv.ShippingPPN {
+			continue
+		}
 		goods = append(goods, buildGoodService(it))
 	}
 
 	return coretaxTaxInvoice{
 		TaxInvoiceDate: inv.InvoiceDate.Format("2006-01-02"),
-		TaxInvoiceOpt:  fakturType,
+		TaxInvoiceOpt:  coretaxFakturNormal,
 		TrxCode:        trxCode,
 		RefDesc:        inv.InvoiceNo,
 		SellerIDTKU:    settings.SellerIDTKU,
@@ -207,8 +202,8 @@ func coretaxInvoiceFor(settings deps.CoretaxSettings, inv Invoice, items []Invoi
 		BuyerDocument:  buyerDoc,
 		BuyerCountry:   buyerCountry,
 		BuyerName:      client.Name,
-		BuyerAdress:    strDeref(client.Address),
-		BuyerEmail:     strDeref(client.Email),
+		BuyerAdress:    pdfgen.StrDeref(client.Address),
+		BuyerEmail:     pdfgen.StrDeref(client.Email),
 		BuyerIDTKU:     buyerIDTKU,
 		ListOfGoodSrv:  goods,
 	}
@@ -230,22 +225,7 @@ const (
 	coretaxServiceUnitDefault = "UM.0030" // Kegiatan
 )
 
-// buildGoodService maps one invoice line.
-//
-// DB stores `goods_or_service` as 'B' (Barang / product) or 'J' (Jasa / shipping
-// service). Coretax XML `<Opt>` uses 'A' for Barang and 'B' for Jasa — the
-// remap is intentional, not a typo.
-//
-// Unit is the line's Coretax code. A goods line with none files "UM.0033"
-// (Lainnya). Coretax refuses a goods unit such as Unit or Set on a service
-// line ("satuan tidak dikenali"), so a service line keeps only a time unit or
-// Kegiatan and otherwise, a missing one included, files "UM.0030"
-// (Kegiatan): one delivery is one activity. The stored line and the invoice
-// PDF keep their own unit.
-//
-// Code is DJP's Kode Barang/Jasa, which Coretax checks against its own
-// reference when filled. The IMPA code is another code space, so every line
-// files coretaxNoGoodsCode, the reference's "no matching code".
+// buildGoodService maps a line, Opt B/J -> A/B.
 func buildGoodService(it InvoiceItem) coretaxGoodService {
 	opt := "A"
 	if it.GoodsOrService != nil && strings.EqualFold(*it.GoodsOrService, "J") {
@@ -270,22 +250,16 @@ func buildGoodService(it InvoiceItem) coretaxGoodService {
 		Price:         price,
 		Qty:           normalizeMoney(it.Qty),
 		TotalDiscount: discount,
-		TaxBase:       normalizeMoneyPtr(it.Dpp),
-		OtherTaxBase:  normalizeMoneyPtr(it.DppNilaiLain),
-		VATRate:       normalizeMoneyPtr(it.PpnRate),
-		VAT:           normalizeMoneyPtr(it.PpnAmount),
+		TaxBase:       normalizeMoney(pdfgen.StrDeref(it.Dpp)),
+		OtherTaxBase:  normalizeMoney(pdfgen.StrDeref(it.DppNilaiLain)),
+		VATRate:       normalizeMoney(pdfgen.StrDeref(it.PpnRate)),
+		VAT:           normalizeMoney(pdfgen.StrDeref(it.PpnAmount)),
 		STLGRate:      "0",
 		STLG:          "0",
 	}
 }
 
-// lineGrossAndDiscount files the gross price.
-// DJP checks Price * Qty - TotalDiscount = TaxBase per line. The stored net
-// unit price is rounded, so filing it with no discount misses the per-line
-// DPP by that rounding. The discount is the gross line amount, rounded per
-// line as fn_create_invoice does for the header total_discount, minus the
-// DPP. A legacy line without a gross price files its net price, and a
-// rounding shortfall is never filed as a negative discount.
+// lineGrossAndDiscount files gross so DJP lines balance.
 func lineGrossAndDiscount(it InvoiceItem) (string, string) {
 	price := normalizeMoney(it.UnitPrice)
 	if it.GrossUnitPrice != nil && strings.TrimSpace(*it.GrossUnitPrice) != "" {
@@ -293,7 +267,7 @@ func lineGrossAndDiscount(it InvoiceItem) (string, string) {
 	}
 	// normalizeMoney always yields a valid decimal.
 	gross := decimal.RequireFromString(price).Mul(decimal.RequireFromString(normalizeMoney(it.Qty)))
-	disc := gross.Round(2).Sub(decimal.RequireFromString(normalizeMoneyPtr(it.Dpp)))
+	disc := gross.Round(2).Sub(decimal.RequireFromString(normalizeMoney(pdfgen.StrDeref(it.Dpp))))
 	if !disc.IsPositive() {
 		return price, "0"
 	}
@@ -308,22 +282,18 @@ func isIndonesianBuyer(c clients.Client) bool {
 	return validate.Indonesian(c.CountryCode)
 }
 
-// buyerTin picks the buyer's TIN.
-// An Indonesian NPWP goes out as the digits Coretax validates; a foreign
-// buyer's own tax id is left untouched.
+// buyerTin sends Indonesian NPWP as bare digits.
 func buyerTin(c clients.Client) string {
-	raw := strings.TrimSpace(strDeref(c.NPWP))
+	raw := strings.TrimSpace(pdfgen.StrDeref(c.NPWP))
 	if digits, ok := validate.NPWP(raw); ok {
 		return digits
 	}
 	return raw
 }
 
-// validateBuyerIdentity checks Indonesian buyers.
-// One without a valid NPWP is refused: filing them as a passport holder with
-// no document number produces a tax invoice DJP cannot match to the buyer.
+// validateBuyerIdentity refuses an Indonesian buyer without NPWP.
 func validateBuyerIdentity(c clients.Client) error {
-	if _, ok := validate.NPWP(strings.TrimSpace(strDeref(c.NPWP))); ok {
+	if _, ok := validate.NPWP(strings.TrimSpace(pdfgen.StrDeref(c.NPWP))); ok {
 		return nil
 	}
 	if isIndonesianBuyer(c) {
@@ -332,9 +302,7 @@ func validateBuyerIdentity(c clients.Client) error {
 	return nil
 }
 
-// invoiceBuyer is the buyer as invoiced.
-// Name, NPWP and address come from the invoice snapshot; country, email and
-// TKU stay the client's.
+// invoiceBuyer takes name, NPWP, address from invoice.
 func invoiceBuyer(inv Invoice, c clients.Client) clients.Client {
 	c.Name = inv.CompanyName
 	c.NPWP = inv.CompanyNpwp
@@ -342,17 +310,15 @@ func invoiceBuyer(inv Invoice, c clients.Client) clients.Client {
 	return c
 }
 
-// tkuMismatch checks the TKU.
-// The TKU is read live from the client while the NPWP is the invoice's, so
-// a client NPWP changed after issue leaves a TKU DJP will not match to it.
+// tkuMismatch flags a TKU on another NPWP.
 func tkuMismatch(c clients.Client) bool {
-	tin, ok := validate.NPWP(strings.TrimSpace(strDeref(c.NPWP)))
+	tin, ok := validate.NPWP(strings.TrimSpace(pdfgen.StrDeref(c.NPWP)))
 	tku := strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' {
 			return r
 		}
 		return -1
-	}, strDeref(c.TkuID))
+	}, pdfgen.StrDeref(c.TkuID))
 	return ok && tku != "" && !strings.HasPrefix(tku, tin)
 }
 
@@ -423,16 +389,7 @@ func (b buyerRefusal) problem() CoretaxRefusalProblem {
 	return CoretaxRefusalProblem{Error: e, Refused: b}
 }
 
-func strDeref(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
-}
-
-// normalizeMoney avoids scientific notation.
-// It parses a decimal string and renders it plainly, since Coretax rejects
-// numerics in scientific form.
+// normalizeMoney renders decimals without scientific notation.
 func normalizeMoney(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -443,11 +400,4 @@ func normalizeMoney(s string) string {
 		return "0"
 	}
 	return d.String()
-}
-
-func normalizeMoneyPtr(p *string) string {
-	if p == nil {
-		return "0"
-	}
-	return normalizeMoney(*p)
 }

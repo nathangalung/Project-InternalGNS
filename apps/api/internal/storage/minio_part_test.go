@@ -2,9 +2,7 @@ package storage
 
 import "testing"
 
-// Part size stays small.
-// minio-go refuses a part under 5 MiB and allocates one whole part per
-// upload, so the bound must sit between that floor and a few parts per cap.
+// Part size stays above minio-go's 5 MiB.
 func TestPutPartSize(t *testing.T) {
 	const minioMinPart = 5 << 20
 	if putPartSize < minioMinPart {

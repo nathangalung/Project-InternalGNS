@@ -13,7 +13,7 @@ import {
 
 describe("clientKpis", () => {
   it("measures growth against the base at the start of the year", () => {
-    // 40 existed before January, 10 joined since: the base grew 25%.
+    // 40 before January, 10 since: 25% growth.
     const k = clientKpis({
       total: 50,
       activeCount: 45,
@@ -28,8 +28,7 @@ describe("clientKpis", () => {
   })
 
   it("never reports shrinkage when only new clients are counted", () => {
-    // Regression: the old formula subtracted the cumulative base from a
-    // one-year count and printed -75% for a growing client base.
+    // Regression: old formula printed -75% growth.
     const k = clientKpis({
       total: 50,
       activeCount: 50,
@@ -62,7 +61,7 @@ describe("clientKpis", () => {
 
 describe("contactUpdateBody", () => {
   it("sends blank email and title as empty strings so they clear", () => {
-    // Regression MD-06: dropping the keys kept the stored values.
+    // Regression MD-06: dropped keys kept values.
     const body = contactUpdateBody({ name: " Budi ", phone: "", email: "  ", title: "" }, "IDN")
     expect(body).toEqual({
       name: "Budi",

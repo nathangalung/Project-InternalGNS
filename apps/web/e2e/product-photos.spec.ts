@@ -4,9 +4,6 @@ import { api } from "./support/sales"
 import { expect, test } from "./support/seed"
 
 // Product photo flows.
-//
-// Add several photos, swipe the gallery, pick the cover, remove photos, the
-// list thumbnail, the maximum, and the read-only finance view.
 
 // CRC32 for PNG chunks.
 function crc32(buf: Buffer): number {
@@ -69,7 +66,7 @@ test("product photos are added, swiped, made the cover and removed", async ({ pa
   await expect(page.getByRole("button", { name: "Tambah Foto (0/8)" })).toBeEnabled()
   await expect(page.getByRole("heading", { name: "Foto Produk" })).toHaveCount(0)
 
-  // Two at once: the large one is shrunk to WebP, the small one kept.
+  // Large photo shrinks to WebP, small kept.
   await page.locator('input[type="file"]').setInputFiles([red, blue])
   await expect(page.getByRole("button", { name: "Tambah Foto (2/8)" })).toBeEnabled()
   await expect.poll(photos(item.id)).toEqual([
@@ -80,7 +77,7 @@ test("product photos are added, swiped, made the cover and removed", async ({ pa
   await expect(page.getByText("1 / 2")).toBeVisible()
   await expectDecoded(gallery.getByRole("img", { name: `Foto 1 dari 2 ${item.name}` }))
 
-  // Swipe on: arrow, dot and keyboard all move the strip.
+  // Arrow, dot and keyboard move the strip.
   await gallery.getByRole("button", { name: "Foto berikutnya" }).click()
   await expect(page.getByText("2 / 2")).toBeVisible()
   await expectDecoded(gallery.getByRole("img", { name: `Foto 2 dari 2 ${item.name}` }))
@@ -90,7 +87,7 @@ test("product photos are added, swiped, made the cover and removed", async ({ pa
   await expect(page.getByText("1 / 2")).toBeVisible()
   await gallery.getByRole("button", { name: "Foto berikutnya" }).click()
 
-  // The second photo becomes the cover, and leads after a reload.
+  // New cover still leads after reload.
   await page.getByRole("button", { name: "Jadikan Foto Utama" }).click()
   await expect.poll(photos(item.id)).toEqual([
     ["png", true],
@@ -113,7 +110,7 @@ test("product photos are added, swiped, made the cover and removed", async ({ pa
   await page.getByPlaceholder("Cari kode IMPA, nama, kategori produk...").fill(item.name)
   await expectDecoded(page.getByRole("row", { name: new RegExp(item.name) }).locator("img"))
 
-  // Removing the cover passes it on; removing the last clears the gallery.
+  // Removed cover passes on, last clears.
   await page.goto(`/products/${item.id}`)
   for (const left of [1, 0]) {
     await page.getByRole("button", { name: "Hapus Foto" }).click()

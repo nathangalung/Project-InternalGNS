@@ -5,9 +5,7 @@ import (
 	"testing"
 )
 
-// Items count under winning tier.
-// A single item surfaced by both fuzzy search and a vendor offer is counted
-// once, under its higher-weight tier, not once per source.
+// Items count once, under winning tier.
 func TestMergeAdvanced_CountsByWinningTierNotInput(t *testing.T) {
 	items := []SearchResult{{ID: 42, Name: "Pump", Score: 0.5, MatchTier: "FUZZY"}}
 	offers := []VendorOfferHit{{ItemID: 42, VendorID: 7, VendorName: "Acme", Score: 0.9}}
@@ -26,9 +24,8 @@ func TestMergeAdvanced_CountsByWinningTierNotInput(t *testing.T) {
 }
 
 // Totals hold still across pages.
-// Total and counts cover every match.
 func TestMergeAdvanced_Paging(t *testing.T) {
-	// Equal scores leave the id tiebreak to fix the order.
+	// Equal scores leave the id order.
 	items := make([]SearchResult, 5)
 	meta := map[int64]ItemMeta{}
 	for i := range items {
@@ -80,8 +77,6 @@ func TestMergeAdvanced_Paging(t *testing.T) {
 }
 
 // isActive comes from the catalog.
-// A deactivated item reachable only through the vendor-offer layer must
-// report its real flag, not the caller's filter selection.
 func TestMergeAdvanced_IsActiveFromCatalogNotFilter(t *testing.T) {
 	offers := []VendorOfferHit{
 		{ItemID: 10, VendorID: 1, VendorName: "Acme", Score: 0.9},
@@ -107,7 +102,6 @@ func TestMergeAdvanced_IsActiveFromCatalogNotFilter(t *testing.T) {
 }
 
 // Missing catalog rows are inactive.
-// An id with no catalog row is never a fabricated "active".
 func TestMergeAdvanced_MissingCatalogRowIsInactive(t *testing.T) {
 	requests := []RequestHistoryHit{{ItemID: 99, RequestText: "bearing", Score: 0.7}}
 
@@ -121,9 +115,7 @@ func TestMergeAdvanced_MissingCatalogRowIsInactive(t *testing.T) {
 	}
 }
 
-// onlyActive keeps counts consistent.
-// It filters before the limit and the counts, so hits, total and counts all
-// agree.
+// onlyActive filters before limit and counts.
 func TestMergeAdvanced_OnlyActiveFilterKeepsCountsConsistent(t *testing.T) {
 	items := []SearchResult{
 		{ID: 1, Name: "a", Score: 0.5, MatchTier: "FUZZY"},
@@ -160,8 +152,6 @@ func TestCandidateItemIDs_DedupsAcrossLayers(t *testing.T) {
 }
 
 // Hits carry the catalog image.
-// Every layer's hit takes the key from the catalog row, so the list shows
-// the same thumbnail whether or not a search is active.
 func TestMergeAdvanced_ImageFromCatalog(t *testing.T) {
 	key := "items/10/foto.webp"
 	offers := []VendorOfferHit{{ItemID: 10, VendorID: 1, VendorName: "Acme", Score: 0.9}}

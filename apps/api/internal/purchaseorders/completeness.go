@@ -8,13 +8,9 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// Master data gating PO work.
-// The browser used to run this check by fetching every item and then every
-// vendor, and let the promotion through while those requests were still in
-// flight. The server owns it now, and answers in one round trip.
+// Master data gating PO work, server side.
 
 // ClientCompleteness is the client gate.
-// It is the client side of the ON_PROGRESS and DELIVERED gate.
 type ClientCompleteness struct {
 	ID           int64   `db:"id"`
 	Name         string  `db:"name"`
@@ -29,8 +25,7 @@ type ClientCompleteness struct {
 	ContactInactive bool `db:"contact_inactive"`
 }
 
-// gateRow carries number and client.
-// The PO's own number, read in the same query as its client.
+// gateRow reads the PO number with client.
 type gateRow struct {
 	ClientCompleteness
 	PoNumber *string `db:"po_number"`
@@ -38,11 +33,11 @@ type gateRow struct {
 
 // VendorCompleteness is a line's vendor.
 type VendorCompleteness struct {
-	ID           int64   `db:"id"`
-	Name         string  `db:"name"`
-	Location     *string `db:"location"`
-	ContactEmail *string `db:"contact_email"`
-	ContactPhone *string `db:"contact_phone"`
+	ID       int64   `db:"id"`
+	Name     string  `db:"name"`
+	StoreURL *string `db:"store_url"`
+	Phone    *string `db:"phone"`
+	Email    *string `db:"email"`
 }
 
 // LineCompleteness is a PO line.
@@ -52,21 +47,18 @@ type LineCompleteness struct {
 	ItemName        *string `db:"item_name"`
 	Qty             string  `db:"qty"`
 	SellingPrice    string  `db:"selling_price"`
+	CostPrice       *string `db:"cost_price"`
+	VendorProductID *int64  `db:"vendor_product_id"`
 	ShipDestination *string `db:"ship_destination"`
 }
 
 // CompletenessGap is one missing field.
-// Code is the stable tag the web branches on; Label is the Indonesian field
-// name shown to the user.
 type CompletenessGap struct {
 	Code  GapCode `json:"code"`
 	Label string  `json:"label"`
 }
 
 // CompletenessIssue is one record's gaps.
-// Kind and ID name the record to open (the PO itself for its number and
-// shipping), and
-// Message is the Indonesian sentence the problem's fields carry for it.
 type CompletenessIssue struct {
 	Kind IssueKind `json:"kind"`
 	ID   int64     `json:"id"`
@@ -77,9 +69,7 @@ type CompletenessIssue struct {
 	Missing  []CompletenessGap `json:"missing"`
 }
 
-// IncompleteProblem is the gate's 422.
-// It is the RFC 7807 body plus the structured gaps, so the web renders the
-// issues without parsing the prose in Fields.
+// IncompleteProblem is the gate's typed 422.
 type IncompleteProblem struct {
 	httperr.Error
 	Issues []CompletenessIssue `json:"issues"`
@@ -115,16 +105,16 @@ const (
 	GapContactInactive GapCode = "contact_inactive"
 	GapContactName     GapCode = "contact_name"
 	GapContactReach    GapCode = "contact_reach"
-	GapVendorLocation  GapCode = "vendor_location"
 	GapVendorReach     GapCode = "vendor_reach"
 	GapShippingAddress GapCode = "shipping_address"
 	GapNoProducts      GapCode = "no_products"
 	GapLinesQty        GapCode = "lines_qty"
 	GapLinePrice       GapCode = "line_price"
+	GapLineVendor      GapCode = "line_vendor"
+	GapLineCost        GapCode = "line_cost"
 )
 
 // scopeWord names kinds in Indonesian.
-// It keys the legacy fields ("klien:<id>") and starts each sentence.
 var scopeWord = map[IssueKind]string{
 	KindPurchaseOrder: "po",
 	KindClient:        "klien",
@@ -144,10 +134,7 @@ func filled(v *string) bool {
 	return v != nil && strings.TrimSpace(*v) != ""
 }
 
-// missingClientFields lists document client gaps.
-// Nomor TKU is absent on purpose: the Coretax export derives it from the
-// NPWP when the client has none recorded, so the NPWP is the real
-// requirement.
+// Nomor TKU is derived from the NPWP.
 func missingClientFields(c ClientCompleteness) []CompletenessGap {
 	var missing []CompletenessGap
 	if !filled(c.Number) {
@@ -156,14 +143,13 @@ func missingClientFields(c ClientCompleteness) []CompletenessGap {
 	if !filled(c.Npwp) {
 		missing = append(missing, CompletenessGap{GapClientNpwp, "NPWP"})
 	} else if msg := validate.ClientNPWP(c.CountryCode, c.Npwp); msg != "" {
-		// The invoice issued at DELIVERED goes to Coretax, which refuses it.
+		// Coretax refuses the invoice issued at DELIVERED.
 		missing = append(missing, CompletenessGap{GapClientNpwp, "NPWP 16 digit"})
 	}
 	if !filled(c.Address) {
 		missing = append(missing, CompletenessGap{GapClientAddress, "Alamat"})
 	}
-	// A deactivated contact cannot be edited, so the PO must pick another
-	// one; its own fields are moot until then.
+	// A deactivated contact must be replaced.
 	if c.ContactInactive {
 		return append(missing, CompletenessGap{GapContactInactive, "Narahubung aktif"})
 	}
@@ -176,16 +162,12 @@ func missingClientFields(c ClientCompleteness) []CompletenessGap {
 	return missing
 }
 
-// missingVendorFields lists vendor gaps.
+// One of link, phone, email.
 func missingVendorFields(v VendorCompleteness) []CompletenessGap {
-	var missing []CompletenessGap
-	if !filled(v.Location) {
-		missing = append(missing, CompletenessGap{GapVendorLocation, "Alamat"})
+	if filled(v.StoreURL) || filled(v.Phone) || filled(v.Email) {
+		return nil
 	}
-	if !filled(v.ContactEmail) && !filled(v.ContactPhone) {
-		missing = append(missing, CompletenessGap{GapVendorReach, "Email atau Nomor Telepon"})
-	}
-	return missing
+	return []CompletenessGap{{GapVendorReach, "Link Toko, Telepon atau Email"}}
 }
 
 // recordIssue builds a party issue.
@@ -201,8 +183,6 @@ func recordIssue(kind IssueKind, id int64, name string, missing []CompletenessGa
 }
 
 // poNumberIssues flags a numberless PO.
-// The PO number is the client's own, entered on the PO, so the gap is keyed
-// by the PO.
 func poNumberIssues(poID int64, number *string) []CompletenessIssue {
 	if filled(number) {
 		return nil
@@ -214,10 +194,6 @@ func poNumberIssues(poID int64, number *string) []CompletenessIssue {
 }
 
 // shippingIssues flags unaddressed goods.
-// The shipping address is optional on the quotation and required here. The
-// shipping line's address covers every product; without one, each product
-// line must carry its own, so a PO with no shipping line is not exempt. The
-// gap is keyed by the PO, since the PO editor holds the one address.
 func shippingIssues(poID int64, lines []LineCompleteness) []CompletenessIssue {
 	blankProduct := false
 	for _, l := range lines {
@@ -249,7 +225,8 @@ func lineIssues(poID int64, lines []LineCompleteness) []CompletenessIssue {
 		if positive(l.Qty) {
 			withQty = true
 		}
-		if positive(l.SellingPrice) {
+		missing, words := lineGaps(l)
+		if len(missing) == 0 {
 			continue
 		}
 		name := ""
@@ -258,8 +235,8 @@ func lineIssues(poID int64, lines []LineCompleteness) []CompletenessIssue {
 		}
 		issues = append(issues, CompletenessIssue{
 			Kind: KindLine, ID: l.ID, Name: name, Position: products,
-			Message: "Produk " + strconv.Itoa(products) + " (" + name + "): harga jual belum diisi",
-			Missing: []CompletenessGap{{GapLinePrice, "Harga Jual"}},
+			Message: "Produk " + strconv.Itoa(products) + " (" + name + "): " + strings.Join(words, ", "),
+			Missing: missing,
 		})
 	}
 	if products == 0 {
@@ -277,6 +254,25 @@ func lineIssues(poID int64, lines []LineCompleteness) []CompletenessIssue {
 	return issues
 }
 
+// lineGaps lists a product line's gaps.
+func lineGaps(l LineCompleteness) ([]CompletenessGap, []string) {
+	var missing []CompletenessGap
+	var words []string
+	if !positive(l.SellingPrice) {
+		missing = append(missing, CompletenessGap{GapLinePrice, "Harga Jual"})
+		words = append(words, "harga jual belum diisi")
+	}
+	if l.VendorProductID == nil {
+		missing = append(missing, CompletenessGap{GapLineVendor, "Vendor"})
+		words = append(words, "vendor belum dipilih")
+	}
+	if l.CostPrice == nil || !positive(*l.CostPrice) {
+		missing = append(missing, CompletenessGap{GapLineCost, "Harga Beli"})
+		words = append(words, "harga beli belum diisi")
+	}
+	return missing, words
+}
+
 // positive reads a decimal above zero.
 func positive(v string) bool {
 	f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
@@ -292,8 +288,8 @@ func completenessFields(issues []CompletenessIssue) map[string]string {
 	return fields
 }
 
-// incompleteProblem builds the gate refusal.
-func incompleteProblem(issues []CompletenessIssue) IncompleteProblem {
+// NewIncompleteProblem builds the gate refusal.
+func NewIncompleteProblem(issues []CompletenessIssue) IncompleteProblem {
 	e := httperr.Unprocessable(completenessFields(issues))
 	e.Code = IncompleteCode
 	return IncompleteProblem{Error: e, Issues: issues}

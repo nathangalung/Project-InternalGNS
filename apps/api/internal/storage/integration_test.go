@@ -17,9 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 )
 
-// requireMinio gates on MINIO_ENDPOINT.
-// The integration tests run against the dev-compose MinIO, so CI without
-// MinIO still runs unit tests cleanly.
+// requireMinio skips without MINIO_ENDPOINT.
 func requireMinio(t *testing.T) storage.Config {
 	t.Helper()
 	endpoint := os.Getenv("MINIO_ENDPOINT")
@@ -51,9 +49,7 @@ func TestClient_PutGetRoundtrip(t *testing.T) {
 	key := storage.BuildObjectKey("integration-test", time.Now().UnixNano(), "hello.txt")
 	body := []byte("integration-test-payload")
 
-	// Presign returns a relative proxy path now, so exercise the MinIO
-	// roundtrip directly via PutObject/GetObject (the proxy handler that
-	// fronts these is covered in presign_test.go).
+	// Exercise the MinIO roundtrip directly.
 	err = c.PutObject(ctx, storage.BucketClientLogos, key, bytes.NewReader(body), int64(len(body)), "text/plain")
 	require.NoError(t, err)
 
@@ -86,8 +82,7 @@ func TestNew_MissingCreds(t *testing.T) {
 	assert.ErrorIs(t, err, storage.ErrNotConfigured)
 }
 
-// Unreachable store fails boot.
-// The first call New makes is the bucket check, so its error names that step.
+// Unreachable store fails at the bucket check.
 func TestNew_BadEndpoint(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -122,9 +117,7 @@ func TestNew_WrongCredentials(t *testing.T) {
 	assert.Contains(t, err.Error(), "storage: bucket exists check")
 }
 
-// Missing objects answer typed.
-// A missing key is ErrObjectNotFound, which the proxy turns into 404, and
-// the existence probe reports false rather than failing the upload.
+// Missing objects answer ErrObjectNotFound, exists false.
 func TestClient_MissingObjectsAndBuckets(t *testing.T) {
 	cfg := requireMinio(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -186,10 +179,7 @@ func TestClient_PutDefaultsContentType(t *testing.T) {
 	assert.True(t, exists)
 }
 
-// Unknown lengths never reach MinIO.
-// minio-go would buffer a ~512 MiB part for it. The refused upload must
-// leave nothing behind, or the retry with a known length would hit the
-// overwrite guard.
+// Unknown lengths never reach MinIO, leave nothing.
 func TestHandler_UnknownLengthAgainstMinio(t *testing.T) {
 	cfg := requireMinio(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

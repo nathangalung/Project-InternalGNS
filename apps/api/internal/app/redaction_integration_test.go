@@ -16,11 +16,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Master data by role.
-// Finance input sees no cost figure on vendors and products, operational
-// input no selling figure on clients, and finance input only reads a
-// client. Keys are checked by presence, so a hidden figure is
-// absent, not zero.
+// Hidden figures are absent per role.
 func TestRouter_MasterDataByRole(t *testing.T) {
 	srv := httptest.NewServer(mkRouter(t))
 	t.Cleanup(srv.Close)
@@ -63,7 +59,9 @@ func TestRouter_MasterDataByRole(t *testing.T) {
 		return v.ID
 	}
 	stamp := time.Now().UnixNano()
-	vendor := created("/vendors", map[string]any{"name": fmt.Sprintf("Vendor Peran %d", stamp)})
+	vendor := created("/vendors", map[string]any{
+		"name": fmt.Sprintf("Vendor Peran %d", stamp), "storeUrl": "https://toko.example/peran",
+	})
 	cleaner.Vendor(vendor)
 	item := created("/items", map[string]any{"name": fmt.Sprintf("Barang Peran %d", stamp)})
 	cleaner.Item(item)
@@ -123,7 +121,7 @@ func TestRouter_MasterDataByRole(t *testing.T) {
 		})
 	}
 
-	// Finance input reads clients; the finance head fixes them.
+	// Finance input reads clients only.
 	code, _ := call(roles.FinanceInput, http.MethodPut, fmt.Sprintf("/clients/%d", client), map[string]any{
 		"name": "Nama Diganti", "countryCode": "IDN", "npwp": "0123456789012345", "isActive": false,
 	})

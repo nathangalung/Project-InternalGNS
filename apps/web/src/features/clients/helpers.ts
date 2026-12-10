@@ -4,10 +4,7 @@ import { ApiError } from "@/lib/api-client"
 import { PENDING_FIGURE } from "@/lib/format"
 import type { ClientRow, ClientSearchHit, ClientSummary } from "@/types/api"
 
-// Two-letter avatar initials.
-//
-// Strips a leading "PT" / "PT." prefix since most local company names start
-// with it.
+// Initials, skipping a leading PT prefix.
 export function getCompanyInitials(name: string): string {
   const parts = name
     .replace(/^PT\.?\s+/i, "")
@@ -79,11 +76,7 @@ export type ClientKpis = {
   activeShare: string
 }
 
-// Client list KPI figures.
-//
-// prevYearTotal is every client created before this year, so the base grew
-// by newThisYear over it. A true year-over-year figure needs a dated count
-// from the API.
+// Base is every client before this year.
 export function clientKpis(s: ClientSummary | undefined): ClientKpis {
   if (!s) {
     return {
@@ -108,10 +101,7 @@ export type ContactFormValues = {
   title: string
 }
 
-// PATCH body for a contact.
-//
-// The API keeps an absent email or title, so a blank one is sent as "" to
-// clear it. Phone is replaced on every call, so blank simply drops it.
+// Blank email or title sends "" to clear.
 export function contactUpdateBody(f: ContactFormValues, countryCode: string): UpdateContactInput {
   return {
     name: f.name.trim(),
@@ -122,11 +112,7 @@ export function contactUpdateBody(f: ContactFormValues, countryCode: string): Up
   }
 }
 
-// Server email refusal, if any.
-//
-// A contact email another active contact of the same client owns
-// comes back as 422 on fields.email; the contact form shows it on its email
-// input instead of a toast.
+// Taken contact email, shown on its input.
 export function contactEmailError(err: unknown): string | undefined {
   if (!(err instanceof ApiError) || err.status !== 422) return undefined
   const msg = err.body?.fields?.email?.trim()

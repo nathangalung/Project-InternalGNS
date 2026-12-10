@@ -1,11 +1,9 @@
+import type { StepValue } from "@/lib/format"
 import type { QuotationDetail, QuotationEditLock, QuotationHeaderInput } from "@/types/api"
+import { toApiSteps } from "./discount"
 import { validityInput } from "./wizard"
 
-// Live edit parts and claims.
-//
-// A draft is edited in parts: the header (client reference, shipping,
-// terms, discount) and each line. One user holds a part at a time; the
-// server names the parts in detail.locks.
+// One user holds each part.
 
 export const HEADER_PART = "header"
 
@@ -13,11 +11,7 @@ export function linePart(lineId: number): string {
   return `line:${lineId}`
 }
 
-// Parts other users hold.
-//
-// Lines are keyed by line id and the header carries the holder's name, so
-// the page can show who is editing what. The caller's own claims are left
-// out: those parts stay editable for them.
+// Excludes the caller's own claims.
 export type LockOwners = {
   lines: Record<number, string>
   header?: string
@@ -37,10 +31,7 @@ export function lockOwners(locks: QuotationEditLock[], meId: number | undefined)
   return owners
 }
 
-// When the next claim lapses.
-//
-// An expired claim sends no notice, so the page reloads at the earliest
-// expiry of another user's claim; undefined when there is none.
+// Expired claims send no notice.
 export function nextExpiry(
   locks: QuotationEditLock[],
   meId: number | undefined,
@@ -57,6 +48,8 @@ export function nextExpiry(
 // Header fields the wizard edits.
 export type HeaderFields = {
   discountPct: number
+  // Stacked steps, else null
+  discountSteps: StepValue[] | null
   shippingAddress: string
   shippingTime: string
   shippingCost: string
@@ -64,13 +57,10 @@ export type HeaderFields = {
   berlakuSampai: string
   clientRefNo: string
   ppnEnabled: boolean
+  shippingPpn: boolean
 }
 
-// Full header save body.
-//
-// The save replaces every header field: an absent shipping address drops
-// the shipping line and an absent note clears it. Fields the wizard does
-// not edit are sent back from the stored quotation.
+// Replaces every header field on save.
 export function headerInput(d: QuotationDetail, h: HeaderFields): QuotationHeaderInput {
   const shipDays = Number(h.shippingTime)
   const terms = h.jatuhTempo.trim()
@@ -81,16 +71,16 @@ export function headerInput(d: QuotationDetail, h: HeaderFields): QuotationHeade
     paymentTerms: terms ? `${terms} days` : undefined,
     validityDays: validityInput(h.berlakuSampai),
     discountPct: String(h.discountPct),
+    discountSteps: toApiSteps(h.discountSteps),
     shippingAddress: h.shippingAddress || undefined,
     shippingDays: Number.isFinite(shipDays) && shipDays > 0 ? shipDays : undefined,
     shippingCost: h.shippingCost || undefined,
     ppnEnabled: h.ppnEnabled,
+    shippingPpn: h.shippingPpn,
   }
 }
 
-// The steps of one Simpan.
-//
-// contactId is set only when the user picked another contact.
+// contactId only set on a new pick.
 export type DraftSave = {
   holdsHeader: boolean
   contactId?: number
@@ -100,13 +90,7 @@ export type DraftSave = {
   saveContact: (contactId: number) => Promise<unknown>
 }
 
-// Save header, then contact.
-//
-// The contact is part of the header, so a changed one is sent while this
-// user holds the header. The pick and the header steps claim it; a claim
-// that lapsed since is taken again here. True
-// when everything saved; on a refusal a claim taken here is freed, while a
-// claim held before stays for the next try.
+// Frees claims taken here on refusal.
 export async function saveDraft(s: DraftSave): Promise<boolean> {
   const claim = s.contactId !== undefined && !s.holdsHeader
   if (claim && !(await s.acquireHeader())) return false

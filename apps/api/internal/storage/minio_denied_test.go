@@ -11,10 +11,7 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
-// Denied calls are faults.
-// Every client call against a store that rejects the credentials must fail
-// with the step named, so the proxy answers 502 instead of treating the key
-// as free or the object as missing.
+// Denied calls fail with the step named.
 func TestClient_DeniedCallsFail(t *testing.T) {
 	endpoint := os.Getenv("MINIO_ENDPOINT")
 	if endpoint == "" {

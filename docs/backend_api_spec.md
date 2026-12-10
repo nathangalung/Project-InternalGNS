@@ -107,7 +107,7 @@ list.
 | POST | `/quotations/{id}/send` | `Send` | `fn_change_quotation_status` to sent |
 | POST | `/quotations/{id}/revise` | `Revise` | `fn_revise_quotation` |
 | GET | `/quotations/{id}/revisions` | `Revisions` | `quotations.list_revisions` |
-| GET | `/quotations/{id}/pdf` | `ExportPDF` | header and items, rendered by xelatex |
+| GET | `/quotations/{id}/pdf` | `ExportPDF` | header and items, rendered by lualatex |
 | POST | `/quotations/{id}/locks` | `Lock` | `fn_quotation_lock` (claim or renew `header` or `line:<id>`) |
 | DELETE | `/quotations/{id}/locks/{part}` | `Unlock` | `fn_quotation_unlock` |
 | POST | `/quotations/{id}/lines` | `AddLines` | `fn_quotation_add_lines` |

@@ -15,10 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// brokenRows fails while reading.
-// A dropped connection does the same.
-// Postgres can accept a query and fail it only after the first rows,
-// so the error arrives from rows.Err rather than from Query.
+// brokenRows fails after the query succeeds.
 type brokenRows struct{}
 
 func (brokenRows) Close()                                       {}
@@ -32,8 +29,7 @@ func (brokenRows) RawValues() [][]byte                          { return nil }
 func (brokenRows) Conn() *pgx.Conn                              { return nil }
 func (brokenRows) TypeMap() *pgtype.Map                         { return pgtype.NewMap() }
 
-// breakQuery breaks the nth query.
-// Every other query runs as usual.
+// breakQuery breaks only the nth query.
 type breakQuery struct {
 	db.Executor
 	nth   int
@@ -49,7 +45,6 @@ func (b *breakQuery) Query(ctx context.Context, sql string, args ...any) (pgx.Ro
 }
 
 // Broken result sets surface errors.
-// A short answer never passes as complete.
 func TestRepo_BrokenResultSets(t *testing.T) {
 	tests := []struct {
 		name string

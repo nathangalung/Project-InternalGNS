@@ -13,11 +13,7 @@ export function testQueryClient(): QueryClient {
   })
 }
 
-// Client that throws like production.
-//
-// lib/query-client sends a failed query to the route error boundary; this
-// one throws every failure, so a hook that opts out is the only one that
-// renders its error.
+// Throws every failure, unlike production.
 export function throwingQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {

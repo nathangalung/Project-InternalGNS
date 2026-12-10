@@ -100,11 +100,12 @@ func (s *scenarioState) createWithQtyPrice(qty, price string) error {
 func (s *scenarioState) actOnUnknown(action string, id int64) error {
 	switch action {
 	case "sends":
-		return s.sendRequest(http.MethodPost, idPath(id, "/send"), nil)
+		return s.sendRequestWith(http.MethodPost, idPath(id, "/send"), nil, testutil.QuotationIfMatch(s.t, id))
 	case "cancels":
 		reason := testReason
-		return s.sendRequest(http.MethodPatch, idPath(id, "/status"),
-			quotations.ChangeStatusRequest{Status: quotations.StatusCancelled, Note: &reason})
+		return s.sendRequestWith(http.MethodPatch, idPath(id, "/status"),
+			quotations.ChangeStatusRequest{Status: quotations.StatusCancelled, Note: &reason},
+			testutil.QuotationIfMatch(s.t, id))
 	}
 	return fmt.Errorf("unknown action %q", action)
 }

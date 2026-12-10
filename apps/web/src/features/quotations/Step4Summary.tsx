@@ -1,13 +1,15 @@
 import { useId, useState } from "react"
+import EmailText from "@/components/shared/EmailText"
 import PageButtons from "@/components/shared/PageButtons"
 import { optionalCls } from "@/features/clients/ClientAdd/helpers"
-import { formatAddress } from "@/lib/format"
+import CountryName from "@/features/countries/CountryName"
+import { formatAddress, formatPercent } from "@/lib/format"
 import { clampPage, pageCount } from "@/lib/pagination"
 import { entityLink, ui } from "@/lib/ui"
 import { isValidAddress, optionalAddressError } from "@/lib/validation"
+import type { DiscountLine } from "./discount"
 import LineProblemList from "./LineProblemList"
 import { type LineProblem, requestDiffers, requestedCode } from "./lines"
-import { discountLabel } from "./QuotationDetail/helpers"
 import RequestOffer from "./RequestOffer"
 import type { Client } from "./Step1Client"
 import type { ProductItem } from "./wizard"
@@ -24,26 +26,37 @@ type SummaryTerms = {
   setClientRefNo: (s: string) => void
 }
 
+// A PO's reference and terms.
+type PoHeader = {
+  clientRefNo: string
+  setClientRefNo: (s: string) => void
+  paymentTerms: string
+  setPaymentTerms: (s: string) => void
+}
+
 type Step4SummaryProps = {
-  // Absent on a PO, which keeps its quotation's reference and terms
+  // Absent on a PO.
   terms?: SummaryTerms
+  // Only on a PO.
+  poHeader?: PoHeader
   currentClient?: Client
   shippingAddress: string
   shippingTime: string
   shippingCost: string
   products: ProductItem[]
-  discountPct: number
   formatRp: (n: number) => string
-  summaryTotalProdukQty: number
   summaryTotalHargaBeli: number
   // Every line, shipping included, before the discount
   summaryTotal: number
-  nominalDiskon: number
+  // One row per discount step
+  discounts: DiscountLine[]
   summarySubTotal: number
   summaryDpp: number
   summaryPpn: number
   // Taxed at 12%, or sold without PPN
   withPPN?: boolean
+  // False bills shipping without PPN.
+  shippingPpn?: boolean
   summaryProfit: number
   summaryGrandTotal: number
   // Lines a save refuses
@@ -52,13 +65,13 @@ type Step4SummaryProps = {
   linesToComplete?: LineProblem[]
   // Back to the product step
   onGoToProducts?: () => void
-  // Shown while no product: a save needs one
+  // Shown while no product.
   noProductsText?: string
   // Other reasons a save is refused
   notices?: SummaryNotice[]
   // Another user holds the header
   readOnly?: boolean
-  // False for a role that sets no harga jual: no selling figure shows
+  // False for non-pricing roles.
   pricing?: boolean
 }
 
@@ -73,11 +86,11 @@ export type SummaryNotice = {
 const PAGE_SIZE = 5
 
 const card = "rounded-lg border border-[rgba(204,195,216,0.2)] bg-white p-6"
-const grid2 = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]"
-const grid3 = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]"
+const grid2 = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] *:min-w-0"
+const grid3 = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] *:min-w-0"
 const fieldLabel = "mb-1 text-[11px] font-semibold uppercase text-[#6B7280]"
-const fieldValue = "text-sm font-medium text-[#111827]"
-const fieldValueSemibold = "text-sm font-semibold text-[#111827]"
+const fieldValue = "text-sm font-medium text-[#111827] [overflow-wrap:break-word]"
+const fieldValueSemibold = "text-sm font-semibold text-[#111827] [overflow-wrap:break-word]"
 const fieldValueBold = "text-sm font-bold text-[#111827]"
 const emptyValue = "text-sm font-medium italic text-[#9CA3AF]"
 const formLabel = "mb-2 block text-[11px] font-bold uppercase tracking-[0.5px] text-[#6B7280]"
@@ -94,10 +107,20 @@ function termsFilled(t: SummaryTerms): boolean {
   return t.jatuhTempo.trim().length > 0 && t.berlakuSampai.trim().length > 0
 }
 
-// Client reference input.
-//
-// Printed as Your Ref No. on the quotation PDF.
-function RefCard({ terms, id, readOnly }: { terms: SummaryTerms; id: string; readOnly: boolean }) {
+// The client's own reference.
+function RefCard({
+  value,
+  onChange,
+  hint,
+  id,
+  readOnly,
+}: {
+  value: string
+  onChange: (s: string) => void
+  hint: string
+  id: string
+  readOnly: boolean
+}) {
   return (
     <>
       <h2 className={`${qe.sectionTitle} mb-3`}>Referensi Klien</h2>
@@ -111,13 +134,41 @@ function RefCard({ terms, id, readOnly }: { terms: SummaryTerms; id: string; rea
           maxLength={100}
           aria-describedby={`${id}-ref-hint`}
           placeholder="Nomor RFQ atau PO dari klien"
-          value={terms.clientRefNo}
-          onChange={(e) => terms.setClientRefNo(e.target.value)}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
           disabled={readOnly}
           className={formInput}
         />
         <span id={`${id}-ref-hint`} className="mt-1 block text-xs text-dark-600">
-          Dicetak sebagai Your Ref No. di PDF quotation.
+          {hint}
+        </span>
+      </div>
+    </>
+  )
+}
+
+// The PO's own payment terms.
+function PoTermsCard({ po, id, readOnly }: { po: PoHeader; id: string; readOnly: boolean }) {
+  return (
+    <>
+      <h2 className={`${qe.sectionTitle} mb-3`}>Syarat Pembayaran</h2>
+      <div className={card}>
+        <label htmlFor={`${id}-terms`} className={formLabel}>
+          Syarat Pembayaran <span className={optionalCls}>(Opsional)</span>
+        </label>
+        <input
+          id={`${id}-terms`}
+          type="text"
+          maxLength={100}
+          aria-describedby={`${id}-terms-hint`}
+          placeholder="Contoh: 30 days"
+          value={po.paymentTerms}
+          onChange={(e) => po.setPaymentTerms(e.target.value)}
+          disabled={readOnly}
+          className={formInput}
+        />
+        <span id={`${id}-terms-hint`} className="mt-1 block text-xs text-dark-600">
+          Dicetak di invoice. Jatuh tempo mengikuti jumlah hari di sini, atau 30 hari.
         </span>
       </div>
     </>
@@ -202,21 +253,21 @@ function NoticeHead({
 
 export default function Step4Summary({
   terms,
+  poHeader,
   currentClient,
   shippingAddress,
   shippingTime,
   shippingCost,
   products,
-  discountPct,
   formatRp,
-  summaryTotalProdukQty,
   summaryTotalHargaBeli,
   summaryTotal,
-  nominalDiskon,
+  discounts,
   summarySubTotal,
   summaryDpp,
   summaryPpn,
   withPPN = true,
+  shippingPpn = true,
   summaryProfit,
   summaryGrandTotal,
   linesToFix = [],
@@ -244,9 +295,27 @@ export default function Step4Summary({
 
   return (
     <div className={qe.stepContent}>
-      {(terms || hasNotices) && (
+      {(terms || poHeader || hasNotices) && (
         <div>
-          {terms && <RefCard terms={terms} id={id} readOnly={readOnly} />}
+          {terms && (
+            <RefCard
+              value={terms.clientRefNo}
+              onChange={terms.setClientRefNo}
+              hint="Dicetak sebagai Your Ref No. di PDF quotation."
+              id={id}
+              readOnly={readOnly}
+            />
+          )}
+          {poHeader && (
+            <RefCard
+              value={poHeader.clientRefNo}
+              onChange={poHeader.setClientRefNo}
+              hint="Tampil di PO dan invoice. Quotation tetap memakai referensinya sendiri."
+              id={id}
+              readOnly={readOnly || !pricing}
+            />
+          )}
+          {poHeader && <PoTermsCard po={poHeader} id={id} readOnly={readOnly || !pricing} />}
           {terms && <TermsCard terms={terms} id={id} readOnly={readOnly} />}
           {noProducts && (
             <div role="alert" className={`${alertBox} mt-2.5`}>
@@ -295,12 +364,12 @@ export default function Step4Summary({
                 {currentClient?.initials || "-"}
               </span>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="mb-1 text-base font-bold text-[#111827]">
                 {currentClient?.name || "-"}
               </div>
               <span className="text-xs font-medium text-[#6B7280]">
-                {currentClient?.country || "-"}
+                <CountryName code={currentClient?.country} />
               </span>
             </div>
           </div>
@@ -321,7 +390,9 @@ export default function Step4Summary({
               </div>
               <div>
                 <div className={fieldLabel}>Email Kontak</div>
-                <div className={fieldValue}>{currentClient?.email || "-"}</div>
+                <div className={fieldValue}>
+                  {currentClient?.email ? <EmailText email={currentClient.email} /> : "-"}
+                </div>
               </div>
               <div>
                 <div className={fieldLabel}>Nomor TKU</div>
@@ -392,14 +463,14 @@ export default function Step4Summary({
               <div>
                 <div className={fieldLabel}>BIAYA PENGIRIMAN</div>
                 <div className={`${fieldValueBold} mt-1`}>
-                  Rp {formatRp(Number(shippingCost) || 0)}
+                  {formatRp(Number(shippingCost) || 0)}
                 </div>
               </div>
             )}
           </div>
         )}
 
-        {/* Detail Produk - collapsible */}
+        {/* Detail Produk, collapsible */}
         {products.length > 0 && (
           <div className="mb-6">
             {/* Header row */}
@@ -415,7 +486,7 @@ export default function Step4Summary({
                 <span className="text-xs font-medium text-[#9CA3AF]">{products.length} produk</span>
               </div>
               <div className="flex items-center gap-3">
-                {/* Pagination — always visible */}
+                {/* Pagination, always visible */}
                 <PageButtons
                   currentPage={page}
                   totalPages={totalPages}
@@ -459,8 +530,9 @@ export default function Step4Summary({
                   {pageSlice.map((p, i) => {
                     const globalIndex = (page - 1) * PAGE_SIZE + i + 1
                     const profit = p.hargaJual - p.hargaBeli
-                    const profitPct =
-                      p.hargaBeli > 0 ? ((profit / p.hargaBeli) * 100).toFixed(2) : "0.00"
+                    const profitPct = formatPercent(
+                      p.hargaBeli > 0 ? (profit / p.hargaBeli) * 100 : 0,
+                    )
                     const requestNama = p.requestedNama || p.nama
                     const requestKode = requestedCode(p)
                     const isDifferent = requestDiffers(p)
@@ -494,23 +566,19 @@ export default function Step4Summary({
                           <div className={qep.col}>
                             <div className={qep.field}>
                               <span className={qep.fieldLabel}>HARGA BELI SATUAN</span>
-                              <div className={qep.fieldInput}>
-                                <span className={qep.rp}>Rp</span> {formatRp(p.hargaBeli)}
-                              </div>
+                              <div className={qep.fieldInput}>{formatRp(p.hargaBeli)}</div>
                             </div>
                             {pricing && (
                               <>
                                 <div className={qep.field}>
                                   <span className={qep.fieldLabel}>HARGA JUAL SATUAN</span>
-                                  <div className={qep.fieldInput}>
-                                    <span className={qep.rp}>Rp</span> {formatRp(p.hargaJual)}
-                                  </div>
+                                  <div className={qep.fieldInput}>{formatRp(p.hargaJual)}</div>
                                 </div>
                                 <div className={qep.field}>
                                   <span className={qep.fieldLabel}>PROFIT</span>
                                   <div className={qep.fieldInput}>
-                                    <span className={qep.rp}>Rp</span> {formatRp(profit)}{" "}
-                                    <span className={qep.profitPct}>({profitPct}%)</span>
+                                    {formatRp(profit)}{" "}
+                                    <span className={qep.profitPct}>({profitPct})</span>
                                   </div>
                                 </div>
                               </>
@@ -535,40 +603,44 @@ export default function Step4Summary({
           <div className="mb-5 flex flex-col gap-3">
             <div className={costRow}>
               <span>Jumlah Produk</span>
-              <span className={costValue}>{summaryTotalProdukQty} Produk</span>
+              <span className={costValue}>{products.length} Produk</span>
             </div>
             <div className={costRow}>
               <span>Total Harga Beli</span>
-              <span className={costValue}>Rp {formatRp(summaryTotalHargaBeli)}</span>
+              <span className={costValue}>{formatRp(summaryTotalHargaBeli)}</span>
             </div>
             {pricing && (
               <>
                 <div className={costRow}>
                   <span>Total</span>
-                  <span className={costValue}>Rp {formatRp(summaryTotal)}</span>
+                  <span className={costValue}>{formatRp(summaryTotal)}</span>
                 </div>
-                {discountPct > 0 && (
-                  <div className={costRow}>
-                    <span>{discountLabel(discountPct)}</span>
-                    <span className="font-semibold text-[#10B981]">
-                      - Rp {formatRp(nominalDiskon)}
-                    </span>
+                {discounts.map((d, i) => (
+                  <div key={`${i}-${d.label}`} className={costRow}>
+                    <span>{d.label}</span>
+                    <span className="font-semibold text-[#10B981]">- {formatRp(d.amount)}</span>
                   </div>
-                )}
+                ))}
                 <div className={costRow}>
                   <span>Sub Total</span>
-                  <span className={costValue}>Rp {formatRp(summarySubTotal)}</span>
+                  <span className={costValue}>{formatRp(summarySubTotal)}</span>
                 </div>
                 {withPPN ? (
                   <>
                     <div className={costRow}>
                       <span>DPP Nilai Lain</span>
-                      <span className={costValue}>Rp {formatRp(summaryDpp)}</span>
+                      <span className={costValue}>{formatRp(summaryDpp)}</span>
                     </div>
                     <div className={costRow}>
                       <span>PPN 12%</span>
-                      <span className={costValue}>Rp {formatRp(summaryPpn)}</span>
+                      <span className={costValue}>{formatRp(summaryPpn)}</span>
                     </div>
+                    {!shippingPpn && Number(shippingCost) > 0 && (
+                      <div className={costRow}>
+                        <span>Ongkir tanpa PPN</span>
+                        <span className={costValue}>{formatRp(Number(shippingCost))}</span>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className={costRow}>
@@ -584,9 +656,9 @@ export default function Step4Summary({
             <>
               <div className="mb-4 h-px bg-[#E5E7EB]" />
 
-              <div className="mb-5 flex justify-between text-[11px] font-bold uppercase text-[#6B7280]">
-                <span>Total Estimasi Profit</span>
-                <span className="text-xs text-primary-700">Rp {formatRp(summaryProfit)}</span>
+              <div className="mb-5 flex justify-between text-[11px] font-bold text-[#6B7280]">
+                <span className="uppercase">Total Estimasi Profit</span>
+                <span className="text-xs text-primary-700">{formatRp(summaryProfit)}</span>
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -594,7 +666,7 @@ export default function Step4Summary({
                   Grand Total
                 </span>
                 <span className="text-[28px] font-extrabold tracking-[-0.5px] text-primary-700">
-                  Rp {formatRp(summaryGrandTotal)}
+                  {formatRp(summaryGrandTotal)}
                 </span>
               </div>
             </>

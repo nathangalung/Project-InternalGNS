@@ -1,6 +1,6 @@
 import { type UnitIndex, unitCode } from "@/features/units/match"
 import type { LineRecommendation, MatchRowResult } from "@/types/api"
-import { isLineComplete } from "./lines"
+import { isLineComplete, type LineProblem } from "./lines"
 import type { ProductItem } from "./wizard"
 
 // Number or zero.
@@ -9,14 +9,7 @@ function amount(v: string | undefined): number {
   return Number.isFinite(n) ? n : 0
 }
 
-// RFQ rows as wizard lines.
-//
-// A matched row starts from its recommendation (fn_recommend_lines): the
-// vendor this client was last quoted with, else the cheapest active one, at
-// that vendor's current harga beli, and the harga jual of the last deal.
-// Anything without a recommendation stays at 0 with no vendor; the
-// quotation saves as a draft and is completed before it is sent. A
-// requested unit shows as the code it resolves to (Pieces as PCS).
+// Matched rows start from fn_recommend_lines.
 export function importedLines(
   rows: MatchRowResult[],
   recs: LineRecommendation[],
@@ -27,16 +20,15 @@ export function importedLines(
   return rows.map((r, i) => {
     const m = r.matched
     const rec = m ? byItem.get(m.itemId) : undefined
-    const requestedCode = r.requested.impaCode.toUpperCase()
     return {
       id: baseId + i + 1,
       itemId: m?.itemId,
       vendorId: rec?.vendorId,
       vendorProductId: rec?.vendorProductId,
-      nama: m?.itemName ?? r.requested.name,
-      kodeImpa: m?.impaCode ?? requestedCode,
+      nama: m?.itemName ?? "",
+      kodeImpa: m?.impaCode ?? "",
       requestedNama: r.requested.name,
-      requestedKodeImpa: requestedCode,
+      requestedKodeImpa: r.requested.impaCode.toUpperCase(),
       vendor: rec?.vendorName ?? "",
       jumlah: r.requested.qty,
       satuan: m?.defaultUnitCode ?? unitCode(unitByText, r.requested.unit),
@@ -46,22 +38,50 @@ export function importedLines(
   })
 }
 
-// The import banner text.
+// Every row lands in one group.
 export function importSummary(
   lines: ProductItem[],
   rows: MatchRowResult[],
   unknownUnits: number,
   pricing = true,
 ): string {
-  const created = rows.filter((r) => r.source === "CREATED").length
-  const matched = rows.filter((r) => r.matched && r.source !== "CREATED").length
+  const history = rows.filter((r) => r.matched && !r.review && r.source === "HISTORY").length
+  const check = rows.filter((r) => r.matched && r.review).length
+  const unknown = rows.filter((r) => !r.matched).length
+  const catalog = rows.length - history - check - unknown
   const pending = lines.filter((l) => !isLineComplete(l, pricing)).length
   const filled = lines.length - pending
   const fill = pending
-    ? `${filled} terisi otomatis. ${pending} perlu vendor dan harga sebelum dikirim.`
+    ? `${filled} terisi otomatis. ${pending} perlu dilengkapi sebelum dikirim.`
     : "Semua terisi otomatis."
   const units = unknownUnits
     ? ` ${unknownUnits} produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah.`
     : ""
-  return `${lines.length} produk diimpor (${matched} cocok dengan katalog, ${created} produk baru). ${fill}${units}`
+  const missing = unknown
+    ? ` Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.`
+    : ""
+  return (
+    `${lines.length} produk diimpor: ${history} dari quotation sebelumnya, ${catalog} cocok dengan katalog, ` +
+    `${check} perlu dicek, ${unknown} belum dikenali. ${fill}${units}${missing}`
+  )
+}
+
+// offset counts lines before the import.
+export function importReview(
+  lines: ProductItem[],
+  rows: MatchRowResult[],
+  offset: number,
+): LineProblem[] {
+  return rows.flatMap((r, i) =>
+    r.matched && r.review
+      ? [
+          {
+            id: lines[i].id,
+            position: offset + i + 1,
+            name: r.requested.name,
+            problems: [`ditawarkan ${r.matched.itemName}. ${r.review}`],
+          },
+        ]
+      : [],
+  )
 }

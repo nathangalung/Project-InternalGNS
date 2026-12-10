@@ -331,8 +331,7 @@ func (s *scenarioState) roleUserCancelsPO(reason string) error {
 	return s.sendAsRole(http.MethodPatch, "/api/v1"+s.poPath("/status"), body)
 }
 
-// Clear PO rows before users.
-// Role users are referenced by PO rows and their history.
+// PO rows reference users, so clear first.
 func (s *scenarioState) releaseRoleUsers() error {
 	if !s.roleUsed {
 		return nil

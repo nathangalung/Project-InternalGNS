@@ -3,12 +3,7 @@ import { CheckIcon } from "@/components/document/icons"
 import { statusMenu } from "@/lib/ui"
 import { cn, type WithClassName } from "@/lib/utils"
 
-// Menu primitives, status dropdown look.
-//
-// The 162px qd-status panel 8px under its trigger, start-aligned, with
-// 32px rows. Rows take focus on arrow keys and show the inset ring. The
-// menu is not modal: like the hand-rolled panels it replaces, it locks no
-// scroll and an outside press still reaches its target.
+// Non-modal menu, no scroll lock.
 
 function DropdownMenu({ modal = false, ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root modal={modal} {...props} />

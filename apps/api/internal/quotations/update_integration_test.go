@@ -21,29 +21,20 @@ import (
 // DB refuses out-of-range discounts.
 func TestUpdate_DiscountOutOfRangeIsTyped(t *testing.T) {
 	cases := []struct {
-		name      string
-		versioned bool
-		discount  string
+		name     string
+		discount string
 	}{
-		{"versioned above 100", true, "150"},
-		{"legacy above 100", false, "150"},
-		{"versioned negative", true, "-5"},
+		{"above 100", "150"},
+		{"negative", "-5"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			ctx, repo, _ := newRepo(t)
 			id, err := repo.Create(ctx, sampleCreate(), seedUserID)
 			require.NoError(t, err)
-			var ifMatch *int32
-			if c.versioned {
-				d, err := repo.GetDetail(ctx, id)
-				require.NoError(t, err)
-				ifMatch = &d.RowVersion
-			}
-
 			_, err = repo.Update(ctx, id, quotations.UpdateRequest{
 				DiscountPct: c.discount, Items: sampleCreate().Items,
-			}, seedUserID, ifMatch)
+			}, seedUserID, version(t, ctx, repo, id))
 
 			var pgErr *pgconn.PgError
 			require.True(t, errors.As(err, &pgErr), "want a pg error, got %v", err)
@@ -88,7 +79,6 @@ func insertItem(t *testing.T, ctx context.Context, tx pgx.Tx, name string) int64
 }
 
 // Only new matches learn.
-// Each step saves the whole draft and checks both texts.
 func TestUpdate_ResaveLearnsOnlyNewMatches(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	stamp := time.Now().UnixNano()
@@ -131,7 +121,7 @@ func TestUpdate_ResaveLearnsOnlyNewMatches(t *testing.T) {
 	for _, s := range steps {
 		_, err := repo.Update(ctx, id, quotations.UpdateRequest{
 			DiscountPct: "0", Items: s.items,
-		}, seedUserID, nil)
+		}, seedUserID, version(t, ctx, repo, id))
 		require.NoError(t, err, s.name)
 		count, item := matchCount(t, ctx, tx, a)
 		assert.Equal(t, s.wantA, count, s.name)
@@ -161,7 +151,7 @@ func TestUpdate_KeepsCallerLearningOff(t *testing.T) {
 	require.NoError(t, err)
 	_, err = repo.Update(ctx, id, quotations.UpdateRequest{
 		DiscountPct: "0", Items: []quotations.CreateItem{learnLine(text, seedItemID, "1")},
-	}, seedUserID, nil)
+	}, seedUserID, version(t, ctx, repo, id))
 	require.NoError(t, err)
 
 	count, _ := matchCount(t, ctx, tx, text)

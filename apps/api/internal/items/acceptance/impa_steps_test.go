@@ -12,8 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// IMPA code rule steps.
-// A coded row resolves by its exact code only; the rest keep name matching.
+// Coded rows resolve by exact code only.
 
 // importRows posts rows to match-rows.
 func (s *scenarioState) importRows(autoCreate bool, rows ...items.MatchRowInput) error {

@@ -9,7 +9,7 @@ import (
 )
 
 // byNo orders numbers by year.
-const byNo = `COALESCE(substring(q.quotation_no FROM '/([0-9]{4})(?: Rev\.[0-9]+)?$'), '') || q.quotation_no`
+var byNo = listq.DocNoOrder("q.quotation_no")
 
 // UI sort keys resolve columns.
 func TestSortableWhitelist(t *testing.T) {

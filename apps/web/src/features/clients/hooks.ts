@@ -68,7 +68,7 @@ export function useUpdateClient() {
       clientsApi.update(id, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.clients.all })
-      // Document lists and dashboards print the client name.
+      // Documents and dashboards print the name.
       for (const key of [
         queryKeys.quotations.all,
         queryKeys.purchaseOrders.all,
@@ -81,11 +81,7 @@ export function useUpdateClient() {
   })
 }
 
-// Permanent delete of a client.
-//
-// The dialog shows every failure, the 409 naming where it is used included.
-// Client views are only marked stale: the open detail page would refetch
-// the deleted id into a 404 before the page leaves for the list.
+// Mark stale only, refetch would 404.
 export function useDeleteClient() {
   const qc = useQueryClient()
   return useMutation({
@@ -97,10 +93,7 @@ export function useDeleteClient() {
   })
 }
 
-// Contacts of a client.
-//
-// A secondary card: a failure shows in it, not on the route error boundary,
-// which would replace the page and its unsaved form.
+// Failure shows in the card, not boundary.
 export function useClientContacts(companyId: number | undefined) {
   return useQuery({
     queryKey: companyId ? queryKeys.clients.contacts(companyId) : queryKeys.clients.all,
@@ -126,12 +119,11 @@ export function useUpdateContact() {
     }) => clientsApi.updateContact(companyId, contactId, input),
     onSuccess: (_, { companyId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.clients.contacts(companyId) })
-      // List rows and the detail embed the main contact. The detail form
-      // copies its fields once, so a refetch never clobbers its edits.
+      // Lists and detail embed the main contact.
       void qc.invalidateQueries({ queryKey: queryKeys.clients.lists() })
       void qc.invalidateQueries({ queryKey: queryKeys.clients.detail(companyId) })
     },
-    // A taken email sits on the form's email input.
+    // Taken email shows on the form input.
     onError: (err) => {
       if (!contactEmailError(err)) toast.error(errorMessage(err, "Gagal memperbarui narahubung."))
     },
@@ -151,7 +143,7 @@ export function useCreateContact() {
     }) => clientsApi.createContact(companyId, input),
     onSuccess: (_, { companyId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.clients.contacts(companyId) })
-      // A first contact becomes the main one shown on lists and the detail.
+      // First contact becomes the main one.
       void qc.invalidateQueries({ queryKey: queryKeys.clients.lists() })
       void qc.invalidateQueries({ queryKey: queryKeys.clients.detail(companyId) })
     },
@@ -166,7 +158,7 @@ export function useDeleteContact() {
     onSuccess: (_, { companyId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.clients.contacts(companyId) })
       void qc.invalidateQueries({ queryKey: queryKeys.clients.lists() })
-      // Removing the main contact promotes the next one.
+      // Removing main contact promotes the next.
       void qc.invalidateQueries({ queryKey: queryKeys.clients.detail(companyId) })
     },
     onError: (err) => toast.error(errorMessage(err, "Gagal menonaktifkan narahubung.")),
@@ -185,8 +177,7 @@ export function useUploadClientLogo() {
       await clientsApi.updateLogo(id, objectKey)
     },
     onSuccess: (_, { id }) => {
-      // Detail carries the new object key that the logo URL query depends on.
-      // Lists do not render logos, so the broad prefix is not needed.
+      // Lists render no logos, so detail only.
       qc.invalidateQueries({ queryKey: queryKeys.clients.detail(id) })
     },
     onError: (err) => toast.error(errorMessage(err, "Gagal mengunggah logo.")),
@@ -204,10 +195,7 @@ export function useClientLogoDownloadUrl(id: number | undefined, objectKey?: str
   })
 }
 
-// The newest quotations, newest first.
-//
-// A secondary section: a failure shows in it, not on the route error
-// boundary, which would replace the page and its unsaved form.
+// Failure shows in section, not boundary.
 export function useClientRecentQuotations(id: number | undefined) {
   return useQuery({
     queryKey: id ? queryKeys.clients.quotations(id) : queryKeys.clients.all,

@@ -1,5 +1,5 @@
--- Canonical current body of fn_update_po_items (deployed by migration 00122).
-CREATE OR REPLACE FUNCTION public.fn_update_po_items(p_po_id bigint, p_user_id bigint, p_discount_pct numeric, p_notes text, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb)
+-- Canonical current body of fn_update_po_items (deployed by migration 00134).
+CREATE OR REPLACE FUNCTION public.fn_update_po_items(p_po_id bigint, p_user_id bigint, p_discount_pct numeric, p_notes text, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_shipping_ppn boolean DEFAULT NULL::boolean, p_ppn_enabled boolean DEFAULT NULL::boolean, p_payment_terms text DEFAULT NULL::text, p_client_ref_no text DEFAULT NULL::text, p_discount_steps jsonb DEFAULT NULL::jsonb)
  RETURNS void
  LANGUAGE plpgsql
 AS $function$
@@ -17,6 +17,7 @@ DECLARE
   v_old_units   JSONB;
   v_cost        NUMERIC;
   it            JSONB;
+  v_pct         NUMERIC(5,2);
 BEGIN
   SELECT status, quotation_id INTO v_status, v_quotation
   FROM purchase_orders
@@ -86,9 +87,21 @@ BEGIN
       USING ERRCODE = 'P0014';
   END IF;
 
+  -- Steps mode zeroes percent.
+  p_discount_steps := fn_discount_steps_norm(p_discount_steps);
+  v_pct := CASE WHEN p_discount_steps IS NULL THEN p_discount_pct ELSE 0 END;
+
   UPDATE purchase_orders
-  SET discount_pct = p_discount_pct,
+  SET discount_pct = v_pct,
+      discount_steps = p_discount_steps,
       notes        = p_notes,
+      shipping_ppn = COALESCE(p_shipping_ppn, shipping_ppn),
+      ppn_enabled  = COALESCE(p_ppn_enabled, ppn_enabled),
+      -- NULL keeps, blank clears.
+      payment_terms = CASE WHEN p_payment_terms IS NULL THEN payment_terms
+                           ELSE NULLIF(btrim(p_payment_terms), '') END,
+      client_ref_no = CASE WHEN p_client_ref_no IS NULL THEN client_ref_no
+                           ELSE NULLIF(btrim(p_client_ref_no), '') END,
       updated_by   = p_user_id
   WHERE id = p_po_id;
 
@@ -174,7 +187,7 @@ BEGIN
       NULLIF(it->>'unitId','')::SMALLINT,
       COALESCE(NULLIF(it->>'sellingPrice','')::NUMERIC, 0),
       NULLIF(it->>'costPrice','')::NUMERIC,
-      p_discount_pct,
+      v_pct,
       COALESCE((it->>'isAvailable')::BOOLEAN, TRUE),
       NULLIF(it->>'shipDestination',''),
       v_old_notes->>(it->>'id'),
@@ -198,15 +211,16 @@ BEGIN
     v_line := v_line + 1;
     INSERT INTO purchase_order_items (
       po_id, line_number, item_type,
-      item_name, qty, selling_price,
+      item_name, qty, unit_id, selling_price,
       discount_pct, is_available, ship_destination, shipping_days,
       created_by, updated_by
     ) VALUES (
       p_po_id,
       v_line,
       'shipping',
-      'Pengiriman',
+      'SHIPPING' || COALESCE(' - ' || NULLIF(TRIM(p_shipping_address), ''), ''),
       1,
+      (SELECT id FROM units WHERE code = 'UNIT' LIMIT 1),
       COALESCE(p_shipping_cost, 0),
       0,
       TRUE,
@@ -217,13 +231,26 @@ BEGIN
     );
   END IF;
 
+  -- Refuses discount above gross.
+  PERFORM fn_po_spread_discount(p_po_id);
+
   -- A delivered PO keeps what DELIVERED required.
-  IF v_status = 'DELIVERED' THEN
-    IF NOT EXISTS (
+  IF v_status = 'DELIVERED' AND NOT EXISTS (
+    SELECT 1 FROM purchase_order_items
+    WHERE po_id = p_po_id AND item_type = 'product' AND total_selling > 0
+  ) THEN
+    RAISE EXCEPTION 'Jumlah semua baris produk masih 0. Isi jumlah minimal satu baris produk.'
+      USING ERRCODE = 'P0014';
+  END IF;
+
+  -- Work started keeps what the gate required.
+  IF v_status IN ('ON_PROGRESS', 'DELIVERED') THEN
+    IF EXISTS (
       SELECT 1 FROM purchase_order_items
-      WHERE po_id = p_po_id AND item_type = 'product' AND total_selling > 0
+      WHERE po_id = p_po_id AND item_type = 'product'
+        AND (vendor_product_id IS NULL OR cost_price IS NULL OR cost_price <= 0)
     ) THEN
-      RAISE EXCEPTION 'Jumlah semua baris produk masih 0. Isi jumlah minimal satu baris produk.'
+      RAISE EXCEPTION 'Setiap baris produk wajib memiliki vendor dan harga beli.'
         USING ERRCODE = 'P0014';
     END IF;
     IF NULLIF(TRIM(p_shipping_address), '') IS NULL AND EXISTS (

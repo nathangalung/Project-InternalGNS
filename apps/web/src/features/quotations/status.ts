@@ -1,11 +1,9 @@
 import { ApiError } from "@/lib/api-client"
-import { errorMessage } from "@/lib/errors"
+import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { QUOTATION_STATUSES, type QuotationStatusLabel, quotationStatusLabel } from "@/lib/status"
 import type { QuotationStatus, QuotationStatusCount, QuotationTransition } from "@/types/api"
 
-// Re-exported from lib/status.ts.
-//
-// Labels and badges live there, shared with the dashboard.
+// Shared with the dashboard.
 export {
   QUOTATION_STATUS_LABELS,
   QUOTATION_STATUSES,
@@ -15,10 +13,7 @@ export {
   quotationStatusLabel,
 } from "@/lib/status"
 
-// Status menu and cancel action.
-//
-// Cancel is destructive, so it gets its own button instead of sitting in
-// the status menu next to the routine moves.
+// Cancel is destructive, so separate button.
 export function splitTransitions(transitions: QuotationTransition[]): {
   moves: QuotationTransition[]
   cancel: QuotationTransition | undefined
@@ -34,29 +29,29 @@ export function isEditable(status: QuotationStatus): boolean {
   return status === "draft"
 }
 
-// Server message for one field.
-//
-// Reads fields[key] from a 422 problem body, so a form can show it next to
-// the input the server rejected.
+// Reads fields[key] from a 422 body.
 export function fieldError(err: unknown, key: string): string | undefined {
   if (!(err instanceof ApiError) || err.status !== 422) return undefined
   const value = err.body?.fields?.[key]
   return value?.trim() ? value : undefined
 }
 
-// Status change failure toast.
-//
-// A rejected note already shows under the modal's textarea, so it gets no
-// toast; undefined means stay quiet.
+// Another user changed it meanwhile.
+export const STALE_QUOTATION =
+  "Quotation sudah diubah pengguna lain. Data terbaru sudah dimuat, periksa lalu coba lagi."
+
+// Note errors show under the textarea.
 export function statusChangeToast(err: unknown): string | undefined {
   if (fieldError(err, "note")) return undefined
+  if (isVersionConflict(err)) return STALE_QUOTATION
   return errorMessage(err, "Gagal mengubah status quotation.")
 }
 
-// Status bar helper text.
-//
-// Says why a move the user expects is missing, instead of an empty menu.
-export function statusHint(status: QuotationStatus): string {
+// Explains why an expected move is missing.
+export function statusHint(status: QuotationStatus, canMove = true): string {
+  if (!canMove && (status === "draft" || status === "sent")) {
+    return "Hanya Super Admin yang dapat mengubah status quotation ini."
+  }
   switch (status) {
     case "draft":
       return "Kirim quotation ke klien sebelum dapat disetujui atau ditolak."
@@ -101,11 +96,7 @@ export function transitionCopy(
 // Tile, count unknown before data.
 export type StatTile = Omit<QuotationStatusCount, "count"> & { count: number | undefined }
 
-// Stats rows to tiles.
-//
-// Before the first response, or after a failed one, the canonical statuses
-// show without a count, so the grid does not jump when the data lands and
-// zero is never shown as data.
+// No count until data, so no jump.
 export function statTiles(rows: QuotationStatusCount[] | undefined): {
   total: number | undefined
   tiles: StatTile[]

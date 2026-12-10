@@ -1,8 +1,7 @@
 import path from "node:path"
 import { defineConfig } from "vitest/config"
 
-// Coverage tiers. Components and routes (.tsx) carry no line gate; the
-// Playwright suite in e2e/ covers them.
+// Playwright covers .tsx, no line gate.
 const logicFiles = [
   "src/lib/!(useListScreen).ts",
   "src/components/shared/*.ts",
@@ -12,8 +11,7 @@ const hookFiles = ["src/lib/useListScreen.ts", "src/hooks/*.ts", "src/features/*
 
 const hookTests = "src/**/*.hook.test.{ts,tsx}"
 
-// Two projects: pure logic in node, hooks in happy-dom. No app plugins, so
-// the run stays fast and isolated from the vite plugin chain.
+// No app plugins keeps tests fast.
 export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
@@ -34,6 +32,8 @@ export default defineConfig({
         test: {
           name: "hooks",
           environment: "happy-dom",
+          // Test iframes load mocked URLs.
+          environmentOptions: { happyDOM: { settings: { enableIframePageLoading: true } } },
           include: [hookTests],
         },
       },
@@ -41,10 +41,10 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: [...logicFiles, ...hookFiles],
-      // .tsx is listed because v8 reports a component a logic test imports.
+      // v8 reports components logic tests import.
       exclude: ["src/**/*.test.{ts,tsx}", "src/**/*.tsx", "src/test/**"],
       reporter: ["text", "html", "json-summary"],
-      // No global thresholds: Vitest counts glob-matched files into them too.
+      // Global thresholds would count glob matches.
       thresholds: Object.fromEntries([
         ...logicFiles.map((glob) => [glob, { statements: 98, branches: 95 }]),
         ...hookFiles.map((glob) => [glob, { statements: 90 }]),

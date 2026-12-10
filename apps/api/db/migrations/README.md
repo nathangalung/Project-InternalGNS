@@ -13,8 +13,7 @@ db/
 ├── functions/      current body of every function, generated and drift-tested
 ├── queries/        named SQL the repos run
 ├── seeds/          master and historical data, loaded by make seed-dev (dev only)
-├── checks/         verification queries for make check-reconcile
-└── maintenance/    clean_test_data.sql for make db-clean-testdata
+└── checks/         verification queries for make check-reconcile
 ```
 
 ## Rules

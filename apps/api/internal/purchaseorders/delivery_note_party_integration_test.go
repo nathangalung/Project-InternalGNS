@@ -12,13 +12,11 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Party fields get break points.
-// The To and Address cells wrap, but one long unbroken token in the client
-// name or address still overflows unless the text carries break points.
+// Long unbroken tokens get break points.
 func TestDeliveryNote_PartyBreaksLongTokens(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	name := "PT.GlobalMaritimeServicesIndonesia & Co"
-	// Typed with a line break and a stray comma space.
+	// Typed with a line break, stray space.
 	addr := "Komplek Pergudangan Jl.RayaCakung-Cilincing/Km.3-BlokC7 #12 ,\nJakarta Utara"
 	_, err := tx.Exec(ctx, `UPDATE company_client SET address = $1 WHERE id = $2`, addr, seedCompanyID)
 	require.NoError(t, err)
@@ -33,5 +31,5 @@ func TestDeliveryNote_PartyBreaksLongTokens(t *testing.T) {
 	assert.Equal(t, pdfgen.LatexBreakable(name), gotName)
 	assert.Equal(t, pdfgen.LatexAddress(addr, pdfgen.PartyKeep), gotAddr)
 	assert.Contains(t, gotAddr, `\#12, Jakarta~Utara`, "parts meet at one comma and a short part never splits")
-	assert.Contains(t, gotAddr, `\discretionary{}{}{}`, "the long token carries break points")
+	assert.Contains(t, gotAddr, `\allowbreak{}`, "the long token carries break points")
 }

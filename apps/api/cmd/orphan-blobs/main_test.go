@@ -10,9 +10,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Invoice keys are all referenced.
-// A payment proof lives in the attachment bucket, so a sweep that only knew
-// attachment_object_key would purge every proof.
+// Invoice keys, proofs included, are referenced.
 func TestLoadReferences_InvoiceBucketKeepsProofs(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	var query string

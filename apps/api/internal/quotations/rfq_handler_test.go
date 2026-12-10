@@ -22,7 +22,6 @@ import (
 )
 
 // rfqServer mounts the quotation routes.
-// The upload reads no database.
 func rfqServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	r := chi.NewRouter()
@@ -192,7 +191,7 @@ func TestUploadRFQ_Refusals(t *testing.T) {
 				mw := multipart.NewWriter(&buf)
 				require.NoError(t, mw.WriteField("catatan", string(bytes.Repeat(big, 2))))
 				require.NoError(t, mw.Close())
-				// No length up front, so the body cap has to catch it.
+				// No length, so the cap catches it.
 				return io.MultiReader(&buf), mw.FormDataContentType()
 			},
 			status: http.StatusRequestEntityTooLarge,

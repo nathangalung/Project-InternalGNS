@@ -11,11 +11,7 @@ type FilterFooterProps = {
 
 const resetCls = `mr-auto rounded-sm p-0 text-[13px] font-medium underline-offset-[3px] ${ui.focusRing}`
 
-// Filter modal footer, shared buttons.
-//
-// Batal and Terapkan share one height. Below 640px the reset link takes
-// its own row and the two buttons split the width, so nothing is clipped at
-// 320px.
+// Filter modal footer, stacks below 640px.
 export default function FilterFooter({
   onReset,
   canReset,

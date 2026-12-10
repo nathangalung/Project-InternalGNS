@@ -12,34 +12,33 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
 
-// PUT replaces contactInfo (MD-05).
-//
-// The detail form clears email and phone by sending contactInfo without
-// them; the API must store exactly what it was sent, not merge.
-func TestHandler_Update_ReplacesContactInfo(t *testing.T) {
+// PUT replaces, an absent field clears.
+func TestHandler_Update_ReplacesContact(t *testing.T) {
 	cases := []struct {
-		name        string
-		contactInfo *vendors.ContactInfo
-		location    *string
-		wantContact *vendors.ContactInfo
+		name                 string
+		req                  vendors.UpdateVendorRequest
+		wantPhone, wantEmail *string
 	}{
-		{"empty object clears email and phone", &vendors.ContactInfo{}, ptr("Surabaya"), &vendors.ContactInfo{}},
-		{"phone only drops email", &vendors.ContactInfo{Phone: "0822222222"}, ptr("Surabaya"), &vendors.ContactInfo{Phone: "0822222222"}},
-		{"omitted clears contact and location", nil, nil, nil},
+		{"phone only drops email", vendors.UpdateVendorRequest{Phone: "0822222222", Location: ptr("Surabaya")},
+			ptr("0822222222"), nil},
+		{"email only drops phone", vendors.UpdateVendorRequest{Email: "baru@vendor.local"},
+			nil, ptr("baru@vendor.local")},
+		{"link only clears both", vendors.UpdateVendorRequest{StoreURL: storeLink}, nil, nil},
 	}
 	srv := newSrv(t)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			id := insertVendor(t, "CV Kontak Ganti", "Jakarta", true)
-			res := doJSON(t, srv, http.MethodPut, vendorPath(id, ""), vendors.UpdateVendorRequest{
-				Name: "CV Kontak Ganti", Location: c.location, ContactInfo: c.contactInfo, IsActive: true,
-			})
+			c.req.Name, c.req.IsActive = "CV Kontak Ganti", true
+			res := doJSON(t, srv, http.MethodPut, vendorPath(id, ""), c.req)
 			res.Body.Close()
 			require.Equal(t, http.StatusOK, res.StatusCode)
 
 			got := getVendor(t, srv, id)
-			assert.Equal(t, c.location, got.Location)
-			assert.Equal(t, c.wantContact, got.ContactInfo)
+			assert.Equal(t, c.req.Location, got.Location)
+			assert.Equal(t, c.wantPhone, got.Phone)
+			assert.Equal(t, c.wantEmail, got.Email)
+			assert.Nil(t, got.ContactName)
 		})
 	}
 }
@@ -50,7 +49,8 @@ func TestHandler_Update_Deactivates(t *testing.T) {
 	id := insertVendor(t, "CV Tutup Buku", "Medan", true)
 
 	res := doJSON(t, srv, http.MethodPut, vendorPath(id, ""), vendors.UpdateVendorRequest{
-		Name: "  CV Tutup Buku  ", Location: ptr("Medan"), IsActive: false,
+		StoreURL: storeLink,
+		Name:     "  CV Tutup Buku  ", Location: ptr("Medan"), IsActive: false,
 	})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)

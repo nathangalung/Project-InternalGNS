@@ -13,9 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Last quotations to one client.
-// Draft and cancelled quotations never reached the client; the newest five
-// of the rest are positions 8, 7, 6, 5 and 4.
+// Drafts and cancelled skipped, newest five listed.
 func TestRepo_RecentQuotations(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	d := testutil.SeedQuotationHistory(t, ctx, tx, "draft", "sent", "accepted", "cancelled", "revision", "rejected", "accepted", "sent", "sent")
@@ -34,7 +32,7 @@ func TestRepo_RecentQuotations(t *testing.T) {
 	require.NotNil(t, first.ContactName)
 	assert.Equal(t, d.Contact, *first.ContactName)
 	assert.Equal(t, 1, first.ProductCount, "only offered lines count")
-	// The header subtotal 300 plus its PPN, never total or subtotal alone.
+	// Header subtotal 300 plus its PPN.
 	assert.Equal(t, "333.00", first.GrandTotal)
 	assert.Equal(t, "accepted", got[2].Status)
 }
@@ -62,8 +60,7 @@ func TestHandler_RecentQuotations(t *testing.T) {
 	}
 }
 
-// Failed reads stay generic.
-// The parent read and the list read each fail as a 500 that leaks nothing.
+// Failed reads answer a generic 500.
 func TestHandler_RecentQuotations_Faults(t *testing.T) {
 	id := newClient(t)
 	cases := []struct {

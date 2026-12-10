@@ -18,6 +18,7 @@ var metricQuery = map[string]string{
 	"invoice":   "dashboard.ts_invoice",
 	"revenue":   "dashboard.ts_revenue",
 	"profit":    "dashboard.ts_profit",
+	"expenses":  "dashboard.ts_expenses",
 	"ppn":       "dashboard.ts_ppn",
 }
 
@@ -33,8 +34,7 @@ func NewRepo(exec db.Executor, store queries.Store) *Repo {
 	return &Repo{db: exec, store: store}
 }
 
-// Summary returns all-time figures.
-// That covers totals and tiles.
+// Summary returns all-time totals and tiles.
 func (r *Repo) Summary(ctx context.Context) (Summary, error) {
 	s, err := r.Totals(ctx, nil, nil)
 	if err != nil {
@@ -50,9 +50,7 @@ func (r *Repo) Summary(ctx context.Context) (Summary, error) {
 	return s, nil
 }
 
-// Totals sums a window's figures.
-// from is inclusive and to exclusive; a nil bound leaves that side open.
-// The status tiles stay empty.
+// Totals sums [from, to), nil bounds open.
 func (r *Repo) Totals(ctx context.Context, from, to *time.Time) (Summary, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("dashboard.summary"), from, to)
 	if err != nil {
@@ -90,8 +88,7 @@ func (r *Repo) statusCounts(ctx context.Context) (map[string]map[string]int64, e
 	return out, nil
 }
 
-// Timeseries buckets a metric.
-// Buckets follow the interval.
+// Timeseries buckets a metric by interval.
 func (r *Repo) Timeseries(ctx context.Context, metric string, from, to time.Time, interval string) ([]TimeseriesPoint, error) {
 	key, ok := metricQuery[metric]
 	if !ok {

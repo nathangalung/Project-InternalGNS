@@ -21,7 +21,7 @@ func TestHandler_List(t *testing.T) {
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	assert.Equal(t, "application/json", res.Header.Get("Content-Type"))
-	// A list endpoint reports its size like every other list.
+	// Lists report their size.
 	total := res.Header.Get("X-Total-Count")
 
 	var got []countries.Country

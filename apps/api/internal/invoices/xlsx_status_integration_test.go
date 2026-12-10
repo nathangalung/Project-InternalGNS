@@ -14,9 +14,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Sheet prints the shown status.
-// An invoice past its due date is Terlambat on screen and in the tiles, so
-// the export must not print the stored "sent" key.
+// Sheet prints Terlambat, not the stored key.
 func TestExportXLSX_EffectiveStatusLabel(t *testing.T) {
 	cases := []struct {
 		status  string
@@ -37,17 +35,14 @@ func TestExportXLSX_EffectiveStatusLabel(t *testing.T) {
 			require.NoError(t, err)
 			inv, err := invoices.NewRepo(tx, testutil.Store(t)).GetByID(ctx, invID)
 			require.NoError(t, err)
-			// The reminder names the PO's own contact, here picked on the
-			// accepted quotation, which the PO follows.
+			// The reminder names the stored recipient.
 			var contactID int64
 			require.NoError(t, tx.QueryRow(ctx, `INSERT INTO company_contacts
 				(company_id, name, email, phone, country_code, created_by, updated_by)
 				VALUES ($1, 'Bu Pengingat', 'pengingat@contoh.test', '812345678', 'IDN', 1, 1)
 				RETURNING id`, inv.CompanyClientID).Scan(&contactID))
-			var result string
-			require.NoError(t, tx.QueryRow(ctx, `SELECT fn_quotation_update_contact($1, $2, 1)`,
-				inv.QuotationID, contactID).Scan(&result))
-			require.Equal(t, "ok", result)
+			_, err = tx.Exec(ctx, `SELECT fn_invoice_update_recipient($1, NULL, $2, false, 1)`, invID, contactID)
+			require.NoError(t, err)
 
 			srv := assetServer(t, tx)
 			res, err := srv.Client().Get(srv.URL + "/invoices/export.xlsx?q=" + inv.InvoiceNo)
@@ -63,7 +58,7 @@ func TestExportXLSX_EffectiveStatusLabel(t *testing.T) {
 			require.Len(t, rows, 2)
 			assert.Equal(t, "Status", rows[0][5])
 			assert.Equal(t, tc.want, rows[1][5])
-			assert.Equal(t, []string{"Hari Terlambat", "Narahubung", "Email Narahubung", "Telepon Narahubung", "Email Klien"}, rows[0][7:12])
+			assert.Equal(t, []string{"Hari Terlambat", "Penerima", "Email Penerima", "Telepon Penerima", "Email Klien"}, rows[0][7:12])
 			got := append(rows[1], make([]string, 12)...)[7:11]
 			assert.Equal(t, []string{tc.late, "Bu Pengingat", "pengingat@contoh.test", "812345678"}, got)
 		})

@@ -65,7 +65,7 @@ func (s *scenarioState) createPricedQuotation() error {
 }
 
 func (s *scenarioState) downloadPDF() error {
-	for _, bin := range []string{"xelatex", "pdftotext", "pdfinfo"} {
+	for _, bin := range []string{"lualatex", "pdftotext", "pdfinfo"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			return godog.ErrSkip
 		}
@@ -120,7 +120,7 @@ func (s *scenarioState) pdfPrintsStoredTotals() error {
 			return fmt.Errorf("PDF misses %q in: %s", w, text)
 		}
 	}
-	// Shipping is a table line, so no summary row adds it again.
+	// Shipping is a table line, never summed.
 	for _, never := range []string{"Total Produk", "Pengiriman"} {
 		if strings.Contains(text, never) {
 			return fmt.Errorf("PDF prints %q in: %s", never, text)

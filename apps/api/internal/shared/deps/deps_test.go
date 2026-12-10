@@ -22,9 +22,7 @@ func TestCurrentUserID_WrongType(t *testing.T) {
 	assert.Equal(t, int64(0), CurrentUserID(ctx))
 }
 
-// Role travels with request.
-// Every role gate reads it, so a missing or foreign value must read as no
-// role, which no gate allows.
+// A missing or foreign role reads empty.
 func TestUserRole(t *testing.T) {
 	type otherKey int
 	cases := []struct {

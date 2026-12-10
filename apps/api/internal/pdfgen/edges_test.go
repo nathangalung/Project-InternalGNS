@@ -43,8 +43,7 @@ func dark(img image.Image, x, y int) bool {
 	return r < 0x8000
 }
 
-// inkBox bounds the printed marks.
-// It returns the first and last dark row and column, in points.
+// inkBox bounds the printed marks, in points.
 func inkBox(img image.Image) (top, bottom, left, right float64) {
 	b := img.Bounds()
 	y0, y1, x0, x1 := b.Max.Y, -1, b.Max.X, -1
@@ -61,8 +60,6 @@ func inkBox(img image.Image) (top, bottom, left, right float64) {
 }
 
 // tableBorders finds the outer rules.
-// A table rule runs unbroken down the rows; no glyph does, so the first and
-// last columns with a long dark run between y0 and y1 are the borders.
 func tableBorders(img image.Image, y0, y1 int) (left, right int) {
 	left, right = -1, -1
 	b := img.Bounds()
@@ -87,9 +84,6 @@ func tableBorders(img image.Image, y0, y1 int) (left, right int) {
 }
 
 // Tables meet the text edges.
-// The letterhead, the party block and the terms start and end on the same
-// lines as the table's outer rules, so nothing reaches past the table
-// toward the paper edge.
 func TestLatexExports_TableMeetsTextEdges(t *testing.T) {
 	docs := []struct {
 		name, tmpl string
@@ -103,7 +97,7 @@ func TestLatexExports_TableMeetsTextEdges(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			log, dir := compileDir(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			pdf := filepath.Join(dir, "doc.pdf")
 			words := firstPageWords(t, pdf)

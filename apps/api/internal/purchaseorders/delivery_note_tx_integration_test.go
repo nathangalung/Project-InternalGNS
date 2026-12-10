@@ -23,9 +23,6 @@ import (
 const seedContactID int64 = 1
 
 // Header and goods only (PO-12).
-// The note prints the header data and the goods, never the charge.
-// CI has no xelatex, so there the render fails after the data is built
-// and the route answers 500; the text checks need xelatex and pdftotext.
 func TestDeliveryNote_PrintsGoodsNotTheShippingCharge(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	contact, vessel := seedContactID, "MV Samudra Jaya"
@@ -51,9 +48,9 @@ func TestDeliveryNote_PrintsGoodsNotTheShippingCharge(t *testing.T) {
 	srv := execServer(t, tx, poTemplatesRoot(t))
 	res := doJSON(t, srv, http.MethodGet, fmt.Sprintf("/purchase-orders/%d/delivery-note.pdf", poID), nil)
 	defer res.Body.Close()
-	if _, err := exec.LookPath("xelatex"); err != nil {
+	if _, err := exec.LookPath("lualatex"); err != nil {
 		require.Equal(t, http.StatusInternalServerError, res.StatusCode)
-		t.Skip("xelatex not installed; the PDF body is not checked")
+		t.Skip("lualatex not installed; the PDF body is not checked")
 	}
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	require.Equal(t, "application/pdf", res.Header.Get("Content-Type"))
@@ -62,16 +59,15 @@ func TestDeliveryNote_PrintsGoodsNotTheShippingCharge(t *testing.T) {
 
 	text := pdfText(t, pdf)
 	assert.Contains(t, text, "Tali Tambang Nilon")
-	// The note names no vessel and no attention.
+	// No vessel and no attention.
 	assert.NotContains(t, text, vessel)
 	assert.NotContains(t, text, "Attn")
 	assert.NotContains(t, text, charge.ItemName, "the shipping charge is not a delivered line")
-	// The shipping address is the Address, printed once; no row repeats it.
+	// The shipping address prints once, as Address.
 	assert.Equal(t, 1, strings.Count(text, addr), "the shipping address prints once")
 }
 
-// pdfText extracts the text layer.
-// It skips the test without pdftotext.
+// pdfText skips without pdftotext.
 func pdfText(t *testing.T, pdf []byte) string {
 	t.Helper()
 	bin, err := exec.LookPath("pdftotext")
@@ -85,8 +81,7 @@ func pdfText(t *testing.T, pdf []byte) string {
 	return string(out)
 }
 
-// Later failures are generic 500s.
-// Each failure after the id parse hides its cause.
+// Failures after the id parse are 500s.
 func TestDeliveryNote_Faults(t *testing.T) {
 	tests := []struct {
 		name      string

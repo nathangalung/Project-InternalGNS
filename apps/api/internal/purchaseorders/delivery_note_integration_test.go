@@ -45,7 +45,7 @@ func poExportServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// roleHeader picks the acting role, superadmin by default.
+// roleHeader picks the role, superadmin by default.
 const roleHeader = "X-Test-Role"
 
 func poInjectUser(uid int64) func(http.Handler) http.Handler {
@@ -90,7 +90,7 @@ func TestDeliveryNote_NotFound(t *testing.T) {
 
 func TestDeliveryNote_HappyPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("requires xelatex stub")
+		t.Skip("requires lualatex stub")
 	}
 	srv := poExportServer(t)
 
@@ -98,7 +98,7 @@ func TestDeliveryNote_HappyPath(t *testing.T) {
 	_, poID := acceptedQuotationWithPO(t, tx)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	require.NoError(t, repo.UpdateFile(ctx, poID, testPOFile, seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, poID, purchaseorders.StatusOnProgress, seedUserID))
+	require.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
 	_, err := repo.IssueDeliveryNote(ctx, poID, seedUserID)
 	require.NoError(t, err)
 	po, err := repo.GetByID(ctx, poID)
@@ -118,7 +118,7 @@ func TestDeliveryNote_HappyPath(t *testing.T) {
 	defer res.Body.Close()
 	require.Contains(t, []int{http.StatusOK, http.StatusInternalServerError}, res.StatusCode)
 	if res.StatusCode == http.StatusOK {
-		// The file is named after the stored number, not a derived one.
+		// Named after the stored number.
 		assert.Contains(t, res.Header.Get("Content-Disposition"),
 			pdfgen.SanitizeFilename(*po.DeliveryNoteNumber)+".pdf")
 	}

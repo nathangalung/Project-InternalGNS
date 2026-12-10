@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import ActiveFilters, { type FilterChip } from "@/components/shared/ActiveFilters"
@@ -13,15 +14,25 @@ import { useTrailState } from "@/hooks/useNavTrail"
 import { downloadPdf, downloadXml } from "@/lib/api-client"
 import { formatDate, formatNumber, PENDING_FIGURE } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
+import { queryKeys } from "@/lib/query-keys"
+import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import type { CoretaxRefusal } from "@/types/api"
 import * as invoicesApi from "./api"
+import CoretaxConfirmModal from "./CoretaxConfirmModal"
 import CoretaxRefusalModal from "./CoretaxRefusalModal"
 import { runCoretaxDownload, runDownload, safeFileName } from "./download"
 import { useInvoiceSummary, useInvoices } from "./hooks"
 import InvoiceFilter from "./InvoiceFilter"
-import { canExportCoretax, detailSearch, invoiceListParams, rowFromBackend } from "./list"
+import {
+  canExportCoretax,
+  detailSearch,
+  invoiceListParams,
+  reexportBulkText,
+  reexportOneText,
+  rowFromBackend,
+} from "./list"
 import { INVOICE_FILTERS, invoiceListSchema } from "./list-search"
 import type { InvoiceRow } from "./types"
 import { INVOICE_LABEL, INVOICE_STATUS_STYLE } from "./types"
@@ -35,6 +46,8 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
   const trail = useTrailState()
   const [showFilter, setShowFilter] = useState(false)
   const [refused, setRefused] = useState<CoretaxRefusal[] | null>(null)
+  const [confirm, setConfirm] = useState<{ message: string; run: () => void } | null>(null)
+  const qc = useQueryClient()
 
   const list = useListScreen(invoiceListSchema, "/invoices")
   const { debouncedSearch, filters: activeFilters, itemsPerPage, startIndex } = list
@@ -62,6 +75,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
     DIKIRIM: summaryData?.sent,
     DIBAYAR: summaryData?.paid,
     TERLAMBAT: summaryData?.overdue,
+    awaiting: summaryData?.awaitingReplacement,
   }
 
   // Active-filter chips shown above the table.
@@ -92,6 +106,13 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
         onRemove: () => patchFilters((p) => ({ ...p, duePreset: "semua" })),
       })
     }
+    if (activeFilters.awaiting) {
+      out.push({
+        key: "awaiting",
+        label: "Menunggu Pengganti",
+        onRemove: () => patchFilters((p) => ({ ...p, awaiting: false })),
+      })
+    }
     if (activeFilters.minHarga !== "" || activeFilters.maxHarga !== "") {
       out.push({
         key: "total",
@@ -101,6 +122,41 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
     }
     return out
   }, [debouncedSearch, activeFilters, clearSearch, patchFilters])
+
+  // Stamps change, reload the rows.
+  async function coretaxDownload(run: () => Promise<void>, fallback: string) {
+    await runCoretaxDownload(run, fallback, setRefused)
+    await qc.invalidateQueries({ queryKey: queryKeys.invoices.all })
+  }
+
+  function exportRowXml(row: InvoiceRow) {
+    const run = () =>
+      coretaxDownload(
+        () =>
+          downloadXml(
+            `/invoices/${row.id}/coretax.xml`,
+            `${safeFileName(row.invoiceNo)}.coretax.xml`,
+          ),
+        "Gagal mengunduh XML Coretax.",
+      )
+    if (row.coretaxExportedAt) {
+      setConfirm({ message: reexportOneText(row.invoiceNo, row.coretaxExportedAt), run })
+    } else void run()
+  }
+
+  async function exportBulk() {
+    const run = () =>
+      coretaxDownload(() => invoicesApi.exportCoretaxXlsx(queryParams), "Gagal mengekspor Coretax.")
+    let exported: number
+    try {
+      exported = await invoicesApi.countCoretaxExported(queryParams)
+    } catch {
+      toast.error("Gagal memeriksa riwayat ekspor Coretax. Coba lagi.")
+      return
+    }
+    if (exported > 0) setConfirm({ message: reexportBulkText(exported), run })
+    else void run()
+  }
 
   const clearAllFilters = () => {
     clearSearch()
@@ -115,7 +171,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
           <div className={ui.pageActionsTight}>
             <button
               type="button"
-              className={`${ui.btnOutline} w-[160px]`}
+              className={`${ui.btnOutline} min-w-[160px] whitespace-nowrap`}
               onClick={() =>
                 runDownload(() => invoicesApi.exportXlsx(queryParams), "Gagal mengekspor Excel.")
               }
@@ -139,14 +195,8 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
             </button>
             <button
               type="button"
-              className={`${ui.btnOutline} w-[180px]`}
-              onClick={() =>
-                runCoretaxDownload(
-                  () => invoicesApi.exportCoretaxXlsx(queryParams),
-                  "Gagal mengekspor Coretax.",
-                  setRefused,
-                )
-              }
+              className={`${ui.btnOutline} min-w-[180px] whitespace-nowrap`}
+              onClick={() => void exportBulk()}
             >
               <svg
                 aria-hidden="true"
@@ -168,7 +218,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 xl:grid-cols-6">
           <StatCard
             tone="violet"
             label="Total Invoice"
@@ -189,6 +239,12 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
             tone="red"
             label="Terlambat"
             value={formatNumber(counts.TERLAMBAT, PENDING_FIGURE)}
+          />
+          <StatCard
+            label="Menunggu Pengganti"
+            value={formatNumber(counts.awaiting, PENDING_FIGURE)}
+            onClick={() => list.applyFilters({ ...INVOICE_FILTERS, awaiting: true })}
+            active={activeFilters.awaiting}
           />
         </div>
 
@@ -231,7 +287,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
                   const style = INVOICE_STATUS_STYLE[row.status]
                   return (
                     <tr key={row.id} className={ui.tr}>
-                      <td className={`${ui.tdCenter} font-bold text-primary-700`}>
+                      <td className={`${ui.tdCenter} whitespace-nowrap font-bold text-primary-700`}>
                         {row.status === "DIBATALKAN" ? (
                           <Link
                             to="/invoices/$id"
@@ -310,17 +366,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
                               title="Unduh Coretax XML"
                               aria-label={`Unduh Coretax XML ${row.invoiceNo}`}
                               className={ui.iconAction}
-                              onClick={() =>
-                                runCoretaxDownload(
-                                  () =>
-                                    downloadXml(
-                                      `/invoices/${row.id}/coretax.xml`,
-                                      `${safeFileName(row.invoiceNo)}.coretax.xml`,
-                                    ),
-                                  "Gagal mengunduh XML Coretax.",
-                                  setRefused,
-                                )
-                              }
+                              onClick={() => exportRowXml(row)}
                             >
                               <svg
                                 aria-hidden="true"
@@ -369,6 +415,13 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
         />
       )}
       {refused && <CoretaxRefusalModal refused={refused} onClose={() => setRefused(null)} />}
+      {confirm && (
+        <CoretaxConfirmModal
+          message={confirm.message}
+          onConfirm={confirm.run}
+          onClose={() => setConfirm(null)}
+        />
+      )}
     </>
   )
 }

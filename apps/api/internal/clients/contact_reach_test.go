@@ -14,8 +14,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// legacyContact inserts an unreachable contact.
-// Imported rows may carry neither an email nor a phone.
+// legacyContact inserts a contact without email, phone.
 func legacyContact(t *testing.T, clientID int64) int64 {
 	t.Helper()
 	var id int64
@@ -25,9 +24,7 @@ func legacyContact(t *testing.T, clientID int64) int64 {
 	return id
 }
 
-// Contacts need an email or phone.
-// Create, and a PATCH whose result would have neither, are a 422 on both
-// fields; a stored email or phone the body leaves out still counts.
+// Saves keep an email or phone.
 func TestHandler_Contact_NeedsEmailOrPhone(t *testing.T) {
 	need := map[string]string{"email": clients.MsgContactReach, "phone": clients.MsgContactReach}
 	srv := newSrv(t)
@@ -73,8 +70,7 @@ func TestHandler_Contact_NeedsEmailOrPhone(t *testing.T) {
 	}
 }
 
-// Unreachable contacts can be deleted.
-// The rule guards saves, never the removal of an imported row.
+// Unreachable imported contacts can be deleted.
 func TestHandler_Contact_DeleteUnreachable(t *testing.T) {
 	clientID := newClient(t)
 	res := doJSON(t, newSrv(t), http.MethodDelete, contactPath(clientID, legacyContact(t, clientID)), nil)

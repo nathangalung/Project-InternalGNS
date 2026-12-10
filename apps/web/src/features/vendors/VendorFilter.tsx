@@ -15,15 +15,15 @@ export type VendorStatusFilter = StatusFilterValue
 
 export type VendorFilterValues = {
   status: VendorStatusFilter
-  countryName: string // free-text location substring; "" means all
-  minTotal: string // digits-only string; "" or "0" means no min
+  countryName: string // location substring, "" means all
+  minTotal: string // digits, "" or "0" means none
 }
 
 type VendorFilterProps = {
   onClose: () => void
   onApply: (filters: VendorFilterValues) => void
   initialValues?: VendorFilterValues
-  // Hidden for a role that sees no cost
+  // Hidden for roles without cost access
   showTotal?: boolean
 }
 
@@ -125,7 +125,7 @@ export default function VendorFilter({
           </label>
           <div className={ui.field}>
             <div className={ui.prefixWrap}>
-              <span className={ui.prefixLabel}>IDR</span>
+              <span className={ui.prefixLabel}>Rp</span>
               <input
                 id={minTotalId}
                 className={amountInputCls}

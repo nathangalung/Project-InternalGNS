@@ -198,7 +198,7 @@ page or narrow the filter when that happens.
 
 ## The orphan blob sweep has never run, in either place
 
-`cleanup.yml` has failed every Sunday since at least 19 July. The `PROD_*`
+`cleanup.yml` (now removed) had failed every Sunday since at least 19 July. The `PROD_*`
 secrets are not set in the repository, so `DATABASE_URL` reached pgx empty and
 it tried a local unix socket. The job now checks for the secrets and skips with
 a notice instead of reporting a red run every week.

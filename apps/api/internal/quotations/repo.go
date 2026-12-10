@@ -66,14 +66,12 @@ var sortable = listq.Whitelist{
 var tiebreak = listq.Column{Expr: "q.id", Dir: listq.Desc}
 
 // List pages quotations with totals.
-// Each row carries its cost total, beside the matching count.
 func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	c := listq.New()
 	if f.Q != "" {
 		p := c.Arg(listq.Contains(f.Q))
 		cond := "q.company_client_name ILIKE " + p
-		// 10/2026 finds whole periods, so I/2026 skips II/2026. The old
-		// number of a re-imported quotation answers typed text only.
+		// Period search, so I/2026 skips II/2026.
 		if period, ok := listq.Period(f.Q); ok {
 			cond += " OR q.quotation_no ILIKE " + c.Arg(period)
 		} else {
@@ -125,8 +123,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	return out, err
 }
 
-// Stats lists every status count.
-// Rows follow Statuses, zero counts included, so every tile has a source.
+// Stats lists every status count, zeros included.
 func (r *Repo) Stats(ctx context.Context) ([]StatusCount, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("quotations.stats"))
 	if err != nil {
@@ -187,11 +184,11 @@ func (r *Repo) GetDetail(ctx context.Context, id int64) (QuotationDetail, error)
 	if err != nil {
 		return d, err
 	}
-	// Always a list, so the web never reads null.
+	// Always a list, never null.
 	d.Locks = append([]EditLock{}, locks...)
 	if q.ContactID != nil {
 		err := r.db.QueryRow(ctx, r.store.Get("quotations.get_contact_channels"), *q.ContactID, q.CompanyClientID).
-			Scan(&d.ContactEmail, &d.ContactPhone)
+			Scan(&d.ContactEmail, &d.ContactPhone, &d.ContactDialCode)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return d, err
 		}
@@ -209,8 +206,7 @@ func (r *Repo) Create(ctx context.Context, req CreateRequest, userID int64) (int
 		return 0, err
 	}
 
-	// Create only ever writes a draft. req.Status is validated at the handler
-	// and never forwarded, so no caller can skip the state machine.
+	// Create only ever writes a draft.
 	const status = "draft"
 
 	var id int64
@@ -218,52 +214,34 @@ func (r *Repo) Create(ctx context.Context, req CreateRequest, userID int64) (int
 		req.CompanyClientID, req.ContactID, req.ClientRefNo, req.VesselName,
 		req.PaymentTerms, req.ValidityDays, req.DiscountPct,
 		req.ShippingAddress, req.ShippingDays, req.ShippingCost,
-		itemsJSON, userID, req.Notes, status, req.PPNEnabled,
+		itemsJSON, userID, req.Notes, status, req.PPNEnabled, req.ShippingPPN,
+		req.DiscountSteps,
 	).Scan(&id)
 	return id, err
 }
 
-// Update calls fn_update_quotation_versioned. Draft only.
-// ifMatch nil skips the version guard (legacy callers / tests).
-// Returns new row_version. Maps P0010 -> ErrVersionMismatch, P0011 -> ErrNotFound.
+// Update saves a draft, guarded by ifMatch.
 func (r *Repo) Update(
-	ctx context.Context, id int64, req UpdateRequest, userID int64, ifMatch *int32,
+	ctx context.Context, id int64, req UpdateRequest, userID int64, ifMatch int32,
 ) (int32, error) {
 	itemsJSON, err := itemsToJSONB(req.Items)
 	if err != nil {
 		return 0, err
 	}
 
-	if ifMatch == nil {
-		var legacyID int64
-		err = r.db.QueryRow(ctx, r.store.Get("quotations.fn_update"),
-			id, req.ClientRefNo, req.VesselName, req.PaymentTerms, req.ValidityDays,
-			req.DiscountPct, req.ShippingAddress, req.ShippingDays, req.ShippingCost,
-			itemsJSON, userID, req.Notes, req.PPNEnabled,
-		).Scan(&legacyID)
-		if err != nil {
-			return 0, err
-		}
-		var rv int32
-		if err = r.db.QueryRow(ctx, r.store.Get("quotations.row_version"), id).Scan(&rv); err != nil {
-			return 0, err
-		}
-		return rv, nil
-	}
-
 	var newVersion int32
 	err = r.db.QueryRow(ctx, r.store.Get("quotations.fn_update_versioned"),
-		id, *ifMatch, req.ClientRefNo, req.VesselName, req.PaymentTerms, req.ValidityDays,
+		id, ifMatch, req.ClientRefNo, req.VesselName, req.PaymentTerms, req.ValidityDays,
 		req.DiscountPct, req.ShippingAddress, req.ShippingDays, req.ShippingCost,
-		itemsJSON, userID, req.Notes, req.PPNEnabled,
+		itemsJSON, userID, req.Notes, req.PPNEnabled, req.ShippingPPN, req.DiscountSteps,
 	).Scan(&newVersion)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) {
 			switch pgErr.Code {
-			case "P0010":
+			case dbpkg.SQLStateVersionMismatch:
 				return 0, ErrVersionMismatch
-			case "P0011":
+			case dbpkg.SQLStateNotFound:
 				return 0, ErrNotFound
 			}
 		}
@@ -272,25 +250,21 @@ func (r *Repo) Update(
 	return newVersion, nil
 }
 
-// ChangeStatus calls fn_change_quotation_status atomically. Finalizing
-// (sent/accepted) requires every product priced; that guard runs inside the
-// function under its row lock and surfaces as SQLSTATE P0100.
+// ChangeStatus calls fn_change_quotation_status.
 func (r *Repo) ChangeStatus(ctx context.Context, id int64, status Status, note *string, userID int64) error {
 	_, err := r.db.Exec(ctx, r.store.Get("quotations.fn_change_status"),
 		id, status, userID, note,
 	)
 	if err != nil {
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "P0100" {
+		if errors.As(err, &pgErr) && pgErr.Code == dbpkg.SQLStateUnpricedLine {
 			return ErrUnpricedProducts
 		}
 	}
 	return err
 }
 
-// UpdateContact updates contact snapshot.
-// On a draft the contact is part of the header: another user's header claim
-// refuses it with P0015, and the change is announced to open editors.
+// UpdateContact updates the contact snapshot.
 func (r *Repo) UpdateContact(ctx context.Context, id, contactID, userID int64) error {
 	var result string
 	err := r.db.QueryRow(ctx, r.store.Get("quotations.update_contact"), id, contactID, userID).Scan(&result)
@@ -309,10 +283,6 @@ func (r *Repo) UpdateContact(ctx context.Context, id, contactID, userID int64) e
 }
 
 // UpdateClient moves a draft to a client.
-// The client is part of the header, so the caller must hold its claim; the
-// contact is replaced with it and the change is announced to open editors.
-// Refusals are raises: P0011, P0013 past draft, P0015 for the claim, and
-// P0014 naming clientId or contactId.
 func (r *Repo) UpdateClient(ctx context.Context, id, clientID int64, contactID *int64, userID int64) error {
 	_, err := r.db.Exec(ctx, r.store.Get("quotations.update_client"), id, clientID, contactID, userID)
 	if err != nil {
@@ -322,8 +292,6 @@ func (r *Repo) UpdateClient(ctx context.Context, id, clientID int64, contactID *
 }
 
 // ListRevisions returns the version chain.
-// It covers every parent and child, ordered by version.
-// Empty slice when id is unknown.
 func (r *Repo) ListRevisions(ctx context.Context, id int64) ([]RevisionRow, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("quotations.list_revisions"), id)
 	if err != nil {
@@ -332,9 +300,7 @@ func (r *Repo) ListRevisions(ctx context.Context, id int64) ([]RevisionRow, erro
 	return pgx.CollectRows(rows, pgx.RowToStructByName[RevisionRow])
 }
 
-// Revise clones a sent quotation.
-// The copy is a new draft one version up; the original moves to revision in
-// the same transaction. Returns the new id.
+// Revise clones a sent quotation as draft.
 func (r *Repo) Revise(ctx context.Context, id int64, note *string, userID int64) (int64, error) {
 	var newID int64
 	if err := r.db.QueryRow(ctx, r.store.Get("quotations.fn_revise"), id, userID, note).Scan(&newID); err != nil {

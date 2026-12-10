@@ -21,10 +21,7 @@ type DeliveryNoteModalProps = {
   onClose: () => void
 }
 
-// Notes, then the Surat Jalan.
-//
-// Each product row shows its note as the PDF prints it. A changed note is
-// saved before the download; with no change the note just downloads.
+// Changed notes save before the download.
 export default function DeliveryNoteModal({
   poId,
   rowVersion,

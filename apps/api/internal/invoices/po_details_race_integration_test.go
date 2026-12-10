@@ -16,8 +16,7 @@ import (
 // raceWait bounds a blocked call.
 const raceWait = 300 * time.Millisecond
 
-// committedInvoice delivers a committed PO.
-// It returns the PO and invoice ids; the cleaner deletes them.
+// committedInvoice returns committed PO and invoice ids.
 func committedInvoice(t *testing.T, cleaner *testutil.Cleaner) (int64, int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -30,9 +29,7 @@ func committedInvoice(t *testing.T, cleaner *testutil.Cleaner) (int64, int64) {
 	return poID, invID
 }
 
-// Sending serialises with PO details.
-// The invoice never goes out with a PO number it does not show: whichever
-// of the two saves runs second waits for the first and sees its result.
+// Sending waits on PO details saves.
 func TestSend_SerialisesWithPoDetails(t *testing.T) {
 	ctx := context.Background()
 	pool := testutil.Pool(t)

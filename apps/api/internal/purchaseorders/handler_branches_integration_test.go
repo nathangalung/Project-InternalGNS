@@ -79,14 +79,13 @@ func TestHandler_IfMatchRefusals(t *testing.T) {
 			require.Equal(t, tc.want, res.StatusCode)
 			p := readProblem(t, res)
 			assert.Contains(t, p.Detail, tc.detail)
-			// A stale version is tagged for a reload; a malformed header is not.
+			// Only a stale version asks a reload.
 			assert.Equal(t, tc.code, p.Code)
 		})
 	}
 }
 
-// Out-of-range discount is 422.
-// The database raises it.
+// Out-of-range discount is a DB 422.
 func TestHandler_UpdateItems_DiscountOutOfRange(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -230,7 +229,6 @@ func TestHandler_DatabaseFaults(t *testing.T) {
 }
 
 // Later query failures are 500s.
-// The PO was read before the failure.
 func TestHandler_SecondQueryFaults(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -258,8 +256,6 @@ func TestHandler_SecondQueryFaults(t *testing.T) {
 }
 
 // Shipping fields keep the line.
-// Address, a positive cost or days each keep the shipping line, as on the
-// quotation; a line with no cost charges nothing.
 func TestHandler_UpdateItems_ShippingLineKept(t *testing.T) {
 	addr := "Kapal Uji, Dermaga 3, Tanjung Priok"
 	tests := []struct {

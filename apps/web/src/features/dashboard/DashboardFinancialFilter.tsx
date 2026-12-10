@@ -13,7 +13,7 @@ import { ui } from "@/lib/ui"
 
 export type DashboardFilterValues = {
   year: number
-  month: number | null // 0-based index (Jan=0); null = whole year
+  month: number | null // 0-based month, null is whole year
 }
 
 type DashboardFinancialFilterProps = {
@@ -25,10 +25,7 @@ type DashboardFinancialFilterProps = {
 
 const EARLIEST_YEAR = 2024
 const CURRENT_YEAR = yearInJakarta()
-// Year options, newest first.
-//
-// The earliest year is fixed at 2024; the latest extends with the current year
-// (2024..now).
+// Years from 2024 to now, newest first.
 export const YEAR_OPTIONS: number[] = (() => {
   const max = Math.max(CURRENT_YEAR, EARLIEST_YEAR)
   const years: number[] = []
@@ -56,9 +53,7 @@ const DEFAULTS: DashboardFilterValues = {
   month: null,
 }
 
-// Month chip, active or idle.
-//
-// Three columns and tight padding below 640px keep "September" whole at 320px.
+// Month chip, three columns below 640px.
 const monthChip = `rounded-md px-1 py-3 text-center sm:px-3.5 text-[13px] transition-colors duration-150 ${ui.focusRing}`
 const monthChipActive = "border-[1.5px] border-primary-700 bg-primary-700 font-semibold text-white"
 const monthChipIdle = "border border-[#E5E7EB] bg-[#F7F7F8] font-medium text-[#4A4455]"

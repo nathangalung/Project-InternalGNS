@@ -64,7 +64,6 @@ describe("purchase orders api", () => {
   })
 
   it.each<[string, () => Promise<unknown>, Parameters<typeof apiRequest>[0]]>([
-    ["get", () => api.get(3), { path: "/purchase-orders/3" }],
     ["items", () => api.listItems(3), { path: "/purchase-orders/3/items" }],
     ["history", () => api.listHistory(3), { path: "/purchase-orders/3/history" }],
     [

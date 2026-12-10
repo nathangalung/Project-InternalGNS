@@ -78,7 +78,7 @@ _IMPA_MENTION = re.compile(
 )
 _BARE_CODE = re.compile(r"\((\d{6})\)")
 _WIDE_GAP = re.compile(r"\s{2,}")
-# An uppercase catalogue line, then a sentence on one space
+# Uppercase catalogue line, then a sentence.
 _GLUED_PROSE = re.compile(r"^([^a-z]{12,}?) ([A-Z][a-z]+ [a-z].*)$")
 _NOTE_LINE = re.compile(
     r"^(min\.?\s*order|note\s*:|pre-?order|request\b|price per|qty\s*:"
@@ -527,7 +527,7 @@ class Issue:
 # Placeholders typed into an empty IMPA cell
 _BLANK_CELLS = frozenset({"0", "-"})
 
-# Survey 3b, 3e, 3f: (code, text must match, text pattern, reason)
+# Survey 3b, 3e, 3f checks.
 IMPA_CHECKS: list[tuple[str, bool, str, str]] = [
     ("650878", True, r"sounding", "survey 3f: verified online as a 30 m sounding tape"),
     (r"794[23]\d\d", False, r"nyyhy", "survey 3e: a halogen-free marine cable, not NYYHY"),
@@ -553,8 +553,7 @@ SECTION_RULES: list[tuple[str, frozenset[str], str]] = [
 ]
 
 
-# Machinery and power equipment never carries a packing and jointing code
-# (section 81), and a publication never a protective clothing one (31).
+# Machinery never takes section 81 codes.
 _MACHINE = re.compile(r"compressor|kompresor|trafo|transformer|generator|genset", re.IGNORECASE)
 
 
@@ -574,7 +573,7 @@ def impa_check(code: str, name: str, text: str) -> str | None:
     return None
 
 
-# A size, or a chain of them sharing the unit ("305x3x25,4mm").
+# A size, or sizes sharing a unit.
 _SIZE = re.compile(
     r"((?:\d+(?:[.,]\d+)?\s*[x*]\s*)*\d+(?:[.,]\d+)?)\s*"
     r"(mm|cm|mtrs?|meters?|m|ltrs?|liters?|litres?|l|kgs?|ml|inch|\"|tons?)\b",
@@ -806,8 +805,7 @@ def _variants(
             used = codes.get(ref, None if suspect else code)
             offered = [x for x in impa_codes_in_text(line.get("offer")) if x != used]
             if offered:
-                # A code the offer names but the product cannot take still
-                # tells sizes apart ("PTFE Impa 810385" and "810386").
+                # An unusable offered code still separates sizes.
                 extra = "IMPA " + "/".join(offered)
                 c = replace(c, description=f"{c.description}\n{extra}" if c.description else extra)
             f = features(c.text, c.echo, li.marks)

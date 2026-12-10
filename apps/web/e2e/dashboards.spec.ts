@@ -11,10 +11,7 @@ import {
   uniqueTag,
 } from "./support/finance"
 
-// Dashboards as each role.
-//
-// Totals move while parallel specs file invoices, so these tests assert which
-// figures, tabs and links a role gets, never the figures themselves.
+// Assert visibility, never figures, totals move.
 
 type Summary = {
   totalRevenue: string
@@ -85,7 +82,7 @@ test.describe("operational", () => {
     admin,
     client,
   }) => {
-    // At least one invoice exists, so a zero below is stripping, not absence.
+    // An invoice exists, so zero means stripped.
     await deliveredInvoice(admin, client)
     const full = (await (await call("/dashboard/summary", { token: admin })).json()) as Summary
     expect(full.totalInvoices).toBeGreaterThan(0)
@@ -131,7 +128,7 @@ test.describe("finance", () => {
 
   test("overview cards only link to pages finance can open (DASH-5)", async ({ page }) => {
     await openOverview(page)
-    // The finance head reads quotations and POs too, so every card links.
+    // Finance head reads quotations and POs.
     for (const label of [...FINANCIAL_CARDS, ...COMMON_CARDS]) await expectLinked(page, label, true)
     await page.getByRole("button").filter({ hasText: "Total Invoice Dibayar" }).click()
     await expect(page).toHaveURL(/\/invoices$/)
@@ -139,7 +136,7 @@ test.describe("finance", () => {
   })
 
   test("finance downloads the dashboard workbook", async ({ page }) => {
-    // Headless Chromium has no save dialog; take the anchor fallback.
+    // Headless Chromium has no save dialog.
     await page.addInitScript(() => {
       Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
     })

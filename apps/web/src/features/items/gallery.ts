@@ -1,7 +1,4 @@
-// Product photo slider math.
-//
-// The slider is a CSS scroll-snap strip of full-width slides; these turn its
-// scroll position into a slide and back, and pick which photos to load.
+// Scroll-snap slider position math.
 
 // A slide index within the strip.
 export function clampSlide(index: number, count: number): number {
@@ -15,10 +12,7 @@ export function slideFromScroll(scrollLeft: number, width: number, count: number
   return clampSlide(Math.round(scrollLeft / width), count)
 }
 
-// Slides worth loading.
-//
-// The current one and its neighbours, wrapping, so a swipe either way shows
-// a photo at once without fetching the whole gallery.
+// Current slide and neighbours, wrapping.
 export function nearSlides(current: number, count: number): Set<number> {
   const out = new Set<number>()
   if (count <= 0) return out

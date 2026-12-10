@@ -358,7 +358,7 @@ def test_totals_follow_fn_recompute_quotation_totals() -> None:
     assert t.total_produk == D("3650.00")
     assert t.total == D("4150.00")
     assert t.total_discount == D("182.50")
-    # Per line: 2992.50, 475.00, 500.00 -> DPP 2743.13 + 435.42 + 458.33
+    # DPP is rounded per line.
     assert t.dpp == D("3636.88")
     assert t.ppn == D("329.18") + D("52.25") + D("55.00")
     assert t.grand == t.total - t.total_discount + t.ppn
@@ -477,3 +477,21 @@ def test_output_is_deterministic() -> None:
 
     assert render(make()) == render(make())
     assert report(make()) == report(make())
+
+
+def test_the_seed_writes_a_vendor_phone_column() -> None:
+    model = build(
+        inputs(
+            [
+                staged(
+                    "a.xlsx#S", "Q-1/GNS/I/2026", "2026-10-03", [line(1, 100, 50, vendor="Toko A")]
+                )
+            ]
+        )
+    )
+    (vendor,) = model.vendors
+    vendor.phones["0812 3456 7890"] += 1
+    block = render(model).split("INSERT INTO vendors ")[1].split(";")[0]
+    assert block.startswith("(id, name, location, phone, created_at,")
+    assert "'0812 3456 7890'" in block
+    assert "contact_info" not in block

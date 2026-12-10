@@ -29,7 +29,7 @@ const navItems = [
     page: "purchase-orders",
     to: "/purchase-orders",
   },
-  { label: "Invoices", icon: "file", page: "invoices", to: "/invoices" },
+  { label: "Invoice", icon: "file", page: "invoices", to: "/invoices" },
   { label: "Kas Lain", icon: "wallet", page: "cash-entries", to: "/cash-entries" },
   { label: "Katalog Produk", icon: "package", page: "products", to: "/products" },
   { label: "Daftar Vendor", icon: "truck", page: "vendors", to: "/vendors" },
@@ -138,11 +138,7 @@ export default function Sidebar() {
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const wasOpen = useRef(false)
 
-  // Drawer focus and Escape.
-  //
-  // Opening moves focus to the close button and Escape closes. Closing
-  // returns focus to the menu button, unless it already moved on, such as
-  // into the password dialog.
+  // Escape closes, focus returns unless moved.
   useEffect(() => {
     if (drawerOpen) {
       wasOpen.current = true
@@ -211,9 +207,7 @@ export default function Sidebar() {
         />
       )}
 
-      {/* Closed below lg: hidden, so its controls leave the tab order.
-          Visibility only transitions on close; on open it turns visible at
-          once, so the close button can take focus. */}
+      {/* Hidden when closed, out of tab order */}
       <aside
         ref={asideRef}
         id={drawerId}
@@ -250,7 +244,7 @@ export default function Sidebar() {
               <Link
                 key={item.label}
                 to={item.to}
-                // Root must match exactly so aria-current tracks the highlight.
+                // Exact root match keeps aria-current right.
                 activeOptions={{ exact: item.to === "/" }}
                 className={`flex w-full items-center gap-2 whitespace-nowrap rounded-md py-2 pl-3 text-left text-sm font-medium no-underline transition-colors ${ui.focusRingDark} ${
                   active
@@ -268,7 +262,7 @@ export default function Sidebar() {
 
         <div className="group mx-3 mb-3 mt-auto flex items-center gap-2.5 rounded-md border border-primary-600/25 bg-dark-900/85 px-3 py-2.5 transition-colors hover:border-primary-600/45 hover:bg-dark-900">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="truncate text-caption font-semibold leading-tight text-white">
+            <div className="text-caption [overflow-wrap:anywhere] font-semibold leading-tight text-white">
               {me?.name ?? ""}
             </div>
             <div className="text-[10px] font-semibold uppercase leading-tight tracking-wide text-dark-400">
@@ -318,7 +312,7 @@ export default function Sidebar() {
         </div>
       </aside>
 
-      {/* Outside the aside, whose transform would trap the fixed overlay */}
+      {/* Outside aside, its transform traps fixed overlays */}
       {changingPassword && <ChangeOwnPasswordModal onClose={() => setChangingPassword(false)} />}
     </>
   )

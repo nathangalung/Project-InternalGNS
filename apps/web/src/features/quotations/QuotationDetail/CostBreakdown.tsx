@@ -1,19 +1,22 @@
 import { formatRupiah as formatRp } from "@/lib/format"
+import type { DiscountLine } from "../discount"
 import { qe } from "../wizard-styles"
-import { discountLabel } from "./helpers"
 
 interface CostBreakdownProps {
   hasProducts: boolean
   // Every line, shipping included, before the discount.
   total: number
-  // Unknown on an invoice older than its gross snapshot.
-  discountPct?: number
-  nominalDiskon: number
+  // One row per discount step
+  discounts: DiscountLine[]
   subTotal: number
   dppNilaiLain: number
   ppn12: number
-  // False when the document is sold without PPN
+  // False when sold without PPN.
   withPPN?: boolean
+  // False bills shipping without PPN.
+  shippingPpn?: boolean
+  // The shipping charge.
+  shipping?: number
   totalProfit: number
   showProfit?: boolean
   grandTotal: number
@@ -22,19 +25,17 @@ interface CostBreakdownProps {
 const row = "flex justify-between text-xs text-[#4B5563]"
 const rowValue = "font-semibold text-[#111827]"
 
-// Cost summary, totals, grand total.
-//
-// The rows the quotation and invoice PDFs print: Total, Diskon Produk,
-// Sub Total, the PPN pair, Grand Total. Shipping is in Total.
+// Rows as the PDFs print them.
 export default function CostBreakdown({
   hasProducts,
   total,
-  discountPct = 0,
-  nominalDiskon,
+  discounts,
   subTotal,
   dppNilaiLain,
   ppn12,
   withPPN = true,
+  shippingPpn = true,
+  shipping = 0,
   totalProfit,
   showProfit = true,
   grandTotal,
@@ -50,12 +51,13 @@ export default function CostBreakdown({
               <span className={rowValue}>{formatRp(total)}</span>
             </div>
           )}
-          {hasProducts && nominalDiskon > 0 && (
-            <div className={row}>
-              <span>{discountLabel(discountPct)}</span>
-              <span className="font-semibold text-[#10B981]">- {formatRp(nominalDiskon)}</span>
-            </div>
-          )}
+          {hasProducts &&
+            discounts.map((d, i) => (
+              <div key={`${i}-${d.label}`} className={row}>
+                <span>{d.label}</span>
+                <span className="font-semibold text-[#10B981]">- {formatRp(d.amount)}</span>
+              </div>
+            ))}
           {hasProducts && (
             <div className={row}>
               <span>Sub Total</span>
@@ -72,6 +74,12 @@ export default function CostBreakdown({
                 <span>PPN 12%</span>
                 <span className={rowValue}>{formatRp(ppn12)}</span>
               </div>
+              {!shippingPpn && shipping > 0 && (
+                <div className={row}>
+                  <span>Ongkir tanpa PPN</span>
+                  <span>{formatRp(shipping)}</span>
+                </div>
+              )}
             </>
           ) : (
             <div className={row}>
@@ -84,8 +92,8 @@ export default function CostBreakdown({
         <div className="mb-4 h-px bg-[#E5E7EB]" />
 
         {hasProducts && showProfit && (
-          <div className="mb-5 flex justify-between text-[11px] font-bold uppercase text-[#6B7280]">
-            <span>Total Estimasi Profit</span>
+          <div className="mb-5 flex justify-between text-[11px] font-bold text-[#6B7280]">
+            <span className="uppercase">Total Estimasi Profit</span>
             <span className="text-xs text-primary-700">{formatRp(totalProfit)}</span>
           </div>
         )}

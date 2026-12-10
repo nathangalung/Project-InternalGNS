@@ -63,8 +63,7 @@ func TestService_Login_UserNotFound(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrInvalidCredentials)
 }
 
-// Unknown email mimics wrong password.
-// The two must be indistinguishable.
+// Unknown email mimics a wrong password.
 func TestService_Login_UnknownEmailMatchesWrongPassword(t *testing.T) {
 	svc, u := mkUserAndSvc(t)
 

@@ -19,8 +19,7 @@ import (
 
 func asRole(role string) map[string]string { return map[string]string{roleHeader: role} }
 
-// decodeMap decodes by key.
-// A struct decode cannot tell an absent key from an empty one.
+// decodeMap tells absent keys from empty.
 func decodeMap[T any](t *testing.T, srv *httptest.Server, path, role string) T {
 	t.Helper()
 	res := doJSONWithHeaders(t, srv, http.MethodGet, path, nil, asRole(role))
@@ -32,15 +31,13 @@ func decodeMap[T any](t *testing.T, srv *httptest.Server, path, role string) T {
 }
 
 // PO figures per role.
-// Operational input sees harga beli, finance input harga jual, and only a
-// role with both sees profit.
 func TestHandler_POByRole(t *testing.T) {
 	_, tx, srv := txServer(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
 	path := fmt.Sprintf("/purchase-orders/%d", poID)
 
 	selling := []string{"discountPct", "poSubtotal", "poTotalProduk", "poDppNilaiLain", "poPpnAmount", "poGrandTotal", "poTotalDiscount"}
-	// A PENDING PO offers only Dibatalkan, which a head alone may take.
+	// PENDING offers only Dibatalkan, heads only.
 	tests := []struct {
 		role                  string
 		selling, cost, profit bool
@@ -104,16 +101,17 @@ func TestHandler_POInputRefusals(t *testing.T) {
 }
 
 // Input edits keep the sale.
-// Its harga beli is stored; the qty, harga jual, discount and shipping stay
-// as the client ordered, and it cannot add or drop a line.
 func TestHandler_POInputKeepsPrices(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
-	// A stored shipping charge the input role cannot change.
+	// Shipping the input role cannot change.
 	_, err := tx.Exec(ctx, `INSERT INTO purchase_order_items
 		(po_id, line_number, item_type, item_name, qty, selling_price, discount_pct, is_available,
 		 ship_destination, shipping_days, created_by, updated_by)
 		VALUES ($1, 99, 'shipping', 'Pengiriman', 1, 75000, 0, TRUE, 'Gudang Lama', 3, 1, 1)`, poID)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE purchase_orders SET payment_terms = '14 days', client_ref_no = 'RFQ-1'
+		WHERE id = $1`, poID)
 	require.NoError(t, err)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	before, err := repo.GetByID(ctx, poID)
@@ -133,6 +131,8 @@ func TestHandler_POInputKeepsPrices(t *testing.T) {
 		h := map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion)), roleHeader: roles.OperationalInput}
 		return doJSONWithHeaders(t, srv, http.MethodPut, path, purchaseorders.UpdateItemsRequest{
 			DiscountPct: "50", ShippingCost: strPtr("1"), ShippingAddress: strPtr("Jl. Pelabuhan Raya No. 12"), Items: lines,
+			ShippingPPN: boolPtr(false), PPNEnabled: boolPtr(false),
+			PaymentTerms: strPtr("Net 90"), ClientRefNo: strPtr("PO-INPUT"),
 		}, h)
 	}
 	mine := purchaseorders.UpdateItemsLine{
@@ -162,6 +162,10 @@ func TestHandler_POInputKeepsPrices(t *testing.T) {
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 	assert.Equal(t, before.DiscountPct, po.DiscountPct)
+	assert.True(t, po.ShippingPPN, "the shipping PPN is a head.s")
+	assert.True(t, po.PPNEnabled, "the PPN is a head's")
+	assert.Equal(t, before.PaymentTerms, po.PaymentTerms)
+	assert.Equal(t, before.ClientRefNo, po.ClientRefNo)
 
 	extra := mine
 	extra.ID = nil

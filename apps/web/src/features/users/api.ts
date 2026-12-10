@@ -35,9 +35,7 @@ export async function create(input: CreateUserInput): Promise<UserRow> {
   })
 }
 
-// Profile plus optional password.
-//
-// The password goes to its own PATCH after the PUT.
+// PUT profile, then PATCH password.
 export type UpdateUserInput = UserProfileInput & { password?: string }
 
 // Profile saved, password PATCH failed.

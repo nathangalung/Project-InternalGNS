@@ -26,10 +26,7 @@ func setLinkURL(t *testing.T, ctx context.Context, tx pgx.Tx, link int64, url st
 	require.NoError(t, err)
 }
 
-// Lines set Link Produk.
-// The product dialog takes the link with the vendor and prices, so every
-// line write carries it to the vendor link the line uses or creates.
-// Absent keeps the stored link and blank clears it.
+// Every line write sets Link Produk.
 func TestRepo_LineProductURL(t *testing.T) {
 	const stored = "https://toko.example/lama"
 	const typed = "https://toko.example/baru"
@@ -77,7 +74,7 @@ func TestRepo_LineProductURL(t *testing.T) {
 		}
 	}
 
-	// A vendor picked without a link gets one carrying the link.
+	// A new vendor link carries the link.
 	t.Run("new vendor link", func(t *testing.T) {
 		ctx, repo, tx := newRepo(t)
 		vendor := newVendor(t, ctx, tx, true)
@@ -92,7 +89,7 @@ func TestRepo_LineProductURL(t *testing.T) {
 		assert.Equal(t, typed, *d.Items[0].ProductURL)
 	})
 
-	// Tidak Ditawarkan names no vendor, so it writes no link.
+	// Tidak Ditawarkan writes no link.
 	t.Run("no offer line", func(t *testing.T) {
 		ctx, repo, tx := newRepo(t)
 		setLinkURL(t, ctx, tx, seedVendorProd, stored)

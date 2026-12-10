@@ -58,6 +58,7 @@ describe("headerInput", () => {
   } as QuotationDetail
   const fields = {
     discountPct: 2.5,
+    discountSteps: null,
     shippingAddress: "Pelabuhan Tanjung Priok",
     shippingTime: "3",
     shippingCost: "150000",
@@ -65,6 +66,7 @@ describe("headerInput", () => {
     berlakuSampai: "14",
     clientRefNo: " V-26-2405-002-E ",
     ppnEnabled: true,
+    shippingPpn: true,
   }
 
   // The typed reference replaces the stored one.
@@ -80,6 +82,7 @@ describe("headerInput", () => {
       shippingDays: 3,
       shippingCost: "150000",
       ppnEnabled: true,
+      shippingPpn: true,
     })
   })
 
@@ -88,6 +91,10 @@ describe("headerInput", () => {
     expect(
       headerInput(bare, {
         discountPct: 0,
+        discountSteps: [
+          { kind: "pct", value: 2.5 },
+          { kind: "nominal", value: 150000.5 },
+        ],
         shippingAddress: "",
         shippingTime: "",
         shippingCost: "",
@@ -95,6 +102,7 @@ describe("headerInput", () => {
         berlakuSampai: " ",
         clientRefNo: " ",
         ppnEnabled: false,
+        shippingPpn: false,
       }),
     ).toEqual({
       clientRefNo: undefined,
@@ -103,14 +111,19 @@ describe("headerInput", () => {
       paymentTerms: undefined,
       validityDays: undefined,
       discountPct: "0",
+      discountSteps: [
+        { kind: "pct", value: "2.5" },
+        { kind: "nominal", value: "150000.5" },
+      ],
       shippingAddress: undefined,
       shippingDays: undefined,
       shippingCost: undefined,
       ppnEnabled: false,
+      shippingPpn: false,
     })
   })
 
-  // The server refuses it, so it is never stored as blank.
+  // Server refuses it, never stored blank.
   it.each([
     ["0", 0],
     ["-3", -3],

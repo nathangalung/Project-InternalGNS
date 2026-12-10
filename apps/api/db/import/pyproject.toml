@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "openpyxl",
-    "rapidfuzz>=3.14.6",
+    "rapidfuzz>=3.14.7",
 ]
 
 [tool.uv]
@@ -12,13 +12,12 @@ required-version = ">=0.12.19"
 
 [dependency-groups]
 dev = [
-    "pytest>=9.1.1",
-    "ruff>=0.16.10",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
 ]
 
 [tool.pytest.ini_options]
-# tests_local/ holds the checks against the real source files; it is
-# gitignored and runs only with GNS_DATA_DIR (conftest.py).
+# tests_local needs GNS_DATA_DIR, gitignored.
 testpaths = ["tests", "tests_local"]
 pythonpath = [".", "tests"]
 
@@ -37,8 +36,8 @@ known-first-party = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Workbook cells carry naive datetimes, and real file names run long.
+# Naive workbook datetimes, long real file names.
 "tests/*" = ["DTZ001", "E501"]
 "tests_local/*" = ["DTZ001", "E501"]
-# Source file paths are kept whole so they can be searched
+# Source paths stay whole for searching.
 "local/docs_manifest.py" = ["E501"]

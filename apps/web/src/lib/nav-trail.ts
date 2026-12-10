@@ -1,27 +1,18 @@
 import { type Section, sectionFromPathname } from "@/lib/rbac"
 
-// Navigation trail.
-//
-// A link into a detail or edit page carries the pages the reader came
-// through in router history state, so the page shows them as a breadcrumb
-// and Kembali goes back along them instead of to a list. History state
-// lives on the browser history entry: it survives a reload of that entry,
-// and a new tab, a bookmark or the menu start with no trail.
+// Trail lives in router history state.
 
 // One page on the trail.
 export type Crumb = {
-  // Path plus search, so filters in the URL come back
+  // Includes search, so URL filters return
   href: string
   path: string
   label: string
-  // History index of the entry the link left
+  // History index the link left from
   index?: number
 }
 
-// The trail a link carries.
-//
-// Module augmentation needs an interface; TanStack types history state this
-// way.
+// Augmentation needs an interface here.
 declare module "@tanstack/react-router" {
   interface HistoryState {
     trail?: Crumb[]
@@ -31,9 +22,7 @@ declare module "@tanstack/react-router" {
 // Crumbs kept before the page.
 export const TRAIL_CAP = 5
 
-// The shell's scrolling <main>.
-//
-// The router keeps its scroll per history entry under this id.
+// Router keeps scroll per entry here.
 export const MAIN_SCROLL_ID = "main"
 export const MAIN_SCROLL_SELECTOR = `[data-scroll-restoration-id="${MAIN_SCROLL_ID}"]`
 
@@ -52,9 +41,7 @@ const SECTION_LABEL: Record<Section, string> = {
   users: "Manajemen Pengguna",
 }
 
-// Name of a page without its own.
-//
-// Lists and dashboards name no record, so their section names them.
+// Lists are named by their section.
 export function pageLabel(pathname: string): string {
   return SECTION_LABEL[sectionFromPathname(pathname)]
 }
@@ -64,7 +51,7 @@ export function pageCrumb(path: string, label: string): Crumb {
   return { href: path, path, label }
 }
 
-// The list a detail page falls back to.
+// Fallback list for a detail page.
 export function listCrumb(path: string): Crumb {
   return pageCrumb(path, pageLabel(path))
 }
@@ -76,10 +63,7 @@ function hrefOnPath(href: string, path: string): boolean {
   return rest === "" || rest.startsWith("?") || rest.startsWith("#")
 }
 
-// One stored crumb, or null.
-//
-// History state can hold anything an older build or another script left,
-// so only a well formed crumb on this origin is kept.
+// Keeps only well formed same-origin crumbs.
 function toCrumb(raw: unknown): Crumb | null {
   if (typeof raw !== "object" || raw === null) return null
   const { href, path, label, index } = raw as Record<string, unknown>
@@ -91,10 +75,7 @@ function toCrumb(raw: unknown): Crumb | null {
   return Number.isInteger(index) ? { href, path, label, index: index as number } : null
 }
 
-// The trail behind the current page.
-//
-// A link back to a page already on the trail cuts the trail there, so going
-// back and forth adds nothing, and only the newest TRAIL_CAP crumbs stay.
+// Cut at repeats, keep newest TRAIL_CAP.
 export function readTrail(state: unknown, currentPath: string): Crumb[] {
   const raw = (state as { trail?: unknown } | null | undefined)?.trail
   if (!Array.isArray(raw)) return []
@@ -103,20 +84,13 @@ export function readTrail(state: unknown, currentPath: string): Crumb[] {
   return (self === -1 ? trail : trail.slice(0, self)).slice(-TRAIL_CAP)
 }
 
-// The trail a link leaves with.
-//
-// The page being left goes last, replacing a crumb for the same page.
+// Current page goes last, replacing duplicates.
 export function pushTrail(trail: Crumb[], here: Crumb): Crumb[] {
   const before = trail[trail.length - 1]?.path === here.path ? trail.slice(0, -1) : trail
   return [...before, here].slice(-TRAIL_CAP)
 }
 
-// History steps back to a crumb, or null.
-//
-// A real history back keeps the page as it was left. It is only safe when
-// every crumb from the target on was left one entry after the other, the
-// last right before the current entry; otherwise the entries in between are
-// pages the trail does not show.
+// Safe only for consecutive history entries.
 export function historyDelta(
   trail: Crumb[],
   at: number,

@@ -35,9 +35,6 @@ func corsRouter(t *testing.T, origins []string) http.Handler {
 }
 
 // Credentials go to listed origins only.
-// The refresh cookie rides on credentialed requests, so a preflight from any
-// other origin, or from anywhere when the list is a wildcard, must get no
-// Access-Control-Allow-Origin and no Access-Control-Allow-Credentials.
 func TestRouter_CORSCredentials(t *testing.T) {
 	const listed = "https://internal.globalsakti.com"
 	cases := []struct {
@@ -84,8 +81,6 @@ func TestRouter_CORSCredentials(t *testing.T) {
 }
 
 // The SPA reads Retry-After.
-// It is not a safelisted response header, and the SPA waits it out on a
-// refused refresh instead of signing the reader out.
 func TestRouter_CORSExposesRetryAfter(t *testing.T) {
 	const listed = "https://internal.globalsakti.com"
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
@@ -98,9 +93,6 @@ func TestRouter_CORSExposesRetryAfter(t *testing.T) {
 }
 
 // Only development drops Secure.
-// The router derives the cookie rule from ENV: a development API reached
-// over plain-http loopback (make dev) issues a cookie without Secure, and
-// every other environment marks it Secure even on loopback.
 func TestRouter_RefreshCookieSecurePerEnv(t *testing.T) {
 	pool := testutil.Pool(t)
 	store := testutil.Store(t)

@@ -9,10 +9,7 @@ import type {
   ItemRow,
 } from "@/types/api"
 
-// Unit-filtered search scan size.
-//
-// search-advanced takes no unit filter, so with one set the Katalog reads the
-// top hits at the server's limit clamp and filters and pages them here.
+// No server unit filter, so scan here.
 export const KATALOG_UNIT_SCAN_LIMIT = 200
 
 // Fields the katalog table shows.
@@ -87,11 +84,7 @@ export function katalogSearchView(
 
 export type KatalogSource = "list" | "search" | "pending"
 
-// Which layer supplies rows.
-//
-// The live input decides whether the rows should come from the list or the
-// search, the debounced term decides which one is queried. While they
-// disagree the other source's rows are wrong, so the table waits instead.
+// Wait while input and query disagree.
 export function katalogSource(live: string, debounced: string): KatalogSource {
   const wantsSearch = live.trim().length > 0
   const searching = debounced.length > 0
@@ -121,8 +114,7 @@ export function vendorInitials(name: string): string {
   return out || "?"
 }
 
-// Item fields the server names.
-// A taken IMPA code comes back as 422 on fields.impaCode.
+// Taken IMPA code is 422 on impaCode.
 export const ITEM_FIELDS = ["name", "impaCode"] as const
 export type ItemField = (typeof ITEM_FIELDS)[number]
 
@@ -136,11 +128,7 @@ export function apiFieldError(err: unknown, key: string): string | undefined {
 // Taken IMPA code problem.
 export const IMPA_TAKEN_CODE = "impa_taken"
 
-// The active holder of a taken code.
-//
-// Create and update answer a taken IMPA code with a 422 tagged impa_taken
-// that names the product holding it. Null for any other failure, or when the
-// server could not read the holder.
+// Holder of a taken code, else null.
 export function impaTakenHolder(err: unknown): ItemImpaHolder | null {
   if (!(err instanceof ApiError) || err.status !== 422) return null
   const body: Partial<ItemImpaTakenProblem> | null = err.body
@@ -150,10 +138,7 @@ export function impaTakenHolder(err: unknown): ItemImpaHolder | null {
 
 export type AddVendorError = { field?: string; form?: string }
 
-// Add-vendor failure placement.
-//
-// An inactive vendor comes back as 422 on fields.vendorId, an unknown one as
-// 404; both belong under the vendor picker. Anything else is a form error.
+// Vendor errors go under the picker.
 export function addVendorError(err: unknown): AddVendorError {
   const field = apiFieldError(err, "vendorId")
   if (field) return { field }
@@ -163,10 +148,7 @@ export function addVendorError(err: unknown): AddVendorError {
   return { form: errorMessage(err, "Gagal menambah vendor.") }
 }
 
-// Store link save failure placement.
-//
-// A refused address belongs under the link input. A vendor deactivated or
-// removed since the line was saved, and anything else, is a form error.
+// Bad address goes under the link input.
 export function storeLinkError(err: unknown): AddVendorError {
   const field = apiFieldError(err, "productUrl")
   if (field) return { field }
@@ -177,10 +159,7 @@ export function storeLinkError(err: unknown): AddVendorError {
   return { form: msg || "Gagal menyimpan link produk." }
 }
 
-// Store link to send, if changed.
-//
-// The typed link trimmed, null to clear a stored one, or undefined when
-// there is nothing to save.
+// Trimmed link, null clears, undefined skips.
 export function storeLinkBody(
   typed: string,
   stored: string | undefined,

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -70,6 +71,16 @@ func getRowVersion(t *testing.T, srv *httptest.Server, id int64) int32 {
 	var d quotations.QuotationDetail
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&d))
 	return d.RowVersion
+}
+
+// seen sends the version the user saw.
+func seen(t *testing.T, srv *httptest.Server, id int64, extra ...map[string]string) map[string]string {
+	t.Helper()
+	h := map[string]string{"If-Match": strconv.FormatInt(int64(getRowVersion(t, srv, id)), 10)}
+	for _, e := range extra {
+		maps.Copy(h, e)
+	}
+	return h
 }
 
 func decodeBody(t *testing.T, res *http.Response, v any) {
@@ -240,7 +251,7 @@ func TestHandler_Update_VersionMismatch(t *testing.T) {
 	var e httperr.Error
 	decodeBody(t, res, &e)
 	assert.Equal(t, http.StatusConflict, res.StatusCode)
-	// The editor reloads on the code; a reader sees Indonesian, never row_version.
+	// Code for the editor, Indonesian for readers.
 	assert.Equal(t, httperr.VersionConflictCode, e.Code)
 	assert.Equal(t, httperr.VersionConflict().Detail, e.Detail)
 }
@@ -281,7 +292,7 @@ func TestHandler_Update_DBRejects(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 	send := quotations.ChangeStatusRequest{Status: "sent"}
-	sres := doJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", send)
+	sres := doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", send, seen(t, srv, id))
 	sres.Body.Close()
 	rv := getRowVersion(t, srv, id)
 
@@ -302,15 +313,12 @@ func TestHandler_ChangeStatus(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 
-	res := doJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "sent"})
+	res := doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "sent"}, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNoContent, res.StatusCode)
 }
 
 // Filtered list exports as XLSX.
-// One row per quotation, its money columns the stored breakdown the PDF
-// prints, in its order, and a PPN column telling a quotation without PPN
-// from one whose tax is zero.
 func TestHandler_Export_XLSX(t *testing.T) {
 	srv, _ := resetServer(t)
 	withPPN := mustCreate(t, srv)
@@ -320,6 +328,13 @@ func TestHandler_Export_XLSX(t *testing.T) {
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	var created quotations.CreatedResponse
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&created))
+	res.Body.Close()
+	req = sampleCreate()
+	req.ShippingPPN = boolPtr(false)
+	res = doJSON(t, srv, http.MethodPost, "/quotations/", req)
+	require.Equal(t, http.StatusCreated, res.StatusCode)
+	var untaxed quotations.CreatedResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&untaxed))
 	res.Body.Close()
 
 	res = doJSON(t, srv, http.MethodGet, "/quotations/export.xlsx", nil)
@@ -333,7 +348,7 @@ func TestHandler_Export_XLSX(t *testing.T) {
 	require.NoError(t, err)
 	rows, err := f.GetRows("Quotation", excelize.Options{RawCellValue: true})
 	require.NoError(t, err)
-	require.Len(t, rows, 3, "header + one row per quotation")
+	require.Len(t, rows, 4, "header + one row per quotation")
 	assert.Equal(t, []string{
 		"No. Quotation", "Tanggal", "Klien", "Status", "Total Produk", "Diskon",
 		"Pengiriman", "Sub Total", "PPN", "Nilai PPN", "Grand Total",
@@ -350,6 +365,7 @@ func TestHandler_Export_XLSX(t *testing.T) {
 	}{
 		{"with PPN", withPPN, "12%"},
 		{"without PPN", created.ID, "Tanpa PPN"},
+		{"untaxed shipping", untaxed.ID, "12% (Ongkir Tanpa PPN)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -388,7 +404,6 @@ func money(t *testing.T, s string) float64 {
 }
 
 // Unpriced product lines block sending.
-// A product line with no selling price cannot be finalized.
 func TestHandler_ChangeStatus_RejectsUnpricedOnSend(t *testing.T) {
 	srv, _ := resetServer(t)
 	req := sampleCreate()
@@ -406,9 +421,9 @@ func TestHandler_ChangeStatus_RejectsUnpricedOnSend(t *testing.T) {
 	cres.Body.Close()
 	id := got["id"]
 
-	sres := doJSON(t, srv, http.MethodPatch,
+	sres := doJSONWithHeaders(t, srv, http.MethodPatch,
 		"/quotations/"+strconv.FormatInt(id, 10)+"/status",
-		quotations.ChangeStatusRequest{Status: "sent"})
+		quotations.ChangeStatusRequest{Status: "sent"}, seen(t, srv, id))
 	defer sres.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, sres.StatusCode)
 }
@@ -425,6 +440,7 @@ func TestHandler_ChangeStatus_BadJSON(t *testing.T) {
 	id := mustCreate(t, srv)
 	req, _ := http.NewRequest(http.MethodPatch, srv.URL+"/quotations/"+strconv.FormatInt(id, 10)+"/status", strings.NewReader("?"))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("If-Match", "1")
 	res, err := srv.Client().Do(req)
 	require.NoError(t, err)
 	defer res.Body.Close()
@@ -434,7 +450,7 @@ func TestHandler_ChangeStatus_BadJSON(t *testing.T) {
 func TestHandler_ChangeStatus_EmptyStatus(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
-	res := doJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{})
+	res := doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{}, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -442,7 +458,7 @@ func TestHandler_ChangeStatus_EmptyStatus(t *testing.T) {
 func TestHandler_ChangeStatus_InvalidTransition(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
-	res := doJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"})
+	res := doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"}, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -450,7 +466,7 @@ func TestHandler_ChangeStatus_InvalidTransition(t *testing.T) {
 func TestHandler_Send(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
-	res := doJSON(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil)
+	res := doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNoContent, res.StatusCode)
 }
@@ -465,10 +481,10 @@ func TestHandler_Send_BadID(t *testing.T) {
 func TestHandler_Send_FailsWhenAlreadyAccepted(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
-	doJSON(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil).Body.Close()
-	doJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"}).Body.Close()
+	doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id)).Body.Close()
+	doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"}, seen(t, srv, id)).Body.Close()
 
-	res := doJSON(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil)
+	res := doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -483,12 +499,7 @@ func mustCreate(t *testing.T, srv *httptest.Server) int64 {
 	return got["id"]
 }
 
-// Locked QIR parent is 409.
-// Migration 00046 retyped the quotation_item_requests parent lock from
-// check_violation to P0013 and its not-found raise from P0001 to P0011. That
-// moved /quotations/{id}/requests from a generic 422 to 409-with-reason and
-// 404 on every write verb. The new contract is the intended one; pin it here
-// so it cannot drift back silently.
+// Locked QIR parent is 409 since 00046.
 func TestHandler_QIR_LockedParentConflicts(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
@@ -500,9 +511,9 @@ func TestHandler_QIR_LockedParentConflicts(t *testing.T) {
 	var created quotations.ItemRequestRow
 	decodeBody(t, cres, &created)
 
-	sres := doJSON(t, srv, http.MethodPatch,
+	sres := doJSONWithHeaders(t, srv, http.MethodPatch,
 		"/quotations/"+strconv.FormatInt(id, 10)+"/status",
-		quotations.ChangeStatusRequest{Status: "sent"})
+		quotations.ChangeStatusRequest{Status: "sent"}, seen(t, srv, id))
 	sres.Body.Close()
 	require.Equal(t, http.StatusNoContent, sres.StatusCode)
 
@@ -533,8 +544,6 @@ func TestHandler_QIR_LockedParentConflicts(t *testing.T) {
 }
 
 // Missing QIR parent is 404.
-// fn_quotation_lock_draft raises P0011 for a missing parent, which must
-// surface as 404 rather than the pre-00046 422.
 func TestHandler_QIR_UnknownParentNotFound(t *testing.T) {
 	srv, _ := resetServer(t)
 

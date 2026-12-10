@@ -8,11 +8,7 @@ import (
 	"text/template"
 )
 
-// Shipped templates execute cleanly.
-// Parse + execute real shipped templates with representative data to catch
-// template-variable drift (typos, removed/renamed struct fields, missing keys
-// after refactors). Doesn't need tectonic/xelatex: pure text/template.
-// missingkey=error makes any unmapped variable a hard failure.
+// Shipped templates execute with missingkey=error.
 
 const repoTemplatesRoot = "../../templates/documents"
 
@@ -44,9 +40,10 @@ func TestRealTemplate_Invoice(t *testing.T) {
 		InvoiceNo, PONo, PODate, CompanyName, CompanyNPWP, CompanyAddress, VesselName string
 		InvoiceDate, DueDate                                                          string
 		Items                                                                         []item
-		Total, Diskon, DiscountPct                                                    string
+		Total                                                                         string
+		Discounts                                                                     []DiscountRow
 		Subtotal, DPPNilaiLain, PPN, GrandTotal                                       string
-		WithPPN, HasDiscount                                                          bool
+		WithPPN                                                                       bool
 		PaymentTerms, BankName, BankAccountNo, BankAccountName                        string
 		DateLine, SignerName                                                          string
 		UseA4                                                                         bool
@@ -64,8 +61,6 @@ func TestRealTemplate_Invoice(t *testing.T) {
 		DueDate:           "31 January 2026",
 		Items:             []item{{No: 1, Qty: "1", Unit: "PCS", Name: "X", Description: "Y", UnitPrice: "Rp100", Amount: "Rp100"}},
 		Total:             "Rp100",
-		Diskon:            "Rp0",
-		DiscountPct:       "0",
 		Subtotal:          "Rp100",
 		WithPPN:           true,
 		DPPNilaiLain:      "Rp91",
@@ -102,17 +97,18 @@ func TestRealTemplate_Quotation(t *testing.T) {
 		UnitPrice, Amount      string
 	}
 	data := struct {
-		QuotationNo, ClientRefNo, CompanyName                      string
+		QuotationNo, Mark, ClientRefNo, CompanyName                string
 		AttnName, AttnEmail, AttnPhone, DateLine                   string
 		Items                                                      []item
-		Total, DiscountPct, TotalDiscount, Subtotal                string
+		Total, Subtotal                                            string
+		Discounts                                                  []DiscountRow
 		DPP, PPN, GrandTotal                                       string
-		HasDiscount                                                bool
 		WithPPN                                                    bool
 		DeliveryPlace, DeliveryTime, Payment, Validity, SignerName string
 		UseA4                                                      bool
 	}{
 		QuotationNo:   "Q-2026-0001",
+		Mark:          "DRAF",
 		ClientRefNo:   "REF-1",
 		CompanyName:   "PT Sample",
 		AttnName:      "Budi",
@@ -121,8 +117,6 @@ func TestRealTemplate_Quotation(t *testing.T) {
 		DateLine:      "Jakarta, 1 January 2026",
 		Items:         []item{{No: 1, Qty: "1", Unit: "PCS", RequestCode: "190105", Request: "Foo", Offer: "Bar", HasOffer: true, UnitPrice: "Rp100", Amount: "Rp100"}},
 		Total:         "Rp100",
-		DiscountPct:   "0",
-		TotalDiscount: "Rp0",
 		Subtotal:      "Rp100",
 		WithPPN:       true,
 		DPP:           "Rp91",
@@ -136,11 +130,21 @@ func TestRealTemplate_Quotation(t *testing.T) {
 		UseA4:         true,
 	}
 	out := execTemplate(t, "quotation/Quotation.tex.tmpl", data)
+	if strings.Count(out, "DRAF") != 3 {
+		t.Error("quotation output missing a DRAF mark")
+	}
 	if !strings.Contains(out, `\documentclass`) {
 		t.Error("quotation output missing \\documentclass preamble")
 	}
 	if !strings.Contains(out, "Q-2026-0001") {
 		t.Error("quotation output missing QuotationNo")
+	}
+
+	// Only percent steps print percent.
+	data.Discounts = []DiscountRow{{Pct: "2,5", Amount: "Rp2"}, {Amount: "Rp1"}}
+	out = execTemplate(t, "quotation/Quotation.tex.tmpl", data)
+	if !strings.Contains(out, `Diskon Produk 2,5\%} &`) || !strings.Contains(out, `Diskon Produk} &`) {
+		t.Error("discount rows should print a percent step and a nominal step")
 	}
 }
 

@@ -24,11 +24,9 @@ const (
 )
 
 // docNo splits a document number.
-// Type, running number, Roman month and year.
 var docNo = regexp.MustCompile(`^(Q|INV|DN)-([0-9]{5,})/GNS/(I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)/([0-9]{4})$`)
 
 // insertClient writes a client fixture.
-// It returns the insert error.
 func insertClient(t *testing.T, ctx context.Context, id int64, number any) error {
 	t.Helper()
 	_, err := testutil.Pool(t).Exec(ctx,
@@ -54,9 +52,6 @@ func dropClients(t *testing.T, ids ...int64) {
 }
 
 // Client numbers are four digits.
-//
-// The number stays a fixed-width, unique key even though no document number
-// embeds it any more.
 func TestCompanyClientNumber_FixedFourDigits(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
@@ -122,8 +117,6 @@ func seqOf(t *testing.T, no string) int {
 }
 
 // Numbers carry the WIB period.
-// Each type prints its prefix, a five-digit running number and the Roman
-// month and year of today's WIB date.
 func TestNextDocNo_Format(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	var roman, year string
@@ -153,9 +146,7 @@ func TestMonthToRoman(t *testing.T) {
 	}
 }
 
-// One counter per type.
-// Drawing a quotation number never moves the delivery-note counter, and
-// the quotation counter only ever grows by one.
+// One counter per document type.
 func TestNextDocNo_CountersPerType(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	dn := seqOf(t, nextDocNo(t, ctx, tx, "DN"))
@@ -176,8 +167,7 @@ func setCounter(t *testing.T, ctx context.Context, tx pgx.Tx, docType string, ye
 	require.NoError(t, err)
 }
 
-// counterOf reads one year's counter.
-// A year never drawn from reads -1.
+// counterOf reads a year's counter, else -1.
 func counterOf(t *testing.T, ctx context.Context, tx pgx.Tx, docType string, year int) int {
 	t.Helper()
 	var last int
@@ -196,8 +186,6 @@ func thisYear(t *testing.T, ctx context.Context, tx pgx.Tx) int {
 }
 
 // New years start at 00001.
-// The first number of a year creates that year's counter; the counters of
-// other years and other types stay as they are.
 func TestNextDocNo_NewYearStartsAtOne(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	year := thisYear(t, ctx, tx)
@@ -218,8 +206,7 @@ func TestNextDocNo_NewYearStartsAtOne(t *testing.T) {
 	assert.Equal(t, 41, counterOf(t, ctx, tx, "DN", year), "the delivery-note counter is untouched")
 }
 
-// The year's counter decides.
-// A higher counter for another year never moves this year's number.
+// The year's own counter decides.
 func TestNextDocNo_CounterPerYear(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	year := thisYear(t, ctx, tx)
@@ -233,7 +220,6 @@ func TestNextDocNo_CounterPerYear(t *testing.T) {
 }
 
 // Past 99999 the number grows.
-// lpad would cut the sixth digit and reissue an old number.
 func TestNextDocNo_GrowsPastFiveDigits(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	setCounter(t, ctx, tx, "DN", thisYear(t, ctx, tx), 99998)
@@ -243,9 +229,7 @@ func TestNextDocNo_GrowsPastFiveDigits(t *testing.T) {
 	assert.Regexp(t, `^DN-100001/GNS/`, nextDocNo(t, ctx, tx, "DN"))
 }
 
-// Only Q and DN numbered.
-// A PO carries the client's own number, and an invoice its delivery
-// note's, so neither draws one.
+// Only Q and DN draw numbers.
 func TestNextDocNo_UnknownType(t *testing.T) {
 	for _, docType := range []string{"PO", "INV"} {
 		t.Run(docType, func(t *testing.T) {
@@ -257,9 +241,7 @@ func TestNextDocNo_UnknownType(t *testing.T) {
 	}
 }
 
-// A rollback returns the number.
-// The counter is a row, not a sequence, so an aborted document leaves no
-// gap.
+// A rollback leaves no number gap.
 func TestNextDocNo_RollbackLeavesNoGap(t *testing.T) {
 	ctx := context.Background()
 	pool := testutil.Pool(t)
@@ -275,9 +257,7 @@ func TestNextDocNo_RollbackLeavesNoGap(t *testing.T) {
 	assert.Equal(t, drawn, nextDocNo(t, ctx, second, "DN"))
 }
 
-// Concurrent callers queue.
-// The second caller waits on the counter row and takes the next number
-// once the first commits.
+// Concurrent callers queue on the counter.
 func TestNextDocNo_ConcurrentCallersDiffer(t *testing.T) {
 	ctx := context.Background()
 	pool := testutil.Pool(t)
@@ -315,9 +295,7 @@ func TestNextDocNo_ConcurrentCallersDiffer(t *testing.T) {
 	assert.Equal(t, seqOf(t, a)+1, seqOf(t, b.no))
 }
 
-// A year's first number queues.
-// With no counter for the year yet, a second caller waits for the first,
-// and the first's rollback hands it 00001 again.
+// A year's first number queues too.
 func TestNextDocNo_FirstOfYearQueuesWithoutGap(t *testing.T) {
 	ctx := context.Background()
 	pool := testutil.Pool(t)
@@ -371,8 +349,6 @@ func TestNextDocNo_FirstOfYearQueuesWithoutGap(t *testing.T) {
 }
 
 // Quotations share the year's counter.
-// Two clients' quotations draw consecutive numbers, whatever their client
-// numbers.
 func TestQuotationNo_OneCounterAcrossClients(t *testing.T) {
 	srv, ctx := resetServer(t)
 	t.Cleanup(func() { dropClients(t, docNoClientA, docNoClientB) })
@@ -388,7 +364,6 @@ func TestQuotationNo_OneCounterAcrossClients(t *testing.T) {
 }
 
 // createQuotationFor posts a one-line draft.
-// It returns the new quotation number.
 func createQuotationFor(t *testing.T, srv *httptest.Server, clientID int64) string {
 	t.Helper()
 	res := doJSON(t, srv, http.MethodPost, "/quotations/", createBody{

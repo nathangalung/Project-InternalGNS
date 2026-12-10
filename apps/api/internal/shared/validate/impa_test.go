@@ -52,8 +52,7 @@ func TestIMPA_Table(t *testing.T) {
 	}
 }
 
-// IMPAInText finds one marked code.
-// Only a code marked IMPA counts: bare digits may be a model number.
+// Only a code marked IMPA counts.
 func TestIMPAInText(t *testing.T) {
 	cases := []struct{ name, in, want string }{
 		{"trailing", "SARUNG TANGAN KATUN IMPA 191234", "191234"},
@@ -77,8 +76,6 @@ func TestIMPAInText(t *testing.T) {
 }
 
 // OptionalIMPA normalises in place.
-// A valid code is rewritten to its six digits and no code to nil; a bad one
-// keeps the input and reports the message.
 func TestOptionalIMPA(t *testing.T) {
 	str := func(s string) *string { return &s }
 	cases := []struct {

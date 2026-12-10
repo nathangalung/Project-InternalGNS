@@ -18,8 +18,7 @@ const columns = [
   { label: "Status" },
 ]
 
-// The product's newest quotation lines.
-// Each price column shows only to a role that sees that side.
+// Price columns follow the role's visibility.
 export default function ProductQuotations({ itemId }: { itemId: number }) {
   const { data, isPending, isError } = useItemRecentQuotations(itemId)
   const role = useMe().data?.role
@@ -39,7 +38,7 @@ export default function ProductQuotations({ itemId }: { itemId: number }) {
       renderRow={(r) => (
         <>
           <td className={ui.tdCenter}>{formatDate(r.quotationDate)}</td>
-          <td className={ui.tdCenter}>
+          <td className={`${ui.tdCenter} whitespace-nowrap`}>
             <EntityLink kind="quotation" id={r.quotationId}>
               {r.quotationNo}
             </EntityLink>

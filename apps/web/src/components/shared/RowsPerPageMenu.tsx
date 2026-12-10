@@ -18,10 +18,7 @@ type RowsPerPageMenuProps = {
   onOpenChange?: (open: boolean) => void
 }
 
-// "N Baris" page-size menu.
-//
-// Opens above its trigger, 8px up, the status panel with a purple check on
-// the current size. Picking a size closes the menu.
+// "N Baris" menu, opens above trigger.
 export default function RowsPerPageMenu({
   value,
   options,
@@ -34,7 +31,7 @@ export default function RowsPerPageMenu({
 }: RowsPerPageMenuProps) {
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      {/* Wrapper keeps the old flex item, so a wrapped label sizes the same */}
+      {/* Wrapper keeps wrapped label sizing stable */}
       <div className="inline-block">
         <DropdownMenuTrigger className={triggerClassName}>
           {value} Baris

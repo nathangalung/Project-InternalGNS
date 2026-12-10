@@ -10,12 +10,7 @@ type StatusTilesProps = {
   slots: number
 }
 
-// One tile per status.
-//
-// Order and labels come from the API, so a new status needs no web change.
-// Until the summary arrives, slots blank tiles hold the grid's height, so
-// the chart below does not jump when the counts land.
-// Below 360px one column keeps the longest label whole.
+// Tiles from API, blanks hold height.
 export default function StatusTiles({ title, items, slots }: StatusTilesProps) {
   const headingId = useId()
   if (items && items.length === 0) return null

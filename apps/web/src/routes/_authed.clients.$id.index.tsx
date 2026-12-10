@@ -29,7 +29,6 @@ function ClientDetailRoute() {
     )
   }
 
-  // Keyed so a different client remounts with fresh form state, while a
-  // background refetch of the same client keeps in-progress edits.
+  // Keyed so refetches keep unsaved edits.
   return <ClientDetail key={data.id} client={data} />
 }

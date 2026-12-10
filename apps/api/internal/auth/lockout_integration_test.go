@@ -20,9 +20,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/users"
 )
 
-// Throttled accounts accept correct passwords.
-// D17: a hard lock let anyone lock a known superadmin address out on
-// purpose. Guessing is throttled instead, and the right password still works.
+// D17: throttled accounts accept the right password.
 func TestService_Login_ThrottledAccountStillAcceptsCorrectPassword(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, testutil.Store(t))
@@ -48,13 +46,10 @@ func TestService_Login_ThrottledAccountStillAcceptsCorrectPassword(t *testing.T)
 	assert.Nil(t, st.LockedUntil)
 }
 
-// Throttling answers a plain 401.
-// It is the same 401 a wrong password gets, so the response never tells an
-// attacker which addresses are under attack.
+// Throttling answers the same plain 401.
 func TestHandler_Login_ThrottledAccountAnswersUnauthorized(t *testing.T) {
 	_, u, svc := mkAuthServer(t)
-	// Mounted without the per-IP limiter, whose own 429 would mask the
-	// verdict this test is about after five attempts.
+	// No per-IP limiter, its 429 would mask.
 	r := chi.NewRouter()
 	r.Post("/auth/login", newHandler(svc).Login)
 	srv := httptest.NewServer(r)
@@ -67,8 +62,7 @@ func TestHandler_Login_ThrottledAccountAnswersUnauthorized(t *testing.T) {
 	}
 }
 
-// Password reset clears the throttle.
-// AU-8: an admin password reset must unstick a throttled account.
+// AU-8: password reset clears the throttle.
 func TestRepo_UpdatePassword_ClearsThrottle(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, testutil.Store(t))
@@ -91,9 +85,7 @@ func TestRepo_UpdatePassword_ClearsThrottle(t *testing.T) {
 	assert.Nil(t, st.LockedUntil)
 }
 
-// Backoff never tells accounts apart.
-// A registered, an unknown and a deactivated address pay the same delay
-// after the same number of misses, so timing cannot confirm an account.
+// Backoff is identical for unknown addresses too.
 func TestService_Login_BackoffMatchesForUnknownAddresses(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, testutil.Store(t))
@@ -128,9 +120,7 @@ func TestService_Login_BackoffMatchesForUnknownAddresses(t *testing.T) {
 	assert.Equal(t, want, delays(deactivated), "deactivated address")
 }
 
-// Spelling never splits the tally.
-// Five misses as one spelling and a sixth as another reach one count,
-// account or not, so mixing spellings cannot open a timing gap.
+// Email spelling never splits the miss tally.
 func TestService_Login_BackoffIgnoresSpelling(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, testutil.Store(t))

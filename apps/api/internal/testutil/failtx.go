@@ -10,17 +10,12 @@ import (
 )
 
 // TxExec runs statements and transactions.
-// Satisfied by *pgxpool.Pool and pgx.Tx.
 type TxExec interface {
 	db.Executor
 	db.TxBeginner
 }
 
-// FailAtTx fails one transaction statement.
-// Begin opens a real transaction (a savepoint under a pgx.Tx) whose FailAt-th
-// statement, counted from 1, returns ErrFake, so each step of a repo method
-// that runs in a transaction reaches its error path. Statements outside the
-// transaction pass through.
+// FailAtTx fails the FailAt-th transaction statement.
 type FailAtTx struct {
 	Inner  TxExec
 	FailAt int
@@ -79,8 +74,7 @@ func (t *failingTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.C
 	return t.Tx.Exec(ctx, sql, args...)
 }
 
-// FailBegin executes but cannot begin.
-// Every call fails, Begin included, for the error before any statement.
+// FailBegin fails every call, Begin included.
 type FailBegin struct {
 	FakeExec
 	FakeBeginner

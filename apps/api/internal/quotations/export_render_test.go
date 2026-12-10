@@ -15,7 +15,7 @@ import (
 // renderQuotation returns text, pages, log.
 func renderQuotation(t *testing.T, data exportData) (text string, pages int, latexLog string) {
 	t.Helper()
-	for _, bin := range []string{"xelatex", "pdftotext", "pdfinfo"} {
+	for _, bin := range []string{"lualatex", "pdftotext", "pdfinfo"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			t.Skipf("%s unavailable", bin)
 		}
@@ -56,14 +56,14 @@ func renderQuotation(t *testing.T, data exportData) (text string, pages int, lat
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		cmd := exec.Command("xelatex", "-interaction=nonstopmode", "-halt-on-error",
+		cmd := exec.Command("lualatex", "-interaction=nonstopmode", "-halt-on-error",
 			"-output-directory="+dir, tex)
 		cmd.Dir = dir
 		var out bytes.Buffer
 		cmd.Stdout = &out
 		cmd.Stderr = &out
 		if err := cmd.Run(); err != nil {
-			t.Fatalf("xelatex pass %d: %v\n%s", i+1, err, out.String())
+			t.Fatalf("lualatex pass %d: %v\n%s", i+1, err, out.String())
 		}
 	}
 	pdf := filepath.Join(dir, "doc.pdf")
@@ -87,8 +87,7 @@ func renderQuotation(t *testing.T, data exportData) (text string, pages int, lat
 	return string(txt), pages, string(logBytes)
 }
 
-// sampleExport builds a discounted quotation.
-// It includes a shipping line.
+// sampleExport builds a discounted quotation with shipping.
 func sampleExport(productLines int) exportData {
 	items := make([]QuotationItem, 0, productLines+1)
 	for i := 0; i < productLines; i++ {
@@ -100,7 +99,7 @@ func sampleExport(productLines int) exportData {
 	}
 	items = append(items, shippingLine(int16(productLines+1), "150.25"))
 
-	// One product line: 2.001,00 - 200,10 + 150,25 = 1.951,15 subtotal.
+	// Subtotal is 2.001,00 - 200,10 + 150,25.
 	d := QuotationDetail{
 		Quotation: header("2001.00", "2151.25", "200.10", "1951.15", "1788.55", "214.63", "2165.78"),
 		Items:     items,
@@ -113,8 +112,7 @@ func sampleExport(productLines int) exportData {
 	return buildExportData(d, qUnits, "riza@example.com", "0811-000-000", "Director", exportNow)
 }
 
-// badBoxes lists bad box lines.
-// That covers overfull, underfull and warning lines.
+// badBoxes lists overfull, underfull and warning lines.
 func badBoxes(log string) []string {
 	var out []string
 	for _, ln := range strings.Split(log, "\n") {
@@ -126,8 +124,7 @@ func badBoxes(log string) []string {
 	return out
 }
 
-// Short and long print stored figures.
-// Both lengths print them cleanly on A4.
+// Both lengths print the stored totals.
 func TestQuotationPDF_PrintsStoredTotals(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -177,9 +174,7 @@ func TestQuotationPDF_PrintsStoredTotals(t *testing.T) {
 	}
 }
 
-// Without PPN prints no tax.
-// The quotation then ends at Sub Total and Grand Total, with no DPP Nilai
-// Lain or PPN row.
+// Without PPN prints no tax rows.
 func TestQuotationPDF_WithoutPPN(t *testing.T) {
 	data := sampleExport(1)
 	data.WithPPN = false
@@ -199,8 +194,7 @@ func TestQuotationPDF_WithoutPPN(t *testing.T) {
 	}
 }
 
-// One sheet fits five lines.
-// A short quotation stays on one A4 sheet, wrapped lines included.
+// Five lines fit one A4 sheet.
 func TestQuotationPDF_OneSheetFitsFiveLines(t *testing.T) {
 	const longRequest = "MARINE RADIO HANDHELD VHF INTRINSICALLY SAFE WITH SPARE BATTERY AND CHARGER"
 	const longOffer = "370021~- ENTEL HT844 VHF PORTABLE RADIO, ATEX CERTIFIED, LI-ION 2500MAH BATTERY"
@@ -261,11 +255,11 @@ func TestQuotationPDF_LongPartNumberWraps(t *testing.T) {
 				Items:     items,
 			}
 			data := buildExportData(d, qUnits, "", "", "Director", exportNow)
-			if !strings.Contains(data.Items[0].Request, `\discretionary{}{}{}`) {
+			if !strings.Contains(data.Items[0].Request, `\allowbreak{}`) {
 				t.Fatalf("Request %q has no break points", data.Items[0].Request)
 			}
 
-			// No overfull box means no text ran past its cell.
+			// No overfull box means nothing overflowed.
 			_, _, log := renderQuotation(t, data)
 			for _, ln := range badBoxes(log) {
 				t.Errorf("latex: %s", ln)

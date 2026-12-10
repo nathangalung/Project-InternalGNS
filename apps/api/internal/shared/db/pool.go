@@ -12,9 +12,7 @@ func NewPool(ctx context.Context, dsn, timezone string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Pin the session time zone so CURRENT_DATE/NOW() (invoice dates, document
-	// numbers) resolve to the business zone regardless of the server default,
-	// which is UTC on the stock Postgres image.
+	// Pin WIB so CURRENT_DATE is business-zone.
 	if timezone != "" {
 		cfg.ConnConfig.RuntimeParams["timezone"] = timezone
 	}

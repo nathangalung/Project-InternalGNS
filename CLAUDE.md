@@ -21,16 +21,23 @@ Bun-managed monorepo.
   motion). Preflight is off. Shared class strings live in `src/lib/ui.ts`.
   Inline `style` is only for colours computed at runtime (status badges, logo
   and avatar fills). Responsive down to 320px.
-- Infra: PostgreSQL 18, MinIO for object storage, xelatex for PDF rendering,
-  Dokploy with Traefik for deployment, Nginx to serve the built frontend.
-  The MinIO server is the Silo fork (`pgsty/silo`, pinned by release tag and
-  index digest in both compose files and `ci.yml`), since MinIO, Inc. pulled its images; its
-  client is `mcli`, not `mc`. The Go SDK stays `minio-go`.
-  Two compose files sit at the repo root: `compose.dev.yml` for local work and
-  `compose.prod.yml` for the VPS, with `.env.prod.example` as its template.
-  Neither is named `docker-compose.yml`, so a bare `docker compose up` selects
-  nothing and cannot start the production topology by accident; always pass
-  `-f`. Deployment steps live in `docs/deploy_vps.md`; backups and restores in
+- Infra: PostgreSQL 18, MinIO for object storage, lualatex for PDF rendering,
+  Podman everywhere (no Docker), Nginx to serve the built frontend. Images
+  build from each app's `Containerfile`, multi-stage, every base named in
+  full (`docker.io/library/...`) and pinned by digest, since Podman refuses
+  short names. The MinIO server is the Silo fork (`pgsty/silo`), since
+  MinIO, Inc. pulled its images; its client is `mcli`, not `mc`. The Go SDK
+  stays `minio-go`. Local work runs `compose.dev.yml` through `podman
+  compose`. Production is AlmaLinux with rootful Quadlet units
+  (`deploy/quadlet`, installed in `/etc/containers/systemd`) behind Caddy
+  (`deploy/caddy/Caddyfile`: automatic HTTPS, HSTS, the SPA content
+  policy), with one env file per service under `/etc/internalgns`
+  (`deploy/env/*.example`). `scripts/deploy.sh vX.Y.Z` pulls the release
+  images, writes each image drop-in and restarts the API and web, whose
+  `Notify=healthy` holds the restart until they pass their healthcheck.
+  CI checks that the Postgres and Silo pins in
+  `.github/actions/services`, `compose.dev.yml` and the Quadlet units match.
+  Deployment steps live in `docs/deploy_vps.md`; backups and restores in
   `docs/backup_restore.md` (`make backup`, `make restore`).
 
 ## Roles
@@ -50,15 +57,23 @@ management picks a role from a dropdown with an Indonesian label and hint
 - superadmin (Super Admin): everything, including user management. Only
   superadmin moves a quotation (Dikirim, Disetujui, Ditolak, Dibatalkan) and
   revises it (`roles.MovesQuotations`), so the last word before and after a
-  quotation reaches the client stays with the owner.
+  quotation reaches the client stays with the owner. Each move and Buat
+  Revisi carries the `rowVersion` the owner looked at in `If-Match`
+  (`Repo.AtVersion`, checked under the quotation row lock): none is a
+  400 and a stale one a 409 `version_conflict`, so a send never ships a
+  draft someone changed after the owner read it. The detail page sends
+  the version it shows, and on the conflict reloads and says the
+  quotation changed (`STALE_QUOTATION`).
 - operational (Kepala Operasional): quotations, purchase orders, the catalog
   and vendors, harga beli and harga jual. It edits drafts, sets selling
   prices and discounts, and downloads the quotation PDF, which is its last
   step; it runs a PO (file, number, notes, status, cancelling, the
   delivery note's row notes, its client and narahubung while Ubah PO is
   open)
-  with superadmin (`roles.ManagesPOs`). It deletes an unused client or vendor
-  for good (Hapus Permanen).
+  with superadmin (`roles.ManagesPOs`), except that cancelling a PO whose
+  delivery-note number is issued is superadmin's alone: the move is not
+  offered to it and is a 403 (`canMove`, judged under the PO row lock). It
+  deletes an unused client or vendor for good (Hapus Permanen).
 - operational_input (Input Data Operasional): client data, client requests,
   harga beli and the catalog (products, photos, vendors, product links). It
   writes quotation drafts but never sees or sets a selling figure: no harga
@@ -71,8 +86,16 @@ management picks a role from a dropdown with an Indonesian label and hint
   toggle and a line save with `isAvailable` false are a 403
   (`ErrPricedNoOffer`, the price read after the quotation row lock, in the
   save's transaction), while its new lines may start unoffered and putting
-  a line back on offer stays open to it. It moves a draft to another client
-  like any draft writer. On a PO it only views and keeps the purchase data
+  a line back on offer stays open to it. The same way, deleting a draft
+  line with a harga jual is a 403 for it (`ErrPricedDelete`), and a line
+  save that changes or clears the offered product (`offeredItemId`) stores
+  harga jual 0, so a head prices the new product (the line shows Belum
+  lengkap); a vendor or harga beli change keeps the price. The web cannot
+  tell it a line is priced, so it shows the refusal as a toast. It moves a
+  draft to another client like any draft writer, and changes a draft's
+  narahubung, but not an accepted quotation's (`ErrContactRole`, a 403,
+  and the web hides Ganti Narahubung there). On a PO it only views and
+  keeps the purchase data
   current: in Ubah PO it changes harga beli, vendor and Link Produk of the
   stored lines, everything the client ordered stays as stored
   (`keepStoredSale`; each line carries its PO line `id`, adding or dropping
@@ -80,7 +103,10 @@ management picks a role from a dropdown with an Indonesian label and hint
   moves the PO nor touches its file, number, notes, client or delivery note
   notes. Its product dialog there (`purchaseOnly`) never waits on the product,
   unit or qty it keeps, so a stored line with no unit still takes a new
-  harga beli and vendor. The storage proxy
+  harga beli and vendor. It never opens the client's PO file, which
+  usually carries our harga jual: the PO docs bucket does not list it as a
+  reader, `GET /purchase-orders/{id}/download-url` is a 403, and the web
+  hides Lihat Berkas and Unduh Berkas (`seesPoFile`). The storage proxy
   refuses it a PO document upload too. It deletes an unused client or
   vendor for good, as the heads do.
 - finance (Kepala Keuangan): invoices, Kas Lain and the financial dashboard,
@@ -89,7 +115,7 @@ management picks a role from a dropdown with an Indonesian label and hint
   unused client for good, but never a vendor.
 - finance_input (Input Data Keuangan): invoices and POs, with what is billed
   but no harga beli or profit. It records payment (Lunas is its one move,
-  with the proof), prepares the Coretax export, and builds the payment
+  and it must attach the proof, a 422 on `paymentProofKey` without it), prepares the Coretax export, and builds the payment
   reminders from the invoice export, whose Terlambat rows carry the days
   past due and the contact to write to. It reads clients without changing
   or deleting them, and adds and edits Kas Lain entries but neither deletes
@@ -104,6 +130,18 @@ quotation, `poGrandTotal` on a PO, `hasCost` for profit). A total filter or
 sort on a figure the role cannot see is a 403, so it cannot be probed. The
 dashboard overview is open to everyone with financial fields zeroed;
 financial figures reach only superadmin and the finance head.
+Laba Bersih on the dashboard (`totalProfit`, the profit series) is paid
+product DPP minus product cost, like Laba on the PO and invoice pages:
+a paid invoice's DPP less its shipping lines' DPP. Pendapatan
+(`totalRevenue`, the revenue series) stays the whole paid DPP, shipping
+included, and Pengeluaran (`totalExpenses`) the product cost, so
+Pendapatan minus Pengeluaran exceeds Laba Bersih by the shipping DPP.
+The Pengeluaran chart reads its own `expenses` series, and the monthly
+export sheet carries it as a Pengeluaran column.
+The Profit column of the quotation, PO and invoice product tables is
+after the product discount too (`netUnitProfit`, or the stored line net
+in steps mode, `lineUnitProfit`), so the lines add up to Total
+Estimasi Profit (`totalLineProfit`).
 `TestRouter_RoutePolicy` (`internal/app`) checks every role against the
 gated routes, and `TestRouter_MasterDataByRole` the hidden keys.
 
@@ -145,8 +183,8 @@ Run from the repo root. `make help` lists every target.
 ```bash
 make dev            # Postgres, MinIO, API (:8080), and the SPA (:5174)
 make web            # Vite dev server only (:5174)
-make stack-up       # Postgres, MinIO, pgweb, and API in Docker
-make stack-down     # Stop the Docker stack
+make stack-up       # Postgres, MinIO, pgweb, and API in Podman
+make stack-down     # Stop the Podman stack
 make seed-dev       # Migrate, build the historical seed, load it with the master data (dev only)
 make reimport-dev   # Replace business data with the historical seed, then verify (dev only)
 make seed-build     # Rebuild the historical seed from Data/ and db/import/local/
@@ -193,13 +231,13 @@ internal/
   clients/ vendors/ items/ quotations/ purchaseorders/ invoices/ dashboard/
                     Handler, repo, and DTOs per feature, with tests
   users/ countries/ units/
-  pdfgen/           LaTeX (xelatex) document rendering
+  pdfgen/           LaTeX (lualatex) document rendering
   storage/          MinIO client, bucket policy, authenticated download proxy
   shared/           deps, db helpers, httperr (RFC 7807), httpx, paginate,
                     listq (list query builder), sheet (XLSX; money columns are
                     numbers so Excel can sum them), assetproxy
                     (descriptor-driven presign handlers, one set reused by
-                    every slice), money, tz, validate (phone and email
+                    every slice), tz, validate (phone and email
                     rules the web mirrors), live (quotation change
                     notices, LISTEN and fan-out)
   testutil/         Test server, pool, and seed helpers
@@ -275,8 +313,13 @@ one PO per note. Migration 00101 renumbered every number issued before it
 within its year, in order, and 00120 renumbered every invoice of a PO
 oldest first, after its note (after the PO's first invoice when the note
 has an older format), and refuses to run when two invoices would end on one
-number; both carried the notes that copy a number along. Sorting a list by number orders by year first
-(`listq.DocNoOrder`). A quotation revision keeps its base number with
+number; both carried the notes that copy a number along. Sorting a list by number orders by year first,
+then by the running number and the `Rev.n` as numbers, so `Rev.10` follows
+`Rev.2` and `Q-100000` follows `Q-99999`, then by the text, where a legacy
+number sorts after the new ones of its year (`listq.DocNoOrder`). A file
+named after a number, the Coretax XML included, goes through
+`pdfgen.SanitizeFilename`, so `INV-00071/GNS/X/2026 Rev.1` downloads as
+`INV-00071_GNS_X_2026_Rev.1.xml`. A quotation revision keeps its base number with
 `Rev.n`, so its base's year. Numbers issued before 00098 keep their legacy
 format (year, client number and a yearly count). A document also keeps an
 earlier number in `legacy_no` (quotations, invoices) or `legacy_dn_no` (the
@@ -289,8 +332,11 @@ number is the client's own PO number: accepting a quotation leaves
 DELIVERED require it (a `po_number` gap on the PO in the completeness gate,
 and `fn_change_po_status` refuses it too), and a PO in either state cannot
 clear it (`fn_update_po_details`, a 422 on `poNumber`). It is unique per
-client (`uq_purchase_orders_client_po_number`), not globally, and the web
-shows a missing one as Belum ada No. PO.
+client among POs not cancelled (`uq_purchase_orders_client_po_number`,
+partial since 00098), not globally: a cancelled PO keeps its number as
+history and frees it for the order that replaces it, and its number and
+date are locked (`fn_update_po_details`, a 409 `po_locked`; the web
+locks the details). The web shows a missing one as Belum ada No. PO.
 
 - Quotation: draft, sent, revision, accepted, rejected, cancelled.
   Draft goes to sent or cancelled; sent to accepted, rejected or cancelled;
@@ -304,7 +350,9 @@ shows a missing one as Belum ada No. PO.
   on the field; the database refuses only below 1), on the PO's shipping
   days too, and the web inputs carry the same bound. Shipping address, cost
   and days live on the one shipping line, kept when any of the three is
-  given, on the quotation and in Ubah PO alike (`fn_update_po_items`); a
+  given, on the quotation and in Ubah PO alike (`fn_update_po_items`), which
+  writes it as the quotation does, `SHIPPING - <address>` with unit UNIT
+  (00132); a
   line with no cost is no charge (harga jual 0) and the PDF prints only its
   Delivery Time. The address is optional until the PO gate; once the PO is
   ON_PROGRESS, Ubah PO requires it while any product line lacks its own
@@ -357,6 +405,12 @@ shows a missing one as Belum ada No. PO.
   Revisi is not a manual move: Buat Revisi (`POST /quotations/{id}/revise`,
   offered when `canRevise`, i.e. from sent) clones a new draft version with
   `parent_id` and a `Rev.n` number and moves the original to revision.
+  n counts every revision of the base number, cancelled ones included, so
+  a number is never reused. Cancelling a revision draft returns its parent
+  from revision to sent (`fn_change_quotation_status`, the parent row
+  locked in the same transaction, a history row noting `Revisi
+  dibatalkan`) unless another revision of it is still draft, sent,
+  revision or accepted; the parent can then be revised again, as Rev.2.
   A draft can move to another client, typically a company of the same
   holding (no holding is stored): `PATCH /quotations/{id}/client`
   (`{clientId, contactId?}`, `fn_quotation_update_client`) for every draft
@@ -400,6 +454,11 @@ shows a missing one as Belum ada No. PO.
   prints with the dial code of the contact's country, its trunk 0 dropped
   (`pdfgen.InternationalPhone`: `+62 81211112222`), and one typed with its
   own + as typed. The letterhead writes the company's numbers the same way.
+  The web shows every contact phone so too (`formatPhone` in `lib/format`),
+  from `dialCode` on a contact and `contactDialCode` on the quotation, PO
+  and invoice reads. Every phone is typed and stored as written, with its
+  trunk 0 (`081234567890`), 9 to 15 digits (`validate.Phone`, the
+  `company_contacts_phone_check`), and the forms show no dial prefix.
   Its DELIVERY PLACE prints the shipping line's address, else the vessel.
   The list export (`GET /quotations/export.xlsx`) carries the stored
   breakdown with shipping in its own column: Total Produk, Diskon,
@@ -465,21 +524,25 @@ shows a missing one as Belum ada No. PO.
   shows them); the Pengganti locks them again. `fn_po_lines_locked` is the
   rule `fn_update_po_items` and the PO read (`linesLocked`, which the web
   gates Ubah PO on) share, and a delivered PO with no invoice at all stays
-  locked. A reopened edit keeps what DELIVERED required: one product line
-  with a quantity, and the shipping address while any product line lacks
-  its own destination; `fn_replace_invoice` also refuses a PO with no
-  billable product line. A PO keeps at least
+  locked. From ON_PROGRESS on, Ubah PO keeps what the gate required: the
+  shipping address while any product line lacks its own destination, and
+  every product line's vendor and harga beli; a reopened DELIVERED edit
+  also keeps one product line with a quantity. `fn_replace_invoice` also
+  refuses a PO with no billable product line, and the Pengganti passes
+  the whole gate first (see Invoice). A PO keeps at least
   one product line and every product line priced above zero: the line edit
   (`fn_update_po_items`) refuses otherwise, and so do ON_PROGRESS and
   DELIVERED, so no Rp 0 invoice is issued. A qty 0 line stays allowed, but
   ON_PROGRESS and DELIVERED need one product line with a quantity. Both
-  moves also pass the completeness gate (the client's PO number, client,
-  vendor and shipping-address data, and the lines: a product line with no
-  harga jual is named by its place and name, and every quantity at zero or
-  no product line at all is keyed by the PO), a 422 `po_incomplete`;
+  moves also pass the completeness gate (the client's PO number, client
+  and shipping-address data, a way to reach each line vendor, and the lines:
+  a product line with no
+  harga jual, no vendor or no harga beli above zero is named by its place
+  and name with each gap, and every quantity at zero or no product line at
+  all is keyed by the PO), a 422 `po_incomplete`;
   delivery runs it again, since ON_PROGRESS edits and client edits can
-  reopen a gap. `fn_change_po_status` keeps the line rules as its
-  backstop. `GET /purchase-orders/{id}/readiness` runs the same gate
+  reopen a gap. `fn_change_po_status` keeps the line rules, vendor and
+  harga beli included, as its backstop. `GET /purchase-orders/{id}/readiness` runs the same gate
   without moving, for UPLOADED and ON_PROGRESS only (empty otherwise), so
   the PO detail shows the heads what blocks the next move before they try
   it, with Lihat dan Lengkapi opening the same Data Belum Lengkap dialog.
@@ -488,7 +551,8 @@ shows a missing one as Belum ada No. PO.
   address, `?step=1&line=<id>` for a line, read tolerantly by the edit
   route). Ubah PO's summary step never leaves Simpan disabled without a
   reason: it names the lines a save refuses (`poLinesToFix`: nama
-  produk, jumlah, satuan, harga jual) and what else `fn_update_po_items`
+  produk, jumlah, satuan, harga jual, and from ON_PROGRESS on vendor and
+  harga beli) and what else `fn_update_po_items`
   would refuse (`poSaveNotices`: the address past the gate, a quantity
   on a reopened delivered PO), each with a link to its step. The
   gate and the move run in one transaction (`Repo.GatedTransition`): the PO
@@ -535,12 +599,15 @@ shows a missing one as Belum ada No. PO.
   shows in the dialog. Every other role, and the list's download button,
   downloads directly.
   A PO carries its own client and narahubung (`company_client_id`,
-  `contact_id`), copied from the quotation on acceptance. The gate, the
-  invoice's contact and the payment reminder read the PO's contact (the
+  `contact_id`), copied from the quotation on acceptance. The gate reads
+  the PO's contact, and a new invoice copies it as its recipient (the
   quotation's only for an invoice without a PO); 00116 first copied the
   quotation's contact onto every PO still on the quotation's client, so
-  nothing shown changed. An accepted quotation's Ganti Narahubung also
-  sets its PO's contact while the PO keeps the quotation's client. The
+  nothing shown changed. An accepted quotation's Ganti Narahubung (00126,
+  superadmin and operational only) changes only the quotation's contact,
+  the ATTN its PDF prints; the PO keeps its own, which only the PO's Ganti
+  Klien changes, so the PO and invoice contact may differ from the
+  quotation's. The
   roles that run the PO move it to another client, typically a company of
   the same holding, with `PATCH /purchase-orders/{id}/client`
   (`{clientId, contactId?}`, If-Match required, `fn_po_update_client`)
@@ -568,18 +635,37 @@ shows a missing one as Belum ada No. PO.
   a deal for its PO's client (the quotation's while it has no PO). The PO
   read carries `contactId`, `contactName`, `contactEmail` and
   `contactPhone`, read by id even once deactivated, and the PO detail's
-  client card shows the PO's client and narahubung (only the client's
-  reference comes from the quotation). Its Ganti Klien opens the same
+  client card shows the PO's client, narahubung, reference and Syarat
+  Pembayaran. A PO keeps its own payment terms and client reference
+  (`payment_terms`, `client_ref_no`, 00131, trimmed, NULL when blank),
+  copied from the quotation on acceptance (00131 backfilled every PO,
+  keeping `row_version`), and its own `ppn_enabled`. The roles that set
+  prices change all three in Ubah PO, saved with the lines
+  (`fn_update_po_items`: an absent value keeps, a blank text clears)
+  while Ubah PO is open; the input role keeps them (`keepStoredSale`).
+  The PPN switch sits on the product step and the reference and terms
+  on the summary step, which with `CostBreakdown` and `v_po_totals`
+  follow the PO's PPN. The quotation keeps its own three. Its Ganti Klien opens the same
   `ClientChangeModal` for `managesPOs` roles while `poClientEditable`
   (not CANCELLED and not `linesLocked`, the same signal as Ubah PO), and
-  the gate's `contact_inactive` gap opens it too.
+  the gate's `contact_inactive` gap opens it too. An invoice copies the PO's reference at
+  issue (`invoices.client_ref_no`, 00133, backfilled from what the detail
+  read before), so a later Ubah PO never restates it.
 - Invoice: draft, sent, paid, cancelled; overdue is stored only on legacy
-  rows. Draft goes to sent; sent or overdue to paid, which stamps `paid_at`
-  and takes an optional proof stored under `invoices/<id>/payment/`; marking
-  a paid invoice paid again is a no-op, or a 422 when it carries a proof. Draft,
+  rows. Draft goes to sent; sent or overdue to paid, which takes the payment
+  day (`paidDate`, today WIB when absent, never after today or before the
+  invoice date, a 422 on `paidDate`) and stores it in `paid_at` at WIB
+  midnight (the history row keeps when it was recorded), and an optional
+  proof stored under `invoices/<id>/payment/`, required from finance input;
+  marking a paid invoice paid again is a no-op, or a 422 when it carries a
+  proof or another day. Draft,
   sent or overdue go to cancelled with a reason, and only when the invoice has
   a PO; `POST /invoices/{id}/replacement` then issues a Pengganti draft for
-  the same PO. The web keeps the two apart (Batalkan Invoice, then
+  the same PO, once the PO completeness gate passes: the invoice row is
+  locked, then the PO row, and `purchaseorders.Repo.LockAndGate` runs in
+  the same transaction before `fn_replace_invoice`, so a gap is the same
+  422 `po_incomplete` with its issues, which the invoice page shows in the
+  PO's Data Belum Lengkap dialog (Ubah PO links for the roles that run POs). The web keeps the two apart (Batalkan Invoice, then
   Terbitkan Pengganti on the cancelled invoice), since Ubah PO opens only
   in between. The invoice stores its buyer's name, NPWP and address
   (`buyer_*`, copied by `fn_create_invoice`), and the detail, list, PDF and
@@ -605,7 +691,9 @@ shows a missing one as Belum ada No. PO.
   Each invoice line keeps its own Description (`invoice_items.description`,
   00121, up to 500 characters), the invoice's counterpart of the delivery
   note's row notes: NULL means never saved and the line prints its
-  destination, a saved text replaces it, and an empty one prints nothing.
+  destination (nothing when its name already carries it, as the shipping
+  line's does, `lineDescription`), a saved text replaces it, and an
+  empty one prints nothing.
   `PATCH /invoices/{id}/descriptions` saves `{lines: [{lineId,
   description}]}` (`fn_update_invoice_descriptions`): If-Match is required,
   only the lines sent change, each `lineId` must be a line of this invoice
@@ -617,6 +705,35 @@ shows a missing one as Belum ada No. PO.
   once any changed, Unduh with no change only downloads); everyone else,
   and a filed invoice, downloads directly. A Pengganti starts with none.
   Coretax and the amounts never read it.
+  Each invoice keeps its own recipient, who it is sent to and chased
+  with (00129): a contact of its client (`contact_id`) or the client
+  company itself (`bill_to_company`, its live email), never both. A new
+  invoice takes the PO's contact (the quotation's without a PO), a
+  Pengganti keeps the choice of the invoice it replaces while the client
+  is the same, and with no contact a client with an email is billed as
+  the company (`fn_invoice_default_recipient`, a BEFORE INSERT trigger,
+  so `fn_create_invoice` and the import need no change). 00129 backfilled
+  every invoice by the same rule, keeping `row_version`. The detail and
+  the export read the stored recipient by id even once deactivated, and
+  never another person: the detail carries `contactId` and
+  `billToCompany`, and the export's Penerima, Email Penerima and Telepon
+  Penerima cells name the contact or the company and stay blank without
+  one (Email Klien stays the company email). The client has no phone
+  column, so a company recipient has none.
+  `PATCH /invoices/{id}/contact` (`{contactId?, billToCompany}`,
+  `fn_invoice_update_recipient`) changes it: If-Match is required, any
+  status but cancelled (a 409), paid included, since it is who to write to
+  and not filed tax data. A contact of another client or an inactive one,
+  or a contact sent with `billToCompany`, is a 422 on `contactId`, and
+  neither clears it. Nothing changed is a no-op, and each change is a
+  history row that keeps the status and notes `Penerima diganti menjadi
+  <nama>`, `Penerima diganti menjadi email perusahaan` or `Penerima
+  dikosongkan`. Superadmin and the finance head write it, finance
+  input is denied. The invoice detail's client card names it Penerima
+  (Email Perusahaan for the company) and offers Ganti Penerima
+  (`RecipientModal`, the client's active narahubung plus Email
+  Perusahaan) while the invoice is not cancelled. The PDF prints no
+  contact.
   Both Coretax exports follow DJP's converter v1.6 and its template
   v1.6.1 (`invoices/coretax_djp_test.go`): the XML carries every element
   of DJP's sample, `CustomDocMonthYear` included, and in the workbook each
@@ -624,7 +741,17 @@ shows a missing one as Belum ada No. PO.
   `END` row, and DetailFaktur has DJP's 14 columns. The workbook is built
   from scratch with only those two sheets (no REF or Keterangan, no bundled
   template), bold headers, and every column sized to its widest cell so
-  Excel never shows ###. Kode Barang Jasa is
+  Excel never shows ###. Jenis Faktur (`TaxInvoiceOpt`) is always
+  Normal, a Pengganti included, since DJP imports only Normal and a
+  replacement faktur is made inside Coretax from the earlier one; the
+  stored `faktur_type` stays. Every invoice either export files is stamped
+  in `coretax_exported_at` (00128) after the file is built, the first
+  export kept, so a re-download changes nothing. The list and detail
+  carry it, the detail shows Sudah diekspor ke Coretax with its day, the
+  list asks in a dialog before exporting an invoice again (the workbook
+  counts its exported invoices with `coretaxExported=true`), and a
+  Pengganti whose predecessor was exported (`replacesCoretaxExportedAt`)
+  says to make its faktur pengganti in Coretax. Kode Barang Jasa is
   always `000000`, never the IMPA code, since Coretax checks a filled code
   against DJP's own reference. A unit files its `coretax_code` (Lainnya,
   `UM.0033`, when it has none), except on a service line (Opt `B`, the
@@ -632,21 +759,38 @@ shows a missing one as Belum ada No. PO.
   ("satuan tidak dikenali"), so it keeps only a time unit or Kegiatan
   and otherwise files Kegiatan (`UM.0030`). The stored line and
   the PDF keep their own unit (`coretaxServiceUnits` in `coretax.go`).
-  The same way it keeps its quotation's payment terms (`payment_terms`,
-  trimmed, NULL when blank, 00110), which the PDF prints as PAYMENT TERMS
+  The same way it keeps its PO's payment terms (`payment_terms`,
+  trimmed, NULL when blank, 00110, from the PO since 00131, so a
+  Pengganti takes what Ubah PO set), which the PDF prints as PAYMENT TERMS
   and the detail shows as Syarat Pembayaran; an invoice without terms (its
-  quotation named none, or it was made before 00110) prints
+  PO named none, or it was made before 00110) prints
   `PDF_PAYMENT_TERMS`, so a reprint never changes. A new invoice
   or Pengganti falls due on its date plus the day count the terms name
-  (`fn_terms_days`: 1 to 365, an optional Net, then day, days or hari, any
-  case or spacing, so "7 days", "Net 45 days", "14 hari", "30days"), else
-  30 days ("Payment in Advance", "TRANSFER - CASH", "30 hari kerja", none).
-  The web never computes a due date.
+  (`fn_terms_days`, 00128: the first count anywhere in the text after Net
+  or before day, days or hari, any case or spacing, so "7 days", "Net 45",
+  "NET30", "14 days after delivery", "Payment 30 days", "14 hari"; working
+  days, "30 hari kerja", "14 working days", "10 business days", count as
+  ceil(n * 7 / 5) calendar days; 1 to 365), else 30 days ("Payment in
+  Advance", "TRANSFER - CASH", none). Filed invoices keep their due date. The detail shows the stored
+  `clientRefNo` (00133) in the client card.
+  The detail read derives `dueDateDefaulted` (terms with no count and a due
+  date 30 days after the invoice date), and the dates card says the 30 day
+  default was used. The web never computes a due date.
   An invoice without PPN (`ppn_enabled` false, see convention 9) has no
   faktur: its Coretax XML is a 422 and the bulk XLSX leaves it out.
+  Shipping billed without PPN (`shipping_ppn` false, see convention 9) is
+  no faktur line: both exports file only the products.
   Country, email and TKU stay live. Terlambat is derived, never set: `fn_invoice_effective_status`
-  (a stored overdue, or a draft or sent past its due date) is the one rule the
-  list, summary and dashboard read. The invoice list leaves cancelled
+  (a stored overdue, or a sent invoice past its due date) is the one rule the
+  list, summary, dashboard and reminder export read. A draft has not reached
+  the client, so it is never Terlambat. A delivered PO whose invoice was
+  cancelled with no live Pengganti yet is counted as Menunggu Pengganti
+  (`fn_invoice_awaits_replacement`, true for the newest cancelled invoice
+  of such a PO): `awaitingReplacement` on the invoice summary, a list
+  card that opens the list with `awaiting=1` (`awaitingReplacement=true`
+  with cancelled invoices), and `invoicesAwaitingReplacement` on the
+  financial dashboard summary, zeroed with the other invoice figures for
+  the roles without it. The invoice list leaves cancelled
   invoices out until Dibatalkan is picked in its filter; a cancelled row
   opens itself with `?invoiceId`, since the quotation route shows the newest
   invoice, its Pengganti once one exists, and offers no Coretax XML, which
@@ -657,6 +801,10 @@ package); `src/lib/status.ts` mirrors them for fields that carry only the key.
 
 Clients get a four-digit number from the server. A blank number on create is
 filled by `fn_next_client_number`; a typed one must be four digits and unused.
+The function cannot see a typed number another create has not committed,
+so a blank create that loses that race retries up to three times, each in
+its own savepoint (`clients.Repo.Create`), while a typed number that loses
+it stays a 422.
 It stays editable after quotations use it, since no document number embeds
 it.
 
@@ -683,8 +831,22 @@ catalog writers (superadmin and both operational roles), mirrored by
 `editsClients` and `canWriteCatalog` on the detail pages, whose
 `PermanentDelete` dialog shows any refusal inline, and a refusal for a
 record in use adds where to deactivate it instead (`deactivateHint`: the
-Status Klien or Status Vendor switch, then Simpan). The PO gate names a
-vendor's missing address "Alamat", the word its form uses.
+Status Klien or Status Vendor switch, then Simpan).
+
+A vendor needs its name, and an active one a way to reach it: at least one
+of Link Toko, phone or email (00136 made `contact_name`, `phone` and
+`email` plain columns in place of `contact_info`). Each is optional on its
+own, and a create or an active save with all three blank is a 422 with
+`vendors.MsgVendorReach` on `storeUrl`, `phone` and `email`. The phone
+follows `validate.Phone` (`vendors_phone_check`, 9 to 15 digits), the email
+`validate.Email`. The narahubung (`contactName`) and the address (Alamat)
+are optional and never block anything. A PUT replaces, so an absent field
+is cleared. The gate's one vendor gap is a vendor with none of the three
+(`vendor_reach`, labelled Link Toko, Telepon atau Email), which blocks
+ON_PROGRESS and DELIVERED and links to the vendor page in Data Belum
+Lengkap. It applies only to a PO made after 00136
+(`purchase_orders.vendor_reach_gated`, FALSE on every older PO), so an
+order already running is never held by vendor data it never needed.
 
 A client's NPWP follows one rule, `validate.ClientNPWP`, mirrored by
 `optionalNpwpError` in the web: an Indonesian client (country IDN or blank)
@@ -717,8 +879,13 @@ vendor sells that product (Link Produk), and a vendor's own `store_url`
 `productUrl` or `storeUrl`, each with its own message), mirrored by
 `productUrlError` and `storeUrlError` in `lib/store-link`, so the anchor
 never runs script. The vendor create and edit forms (`VendorAddModal`,
-`VendorDetail`) write Link Toko, with the vendor writes' roles; a blank one
-stores NULL and, since PUT replaces the vendor, an absent one clears it.
+`VendorDetail`, and the product dialog's Tambah Vendor Baru) write Link Toko,
+with the vendor writes' roles. Link Toko is one of the three ways to reach
+an active vendor (see the vendor rule above). An update that saves it
+inactive, the deactivate switch included, takes all three blank, so
+retiring a vendor needs no new data. A vendor stored without any stays
+valid until it is next saved active or until one of its gated PO lines
+meets the gate.
 The vendor, product vendor, quotation line and PO line reads carry it
 (`storeUrl`, `vendorStoreUrl`), and `StoreLink kind="store"` shows it beside
 the vendor's name on the vendor list and page, the product page and under
@@ -788,11 +955,45 @@ validates each one only when no stored row breaks it and otherwise names
 the count in a notice and leaves the row as it was. An RFQ code cell that
 is not an IMPA code (a row number, the client's own code) is dropped.
 
-Matching (`items/matchrows.go`, the RFQ import and Salin ke Offer): a row
-with a code resolves only by that exact code among active products. When
-no product holds it, `autoCreate` adds one under that code, else the row
-stays unmatched; it is never matched by name. Only a row without a code
-goes through `fn_match_request` with today's name tiers and threshold. A
+Matching (`items/matchrows.go`, the RFQ import and Salin ke Offer) runs
+per chunk in this order. First the past offer (`items.match_history`,
+source `HISTORY`): a quotation line whose request text is the same, in
+upper case with spaces folded and closing punctuation dropped, gives the
+item it offered. A coded row takes only a line with no code or the same
+code, and only an offer whose product holds that code, or holds no code
+while no active product holds it, so an exact code holder beats a past
+offer. A draft line counts only once it names a vendor, and the
+`clientId` the request names ranks that client's lines first, then
+accepted lines, then lines past draft, then lines with a vendor, newest
+first. So a client's reordered
+RFQ finds what was offered before, ahead of any catalog copy of the
+request. A row still open then tries the near past offer
+(`items.match_history_near`), only with `clientId` and only among that
+client's lines: one text is the other plus more words, or their
+similarity is 0.85 or more, and both hold exactly the same numbers, so
+another size or part never matches, with the same code rule and an
+accepted line first. It fills the offer like history but carries
+`review` (the request text differs slightly). A line marked
+Tidak Ditawarkan is never history, so it stays open. Then a row with a code resolves only by that exact code among
+active products; when no product holds it, `autoCreate` adds one under
+that code, else the row stays unmatched; it is never matched by name.
+Only a row without a code is matched by name (`items.match_candidates`):
+up to ten candidates from `fn_match_request`, plus active products whose
+name holds every number of the row (`CATALOG_NUMBER`, scored both ways).
+`choose` (`items/matchguard.go`) keeps the number rule: every run of two
+or more digits is a number, a candidate sharing none of the row's numbers
+is a different product (bearing 6330 never takes 6311), one missing some
+is kept but flagged, and a `CATALOG_NUMBER` hit on a number of four
+digits or more passes from 0.25, since that is a part number. A name
+holding every number wins, then a priced item scoring 0.8 or more, then
+the score. A pick that is not sure carries `review`, the Indonesian
+reason to check it. The RFQ import sends `clientId` and never
+`autoCreate`: a row nothing matches keeps its request text and code with
+no offer, the draft saves it (the product dialog opens the unit and qty
+on the request alone for a draft), and the line asks for a product
+before sending. Its banner counts each group (from an earlier quotation,
+catalog, to check, not yet known) and lists the lines to check with
+Periksa (`importReview`). Salin ke Offer still sends `autoCreate`. A
 search whose query is a code (`fn_search_items`, search-advanced) returns
 only its holder, and no search compares codes by trigram similarity; a
 partly typed code still finds codes containing it.
@@ -892,8 +1093,17 @@ and the finance roles reach it; finance input lists, adds and edits, and
 only the finance head and superadmin delete or export it. An edit needs
 `If-Match` with the entry's `rowVersion`. The page totals Masuk, Keluar and
 their difference over the current filter. The entries do not feed the
-financial dashboard or Laba Bersih, which stay paid DPP minus cost of
-goods: a capital injection or a loan is not profit. The amount is a
+financial dashboard or Laba Bersih, which stay paid product DPP minus cost
+of goods: a capital injection or a loan is not profit.
+Every create, edit and delete writes a `cash_entry_history` row (00129)
+in the same statement: the action, the user, the time and the entry's
+fields before and after as JSON. `entry_id` has no foreign key, so a
+deleted entry keeps its history. Entries made before 00129 have none.
+Superadmin and the finance head read it: `GET /cash-entries/{id}/history`
+(oldest first, empty when none) shows as Riwayat in the entry's dialog,
+naming each changed field, and `GET /cash-entries/deleted` (paged,
+`X-Total-Count`, newest delete first) as Catatan Terhapus on the page.
+Finance input keeps its rights and sees neither. The amount is a
 `MoneyInput` like every other rupiah field.
 
 ## Frontend layout (`apps/web`)
@@ -990,7 +1200,8 @@ Shared pieces in `components/shared`, reuse them instead of copying markup:
   string ("200000.50") that `Number()` and the API read as is. Never use
   `type="number"` for money: it keeps "200.000" as 200.
   The discount percent (`DiscountModal`, in the wizard, the draft editor
-  and Ubah PO) reads the same way through `lib/percent-input`: a comma or
+  and Ubah PO, where a Nominal (Rp) step is a `MoneyInput`) reads the
+  same way through `lib/percent-input`: a comma or
   a dot starts the decimals, since a percent has no grouping, two at most,
   0 to 100, so "2,5" is 2.5 as the PDF prints it, and anything else is
   refused on the field with the API's own message. The lists' Min and Max
@@ -1096,12 +1307,12 @@ and every chip removes only its own filter.
   what `make seed-dev` loaded. Asserting on ambient volume passes locally and
   fails on CI. Use `make test-api-ci` before pushing anything that touches
   integration tests.
-- The PDF tests skip without xelatex. CI runs them in the API runtime image
-  (the `pdf layout (xelatex)` job) with a Postgres service, so the layout
+- The PDF tests skip without lualatex. CI runs them in the API runtime image
+  (the `pdf layout (lualatex)` job) with a Postgres service, so the layout
   tests, the delivery note, quotation and invoice downloads and the PDF
   acceptance steps all run there, and any skip fails the job. A local skip
   is not a pass.
-- Web logic tests are Vitest in node (`src/**/*.test.ts`). Hook tests are
+- Web logic tests are Vitest in its node environment (`src/**/*.test.ts`). Hook tests are
   `*.hook.test.ts(x)` in a happy-dom project and render through
   `src/test/renderHook.tsx`. `bun run test` runs both projects.
 - Components and routes are covered by Playwright in `apps/web/e2e`: one
@@ -1123,7 +1334,7 @@ and every chip removes only its own filter.
   Login allows 10 attempts per minute per address and account under a
   ceiling of 100 per address, so a rerun inside a minute may wait out the
   window.
-- The SPA content policy is enforced (the web label in `compose.prod.yml`),
+- The SPA content policy is enforced (the header in `deploy/caddy/Caddyfile`),
   so every test fails on a violation its browser reports. `make e2e-csp` (and
   the CI e2e job) builds the SPA against a separate API origin, serves `dist`
   with that policy, and runs the whole suite against the throwaway
@@ -1151,7 +1362,7 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
 - Go: `make cover-api` runs the suite once with `-coverpkg=./...`, so a
   statement counts when any package's tests run it, then `scripts/covercheck`
   checks each package against `scripts/covercheck/thresholds.txt`. Business
-  packages, `pdfgen`, `db/queries` and `shared/money` need 98%, `app` and the
+  packages, `pdfgen` and `db/queries` need 98%, `app` and the
   other `shared/*` packages 95%, `storage` 90% (MinIO running). `cmd/*`,
   `scripts`, `testutil`, acceptance suites, `db/functions` and
   `db/migrations` are excluded; the CI e2e job boots `cmd/api` as its smoke. A
@@ -1196,7 +1407,7 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
    head: A4 portrait at every length, content from the top, the title with
    the document number centred and large under it (`\DocTitle`), then the
    party block and the table with no lead-in sentence. Each `.tex.tmpl`
-   carries its own copy of the shared sizes (`\Doc*`, `_base/` is empty), so
+   carries its own copy of the shared sizes (`\Doc*`), so
    change all three together. The quotation addresses To, Attn, Email and
    Contact No.; the delivery note To and Address only (the Address is where
    the goods go, and its table ends in a Notes column, see the PO status
@@ -1278,7 +1489,11 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
    `Pengganti dari <no>` at the top of its right-hand block. The export reads
    the one detail row (`invoices.get_detail_by_id`), so a failed read is a
    5xx, never a PDF with a blank party; `TestLatexExports_InvoiceMarks` keeps
-   both marks on one clean sheet with five products and shipping.
+   both marks on one clean sheet with five products and shipping. A
+   quotation that is not a live offer carries the same three marks with
+   the invoice's sizes: DRAF for a draft, DIBATALKAN for a cancelled one
+   and DITOLAK for a rejected one (`pdfMarks` in `quotations/export.go`),
+   checked by the same test.
 9. Invoice tax figures are rounded per line, then summed to the header (matching
    DJP e-faktur), and `ppn_amount` is computed from the already-rounded DPP
    base. The quotation (`fn_line_dpp`, `fn_line_ppn`, stored by the functions
@@ -1286,19 +1501,81 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
    three agree, and the web previews mirror it (`computeTaxBreakdown`).
    PPN is 12% or nothing: `ppn_enabled` (00107, default on) is chosen on the
    quotation, by the roles that set prices (the wizard's PPN switch on the
-   product step, saved with the header), copied to its revision, its PO and
-   the invoice, and a document without it stores DPP Nilai Lain and PPN as
+   product step, saved with the header), copied to its revision, its PO
+   (where Ubah PO may change it, see the PO status model) and the invoice, and a document without it stores DPP Nilai Lain and PPN as
    0 with the grand total equal to the net. Its PDFs leave those two rows
    out, and the web breakdown shows Tanpa PPN in their place.
+   Products always carry that PPN, but the shipping charge may be billed
+   without it: `shipping_ppn` (00130, default on, meaningful only with
+   PPN) is set with the header by the same roles (Ongkir Kena PPN beside
+   the shipping cost in the wizard, the draft editor and Ubah PO; the
+   input roles keep the stored value) and copied like `ppn_enabled` to
+   the revision, the PO, the invoice and a Pengganti. Untaxed shipping
+   stays in Total, Sub Total and Grand Total at its face value but adds
+   no DPP Nilai Lain or PPN: `fn_recompute_quotation_totals`,
+   `v_po_totals`, `fn_create_invoice` (its line has PPN rate 0) and
+   `computeTaxBreakdown` skip it. The PDFs keep their summary rows and
+   end the shipping row's text with `(Tanpa PPN)` on a line of its
+   own, never split (`pdfgen.UntaxedShipping`,
+   `TestLatexExports_UntaxedShippingOwnLine`), Rincian Biaya adds an
+   Ongkir tanpa PPN line under PPN 12%, and the quotation export
+   reads `12% (Ongkir Tanpa PPN)` in its PPN column.
+   The product discount (Diskon Produk) is a list of steps (00134), each
+   a percent or a nominal rupiah amount, applied in order: each step cuts
+   what the steps before it left of the product gross (a percent rounds
+   to the sen, `ROUND(base * pct / 100, 2)`), so 5% then 5% is 9,75%.
+   One to ten steps; a percent is above 0 up to 100 and a nominal above
+   0, each with two decimals at most, else a 422 on
+   `discountSteps[i].value` (`validate.Discount`, `fn_discount_steps_norm`).
+   No steps or exactly one percent step stays percent mode, the path
+   every document before 00134 takes: the percent sits in `discount_pct`
+   and `discount_steps` is NULL. Any other list is stored in
+   `discount_steps` (jsonb, on the quotation and the PO) with
+   `discount_pct` 0 (a CHECK holds both), and its total is spread over
+   the product lines. Shipping is never discounted. `fn_discount_shares`
+   spreads the total by the largest remainder method: each line's exact
+   share is the total times its gross (qty times harga jual, rounded to
+   the sen) over the product gross, floored to the sen, and the sen left
+   over go one by one to the lines with the largest fraction cut off (a
+   tie to the larger gross, then the earlier line). The shares add up to
+   the total exactly and none exceeds its line's gross, so no line net
+   is below 0. `discountShares` and `applyDiscountSteps` in `lib/format`
+   mirror the spread and the compounding, and the API, SQL and Vitest
+   share one case table (`validate/testdata/discount_steps.json`). A
+   Tidak Ditawarkan line and a qty 0 line take none. Each line stores its
+   share in `discount_share`, which the generated `discount_amount` and
+   `subtotal` read, so DPP Nilai Lain and PPN follow per line as above
+   and Coretax files gross less each share. Every writer spreads it
+   again: `fn_recompute_quotation_totals` (so the create, full save,
+   header save and every line add, save, offer toggle and delete),
+   `fn_create_purchase_order` and `fn_update_po_items`
+   (`fn_quotation_spread_discount`, `fn_po_spread_discount`), and Buat
+   Revisi and the PO on acceptance copy the steps as stored. A total
+   above the product gross is a 422 on `discountSteps`, and a line change
+   that leaves the gross below it is refused the same way rather than
+   changing the steps. The header saves, the full save and Ubah PO take
+   `discountSteps` beside `discountPct` (absent means percent mode), the
+   input roles keep the stored mode and steps, and the reads omit them
+   for them. The reads give each step's `amount`, worked out on the
+   current gross (`fn_quotation_discount_steps`, `fn_po_discount_steps`),
+   so no read bumps a row version. The invoice snapshots the steps with
+   their amounts (`invoices.discount_steps`, a Pengganti too), its net
+   unit price is its line net over its qty, and its detail read gives no
+   `discountPct` then. `DiscountModal` lists the steps, each Persen or
+   Nominal (Rp) with its amount, with Tambah Diskon and Hapus, and shows
+   the total against the product gross. `wizardSummary` mirrors the
+   spread to the sen.
    The quotation and invoice PDFs close their table with the same rows in
    the same order (`TestLatexExports_SummaryRows`): Total (every line,
    shipping included, since shipping is a table line and has no row of its
-   own), Diskon Produk N% (only when there is a discount, N by
-   `pdfgen.FormatPct`: "5", "2,5"), Sub Total (Total minus the discount, the
+   own), one Diskon Produk row per step (only when there is a discount:
+   Diskon Produk N% for a percent step, N by `pdfgen.FormatPct`: "5",
+   "2,5", and Diskon Produk alone for a nominal step, `pdfgen.DiscountRows`),
+   Sub Total (Total minus the discount, the
    invoice DPP), DPP Nilai Lain and PPN 12% when taxed, then Grand Total in
    bold. The label says Produk because shipping is never discounted. Rincian
    Biaya on the quotation, PO and invoice pages shows the same rows
-   (`CostBreakdown`, `discountLabel`), and so does the quotation wizard's
+   (`CostBreakdown`, `filedLines`), and so does the quotation wizard's
    summary (`wizardSummary`, whose Sub Total includes shipping). Invoices snapshot `gross_unit_price`
    and `total_discount`, so the PDF prints a gross line plus a real discount
    row (Total − Diskon Produk = Sub Total) without reading the quotation;
@@ -1310,8 +1587,10 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
    math (`pdfgen.BigMul`) rounds half away from zero like Postgres `ROUND`,
    so a fractional quantity still adds up. Do not restate already-filed
    invoices: their amounts are never recomputed, and a wrong invoice is
-   cancelled and replaced by a Pengganti. Only the invoice and due dates stay
-   editable, and only until the invoice is paid or cancelled; the due date
+   cancelled and replaced by a Pengganti. Only the invoice and due dates and the
+   attachment stay editable, and only until the invoice is paid or
+   cancelled (`fn_update_invoice_attachment` refuses with a 409, and the
+   web hides the upload); the due date
    the payment terms set is only where it starts.
    A line's stored profit ratio (`profit_pct` on quotation and PO lines,
    (harga jual minus harga beli) over harga beli) is NUMERIC(19,4) since
@@ -1329,9 +1608,12 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
   only on the operator's machine. `make seed-dev`, `reimport-dev` and
   `seed-build` stop and list what is missing without them. Tracked tests use
   invented numbers, contacts and amounts, never values from `Data/`.
-- The JavaScript toolchain uses `bun` and `bunx`, not npm or npx.
-- Comments are in English. Section, function, and class header comments stay
-  within five words. No emoji and no decorative separator lines.
+- The JavaScript toolchain uses `bun` and `bunx`, not npm or npx, and
+  runs on the Bun runtime: `bunfig.toml` sets `[run] bun = true`, so every
+  script and every `node` it calls runs on Bun. CI installs no Node.
+- Comments are in English. Every comment, a block counted as one, stays
+  within seven words. Applied migrations, `db/functions` and generated files
+  keep theirs. No emoji and no decorative separator lines.
 - UI text is Indonesian, written inline; there is no i18n layer. Problem
   details a user can read (business rules, validation) are Indonesian too.
 - Copy a user reads is short plain sentences with no semicolon and no dash

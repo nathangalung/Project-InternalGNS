@@ -23,9 +23,7 @@ import (
 
 const descDest = "Gudang Cakung Blok C7"
 
-// Two products, one addressed.
-// The addressed line's Description starts at its destination, the other
-// starts blank.
+// twoLineInvoice has two products, one addressed.
 func twoLineInvoice(t *testing.T, tx pgx.Tx) int64 {
 	t.Helper()
 	dest := descDest
@@ -55,8 +53,7 @@ func invoiceVersion(t *testing.T, tx pgx.Tx, invID int64) int32 {
 	return inv.RowVersion
 }
 
-// patchDescriptions sends one save.
-// ifMatch "" leaves the header out.
+// patchDescriptions saves once, empty ifMatch omits header.
 func patchDescriptions(t *testing.T, tx pgx.Tx, invID int64, ifMatch string, body any) (int, httperr.Error) {
 	t.Helper()
 	srv := assetServer(t, tx)
@@ -86,9 +83,7 @@ func lines(ls ...invoices.LineDescription) invoices.UpdateDescriptionsRequest {
 	return invoices.UpdateDescriptionsRequest{Lines: ls}
 }
 
-// Descriptions save, then print.
-// A saved description replaces the default, a cleared one prints nothing,
-// and a line never saved keeps printing its destination.
+// Saved, cleared and default descriptions print right.
 func TestHandler_UpdateDescriptions_RoundTrip(t *testing.T) {
 	_, tx := testutil.BeginTx(t)
 	invID := twoLineInvoice(t, tx)
@@ -124,10 +119,7 @@ func TestHandler_UpdateDescriptions_RoundTrip(t *testing.T) {
 		"a cleared description prints nothing, never the destination")
 }
 
-// Refused saves.
-// Each case runs on its own transaction, since a refusal the function
-// raises aborts the one it ran in, and the save is one statement, so a
-// refusal leaves nothing behind.
+// Each refusal runs in its own transaction.
 func TestHandler_UpdateDescriptions_Refusals(t *testing.T) {
 	ok := func(line int64) any {
 		return lines(invoices.LineDescription{LineID: line, Description: "Isi"})
@@ -135,7 +127,7 @@ func TestHandler_UpdateDescriptions_Refusals(t *testing.T) {
 	tests := []struct {
 		name   string
 		status []invoices.Status
-		// ifMatch adds to the current version, or "" sends none.
+		// ifMatch offsets the version, "" sends none.
 		ifMatch string
 		body    func(line, foreign int64) any
 		id      func(invID int64) int64
@@ -202,8 +194,7 @@ func TestHandler_UpdateDescriptions_Refusals(t *testing.T) {
 	}
 }
 
-// Requests refused before the invoice.
-// A bad id or an unreadable body never reaches the database.
+// Bad requests never reach the database.
 func TestHandler_UpdateDescriptions_BadRequest(t *testing.T) {
 	_, tx := testutil.BeginTx(t)
 	srv := assetServer(t, tx)

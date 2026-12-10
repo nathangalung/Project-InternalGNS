@@ -12,9 +12,6 @@ import {
 import { type Crumb, crumbTarget, pageLabel, pushTrail, readTrail } from "@/lib/nav-trail"
 
 // Open page name, by path.
-//
-// fallback is the breadcrumb the page shows without a trail, so a link from
-// it carries those crumbs on.
 type PageName = { path: string; label: string; fallback: Crumb[] }
 
 type PageNameStore = {
@@ -24,19 +21,14 @@ type PageNameStore = {
 
 const PageNameContext = createContext<PageNameStore | null>(null)
 
-// Holds the open page's name.
-//
-// A detail page names itself once its record loads; links on it read the
-// name to label the crumb they leave behind.
+// Detail pages name their own crumb.
 export function PageNameProvider({ children }: { children: ReactNode }) {
   const [name, setName] = useState<PageName | null>(null)
   const value = useMemo(() => ({ name, setName }), [name])
   return createElement(PageNameContext.Provider, { value }, children)
 }
 
-// Names the open page.
-//
-// fallback must keep its identity across renders.
+// fallback must keep its identity.
 export function usePageName(label: string, fallback: Crumb[]): void {
   const setName = useContext(PageNameContext)?.setName
   const path = useRouterState({ select: (s) => s.location.pathname })
@@ -66,11 +58,7 @@ function useTrail(): Crumb[] {
   return useMemo(() => readTrail(state, pathname), [state, pathname])
 }
 
-// State for a link from here.
-//
-// Pass it as `state` on a Link or navigate into another page, so that page
-// knows the way back. A page opened without a trail passes on the crumbs
-// its breadcrumb shows instead.
+// Link state that knows the way back.
 export function useTrailState(): HistoryState {
   const trail = useTrail()
   const here = useHere()
@@ -82,20 +70,17 @@ export function useTrailState(): HistoryState {
 }
 
 export type NavTrail = {
-  // The trail, or the fallback when there is none
+  // Trail, or fallback when none.
   crumbs: Crumb[]
   // Where Kembali goes
   previous: Crumb
   goTo: (at: number) => void
   back: () => void
-  // After a save: back along the trail, else open the page
+  // After save: back along trail, else open.
   leaveTo: (page: Crumb) => void
 }
 
-// Breadcrumb trail and its moves.
-//
-// fallback is shown, and followed, when the page was opened without a
-// trail: from the menu, a bookmark or a new tab.
+// Fallback is used when opened without trail.
 export function useNavTrail(fallback: Crumb[]): NavTrail {
   const router = useRouter()
   const navigate = useNavigate()

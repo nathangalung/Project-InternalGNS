@@ -12,16 +12,12 @@ var (
 )
 
 // tiedWords stay with the next word.
-// Street, floor and lot abbreviations read wrong at a line end.
 var tiedWords = map[string]bool{
 	"jl": true, "jln": true, "jalan": true, "lt": true, "no": true, "kav": true,
 	"blok": true, "rt": true, "rw": true, "km": true, "gd": true, "gedung": true,
 }
 
-// NormalizeAddress tidies a typed address.
-// Line breaks and stray spaces become one ", " between parts, a part glued
-// to the comma gets its space, and a list of house numbers ("2,6,8") keeps
-// its own commas.
+// NormalizeAddress joins address parts with ", ".
 func NormalizeAddress(s string) string {
 	s = strings.NewReplacer("\r\n", ",", "\n", ",", "\r", ",").Replace(s)
 	s = addrSpace.ReplaceAllString(s, " ")
@@ -35,7 +31,7 @@ func NormalizeAddress(s string) string {
 		}
 		if b.Len() > 0 {
 			prev := b.String()
-			// "No. 2,6,8" and "KM 26,6": a bare number after a number.
+			// A house number list keeps its commas.
 			if isDigit(prev[len(prev)-1]) && allDigits(p) {
 				b.WriteString(",")
 			} else {
@@ -58,10 +54,7 @@ func allDigits(s string) bool {
 	return true
 }
 
-// LatexAddress breaks between parts.
-// A part of at most keep characters never splits; a longer one may break
-// between words, but an abbreviation such as Lt. or Kav. stays with the
-// word after it. The comma between parts is the preferred break point.
+// LatexAddress prefers breaking at the commas.
 func LatexAddress(s string, keep int) string {
 	parts := strings.Split(NormalizeAddress(s), ", ")
 	out := make([]string, 0, len(parts))
@@ -85,8 +78,7 @@ func LatexAddress(s string, keep int) string {
 	return strings.Join(out, ", ")
 }
 
-// Part lengths kept whole.
-// PartyKeep fits the party block's value column, CellKeep a table cell.
+// Part lengths kept whole, party and cell.
 const (
 	PartyKeep = 40
 	CellKeep  = 24

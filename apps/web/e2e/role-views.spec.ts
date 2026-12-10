@@ -1,12 +1,7 @@
 import { api, clearPoLineUnits } from "./support/sales"
 import { expect, test } from "./support/seed"
 
-// What each input role sees.
-//
-// Operational input works without harga jual, finance input without harga
-// beli, and the finance head reads operational documents without editing
-// them. The API leaves the hidden figures out, so the pages show no column
-// for them rather than a zero.
+// Hidden figures show no column, not zero.
 
 test.describe("as operational input", () => {
   test.use({ session: "operational_input" })
@@ -77,8 +72,7 @@ test.describe("as operational input", () => {
     await expect.poll(costs).toEqual(["55000.00", "2.00", "55000.00"])
   })
 
-  // A stored PO line may have no unit, and this role cannot pick one.
-  // Harga beli and the vendor stay open, typed the Indonesian way.
+  // Unitless PO line still takes harga beli.
   test("a PO line with no unit still takes a new harga beli", async ({ page, seed }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
@@ -134,8 +128,7 @@ test.describe("as operational input", () => {
     await expect(dialog.getByRole("button", { name: "Riwayat Harga Jual" })).toHaveCount(0)
   })
 
-  // Tidak Ditawarkan stores harga jual 0, so a line a head priced stays on
-  // offer for this role, and the refusal names who marks it instead.
+  // Priced lines stay on offer here.
   test("a priced line stays on offer and an unpriced one toggles", async ({ page, seed }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
@@ -197,7 +190,7 @@ test.describe("as finance input", () => {
 
     await page.goto(`/purchase-orders/${q.id}`)
     await expect(page.getByRole("columnheader", { name: "Harga Jual Satuan" })).toBeVisible()
-    await expect(page.getByRole("columnheader", { name: "Profit (Rp)" })).toHaveCount(0)
+    await expect(page.getByRole("columnheader", { name: "Profit", exact: true })).toHaveCount(0)
     await expect(page.getByText("Total Estimasi Profit")).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Ubah", exact: true })).toHaveCount(0)
   })

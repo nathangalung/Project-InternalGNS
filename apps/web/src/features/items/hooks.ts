@@ -37,10 +37,7 @@ export function useItem(id: number | undefined) {
   })
 }
 
-// Multi-source advanced search.
-//
-// keepPreviousData prevents UI flicker while the user types (per TanStack
-// Query v5 paginated-queries guidance).
+// keepPreviousData avoids flicker while typing.
 export function useItemSearchAdvanced(
   q: string,
   options: itemsApi.SearchAdvancedOptions = {},
@@ -59,10 +56,7 @@ export function useItemSearchAdvanced(
   })
 }
 
-// Vendors linked to a product.
-//
-// A secondary table: a failure shows in it, not on the route error boundary,
-// which would replace the page and its unsaved form.
+// Failure shows in the table, not boundary.
 export function useItemVendors(itemId: number | undefined) {
   return useQuery({
     queryKey: itemId ? queryKeys.items.vendors(itemId) : queryKeys.items.all,
@@ -71,12 +65,7 @@ export function useItemVendors(itemId: number | undefined) {
   })
 }
 
-// Active vendors matching q.
-//
-// Searches on the server so every vendor is reachable, not just the first
-// page. Inactive vendors are left out because the API refuses to link them.
-// Only dialogs use it, so a failure shows there, not on the route error
-// boundary.
+// API refuses linking inactive vendors.
 export function useActiveVendorOptions(q: string, limit = 10) {
   const term = q.trim()
   const params: vendorsApi.VendorListParams = { q: term, isActive: true, limit }
@@ -90,9 +79,7 @@ export function useActiveVendorOptions(q: string, limit = 10) {
   })
 }
 
-// Line defaults for one item.
-// Null when the item has no recommendation row.
-// A failure leaves the line to the user, never to the boundary.
+// Failure leaves the line to the user.
 export function useLineRecommendation(itemId: number | undefined, clientId?: number) {
   return useQuery({
     queryKey: itemId
@@ -107,8 +94,7 @@ export function useLineRecommendation(itemId: number | undefined, clientId?: num
   })
 }
 
-// Selling prices on past quotations.
-// Only the line dialog reads it; a failure shows there.
+// Only the line dialog reads this.
 export function useItemPriceHistory(itemId: number | undefined, limit?: number) {
   return useQuery({
     queryKey: itemId ? queryKeys.items.priceHistory(itemId, limit) : queryKeys.items.all,
@@ -135,8 +121,6 @@ export function useUpdateItem() {
     mutationFn: ({ id, input }: { id: number; input: itemsApi.UpdateItemInput }) =>
       itemsApi.update(id, input),
     // Lists printing the item name.
-    //
-    // Vendor tabs and Quotation Terakhir show it.
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.items.all })
       qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
@@ -149,7 +133,7 @@ export function useRenameItem() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, name }: { id: number; name: string }) => itemsApi.rename(id, name),
-    // Lists printing the item name, as after an update.
+    // Lists printing the item name.
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.items.all })
       qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
@@ -162,8 +146,7 @@ export function useAddVendorToItem() {
   return useMutation({
     mutationFn: ({ itemId, input }: { itemId: number; input: itemsApi.AddVendorToItemInput }) =>
       itemsApi.addVendor(itemId, input),
-    // Vendor detail, counts change too. The quotation and PO lines read the
-    // store link live, so they refresh as well.
+    // Document lines read the link live.
     onSuccess: (_data, { itemId }) => {
       qc.invalidateQueries({ queryKey: queryKeys.items.vendors(itemId) })
       qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
@@ -182,17 +165,12 @@ export function useItemGallery(id: number | undefined) {
   })
 }
 
-// Refresh what shows a product photo.
-// The gallery, the item and every list thumbnail all hang off items.
+// Every photo view hangs off items.
 function refreshPhotos(qc: QueryClient) {
   return qc.invalidateQueries({ queryKey: queryKeys.items.all })
 }
 
-// Add picked photos in turn.
-//
-// Each is shrunk first, so a large phone photo that fits once shrunk is let
-// in, then uploaded and added. The first failure stops the rest; the photos
-// already added stay and show.
+// Shrink then add each, first failure stops.
 export function useAddItemImages() {
   const qc = useQueryClient()
   return useMutation({
@@ -212,8 +190,7 @@ export function useAddItemImages() {
   })
 }
 
-// Remove one photo.
-// Settles after the refetch, so the removed photo never shows again.
+// Settles after refetch, so it stays gone.
 export function useDeleteItemImage() {
   const qc = useQueryClient()
   return useMutation({
@@ -244,17 +221,13 @@ export function useItemImageDownloadUrl(id: number | undefined, objectKey?: stri
   })
 }
 
-// Product image as blob URL.
-// Empty while loading or when the product has none.
+// Empty while loading or without image.
 export function useItemImage(id: number, objectKey: string | undefined): string {
   const { data } = useItemImageDownloadUrl(id, objectKey)
   return useObjectUrl(objectKey ? data?.downloadUrl : undefined)
 }
 
-// The newest quotations, newest first.
-//
-// A secondary section: a failure shows in it, not on the route error
-// boundary, which would replace the page and its unsaved form.
+// Failure shows in section, not boundary.
 export function useItemRecentQuotations(id: number | undefined) {
   return useQuery({
     queryKey: id ? queryKeys.items.quotations(id) : queryKeys.items.all,

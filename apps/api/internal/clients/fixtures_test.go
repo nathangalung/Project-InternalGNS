@@ -12,9 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// freeNumbers picks unused client numbers.
-// company_client.number is a unique four digit key (migration 00052), so a
-// literal would collide with whatever an earlier run committed.
+// freeNumbers picks unused unique client numbers.
 func freeNumbers(t testing.TB, exec db.Executor, n int) []string {
 	t.Helper()
 	var out []string
@@ -38,9 +36,7 @@ func freeNumber(t testing.TB, exec db.Executor) *string {
 	return &freeNumbers(t, exec, 1)[0]
 }
 
-// newClient inserts an owned client.
-// Contacts hang off it, so the Cleaner removes them with the client instead
-// of leaving them on a shared master row.
+// newClient inserts a client the Cleaner removes.
 func newClient(t testing.TB) int64 {
 	t.Helper()
 	pool := testutil.Pool(t)

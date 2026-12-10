@@ -143,9 +143,7 @@ describe("useListScreen", () => {
     expect(router.state.location.state.trail).toEqual(trail)
   })
 
-  // Mutators that reset the page.
-  //
-  // The new result set starts at its first page.
+  // Mutators that reset to page one.
   it.each<[string, (s: ListScreen<Filters, SortKey>) => void]>([
     ["setSearch", (s) => s.setSearch("baut")],
     ["applyFilters", (s) => s.applyFilters({ status: "active", tags: [] })],
@@ -216,7 +214,7 @@ describe("useListScreen", () => {
     expect(seen.filters).toEqual({ status: "all", tags: ["b"] })
   })
 
-  // Narrowed means the rows shown are a subset.
+  // Narrowed means a subset is shown.
   it("is narrowed by a search or by filters off their defaults", async () => {
     await open("/list")
     await run(() => seen.applyFilters({ status: "active", tags: [] }))
@@ -238,7 +236,7 @@ describe("useListScreen", () => {
     expect(seen.search).toBe("kabel")
     expect(seen.currentPage).toBe(1)
 
-    // The menu opens the list in its default state.
+    // The menu opens the default list.
     await act(async () => {
       await router.navigate({ href: "/list" })
     })
@@ -256,10 +254,7 @@ describe("useListScreen", () => {
     expect(href(router)).toBe("/other")
   })
 
-  // Late writes do nothing.
-  //
-  // A mutator kept past the list, or called while the reader is already
-  // leaving it, must not write list params onto the next page.
+  // Late writes never touch the next page.
   it.each<[string, (s: ListScreen<Filters, SortKey>) => void]>([
     ["setCurrentPage", (s) => s.setCurrentPage(3)],
     ["applyFilters", (s) => s.applyFilters({ status: "active", tags: [] })],
@@ -289,11 +284,7 @@ describe("useListScreen", () => {
     expect(href(router)).toBe("/other")
   })
 
-  // Shrunk total moves the reader.
-  //
-  // Removing a chip keeps the page, so a narrower result can end before
-  // it; the reader lands on the new last page, and an unknown total
-  // leaves the page alone.
+  // Shrunk total moves reader to last page.
   it.each<[string, number | undefined, number]>([
     ["past the end moves to the last page", 20, 2],
     ["an empty result moves to page 1", 0, 1],

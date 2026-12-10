@@ -1,17 +1,14 @@
 import EntityLink from "@/components/shared/EntityLink"
 import HistoryTimeline from "@/components/shared/HistoryTimeline"
 import { useQuotationRevisions } from "@/features/quotations/hooks"
-import { formatNumber as formatRp } from "@/lib/format"
+import { formatRupiah as formatRp } from "@/lib/format"
 import { quotationStatusLabel } from "../status"
 
 type RevisionHistoryCardProps = {
   quotationId: number
 }
 
-// Revision chain, other versions linked.
-//
-// The server walks the parent_id chain; the open version is marked and
-// stays plain text.
+// Open version stays plain text.
 export default function RevisionHistoryCard({ quotationId }: RevisionHistoryCardProps) {
   const { data } = useQuotationRevisions(quotationId)
   if (!data || data.length <= 1) return null
@@ -36,7 +33,7 @@ export default function RevisionHistoryCard({ quotationId }: RevisionHistoryCard
               )}
             </>
           ),
-          action: `${quotationStatusLabel(rev.status)} · Rp ${formatRp(Number(rev.grandTotal))}`,
+          action: `${quotationStatusLabel(rev.status)} · ${formatRp(Number(rev.grandTotal))}`,
         }
       })}
     />

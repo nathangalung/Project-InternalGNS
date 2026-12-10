@@ -13,10 +13,7 @@ export type DeliveryNoteRow = {
   note: string
 }
 
-// Product rows and their notes.
-//
-// A saved note wins, an empty one included. Until one is saved the row
-// starts with the default the server works out.
+// Saved note wins, else server default.
 export function deliveryNoteRows(items: PurchaseOrderItemRow[] | undefined): DeliveryNoteRow[] {
   return (items ?? [])
     .filter((it) => it.itemType === "product")
@@ -29,10 +26,7 @@ export function deliveryNoteRows(items: PurchaseOrderItemRow[] | undefined): Del
     }))
 }
 
-// Notes to save, if any changed.
-//
-// Once one row changed, every row is sent, so a reprint prints exactly what
-// the dialog showed. A cleared note goes as empty and prints nothing.
+// Any change sends every row.
 export function deliveryNoteChanges(
   rows: DeliveryNoteRow[],
   notes: string[],
@@ -46,9 +40,6 @@ export function deliveryNoteChanges(
 export const noteField = (i: number) => `notes[${i}].note`
 
 // A refused save, for the dialog.
-//
-// A note too long sits on its row. A stale version says the page reloaded,
-// and a lock keeps the server's own detail.
 export function deliveryNoteErrors(err: unknown, count: number): FormErrors<string> {
   const keys = Array.from({ length: count }, (_, i) => noteField(i))
   const split = formErrors(err, keys, "Gagal menyimpan catatan surat jalan.")

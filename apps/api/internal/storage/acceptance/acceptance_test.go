@@ -76,7 +76,7 @@ func newSuite(t *testing.T) *suite {
 		t.Fatalf("storage: %v", err)
 	}
 	s := &suite{t: t, cleaner: cleaner, store: store, run: time.Now().UnixNano(), users: map[string]int64{}}
-	// Remove every object the suite stored, and only those.
+	// Remove only objects this suite stored.
 	t.Cleanup(func() {
 		for _, k := range s.keys {
 			if err := store.RemoveObject(context.Background(), k.bucket, k.key); err != nil {
@@ -243,8 +243,7 @@ func (sc *scenario) upload(file string, size int, bucket string) error {
 	return sc.put(bucket, sc.freshKey(file), sc.payloadOf(size), "application/octet-stream")
 }
 
-// uploadToInvoice stores invoice objects.
-// sub "payment" is the proof folder; "" is the attachment folder.
+// uploadToInvoice sub payment is proof, empty attachment.
 func (sc *scenario) uploadToInvoice(sub string) func(string, int) error {
 	return func(file string, size int) error {
 		key := storage.OwnerFolder("invoices", sc.run, sub) + fmt.Sprintf("%d-%s", sc.seq.Add(1), file)

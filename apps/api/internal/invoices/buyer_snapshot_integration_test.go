@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/invoices"
+	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
@@ -50,19 +51,10 @@ func invoicedBuyer(t *testing.T, repo *invoices.Repo, id int64) buyer {
 	assert.Equal(t, det.CompanyName, byID.CompanyName, "detail and row agree")
 	assert.Equal(t, det.CompanyNpwp, byID.CompanyNpwp, "detail and row agree")
 	assert.Equal(t, det.CompanyAddress, byID.CompanyAddress, "detail and row agree")
-	deref := func(p *string) string {
-		if p == nil {
-			return ""
-		}
-		return *p
-	}
-	return buyer{name: det.CompanyName, npwp: deref(det.CompanyNpwp), address: deref(det.CompanyAddress)}
+	return buyer{name: det.CompanyName, npwp: pdfgen.StrDeref(det.CompanyNpwp), address: pdfgen.StrDeref(det.CompanyAddress)}
 }
 
-// Invoices keep their buyer.
-// A client edit never restates an invoice, draft or issued, and never
-// bumps its row_version; a Pengganti takes the client as it is when the
-// Pengganti is issued.
+// Client edits never restate an invoice.
 func TestInvoice_BuyerSnapshot(t *testing.T) {
 	reason := "Salah alamat penagihan"
 	cancel := invoices.ChangeStatusRequest{Status: invoices.StatusCancelled, Note: &reason}
@@ -77,7 +69,7 @@ func TestInvoice_BuyerSnapshot(t *testing.T) {
 		moveClient(t, tx, movedBuyer)
 		assert.Equal(t, before, invoicedBuyer(t, repo, invID))
 
-		// The client's current name still finds the invoice.
+		// The client's current name still finds it.
 		list, err := repo.List(ctx, invoices.ListFilter{Q: movedBuyer.name, Limit: 50})
 		require.NoError(t, err)
 		ids := make([]int64, 0, len(list.Rows))
@@ -122,10 +114,7 @@ func TestInvoice_BuyerSnapshot(t *testing.T) {
 	})
 }
 
-// Coretax files the invoiced buyer.
-// A sent invoice is filed with the NPWP and address it went out with, and
-// one sent without an NPWP is refused with the Pengganti route, since
-// completing the client no longer reaches it.
+// Coretax files the buyer as invoiced.
 func TestCoretaxExport_FilesTheInvoicedBuyer(t *testing.T) {
 	t.Run("a later client edit is not filed", func(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
@@ -152,7 +141,7 @@ func TestCoretaxExport_FilesTheInvoicedBuyer(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
 		_, _, invID := deliveredPOWithInvoice(t, tx)
 		repo := invoices.NewRepo(tx, testutil.Store(t))
-		// A legacy row backfilled from a client with no NPWP.
+		// A legacy row with no NPWP.
 		_, err := tx.Exec(ctx, `UPDATE invoices SET buyer_npwp = NULL WHERE id = $1`, invID)
 		require.NoError(t, err)
 		moveClient(t, tx, movedBuyer)

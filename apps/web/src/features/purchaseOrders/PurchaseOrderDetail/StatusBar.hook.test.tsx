@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { button, byRole, click, mount, unmount } from "@/test/dom"
 import type { PoTransition } from "@/types/api"
-import StatusBar from "./StatusBar"
+import StatusBar, { statusHint } from "./StatusBar"
 
 afterEach(unmount)
 
@@ -46,5 +46,32 @@ describe("PO StatusBar menu", () => {
   it("locks a terminal status", async () => {
     await mountBar(null, vi.fn(), [])
     expect(button("PO Diunggah").disabled).toBe(true)
+  })
+})
+
+describe("PO StatusBar copy", () => {
+  it.each([
+    ["DELIVERED", false, "Status ini sudah final dan tidak dapat diubah."],
+    ["CANCELLED", false, "Status ini sudah final dan tidak dapat diubah."],
+    ["UPLOADED", false, "Status PO ini hanya dapat dilihat."],
+    ["PENDING", true, "Status berubah menjadi PO Diunggah setelah berkas PO diunggah."],
+    ["ON_PROGRESS", true, "Ubah status PO sesuai dengan kondisi aktual."],
+  ] as const)("%s with moves %s", (status, hasMoves, want) => {
+    expect(statusHint(status, hasMoves)).toBe(want)
+  })
+
+  it("offers Simpan Data only once a move is picked", async () => {
+    await mountBar(null)
+    expect(button("Simpan Data").disabled).toBe(true)
+    await unmount()
+    await mountBar(moves[0])
+    expect(button("Simpan Data").disabled).toBe(false)
+  })
+
+  it("hides Simpan Data without moves", async () => {
+    await mountBar(null, vi.fn(), [])
+    expect([...document.querySelectorAll("button")].map((b) => b.textContent)).not.toContain(
+      "Simpan Data",
+    )
   })
 })

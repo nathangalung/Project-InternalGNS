@@ -45,7 +45,7 @@ type scenarioState struct {
 }
 
 // send requests and keeps responses.
-func (s *scenarioState) send(srv *httptest.Server, method, path string, body any) error {
+func (s *scenarioState) send(srv *httptest.Server, method, path string, body any, headers ...map[string]string) error {
 	var rdr io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -61,6 +61,11 @@ func (s *scenarioState) send(srv *httptest.Server, method, path string, body any
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	for _, h := range headers {
+		for k, v := range h {
+			req.Header.Set(k, v)
+		}
+	}
 	res, err := srv.Client().Do(req)
 	if err != nil {
 		return err
@@ -75,10 +80,9 @@ func (s *scenarioState) send(srv *httptest.Server, method, path string, body any
 	return nil
 }
 
-// expect sends, requiring a status.
-// Any other status fails.
-func (s *scenarioState) expect(want int, method, path string, body any) error {
-	if err := s.send(s.commerce, method, path, body); err != nil {
+// expect fails on any other status.
+func (s *scenarioState) expect(want int, method, path string, body any, headers ...map[string]string) error {
+	if err := s.send(s.commerce, method, path, body, headers...); err != nil {
 		return err
 	}
 	if s.last.StatusCode != want {
@@ -91,12 +95,11 @@ func (s *scenarioState) emptyDomain() error {
 	return testutil.ResetCommercialDomain(context.Background(), testutil.Pool(s.t))
 }
 
-// Walk quotation to invoiced PO.
-// The PO ends delivered, with its invoice.
+// invoiceFor delivers a PO with its invoice.
 func (s *scenarioState) invoiceFor(qty, price, cost string) error {
-	// Work cannot start on a line without a shipping address.
+	// Work needs a shipping address.
 	ship := "Pelabuhan Tanjung Priok, Jakarta Utara"
-	// Sending needs a product and a vendor link.
+	// Sending needs a product and vendor link.
 	offered, link := seedItem, seedVendorLink
 	create := quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
@@ -121,11 +124,12 @@ func (s *scenarioState) invoiceFor(qty, price, cost string) error {
 		return err
 	}
 	qid := strconv.FormatInt(created["id"], 10)
-	if err := s.expect(http.StatusNoContent, http.MethodPost, "/quotations/"+qid+"/send", nil); err != nil {
+	if err := s.expect(http.StatusNoContent, http.MethodPost, "/quotations/"+qid+"/send", nil,
+		testutil.QuotationIfMatch(s.t, created["id"])); err != nil {
 		return err
 	}
 	if err := s.expect(http.StatusNoContent, http.MethodPatch, "/quotations/"+qid+"/status",
-		quotations.ChangeStatusRequest{Status: "accepted"}); err != nil {
+		quotations.ChangeStatusRequest{Status: "accepted"}, testutil.QuotationIfMatch(s.t, created["id"])); err != nil {
 		return err
 	}
 	if err := s.expect(http.StatusOK, http.MethodGet, "/purchase-orders/by-quotation/"+qid, nil); err != nil {
@@ -176,8 +180,7 @@ func (s *scenarioState) invoiceTo(path ...invoices.Status) error {
 	return nil
 }
 
-// cancelAndReplace issues a Pengganti.
-// It voids the invoice first.
+// cancelAndReplace voids the invoice, then issues Pengganti.
 func (s *scenarioState) cancelAndReplace() error {
 	if err := s.invoiceTo(invoices.StatusCancelled); err != nil {
 		return err
@@ -185,8 +188,7 @@ func (s *scenarioState) cancelAndReplace() error {
 	return s.expect(http.StatusCreated, http.MethodPost, "/invoices/"+strconv.FormatInt(s.invoiceID, 10)+"/replacement", nil)
 }
 
-// quotationIn inserts a quotation.
-// Written directly, skipping the send gates.
+// quotationIn inserts directly, skipping send gates.
 func (s *scenarioState) quotationIn(status string) error {
 	_, err := testutil.Pool(s.t).Exec(context.Background(), `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
@@ -209,8 +211,7 @@ func (s *scenarioState) invoicePastDue() error {
 	return nil
 }
 
-// tilesRead compares tiles in order.
-// Each reads status:count.
+// tilesRead compares status:count tiles in order.
 func (s *scenarioState) tilesRead(entity, want string) error {
 	tiles := map[string][]dashboard.StatusCount{
 		"quotation":      s.summary.QuotationStatuses,
@@ -258,8 +259,7 @@ func (s *scenarioState) statusEquals(want int) error {
 	return nil
 }
 
-// rawSum reads a table aggregate.
-// It reads straight from the tables.
+// rawSum reads an aggregate straight from tables.
 func (s *scenarioState) rawSum(sql string) (decimal.Decimal, error) {
 	var raw string
 	if err := testutil.Pool(s.t).QueryRow(context.Background(), sql).Scan(&raw); err != nil {
@@ -268,8 +268,7 @@ func (s *scenarioState) rawSum(sql string) (decimal.Decimal, error) {
 	return decimal.NewFromString(raw)
 }
 
-// figureMatches checks a summary figure.
-// It compares the figure with a literal and a raw sum.
+// figureMatches checks against a literal and sum.
 func figureMatches(name, got, want string, raw decimal.Decimal) error {
 	g, err := decimal.NewFromString(got)
 	if err != nil {
@@ -331,9 +330,7 @@ func (s *scenarioState) ppnIs(want string) error {
 	return figureMatches("PPN", s.summary.TotalPpn, want, raw)
 }
 
-// invoiceDue moves the due date.
-// It optionally stores a status too.
-// A stored overdue is legacy data no API move writes any more.
+// invoiceDue moves the due date, optionally status.
 func (s *scenarioState) invoiceDue(status string, days int) error {
 	_, err := testutil.Pool(s.t).Exec(context.Background(),
 		`UPDATE invoices SET status = COALESCE(NULLIF($2, ''), status), due_date = CURRENT_DATE + $3::int WHERE id = $1`,
@@ -372,8 +369,7 @@ func (s *scenarioState) readSeriesRange(role, metric, interval, from, to string)
 	return s.send(testutil.DashboardServerAs(s.t, role), http.MethodGet, path, nil)
 }
 
-// seriesReads compares month:value pairs.
-// Order matters.
+// seriesReads compares ordered month:value pairs.
 func (s *scenarioState) seriesReads(want string) error {
 	var points []dashboard.TimeseriesPoint
 	if err := json.Unmarshal(s.body, &points); err != nil {
@@ -389,8 +385,7 @@ func (s *scenarioState) seriesReads(want string) error {
 	return nil
 }
 
-// quotationCreatedAt backdates a quotation.
-// It inserts one created at the given instant.
+// quotationCreatedAt inserts a backdated quotation.
 func (s *scenarioState) quotationCreatedAt(instant string) error {
 	at, err := time.Parse(time.RFC3339, instant)
 	if err != nil {
@@ -408,8 +403,7 @@ func (s *scenarioState) quotationCreatedAt(instant string) error {
 	return nil
 }
 
-// yearOf resolves the WIB year.
-// "the current year" is read in WIB.
+// yearOf resolves the year in WIB.
 func yearOf(spec string) (int, error) {
 	if spec == "the current year" {
 		return tz.Now().Year(), nil
@@ -462,6 +456,7 @@ var reconciled = []struct{ total, column string }{
 	{"Total Quotation", "Quotation"},
 	{"Total Invoice", "Invoice"},
 	{"Total Pendapatan", "Pendapatan"},
+	{"Total Pengeluaran", "Pengeluaran"},
 	{"Total Laba Bersih", "Laba Bersih"},
 	{"Total PPN", "PPN"},
 }
@@ -551,9 +546,7 @@ func (s *scenarioState) overdueAndDueSoon(overdue, soon int64) error {
 	return nil
 }
 
-// dueCountsMatchTables recounts from the rows.
-// The predicate is spelled out here rather than calling the SQL helper, so
-// the check does not grade the helper against itself.
+// dueCountsMatchTables recounts without the SQL helper.
 func (s *scenarioState) dueCountsMatchTables() error {
 	var overdue, soon int64
 	if err := testutil.Pool(s.t).QueryRow(context.Background(), `

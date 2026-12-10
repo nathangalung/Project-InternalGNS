@@ -1,9 +1,7 @@
 import { act, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 
-// Enable React act() flushing.
-//
-// React only flushes act() updates when this flag is set.
+// React flushes act() only with this.
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 type Wrapper = (props: { children: ReactNode }) => ReactNode

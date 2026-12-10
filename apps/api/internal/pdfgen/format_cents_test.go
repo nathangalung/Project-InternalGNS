@@ -3,8 +3,6 @@ package pdfgen
 import "testing"
 
 // Rupiah as the app prints it.
-// "Rp2.000.000" with no space and no ",00", like the web's formatRupiah;
-// a figure with real sen, such as a PPN, keeps both digits.
 func TestFormatIDRCents(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"", "-"},
@@ -26,7 +24,6 @@ func TestFormatIDRCents(t *testing.T) {
 }
 
 // Printed column reconciles.
-// total - discount = subtotal, sen shown wherever a figure has them.
 func TestFormatIDRCents_ColumnReconciles(t *testing.T) {
 	cases := map[string]string{"1001.00": "Rp1.001", "75.50": "Rp75,50", "925.50": "Rp925,50"}
 	for in, want := range cases {

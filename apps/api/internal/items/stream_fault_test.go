@@ -21,9 +21,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// failOn fails one named query.
-// It keys on the SQL, not a call count, so the search layers that run in
-// parallel reach the database untouched.
+// failOn fails one query, keyed by SQL.
 type failOn struct {
 	db.Executor
 	sql string
@@ -36,13 +34,11 @@ func (e failOn) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, e
 	return e.Executor.Query(ctx, sql, args...)
 }
 
-// Late read failures stay generic.
-// Each request passes its earlier reads and fails on the one named, a 500
-// that leaks nothing.
+// Late read failures answer a generic 500.
 func TestHandler_LateReadFaults(t *testing.T) {
 	pool := testutil.Pool(t)
 	store := testutil.Store(t)
-	// One catalog hit, so the identity read has an id to load.
+	// One hit for the identity read.
 	hit := createItem(t, items.CreateItemRequest{Name: uniqueItemName("META")})
 	cases := []struct {
 		name string
@@ -64,9 +60,7 @@ func TestHandler_LateReadFaults(t *testing.T) {
 	}
 }
 
-// Repo stream failures surface.
-// A result stream that drops mid-read reaches the caller as an error,
-// never as a short or empty result.
+// Broken repo streams return errors.
 func TestRepo_BrokenStreams(t *testing.T) {
 	ctx := context.Background()
 	store := testutil.Store(t)
@@ -99,8 +93,6 @@ func TestRepo_BrokenStreams(t *testing.T) {
 }
 
 // Auto-created rows keep their IMPA.
-// The typed code is stored with the new item, so the next import of the
-// same code matches it exactly instead of creating it again.
 func TestRepo_MatchRows_AutoCreateKeepsIMPA(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
@@ -120,9 +112,7 @@ func TestRepo_MatchRows_AutoCreateKeepsIMPA(t *testing.T) {
 	assert.Equal(t, first[0].Matched.ItemID, again[0].Matched.ItemID)
 }
 
-// Product page figures per role.
-// Every role sees the quotation; harga beli and harga jual follow the
-// role's access.
+// Product page figures follow role.
 func TestHandler_RecentQuotations_ByRole(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	d := testutil.SeedQuotationHistory(t, ctx, tx, "sent")

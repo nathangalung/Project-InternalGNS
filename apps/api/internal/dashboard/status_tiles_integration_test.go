@@ -42,8 +42,7 @@ func insertQuotation(ctx context.Context, t *testing.T, tx pgx.Tx, no, status st
 	return id
 }
 
-// Tiles come in one order.
-// Every status has a tile, zero or not, so the page never hardcodes them.
+// Every status has a tile, in order.
 func TestRepo_Summary_TileOrder(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	s, err := dashboard.NewRepo(tx, testutil.Store(t)).Summary(ctx)
@@ -61,8 +60,7 @@ func TestRepo_Summary_TileOrder(t *testing.T) {
 	assert.Equal(t, "Dibatalkan", labels["cancelled"])
 }
 
-// Ditolak counts only rejected.
-// Dibatalkan is its own tile, never folded into Ditolak.
+// Ditolak never counts cancelled.
 func TestRepo_Summary_RejectedExcludesCancelled(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := dashboard.NewRepo(tx, testutil.Store(t))
@@ -104,10 +102,7 @@ func TestRepo_Summary_OverdueIsDerived(t *testing.T) {
 	assert.Equal(t, int64(0), a["sent"]-b["sent"])
 }
 
-// Terlambat and due soon agree.
-// They share one rule.
-// invoicesOverdue always equals the Terlambat tile, and a row is never both
-// Terlambat and due soon, whatever its stored status says.
+// Terlambat and due soon share one rule.
 func TestRepo_Summary_OverdueMatchesTile(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -120,6 +115,7 @@ func TestRepo_Summary_OverdueMatchesTile(t *testing.T) {
 		{name: "sent due in 3 days", status: "sent", dueDays: 3, soon: 1},
 		{name: "draft due today", status: "draft", dueDays: 0, soon: 1},
 		{name: "sent past due", status: "sent", dueDays: -1, overdue: 1},
+		{name: "draft past due is never late", status: "draft", dueDays: -1},
 		{name: "paid due in 3 days", status: "paid", dueDays: 3},
 	}
 	for _, tc := range cases {
@@ -146,4 +142,41 @@ func TestRepo_Summary_OverdueMatchesTile(t *testing.T) {
 			assert.Equal(t, tc.soon, after.InvoicesDueSoon-before.InvoicesDueSoon, "invoicesDueSoon")
 		})
 	}
+}
+
+// A cancelled invoice without Pengganti is queued.
+func TestRepo_Summary_AwaitingReplacement(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	repo := dashboard.NewRepo(tx, testutil.Store(t))
+	before, err := repo.Summary(ctx)
+	require.NoError(t, err)
+
+	qid := insertQuotation(ctx, t, tx, "SQ-TILE-AWAIT", "accepted")
+	var poID int64
+	require.NoError(t, tx.QueryRow(ctx, `
+		INSERT INTO purchase_orders (quotation_id, company_client_id, po_date, status, discount_pct, created_by)
+		VALUES ($1, 1, CURRENT_DATE, 'DELIVERED', 0, 1) RETURNING id`, qid).Scan(&poID))
+	var invID int64
+	require.NoError(t, tx.QueryRow(ctx, `
+		INSERT INTO invoices (invoice_no, quotation_id, po_id, company_client_id, buyer_name,
+		                      invoice_date, due_date, subtotal, dpp, total, status,
+		                      created_by, updated_by)
+		VALUES ('INV-TILE-AWAIT', $1, $2, 1, 'PT Uji', CURRENT_DATE, CURRENT_DATE + 30,
+		        10000, 10000, 11100, 'cancelled', 1, 1) RETURNING id`, qid, poID).Scan(&invID))
+
+	after, err := repo.Summary(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), after.InvoicesAwaitingReplacement-before.InvoicesAwaitingReplacement)
+
+	// A live Pengganti clears it.
+	_, err = tx.Exec(ctx, `
+		INSERT INTO invoices (invoice_no, quotation_id, po_id, company_client_id, buyer_name,
+		                      invoice_date, due_date, subtotal, dpp, total, status,
+		                      replaces_invoice_id, created_by, updated_by)
+		VALUES ('INV-TILE-AWAIT Rev.1', $1, $2, 1, 'PT Uji', CURRENT_DATE, CURRENT_DATE + 30,
+		        10000, 10000, 11100, 'draft', $3, 1, 1)`, qid, poID, invID)
+	require.NoError(t, err)
+	cleared, err := repo.Summary(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, before.InvoicesAwaitingReplacement, cleared.InvoicesAwaitingReplacement)
 }

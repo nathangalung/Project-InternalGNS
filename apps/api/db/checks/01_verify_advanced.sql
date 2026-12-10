@@ -1,19 +1,9 @@
--- ADVANCED VERIFICATION QUERIES — GNS Quotation DB
--- Run per section (paste into psql / pgAdmin)
--- 8 categories:
--- A. Schema Introspection (struktur DB)
--- B. Business Logic Cross-Check (GENERATED columns akurat?)
--- C. Negative Tests (verify constraints enforce — expect ERROR)
--- D. Snapshot Drift Detection
--- E. Reconciliation (header vs items, tax math)
--- F. Data Quality Audit
--- G. Performance & Index Usage
--- H. Real-World Reporting Queries
+-- Manual verification queries, run per section.
 
 
 -- A. SCHEMA INTROSPECTION
 
--- A.1 All tables + row count + size
+-- A.1 Tables with row count, size.
 SELECT
   schemaname AS schema,
   relname AS table_name,
@@ -84,8 +74,7 @@ WHERE schemaname = 'public'
 ORDER BY tablename, indexname;
 
 
--- B. BUSINESS LOGIC CROSS-CHECK
--- (Compute manually in SQL, compare with GENERATED)
+-- B. Recompute GENERATED columns and compare.
 
 -- B.1 Verify quotation_items GENERATED columns (per row)
 SELECT
@@ -107,7 +96,7 @@ FROM quotation_items
 WHERE quotation_id = 1
 ORDER BY line_number;
 
--- B.2 Verify quotation header tax, rounded per line (00086)
+-- B.2 Header tax, rounded per line.
 SELECT
   q.quotation_no,
   q.total, q.total_discount,
@@ -138,8 +127,7 @@ SELECT
 FROM invoices;
 
 
--- C. NEGATIVE TESTS (paste one at a time — expect ERROR)
--- Use BEGIN...ROLLBACK to avoid corrupting data
+-- C. Expect ERROR, run inside ROLLBACK.
 
 -- C.1 Invalid status enum
 BEGIN;
@@ -159,7 +147,7 @@ ROLLBACK;
 BEGIN;
 INSERT INTO quotation_items (quotation_id, line_number, item_type, requested_name, qty, selling_price, created_by)
 VALUES (1, 99, 'product', 'Test', -5, 1000, 1);
--- EXPECTED: ERROR - qty must be >= 0
+-- Expected: ERROR, qty must be positive.
 ROLLBACK;
 
 -- C.4 Duplicate quotation_no (UNIQUE)
@@ -176,20 +164,19 @@ VALUES (1, 1, 'product', 'Dup line', 1, 1000, 1);
 -- EXPECTED: ERROR - UNIQUE (quotation_id, line_number) violated
 ROLLBACK;
 
--- C.6 RESTRICT on DELETE company_client (referenced by quotation)
+-- C.6 RESTRICT on deleting a client.
 BEGIN;
 DELETE FROM company_client WHERE id = 1;
--- EXPECTED: ERROR - update or delete violates foreign key constraint (quotations references company_client_id)
+-- Expected: foreign key violation error.
 ROLLBACK;
 
--- C.7 CASCADE on DELETE quotation (items should be deleted too)
+-- C.7 CASCADE on deleting a quotation.
 BEGIN;
 DELETE FROM quotations WHERE id = 1;
--- Will ERROR if a PO references it (RESTRICT) — expected behavior
--- To test cascade: delete PO/invoice first in a draft DB
+-- Errors while a PO references it.
 ROLLBACK;
 
--- C.8 ON DELETE SET NULL (delete contact → quotation.contact_id becomes NULL)
+-- C.8 Deleting a contact nulls contact_id.
 BEGIN;
 DELETE FROM company_contacts WHERE id = 1;
 SELECT id, contact_id FROM quotations WHERE id = 1;
@@ -197,9 +184,7 @@ SELECT id, contact_id FROM quotations WHERE id = 1;
 ROLLBACK;
 
 
--- D. SNAPSHOT DRIFT DETECTION
--- Check if snapshot fields still match master (should match
--- for new data; drift expected for historical data)
+-- D. Snapshot fields drifting from master data.
 
 -- D.1 Quotation snapshot name vs master
 SELECT
@@ -225,7 +210,7 @@ LEFT JOIN items i ON i.id = qi.offered_item_id;
 -- E.1 Quotation reconciliation
 SELECT * FROM quotation_reconciliation;
 
--- E.2 Deep reconciliation — per category (product vs shipping)
+-- E.2 Reconcile product and shipping totals.
 SELECT
   q.id, q.quotation_no,
   q.total_produk AS header_total_produk,
@@ -238,7 +223,7 @@ FROM quotations q
 JOIN quotation_items qi ON qi.quotation_id = q.id
 GROUP BY q.id, q.quotation_no, q.total_produk, q.total, q.total_discount;
 
--- E.3 Invoice vs PO items vs Quotation items lineage check
+-- E.3 Invoice, PO and quotation lineage.
 SELECT
   inv.invoice_no,
   po.po_number,
@@ -253,7 +238,7 @@ JOIN quotations q ON q.id = inv.quotation_id;
 
 -- F. DATA QUALITY AUDIT
 
--- F.1 Orphan snapshot — quotations with valid FK to company?
+-- F.1 Quotations whose client is missing.
 SELECT q.id, q.quotation_no
 FROM quotations q
 LEFT JOIN company_client cc ON cc.id = q.company_client_id
@@ -285,7 +270,7 @@ LEFT JOIN vendor_products vp ON vp.item_id = i.id AND vp.is_active
 WHERE vp.id IS NULL AND i.is_active
 ORDER BY i.name;
 
--- F.6 Active vendor_products with inactive vendor or item
+-- F.6 Active links to inactive vendor/item.
 SELECT vp.id, v.name AS vendor, v.is_active AS vendor_active,
        i.name AS item, i.is_active AS item_active
 FROM vendor_products vp
@@ -293,7 +278,7 @@ JOIN vendors v ON v.id = vp.vendor_id
 JOIN items i ON i.id = vp.item_id
 WHERE vp.is_active AND (NOT v.is_active OR NOT i.is_active);
 
--- F.7 Snapshot fields that should not be NULL
+-- F.7 Snapshot fields left empty.
 SELECT id, quotation_no FROM quotations WHERE company_client_name IS NULL OR company_client_name = '';
 SELECT id, line_number FROM quotation_items WHERE requested_name IS NULL OR requested_name = '';
 SELECT id FROM invoice_items WHERE item_name IS NULL OR item_name = '';
@@ -311,7 +296,7 @@ SELECT
 FROM pg_stat_user_indexes
 WHERE schemaname = 'public'
 ORDER BY idx_scan DESC;
--- idx_scan = 0 → index never used (with traffic, candidate for drop)
+-- idx_scan 0 means an unused index.
 
 -- G.2 Cache hit ratio (target > 99%)
 SELECT
@@ -322,16 +307,16 @@ FROM pg_statio_user_tables
 WHERE heap_blks_read + heap_blks_hit > 0
 ORDER BY cache_hit_pct;
 
--- G.3 Fuzzy search via pg_trgm (test GIN index usage)
+-- G.3 pg_trgm search uses GIN index.
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT id, name, similarity(name, 'LAMP LED 100W COOL WHITE') AS score
 FROM items
 WHERE name % 'LAMP LED 100W COOL WHITE'
 ORDER BY score DESC
 LIMIT 5;
--- Check Planning + Execution Time. Should use "Bitmap Index Scan on idx_items_name_trgm"
+-- Expect a Bitmap Index Scan on idx_items_name_trgm.
 
--- G.4 Slow query for status filter (check idx_quotations_status_created)
+-- G.4 Status filter uses idx_quotations_status_created.
 EXPLAIN (ANALYZE)
 SELECT id, quotation_no, company_client_name, grand_total
 FROM quotations
@@ -419,7 +404,7 @@ SELECT
 FROM invoices
 ORDER BY days_overdue DESC NULLS LAST;
 
--- H.6 Vendor performance — revenue from each vendor
+-- H.6 Revenue per vendor.
 SELECT
   v.name AS vendor,
   COUNT(DISTINCT qi.quotation_id) AS used_in_quotes,
@@ -432,7 +417,7 @@ JOIN quotation_items qi ON qi.vendor_product_id = vp.id
 GROUP BY v.id, v.name
 ORDER BY gross_profit_generated DESC;
 
--- H.7 Running number usage — check gaps in sequence
+-- H.7 Gaps in the running number.
 WITH parsed AS (
   SELECT
     id, quotation_no,
@@ -446,7 +431,7 @@ WHERE seq_str IS NOT NULL
 GROUP BY seq_str
 HAVING COUNT(*) > 1;  -- Detect duplicate sequence (shouldn't happen with UNIQUE)
 
--- H.8 Learning table — most frequent request matches
+-- H.8 Most frequent request matches.
 SELECT
   request_text,
   i.name AS matched_item,
@@ -457,7 +442,7 @@ LEFT JOIN items i ON i.id = irm.matched_item_id
 ORDER BY match_count DESC
 LIMIT 20;
 
--- H.9 Concurrency lock behavior — simulate row_version check
+-- H.9 Stale row_version update affects nothing.
 BEGIN;
 -- Read row_version
 SELECT row_version FROM quotations WHERE id = 1;
@@ -472,13 +457,9 @@ SELECT id, row_version FROM quotations WHERE id = 1;
 -- E.g. row_version = 1, use that value:
 UPDATE quotations SET notes = 'fresh_write'
 WHERE id = 1 AND row_version = 1;  -- REPLACE with actual row_version
--- Expected: 1 row affected, row_version auto-increments to 2 via trigger
+-- Expected: one row, row_version becomes 2.
 SELECT row_version FROM quotations WHERE id = 1;
 ROLLBACK;
 
 
--- CLEANUP: Reset sample data if needed
--- TRUNCATE invoice_items, invoices, purchase_order_items, purchase_orders,
--- quotation_items, quotations, item_request_matches
--- RESTART IDENTITY CASCADE;
--- (master data stays — only transactions are reset)
+-- Cleanup: truncate transaction tables, keep master.

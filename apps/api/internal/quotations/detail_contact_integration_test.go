@@ -7,9 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Detail carries the chosen contact.
-// The email and phone are the picked contact's own, read by id even after it
-// is deactivated, never the client's first contact; none without a contact.
+// Detail carries the chosen contact's channels.
 func TestRepo_GetDetail_ContactChannels(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	var first, picked int64

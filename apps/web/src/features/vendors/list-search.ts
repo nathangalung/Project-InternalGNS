@@ -40,9 +40,7 @@ export const vendorListSchema: ListSchema<VendorFilterValues, VendorSortKey, Ven
 
 export const validateVendorSearch = listSearchValidator(vendorListSchema)
 
-// The vendor page's product table.
-//
-// It has no search or filters, only its page and page size.
+// Product table, page and size only.
 export const vendorItemsSchema: ListSchema<Record<string, never>> = {
   filters: {},
   searchable: false,

@@ -23,8 +23,7 @@ type ruleTable struct {
 	Email    []ruleCase        `json:"email"`
 }
 
-// loadRules reads the shared table.
-// The web suite runs the same file against lib/validation.ts.
+// loadRules reads the table the web shares.
 func loadRules(t *testing.T) ruleTable {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/contact_rules.json")

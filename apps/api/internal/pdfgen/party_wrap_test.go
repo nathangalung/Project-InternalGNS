@@ -19,7 +19,6 @@ type pdfWord struct {
 var bboxWordRe = regexp.MustCompile(`<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</word>`)
 
 // firstPageWords reads page one's words.
-// It skips the test when pdftotext is missing.
 func firstPageWords(t *testing.T, pdf string) []pdfWord {
 	t.Helper()
 	return pageWords(t, pdf, 1)
@@ -61,10 +60,7 @@ func topmost(words []pdfWord, text string) (pdfWord, bool) {
 	return best, found
 }
 
-// partyBand keeps the party rows.
-// The band runs from the first party label down to the table header, so
-// the letterhead copy of an address word ("Gedung", "Jl.", "Jakarta") and
-// the item table below never stand in for the party block's own word.
+// partyBand keeps only the party rows.
 func partyBand(t *testing.T, words []pdfWord, first string) []pdfWord {
 	t.Helper()
 	top, ok := topmost(words, first)
@@ -85,9 +81,6 @@ func partyBand(t *testing.T, words []pdfWord, first string) []pdfWord {
 }
 
 // Party blocks wrap long fields.
-// A long legal name and a full office address must wrap inside the left
-// party column: no bad box, and every word whole (English patterns must not
-// hyphenate Indonesian names) and left of the right-hand block.
 func TestLatexExports_LongPartyWraps(t *testing.T) {
 	nameWords := strings.Fields(partyName)
 	addressWords := append(strings.Fields(partyAddress), nameWords...)
@@ -111,7 +104,7 @@ func TestLatexExports_LongPartyWraps(t *testing.T) {
 			}
 			log, dir := compileDir(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 				t.Errorf("overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)
@@ -137,8 +130,6 @@ func TestLatexExports_LongPartyWraps(t *testing.T) {
 }
 
 // Party tokens wrap too.
-// One unbroken 89-character token in the client name wraps only through
-// LatexBreakable's break points; the escaped control proves the check bites.
 func TestLatexExports_LongPartyTokenWraps(t *testing.T) {
 	token := "PT.GlobalMaritime" + strings.Repeat("Nusantara", 7) + "Persada07"
 	if len(token) != 89 {
@@ -158,7 +149,7 @@ func TestLatexExports_LongPartyTokenWraps(t *testing.T) {
 			data["CompanyName"] = LatexBreakable(token)
 			log := compileLog(t, d.tmpl, data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 				t.Errorf("breakable: overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)

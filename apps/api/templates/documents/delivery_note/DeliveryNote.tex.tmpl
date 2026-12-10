@@ -1,16 +1,13 @@
-% Delivery note template, rendered via text/template.
-% Compile: xelatex DeliveryNote.tex
-% Mirrors PO content. No prices. Lists product, qty and a note per row.
+% Delivery note: product, qty, notes, no prices.
 
-% Computer Modern scales to any size, so \underline in the 13pt title
-% loads its math fonts without a size substitution.
+% Scalable fonts for the underlined 13pt title.
 \RequirePackage{fix-cm}
 
 % Portrait: two signature blocks need the height.
 \documentclass[a4paper]{article}
 
 \usepackage{fontspec}
-% No contextual alternates: they swap a hyphen between digits for a minus.
+% No calt: it turns hyphens into minuses.
 \setmainfont{Plus Jakarta Sans}[
   RawFeature     = -calt,
   BoldFont       = Plus Jakarta Sans Bold,
@@ -18,8 +15,7 @@
   BoldItalicFont = Plus Jakarta Sans Bold Italic,
 ]
 
-% A4 at every length, one margin on all four sides. The running header
-% and the page count print inside it.
+% One margin, header and page count inside.
 \usepackage[a4paper, margin=0.75cm, includehead, includefoot, headheight=9.7pt, headsep=6pt, footskip=14pt]{geometry}
 \usepackage{graphicx}
 \usepackage{longtable}
@@ -58,8 +54,7 @@
 \hfuzz=2pt
 \hbadness=2000
 
-% Whole words only; English patterns would split Indonesian names.
-% p columns start every cell on the row's first line.
+% No hyphenation, cells start top-aligned.
 \newcolumntype{L}[1]{>{\RaggedRight\arraybackslash\DocCellSize\hyphenpenalty=10000}p{#1}}
 \newcolumntype{C}[1]{>{\centering\arraybackslash\DocCellSize}p{#1}}
 \renewcommand{\arraystretch}{1.2}
@@ -81,10 +76,9 @@
 
 \begin{document}
 \thispagestyle{firstpage}
-% Page 1 has no running header, so the letterhead takes its space.
+% Page 1 has no running header.
 \vspace*{-\dimexpr\headheight+\headsep+\topskip+\parskip\relax}\nointerlineskip
-% Each side block ends on its last baseline, so it spans its first
-% line's top to that baseline.
+% Side blocks end on their last baseline.
 \sbox\DocAddrBox{\begin{minipage}[t]{0.28\textwidth}
   \vspace{0pt}
   {\DocHeadSize
@@ -105,8 +99,7 @@
   }\kern-\prevdepth
 \end{minipage}}%
 \sbox\DocLogoBox{\includegraphics[width=\DocLogoWidth]{Logo_Vertical.png}}%
-% The logo holds the top margin. Each side block drops by half of what the
-% logo is taller, so its middle meets the logo's.
+% Centre the side blocks on the logo.
 \setlength{\DocHeadDrop}{\dimexpr(\ht\DocLogoBox-\ht\DocAddrBox-\dp\DocAddrBox)/2\relax}%
 \noindent
 \raisebox{-\DocHeadDrop}{\usebox\DocAddrBox}%
@@ -120,7 +113,7 @@
 \hfill
 \raisebox{-\DocHeadDrop}{\usebox\DocContactBox}
 
-% The rule closes the letterhead, nearer the logo than the title.
+% Rule sits nearer the logo than title.
 \vspace{0.1cm}
 \noindent\rule{\textwidth}{0.8pt}
 
@@ -151,7 +144,7 @@
 \vspace{0.3cm}
 \setlength{\tabcolsep}{2pt}
 \setlength{\LTpre}{0pt}
-% The block after the table sets its own gap.
+% The next block sets its own gap.
 \setlength{\LTpost}{0pt}
 % Flush with the text on both sides.
 \setlength{\LTleft}{0pt}
@@ -160,7 +153,7 @@
 \newlength{\DNcol}\setlength{\DNcol}{0.8cm}
 \newlength{\DQcol}\setlength{\DQcol}{1.2cm}
 \newlength{\DUcol}\setlength{\DUcol}{1.2cm}
-% Item and notes share what is left, so the table spans the text width.
+% Item and notes split the remaining width.
 \newlength{\DFlex}\setlength{\DFlex}{\dimexpr\textwidth-\DNcol-\DQcol-\DUcol-10\tabcolsep-6\arrayrulewidth\relax}
 \newlength{\DIcol}\setlength{\DIcol}{0.62\DFlex}
 \newlength{\DScol}\setlength{\DScol}{\dimexpr\DFlex-\DIcol\relax}
@@ -197,7 +190,7 @@
 
 \end{longtable}
 
-% Single box so the two acknowledgements never split across a page.
+% One box keeps both acknowledgements together.
 \vspace{1.0cm}
 \noindent
 \begin{minipage}[t]{\textwidth}

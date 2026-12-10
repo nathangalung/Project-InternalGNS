@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import ActiveFilters from "@/components/shared/ActiveFilters"
 import EntityLink from "@/components/shared/EntityLink"
@@ -29,31 +29,23 @@ import DashboardFinancialFilter, {
   type DashboardFilterValues,
   MONTH_LABELS,
 } from "./DashboardFinancialFilter"
-import {
-  computeRpMax,
-  expenseSeries,
-  REVENUE_LABEL,
-  statusCount,
-  toRecentInvoices,
-} from "./helpers"
+import { REVENUE_LABEL, RP_AXIS_STEP, statusCount, toRecentInvoices } from "./helpers"
 import StatusTiles from "./StatusTiles"
 import SummaryError from "./SummaryError"
 import TrendChart, { CHART_MONTHS } from "./TrendChart"
 
 const chartTabs: { label: string; metric: DashboardMetric }[] = [
   { label: REVENUE_LABEL, metric: "revenue" },
-  // Derived: revenue minus profit
-  { label: "Pengeluaran", metric: "revenue" },
+  { label: "Pengeluaran", metric: "expenses" },
   { label: "Laba Bersih", metric: "profit" },
   { label: "PPN", metric: "ppn" },
 ]
 
-// Latest invoices, cancelled excluded.
-//
-// Filtering on the server keeps five rows (DASH-6).
+// Server filters cancelled, keeps five rows.
 const RECENT_INVOICE_PARAMS = { limit: 5, status: "draft,sent,overdue,paid" }
 
 export default function DashboardFinancial() {
+  const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState(REVENUE_LABEL)
   const [showFilter, setShowFilter] = useState(false)
   const [filters, setFilters] = useState<DashboardFilterValues | null>(null)
@@ -73,6 +65,7 @@ export default function DashboardFinancial() {
   const chartLabels = selectedMonth === null ? CHART_MONTHS : dayLabels(baseYear, selectedMonth)
 
   const tsRevenue = useDashboardTimeseries("revenue", from, to, interval)
+  const tsExpenses = useDashboardTimeseries("expenses", from, to, interval)
   const tsProfit = useDashboardTimeseries("profit", from, to, interval)
   const tsPpn = useDashboardTimeseries("ppn", from, to, interval)
 
@@ -81,16 +74,13 @@ export default function DashboardFinancial() {
       selectedMonth === null
         ? buildSeries(data, baseYear)
         : buildDailySeries(data, baseYear, selectedMonth)
-    const revenue = build(tsRevenue.data)
-    const profit = build(tsProfit.data)
-    const ppn = build(tsPpn.data)
     return {
-      [REVENUE_LABEL]: revenue,
-      Pengeluaran: expenseSeries(revenue, profit),
-      "Laba Bersih": profit,
-      PPN: ppn,
+      [REVENUE_LABEL]: build(tsRevenue.data),
+      Pengeluaran: build(tsExpenses.data),
+      "Laba Bersih": build(tsProfit.data),
+      PPN: build(tsPpn.data),
     }
-  }, [tsRevenue.data, tsProfit.data, tsPpn.data, baseYear, selectedMonth])
+  }, [tsRevenue.data, tsExpenses.data, tsProfit.data, tsPpn.data, baseYear, selectedMonth])
 
   const totalRevenue = toNum(summary?.totalRevenue)
   const totalExpenses = toNum(summary?.totalExpenses)
@@ -99,6 +89,7 @@ export default function DashboardFinancial() {
   const totalPo = summary?.totalPo ?? 0
   const totalInvoice = summary?.totalInvoices ?? 0
   const dueSoon = summary?.invoicesDueSoon ?? 0
+  const awaiting = summary?.invoicesAwaitingReplacement ?? 0
   // Tile count, one Terlambat source
   const overdue = statusCount(summary?.invoiceStatuses, "overdue") ?? summary?.invoicesOverdue ?? 0
   // Dash until the summary arrives
@@ -161,10 +152,15 @@ export default function DashboardFinancial() {
         </div>
 
         {/* Row 2 */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard label="Total Laba Bersih" value={fig(formatRp(totalProfit))} />
           <StatCard label="Total PPN" value={fig(formatRp(totalPpn))} />
           <StatCard label="Total Invoice" value={fig(formatId(totalInvoice))} />
+          <StatCard
+            label="Menunggu Pengganti"
+            value={fig(formatId(awaiting))}
+            onClick={() => void navigate({ to: "/invoices", search: { awaiting: 1 } })}
+          />
         </div>
 
         <StatusTiles title="Status Invoice" items={summary?.invoiceStatuses} slots={5} />
@@ -193,7 +189,7 @@ export default function DashboardFinancial() {
             monthLabels={chartLabels}
             formatValue={(v) => `Rp${v.toLocaleString("id-ID")}`}
             formatAxisTick={formatRpAxis}
-            computeMax={computeRpMax}
+            minStep={RP_AXIS_STEP}
           />
         </div>
 
@@ -259,7 +255,7 @@ export default function DashboardFinancial() {
                 const style = INVOICE_STATUS_STYLE[row.status]
                 return (
                   <tr key={row.id} className={ui.tr}>
-                    <td className={`${ui.tdCenter} font-bold text-primary-700`}>
+                    <td className={`${ui.tdCenter} whitespace-nowrap font-bold text-primary-700`}>
                       <EntityLink kind="invoice" quotationId={row.quotationId}>
                         {row.invoiceNo}
                       </EntityLink>

@@ -46,8 +46,7 @@
   }
 
   /* Honor reduced motion */
-  /* Important in base outranks every utility layer. Near-zero, not none,
-     so transitionend and animationend still fire. */
+  /* Near-zero so transitionend still fires */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -60,8 +59,7 @@
   }
 
   /* Base UI scrollbar hiding */
-  /* Base UI would inject this as an inline <style>, which the enforced
-     style-src 'self' refuses; main.tsx turns that off (CSPProvider). */
+  /* CSP refuses Base UI's inline style */
   .base-ui-disable-scrollbar {
     scrollbar-width: none;
   }
@@ -86,7 +84,7 @@
 }
 
 @theme {
-  /* Primary — purple (brand) */
+  /* Primary, purple brand */
   --color-primary-50: #f5f3ff;
   --color-primary-100: #ede9fe;
   --color-primary-200: #ddd6fe;
@@ -98,7 +96,7 @@
   --color-primary-800: #5b21b6;
   --color-primary-900: #4c1d95;
 
-  /* Dark — navy/slate (sidebar, text) */
+  /* Dark, navy slate for sidebar and text */
   --color-dark-50: #f8fafc;
   --color-dark-100: #f1f5f9;
   --color-dark-200: #e2e8f0;
@@ -110,7 +108,7 @@
   --color-dark-800: #1e293b;
   --color-dark-900: #0f172a;
 
-  /* Accent — gold */
+  /* Accent, gold */
   --color-accent-50: #fffbeb;
   --color-accent-100: #fef3c7;
   --color-accent-200: #fde68a;

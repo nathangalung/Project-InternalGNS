@@ -26,8 +26,7 @@ import (
 
 const seedUserID int64 = 1
 
-// server mounts Kas Lain in a tx.
-// Every row a test writes rolls back with it.
+// server mounts Kas Lain inside a tx.
 func server(t *testing.T, role string) (*httptest.Server, pgx.Tx) {
 	t.Helper()
 	_, tx := testutil.BeginTx(t)
@@ -83,9 +82,7 @@ func create(t *testing.T, srv *httptest.Server, in cashentries.EntryInput) cashe
 	return e
 }
 
-// Finance input records and corrects.
-// A create comes back whole, an edit needs the version read, and a stale
-// edit is a version conflict.
+// Finance input creates and edits with versions.
 func TestHandler_CreateAndEdit(t *testing.T) {
 	srv, _ := server(t, roles.FinanceInput)
 	e := create(t, srv, cashentries.EntryInput{
@@ -160,8 +157,7 @@ func TestHandler_RefusesBadInput(t *testing.T) {
 	}
 }
 
-// Filters, totals and categories.
-// The summary covers every matching entry, not one page.
+// Summary covers every match, not one page.
 func TestHandler_ListAndSummary(t *testing.T) {
 	srv, _ := server(t, roles.Finance)
 	tag := fmt.Sprintf("Kategori Uji %d", seedUserID)
@@ -208,6 +204,8 @@ func TestHandler_HeadOnlyRoutes(t *testing.T) {
 	for _, p := range []struct{ method, path string }{
 		{http.MethodDelete, path},
 		{http.MethodGet, "/cash-entries/export.xlsx"},
+		{http.MethodGet, path + "/history"},
+		{http.MethodGet, "/cash-entries/deleted"},
 	} {
 		code, raw, _ := call(t, srv, p.method, p.path, nil, nil)
 		require.Equal(t, http.StatusForbidden, code)

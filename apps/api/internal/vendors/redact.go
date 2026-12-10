@@ -2,10 +2,7 @@ package vendors
 
 import "github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 
-// Cost figures hidden per role.
-//
-// A vendor's total purchase and its harga beli are cost figures, which
-// finance input does not see. A blanked field drops its key.
+// Cost figures, hidden from finance input.
 
 func (v *Vendor) redact(role string) {
 	if !roles.SeesCost(role) {

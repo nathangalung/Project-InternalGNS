@@ -38,15 +38,12 @@ type Handler struct {
 	origins session.Origins
 }
 
-// NewHandler wires cookie rules.
-// origins gates the cookie routes and must be the set CORS uses.
+// NewHandler takes the same origins CORS uses.
 func NewHandler(svc *Service, cookies session.Cookies, origins session.Origins) *Handler {
 	return &Handler{svc: svc, cookies: cookies, origins: origins}
 }
 
-// respond sets the cookie, writes the body.
-// The refresh token never enters the body. A service without a refresh
-// store mints none, so no cookie is set.
+// respond sets the cookie, keeps token out.
 func (h *Handler) respond(w http.ResponseWriter, r *http.Request, s Session) {
 	if s.RefreshToken != "" {
 		h.cookies.Set(w, r, s.RefreshToken)
@@ -60,7 +57,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Field messages reach the user verbatim, so they read as sentences.
+	// Field messages reach users, so write sentences.
 	missing := map[string]string{}
 	if req.Email == "" {
 		missing["email"] = "Email wajib diisi."
@@ -74,8 +71,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := h.svc.Login(r.Context(), req.Email, req.Password)
-	// One neutral 401 for every credential failure: a distinct "email not
-	// registered" reply enumerated accounts for anyone who could POST.
+	// One neutral 401 prevents account enumeration.
 	if errors.Is(err, ErrInvalidCredentials) {
 		httperr.Render(w, httperr.Unauthorized("Email atau kata sandi salah."))
 		return
@@ -87,9 +83,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, r, resp)
 }
 
-// Logout ends the cookie's session.
-// It revokes the token the cookie carries, if any, and expires the cookie.
-// A stale tab without one still logs out.
+// Logout revokes the cookie token, expires it.
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	if raw := session.Read(r); raw != "" {
 		if err := h.svc.RevokeRefresh(r.Context(), raw); err != nil {
@@ -101,12 +95,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Refresh rotates the cookie's token.
-// Only the cookie is read; a body is ignored. A refusal expires the cookie,
-// since the token it holds will never work again, except a reuse inside the
-// grace window: that is a second tab or a retry losing a rotation race, and
-// the browser's one cookie jar may already hold the winner's fresh token.
-// An outage does not expire it either, so the client can retry.
+// Refresh expires the cookie except races, outages.
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	raw := session.Read(r)
 	if raw == "" {
@@ -118,7 +107,7 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.svc.Refresh(r.Context(), raw)
 	for _, rd := range refreshDetails {
 		if errors.Is(err, rd.err) {
-			// A lost race: the jar may already hold the winner's cookie.
+			// Lost race, jar may hold winner's cookie.
 			if !errors.Is(err, ErrRacedRefresh) {
 				h.cookies.Clear(w, r)
 			}
@@ -152,8 +141,7 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, toMeUser(u))
 }
 
-// ChangeOwnPassword serves self-service changes.
-// Any role may replace its own password.
+// ChangeOwnPassword lets any role change its password.
 func (h *Handler) ChangeOwnPassword(w http.ResponseWriter, r *http.Request) {
 	id := deps.CurrentUserID(r.Context())
 	if id == 0 {
@@ -179,13 +167,13 @@ func (h *Handler) ChangeOwnPassword(w http.ResponseWriter, r *http.Request) {
 
 	err := h.svc.ChangeOwnPassword(r.Context(), id, req.CurrentPassword, req.NewPassword)
 	switch {
-	// 422, not 401: the SPA reads any 401 as an expired session.
+	// 422, the SPA reads 401 as expiry.
 	case errors.Is(err, ErrWrongCurrentPassword):
 		httperr.Render(w, httperr.Unprocessable(map[string]string{
 			"currentPassword": "Kata sandi saat ini salah.",
 		}))
 		return
-	// 409: the password is right, but a newer change already replaced it.
+	// 409, a newer change already replaced it.
 	case errors.Is(err, ErrPasswordChanged):
 		httperr.Render(w, httperr.Conflict(
 			"Kata sandi akun ini baru saja diubah di tempat lain. Masuk kembali dengan kata sandi terbaru."))
@@ -198,7 +186,7 @@ func (h *Handler) ChangeOwnPassword(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	// Every session ended, this one too; the client signs in again.
+	// Every session ended, client signs in again.
 	h.cookies.Clear(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }

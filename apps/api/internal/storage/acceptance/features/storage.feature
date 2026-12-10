@@ -43,6 +43,7 @@ Feature: Asset storage through the authenticated proxy
       | role              | bucket              | file      |
       | operational       | invoice-attachments | proof.pdf |
       | operational_input | invoice-attachments | proof.pdf |
+      | operational_input | po-docs             | scan.pdf  |
 
   Scenario Outline: Each role reaches the buckets it shares
     Given I am signed in as "<role>"
@@ -79,7 +80,6 @@ Feature: Asset storage through the authenticated proxy
       | finance           | vendor-logos | logo.webp |
       | finance           | po-docs      | scan.pdf  |
       | finance_input     | po-docs      | scan.pdf  |
-      | operational_input | po-docs      | scan.pdf  |
 
   Scenario: Finance input stores a payment proof and nothing else of an invoice
     Given I am signed in as "finance_input"

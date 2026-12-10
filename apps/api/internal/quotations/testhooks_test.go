@@ -14,7 +14,6 @@ func (h *ExportHandler) ContactComm(ctx context.Context, d QuotationDetail) (str
 }
 
 // SetStreamTiming shortens the stream clocks.
-// It returns a restore func for t.Cleanup.
 func SetStreamTiming(lifetime, ping time.Duration) func() {
 	oldLife, oldPing := streamLifetime, streamPing
 	streamLifetime, streamPing = lifetime, ping

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
@@ -21,10 +22,10 @@ func TestHandler_DBFailureIsGenericProblem(t *testing.T) {
 		path   string
 		body   any
 	}{
-		{"update", http.MethodPut, "/vendors/1", vendors.UpdateVendorRequest{Name: "CV Gagal", IsActive: true}},
+		{"update", http.MethodPut, "/vendors/1", vendors.UpdateVendorRequest{StoreURL: storeLink, Name: "CV Gagal", IsActive: true}},
 		{"logo upload url", http.MethodGet, "/vendors/1/logo/upload-url?fileName=a.png", nil},
 		{"logo download url", http.MethodGet, "/vendors/1/logo/download-url", nil},
-		{"logo attach", http.MethodPatch, "/vendors/1/logo", vendors.UpdateLogoRequest{ObjectKey: "vendors/1/a.png"}},
+		{"logo attach", http.MethodPatch, "/vendors/1/logo", assetproxy.KeyRequest{ObjectKey: "vendors/1/a.png"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -49,7 +50,7 @@ func TestHandler_LaterQueryFailure(t *testing.T) {
 		{"items count after parent", 1, http.MethodGet, vendorPath(vendorID, "/items"), nil},
 		{"items rows after count", 2, http.MethodGet, vendorPath(vendorID, "/items"), nil},
 		{"logo key after parent", 1, http.MethodPatch, vendorPath(vendorID, "/logo"),
-			vendors.UpdateLogoRequest{ObjectKey: fmt.Sprintf("vendors/%d/a.png", vendorID)}},
+			assetproxy.KeyRequest{ObjectKey: fmt.Sprintf("vendors/%d/a.png", vendorID)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -70,7 +71,7 @@ func TestRepo_MoreErrorPaths(t *testing.T) {
 		call func() error
 	}{
 		{"update", func() error {
-			_, err := r.Update(ctx, 1, vendors.UpdateVendorRequest{Name: "x"}, 1)
+			_, err := r.Update(ctx, 1, vendors.UpdateVendorRequest{StoreURL: storeLink, Name: "x"}, 1)
 			return err
 		}},
 		{"update logo", func() error { return r.UpdateLogo(ctx, 1, "vendors/1/a.png", 1) }},

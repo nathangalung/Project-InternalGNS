@@ -10,10 +10,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// All Terlambat readers agree.
-// The tiles, the effective-status filter and the overdue probe all read
-// fn_invoice_effective_status, so a legacy stored overdue whose due date is
-// still ahead is Terlambat in each of them.
+// Every Terlambat reader uses fn_invoice_effective_status.
 func TestEffectiveStatus_OneRuleEverywhere(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -23,7 +20,7 @@ func TestEffectiveStatus_OneRuleEverywhere(t *testing.T) {
 	}{
 		{name: "legacy stored overdue, due ahead", status: "overdue", dueDays: 5, want: invoices.StatusOverdue},
 		{name: "sent past due", status: "sent", dueDays: -1, want: invoices.StatusOverdue},
-		{name: "draft past due", status: "draft", dueDays: -1, want: invoices.StatusOverdue},
+		{name: "draft past due is never late", status: "draft", dueDays: -1, want: invoices.StatusDraft},
 		{name: "sent due today", status: "sent", dueDays: 0, want: invoices.StatusSent},
 		{name: "draft due ahead", status: "draft", dueDays: 5, want: invoices.StatusDraft},
 		{name: "paid past due", status: "paid", dueDays: -1, want: invoices.StatusPaid},
@@ -35,7 +32,7 @@ func TestEffectiveStatus_OneRuleEverywhere(t *testing.T) {
 			_, _, invID := deliveredPOWithInvoice(t, tx)
 			repo := invoices.NewRepo(tx, testutil.Store(t))
 
-			// Park the row outside every tile, then count it in.
+			// Park the row outside every tile first.
 			_, err := tx.Exec(ctx, `UPDATE invoices SET status = 'cancelled' WHERE id = $1`, invID)
 			require.NoError(t, err)
 			before, err := repo.Summary(ctx)
@@ -63,9 +60,6 @@ func TestEffectiveStatus_OneRuleEverywhere(t *testing.T) {
 			inv, err := repo.GetByID(ctx, invID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, inv.EffectiveStatus, "GetByID row")
-			byQuotation, err := repo.GetByQuotation(ctx, inv.QuotationID)
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, byQuotation.EffectiveStatus, "GetByQuotation row")
 			det, err := repo.GetDetail(ctx, invID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, det.EffectiveStatus, "GetDetail row")

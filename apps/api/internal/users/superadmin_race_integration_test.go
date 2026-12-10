@@ -15,9 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/users"
 )
 
-// soleSuperadminPair leaves two superadmins.
-// It parks every other active superadmin, keeping only the two it creates,
-// and restores the parked ones afterwards.
+// soleSuperadminPair parks others, keeps two superadmins.
 func soleSuperadminPair(t *testing.T, repo *users.Repo) (users.User, users.User) {
 	t.Helper()
 	pool := testutil.Pool(t)
@@ -59,10 +57,7 @@ func soleSuperadminPair(t *testing.T, repo *users.Repo) (users.User, users.User)
 	return mk("a"), mk("b")
 }
 
-// Update serialises on the guard.
-// D12: the guard is only sound if the precheck and the write are one
-// serialised unit. Holding the guard lock elsewhere must therefore block an
-// update; without the lock the update sails past its stale precheck.
+// D12: Update serialises on the superadmin guard.
 func TestRepo_Update_SerialisesOnTheSuperadminGuard(t *testing.T) {
 	testutil.RequireDB(t)
 	pool := testutil.Pool(t)
@@ -93,7 +88,6 @@ func TestRepo_Update_SerialisesOnTheSuperadminGuard(t *testing.T) {
 }
 
 // Racing demotions keep one superadmin.
-// Two demotions on the last two superadmins must not both pass.
 func TestRepo_Update_ConcurrentDemotionsKeepOneSuperadmin(t *testing.T) {
 	testutil.RequireDB(t)
 	pool := testutil.Pool(t)
@@ -140,10 +134,7 @@ func brokenRevokeStore(t *testing.T) queries.Store {
 	return store
 }
 
-// Revoke failure rolls back roles.
-// A role change that cannot end the sessions must not commit either: a
-// demoted user keeping a live refresh token is the exact gap the revoke
-// closes.
+// Failed revoke rolls back the role change.
 func TestRepo_Update_RevokeFailureRollsBackTheChange(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, brokenRevokeStore(t))
@@ -166,8 +157,7 @@ func TestRepo_Update_RevokeFailureRollsBackTheChange(t *testing.T) {
 	assert.Equal(t, users.RoleOperational, role)
 }
 
-// Revoke failure keeps the password.
-// A reset that cannot end the sessions must not change the hash.
+// Failed revoke keeps the old password hash.
 func TestRepo_UpdatePassword_RevokeFailureRollsBackTheHash(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := users.NewRepo(tx, brokenRevokeStore(t))

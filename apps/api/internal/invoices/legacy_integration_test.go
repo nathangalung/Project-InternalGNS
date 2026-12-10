@@ -12,8 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Old invoice numbers answer typed text.
-// The period search reads only the current number.
+// Old numbers match typed text, never periods.
 func TestLegacyNo_InvoiceSearchAndRead(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	quotationID, _, invID := deliveredPOWithInvoice(t, tx)

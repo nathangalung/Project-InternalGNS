@@ -5,13 +5,10 @@ import (
 	"strconv"
 )
 
-// MaxLimit caps parsed limits.
-// Values above it are clamped down to it, matching listq.Page, so the two
-// agree on what "too large" means.
+// MaxLimit caps limits, matching listq.Page.
 const MaxLimit = 200
 
-// Parse reads ?limit & ?offset.
-// Defaults: limit 50, offset 0. limit clamped to (0, MaxLimit].
+// Parse reads ?limit (default 50) and ?offset.
 func Parse(r *http.Request) (limit, offset int) {
 	limit = ParseLimit(r, 50)
 	if s := r.URL.Query().Get("offset"); s != "" {
@@ -22,13 +19,7 @@ func Parse(r *http.Request) (limit, offset int) {
 	return
 }
 
-// ParseLimit reads a clamped limit.
-// It falls back to def when ?limit is missing, invalid or non-positive, and
-// clamps anything above MaxLimit down to it.
-//
-// Clamping rather than falling back: ?limit=500 used to yield the caller's
-// default, so asking for more rows silently returned fewer than ?limit=200
-// did, and a caller could not tell a clamp from a rejected value.
+// ParseLimit reads ?limit, clamping above MaxLimit.
 func ParseLimit(r *http.Request, def int) int {
 	if s := r.URL.Query().Get("limit"); s != "" {
 		if v, err := strconv.Atoi(s); err == nil {
@@ -38,8 +29,7 @@ func ParseLimit(r *http.Request, def int) int {
 	return def
 }
 
-// Clamp bounds a limit.
-// The result is in (0, MaxLimit]; non-positive falls back to def.
+// Clamp bounds a limit to (0, MaxLimit].
 func Clamp(v, def int) int {
 	if v <= 0 {
 		return def

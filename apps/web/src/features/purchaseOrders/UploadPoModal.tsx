@@ -18,14 +18,14 @@ const PO_DOC_ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls"
 type UploadPoModalProps = {
   row: PoRow
   hasExistingFile?: boolean
-  // Saving; blocks a double submit
+  // Saving, blocks a double submit
   submitting?: boolean
   // Filed invoice freezes number and date
   detailsLocked?: boolean
-  // Invoice lookup in flight; fields wait
+  // Invoice lookup in flight, fields wait
   checking?: boolean
   onClose: () => void
-  // Resolves to the details refusal, null once saved
+  // Details refusal, null once saved
   onSubmit: (
     file: File | null,
     details: { poNumber: string; poDate: string },
@@ -54,7 +54,7 @@ export default function UploadPoModal({
   // Work in progress keeps its number.
   const numberRequired = poNumberRequired(row.status)
   const showNumberHint = !detailsLocked && !numberRequired
-  // A locked form shows and sends the stored values.
+  // Locked form sends the stored values.
   const poNumber = detailsLocked ? (row.poNumber ?? "") : draftNumber
   const poDate = detailsLocked ? row.poDate.slice(0, 10) : draftDate
   const isEdit = hasExistingFile || rules.fileLocked

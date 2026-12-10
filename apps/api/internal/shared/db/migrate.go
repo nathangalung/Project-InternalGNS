@@ -12,9 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/db/migrations"
 )
 
-// RunMigrations applies goose migrations.
-// A Postgres advisory lock serialises them, so two instances booting at
-// once cannot run migrations concurrently.
+// RunMigrations applies goose migrations under advisory lock.
 func RunMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 	conn, err := pool.Acquire(ctx)
 	if err != nil {

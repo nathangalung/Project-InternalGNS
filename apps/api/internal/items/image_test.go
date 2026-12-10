@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/items"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
@@ -71,9 +72,7 @@ func status(t *testing.T, srv *httptest.Server, method, path string, body any) i
 	return res.StatusCode
 }
 
-// Photos added, covered, removed.
-// The first photo becomes the cover; Jadikan Utama moves it; removing the
-// cover passes it to the oldest photo left, and the last removal clears it.
+// Gallery add, set cover, remove flow.
 func TestHandler_Gallery_Flow(t *testing.T) {
 	srv := mountedSrv(t, testutil.Pool(t))
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("GALLERY")})
@@ -85,17 +84,17 @@ func TestHandler_Gallery_Flow(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, status(t, srv, http.MethodGet, base+"/image/download-url", nil),
 		"no cover yet")
 
-	// Phone cameras repeat names; each upload still gets its own key.
+	// Repeated camera names still get unique keys.
 	first := uploadKey(t, srv, base, "IMG_0001.jpg")
 	second := uploadKey(t, srv, base, "IMG_0001.jpg")
 	require.NotEqual(t, first, second)
 	for _, k := range []string{first, second} {
 		require.Equal(t, http.StatusNoContent,
-			status(t, srv, http.MethodPost, base+"/images", items.UpdateImageRequest{ObjectKey: k}))
+			status(t, srv, http.MethodPost, base+"/images", assetproxy.KeyRequest{ObjectKey: k}))
 	}
 	// A retried attach adds nothing.
 	require.Equal(t, http.StatusNoContent,
-		status(t, srv, http.MethodPost, base+"/images", items.UpdateImageRequest{ObjectKey: second}))
+		status(t, srv, http.MethodPost, base+"/images", assetproxy.KeyRequest{ObjectKey: second}))
 
 	g := gallery(t, srv, base)
 	require.Len(t, g.Images, 2)
@@ -131,10 +130,10 @@ func TestHandler_Gallery_Limit(t *testing.T) {
 	for i := 0; i < items.MaxItemImages; i++ {
 		k := uploadKey(t, srv, base, "foto.webp")
 		require.Equal(t, http.StatusNoContent,
-			status(t, srv, http.MethodPost, base+"/images", items.UpdateImageRequest{ObjectKey: k}))
+			status(t, srv, http.MethodPost, base+"/images", assetproxy.KeyRequest{ObjectKey: k}))
 	}
 	k := uploadKey(t, srv, base, "foto.webp")
-	res := doJSON(t, srv, http.MethodPost, base+"/images", items.UpdateImageRequest{ObjectKey: k})
+	res := doJSON(t, srv, http.MethodPost, base+"/images", assetproxy.KeyRequest{ObjectKey: k})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 	var p struct {
@@ -154,7 +153,7 @@ func TestHandler_Gallery_Refusals(t *testing.T) {
 	otherBase := "/items/" + itoa(other.ID)
 	k := uploadKey(t, srv, otherBase, "foto.png")
 	require.Equal(t, http.StatusNoContent,
-		status(t, srv, http.MethodPost, otherBase+"/images", items.UpdateImageRequest{ObjectKey: k}))
+		status(t, srv, http.MethodPost, otherBase+"/images", assetproxy.KeyRequest{ObjectKey: k}))
 	foreign := itoa(gallery(t, srv, otherBase).Images[0].ID)
 
 	cases := []struct {
@@ -167,9 +166,9 @@ func TestHandler_Gallery_Refusals(t *testing.T) {
 		{"upload pdf", http.MethodGet, base + "/image/upload-url?fileName=spec.pdf", nil, http.StatusUnprocessableEntity},
 		{"upload no name", http.MethodGet, base + "/image/upload-url", nil, http.StatusUnprocessableEntity},
 		{"add another item's key", http.MethodPost, base + "/images",
-			items.UpdateImageRequest{ObjectKey: k}, http.StatusUnprocessableEntity},
+			assetproxy.KeyRequest{ObjectKey: k}, http.StatusUnprocessableEntity},
 		{"add a vendor key", http.MethodPost, base + "/images",
-			items.UpdateImageRequest{ObjectKey: "vendors/1/a.jpg"}, http.StatusUnprocessableEntity},
+			assetproxy.KeyRequest{ObjectKey: "vendors/1/a.jpg"}, http.StatusUnprocessableEntity},
 		{"delete another item's photo", http.MethodDelete, base + "/images/" + foreign, nil, http.StatusNotFound},
 		{"cover another item's photo", http.MethodPut, base + "/images/" + foreign + "/cover", nil, http.StatusNotFound},
 		{"delete bad id", http.MethodDelete, base + "/images/x", nil, http.StatusBadRequest},
@@ -180,7 +179,7 @@ func TestHandler_Gallery_Refusals(t *testing.T) {
 		{"missing item upload", http.MethodGet, "/items/999999999/image/upload-url?fileName=a.jpg", nil, http.StatusNotFound},
 		{"missing item download", http.MethodGet, "/items/999999999/image/download-url", nil, http.StatusNotFound},
 		{"missing item add", http.MethodPost, "/items/999999999/images",
-			items.UpdateImageRequest{ObjectKey: "items/999999999/a.jpg"}, http.StatusNotFound},
+			assetproxy.KeyRequest{ObjectKey: "items/999999999/a.jpg"}, http.StatusNotFound},
 		{"missing item delete", http.MethodDelete, "/items/999999999/images/" + foreign, nil, http.StatusNotFound},
 	}
 	for _, c := range cases {

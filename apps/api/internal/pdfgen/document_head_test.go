@@ -22,12 +22,10 @@ func pdfText(t *testing.T, pdf string) string {
 	return string(out)
 }
 
-// a4Page is pdfinfo's A4 portrait size.
-const a4Page = "595.28 x 841.89 pts (A4)"
+// a4Page matches A4 portrait.
+var a4Page = regexp.MustCompile(`size:\s+595\.2\d* x 841\.89\d* pts \(A4\)`)
 
-// requireA4 checks every page's paper.
-// pdfinfo prints one size line per page in its -f to -l range and stops at
-// the last page. It returns how many pages it saw.
+// requireA4 checks every page and counts them.
 func requireA4(t *testing.T, pdf string) int {
 	t.Helper()
 	bin, err := exec.LookPath("pdfinfo")
@@ -44,7 +42,7 @@ func requireA4(t *testing.T, pdf string) int {
 			continue
 		}
 		pages++
-		if !strings.Contains(ln, a4Page) {
+		if !a4Page.MatchString(ln) {
 			t.Errorf("paper: %s, want A4 portrait", ln)
 		}
 	}
@@ -55,11 +53,6 @@ func requireA4(t *testing.T, pdf string) int {
 }
 
 // Document heads print alike.
-// Every document is A4 portrait at any length, opens with its title and its number
-// centred and large under the letterhead, goes straight from the party
-// block into the table with no lead-in sentence, and prints no dash or
-// semicolon. The delivery note names no vessel or attention, and the
-// invoice addresses its Client, also without a vessel.
 func TestLatexExports_DocumentHead(t *testing.T) {
 	docs := []struct {
 		name, tmpl, title, number string
@@ -87,7 +80,7 @@ func TestLatexExports_DocumentHead(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			log, dir := compileDir(t, d.tmpl, d.data)
 			if !producedOutput(log) {
-				t.Skip("xelatex produced no output")
+				t.Skip("lualatex produced no output")
 			}
 			if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 				t.Errorf("overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)
@@ -110,7 +103,7 @@ func TestLatexExports_DocumentHead(t *testing.T) {
 					t.Errorf("prints %q", w)
 				}
 			}
-			// A minus sign is the font swapping a hyphen between digits.
+			// A minus sign means swapped hyphen.
 			for _, mark := range []string{"–", "—", "−", ";"} {
 				if strings.Contains(text, mark) {
 					t.Errorf("prints %q", mark)
@@ -129,13 +122,13 @@ func TestLatexExports_DocumentHead(t *testing.T) {
 			if number.yMin <= title.yMin {
 				t.Errorf("number at y=%.1f is not under the title at y=%.1f", number.yMin, title.yMin)
 			}
-			// Centred: both halves of the page around it within a few points.
+			// Centred within a few points.
 			mid := (number.xMin + number.xMax) / 2
 			page := pageWidth(words)
 			if diff := mid - page/2; diff > 6 || diff < -6 {
 				t.Errorf("number centre x=%.1f, page centre %.1f", mid, page/2)
 			}
-			// Large: wider than the same number at the party block size.
+			// Wider than at party block size.
 			if w := number.xMax - number.xMin; w < float64(len(d.number))*6 {
 				t.Errorf("number is %.1f pt wide, too small to stand out", w)
 			}
@@ -144,7 +137,6 @@ func TestLatexExports_DocumentHead(t *testing.T) {
 }
 
 // pageWidth spans the letterhead.
-// The letterhead runs margin to margin, so its extremes mirror the page.
 func pageWidth(words []pdfWord) float64 {
 	lo, hi := words[0].xMin, words[0].xMax
 	for _, w := range words {
@@ -155,14 +147,12 @@ func pageWidth(words []pdfWord) float64 {
 }
 
 // Missing channels print a dash.
-// A contact without an email or a phone shows "-" on its row, like every
-// other empty party value, never a blank.
 func TestLatexExports_EmptyContactPrintsDash(t *testing.T) {
 	data := quotationData(sampleItems(1))
 	data["AttnEmail"], data["AttnPhone"] = "", ""
 	log, dir := compileDir(t, "quotation/Quotation.tex.tmpl", data)
 	if !producedOutput(log) {
-		t.Skip("xelatex produced no output")
+		t.Skip("lualatex produced no output")
 	}
 	text := pdfText(t, filepath.Join(dir, "doc.pdf"))
 	for _, row := range []string{`Email\s*:\s*-`, `Contact No\.\s*:\s*-`} {

@@ -1,13 +1,15 @@
 package invoices
 
-// PDF totals block test seam.
-// exportData is unexported and testutil imports this package, so the
-// integration assertions live in invoices_test and reach buildData here.
+import "github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
+
+// PDFTotalsForTest exposes exportData to invoices_test.
 type PDFTotalsForTest struct {
-	Total            string
-	HasDiscount      bool
-	DiscountPct      string
-	Diskon           string
+	Total       string
+	HasDiscount bool
+	DiscountPct string
+	Diskon      string
+	// Every printed discount row.
+	Discounts        []pdfgen.DiscountRow
 	Subtotal         string
 	DPPNilaiLain     string
 	PPN              string
@@ -22,9 +24,11 @@ type PDFTotalsForTest struct {
 func (h *ExportHandler) PDFTotalsForTest(det InvoiceDetail, items []InvoiceItem) PDFTotalsForTest {
 	d := h.buildData(det, items)
 	out := PDFTotalsForTest{
-		Total: d.Total, HasDiscount: d.HasDiscount, DiscountPct: d.DiscountPct,
-		Diskon: d.Diskon, Subtotal: d.Subtotal,
+		Total: d.Total, HasDiscount: len(d.Discounts) > 0, Discounts: d.Discounts, Subtotal: d.Subtotal,
 		DPPNilaiLain: d.DPPNilaiLain, PPN: d.PPN, GrandTotal: d.GrandTotal,
+	}
+	if len(d.Discounts) == 1 {
+		out.DiscountPct, out.Diskon = d.Discounts[0].Pct, d.Discounts[0].Amount
 	}
 	for _, it := range d.Items {
 		out.LineNames = append(out.LineNames, it.Name)

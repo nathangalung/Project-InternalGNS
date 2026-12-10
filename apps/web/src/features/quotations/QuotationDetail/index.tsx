@@ -6,9 +6,9 @@ import { getCompanyInitials } from "@/features/clients/helpers"
 import StoreLinkModal from "@/features/items/StoreLinkModal"
 import { downloadQuotationPdf } from "@/features/quotations/hooks"
 import LineProblemList from "@/features/quotations/LineProblemList"
-import type { LineProblem } from "@/features/quotations/lines"
+import type { BelowCost, LineProblem } from "@/features/quotations/lines"
 import type { ProductRow, QuotationData } from "@/features/quotations/types"
-import { canWriteCatalog, exportsQuotation, writesQuotation } from "@/lib/rbac"
+import { canWriteCatalog, exportsQuotation, managesPOs, writesQuotation } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import type { QuotationTransition } from "@/types/api"
 import { isEditable, quotationStatusFromLabel, splitTransitions, statusHint } from "../status"
@@ -16,7 +16,7 @@ import ClientSummaryCard from "./ClientSummaryCard"
 import ContactModal from "./ContactModal"
 import CostBreakdown from "./CostBreakdown"
 import Header from "./Header"
-import { profitAfterDiscount } from "./helpers"
+import { totalLineProfit } from "./helpers"
 import ProductTable from "./ProductTable"
 import ReviseModal from "./ReviseModal"
 import RevisionHistoryCard from "./RevisionHistoryCard"
@@ -34,6 +34,10 @@ type QuotationDetailProps = {
   canRevise: boolean
   // The chosen narahubung
   contactId?: number
+  // Version shown, sent with every move
+  rowVersion: number
+  // Lines sold under harga beli
+  belowCost?: BelowCost[]
   // Lines the send refuses
   gaps?: LineProblem[]
   // Editor, at a line
@@ -48,6 +52,8 @@ export default function QuotationDetail({
   transitions,
   canRevise,
   contactId,
+  rowVersion,
+  belowCost,
   gaps = [],
   onEdit,
 }: QuotationDetailProps) {
@@ -59,12 +65,11 @@ export default function QuotationDetail({
   const id = Number(q.id)
   const status = quotationStatusFromLabel(q.status)
   const { moves, cancel } = splitTransitions(transitions)
-  // The editor covers drafts; an accepted quote re-picks here, and its PO
-  // follows while it keeps the quotation's client.
-  const canChangeContact =
-    status === "accepted" && q.clientId !== undefined && writesQuotation(me?.role)
+  const readerMoves = transitions.length > 0 || canRevise
+  // Only the ATTN, PO keeps its own.
+  const canChangeContact = status === "accepted" && q.clientId !== undefined && managesPOs(me?.role)
   const [changingContact, setChangingContact] = useState(false)
-  // A sent quotation already reached the client, so it moves by revision.
+  // A sent quotation moves by revision.
   const clientNote =
     status === "sent" && writesQuotation(me?.role)
       ? "Klien tidak dapat diganti setelah quotation dikirim. Buat revisi lalu ganti kliennya di draf revisi."
@@ -91,13 +96,13 @@ export default function QuotationDetail({
         hint={
           status === "accepted" ? (
             <>
-              {statusHint(status)}{" "}
+              {statusHint(status, readerMoves)}{" "}
               <EntityLink kind="purchaseOrder" quotationId={id}>
                 Lihat PO
               </EntityLink>
             </>
           ) : (
-            statusHint(status)
+            statusHint(status, readerMoves)
           )
         }
         moves={moves}
@@ -149,13 +154,14 @@ export default function QuotationDetail({
         <CostBreakdown
           hasProducts={hasProducts}
           total={q.subtotal + q.totalDiscount}
-          discountPct={q.discountPct ?? 0}
-          nominalDiskon={q.totalDiscount}
+          discounts={q.discounts}
           subTotal={q.subtotal}
           dppNilaiLain={q.dppNilaiLain}
           ppn12={q.ppnAmount}
           withPPN={q.ppnEnabled}
-          totalProfit={profitAfterDiscount(q.products, q.totalDiscount)}
+          shippingPpn={q.shippingPpn}
+          shipping={totalShip}
+          totalProfit={totalLineProfit(q.products)}
           grandTotal={q.totalBayar}
         />
       )}
@@ -165,13 +171,20 @@ export default function QuotationDetail({
       {picked && (
         <TransitionModal
           quotationId={id}
+          rowVersion={rowVersion}
           current={q.status}
           transition={picked}
+          belowCost={belowCost}
           onClose={() => setPicked(null)}
         />
       )}
       {revising && (
-        <ReviseModal quotationId={id} version={q.version} onClose={() => setRevising(false)} />
+        <ReviseModal
+          quotationId={id}
+          version={q.version}
+          rowVersion={rowVersion}
+          onClose={() => setRevising(false)}
+        />
       )}
       {changingContact && q.clientId !== undefined && (
         <ContactModal

@@ -2,7 +2,6 @@ package vendors
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -41,22 +40,23 @@ func Routes(d deps.Deps) chi.Router {
 // logoAsset describes logo routes.
 func logoAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetproxy.Descriptor {
 	return assetproxy.Descriptor{
-		Storage:     sc,
-		Objects:     objects,
-		Bucket:      storage.BucketVendorLogos,
-		KeyPrefix:   "vendors",
-		NotFoundMsg: "vendor not found",
-		NoAssetMsg:  "no logo attached",
-		UploadTTL:   logoUploadExpiry,
-		DownloadTTL: logoDownloadExpiry,
+		Storage:       sc,
+		Objects:       objects,
+		Bucket:        storage.BucketVendorLogos,
+		KeyPrefix:     "vendors",
+		OwnerNotFound: ErrNotFound,
+		NotFoundMsg:   "vendor not found",
+		NoAssetMsg:    "no logo attached",
+		UploadTTL:     logoUploadExpiry,
+		DownloadTTL:   logoDownloadExpiry,
 		Exists: func(ctx context.Context, id int64) error {
 			_, err := repo.GetByID(ctx, id)
-			return assetErr(err)
+			return err
 		},
 		CurrentAsset: func(ctx context.Context, id int64) (assetproxy.Asset, error) {
 			v, err := repo.GetByID(ctx, id)
 			if err != nil {
-				return assetproxy.Asset{}, assetErr(err)
+				return assetproxy.Asset{}, err
 			}
 			var key string
 			if v.LogoObjectKey != nil {
@@ -65,15 +65,7 @@ func logoAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetpr
 			return assetproxy.Asset{Key: key}, nil
 		},
 		SetKey: func(ctx context.Context, id int64, key string, actor int64) error {
-			return assetErr(repo.UpdateLogo(ctx, id, key, actor))
+			return repo.UpdateLogo(ctx, id, key, actor)
 		},
 	}
-}
-
-// assetErr maps onto shared sentinels.
-func assetErr(err error) error {
-	if errors.Is(err, ErrNotFound) {
-		return assetproxy.ErrNotFound
-	}
-	return err
 }

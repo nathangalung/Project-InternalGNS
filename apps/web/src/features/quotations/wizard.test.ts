@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
 import { unitIndex } from "@/features/units/match"
+import type { StepValue } from "@/lib/format"
 import type { QuotationDetail } from "@/types/api"
 import {
   countUnknownUnits,
@@ -100,7 +101,7 @@ describe("wizardSummary", () => {
     expect(s).toMatchObject({ dpp: 0, ppn: 0, grandTotal: s.subTotal })
   })
 
-  // The PDF rows: Total holds shipping, Sub Total is Total less the discount.
+  // Total holds shipping, minus discount.
   it("adds up products, discount, shipping and tax", () => {
     const s = wizardSummary(
       [product(1), product(2, { jumlah: 1, hargaBeli: 30, hargaJual: 50 })],
@@ -108,16 +109,31 @@ describe("wizardSummary", () => {
       "12000",
     )
     expect(s).toEqual({
-      totalProdukQty: 3,
       totalHargaBeli: 150,
+      productGross: 250,
       total: 12250,
       nominalDiskon: 25,
+      discounts: [{ label: "Diskon Produk 10%", amount: 25 }],
       subTotal: 12225,
       dpp: 11206.25,
       ppn: 1344.75,
       grandTotal: 13569.75,
       profit: 75,
     })
+  })
+
+  it.each([
+    ["taxed", true, { dpp: 155833.33, ppn: 18700, grandTotal: 188700 }],
+    ["untaxed", false, { dpp: 110000, ppn: 13200, grandTotal: 183200 }],
+  ])("bills %s shipping as the server does", (_, shippingPpn, want) => {
+    const s = wizardSummary(
+      [product(1, { jumlah: 1, hargaJual: 120000 })],
+      0,
+      "50000",
+      true,
+      shippingPpn,
+    )
+    expect(s).toMatchObject({ total: 170000, subTotal: 170000, ...want })
   })
 
   it("discounts and taxes per line, as the server stores it", () => {
@@ -190,7 +206,7 @@ describe("upsertProduct", () => {
     expect(out[0]).toMatchObject({ id: 1, hargaBeli: 0, hargaJual: 0 })
   })
 
-  // The form holds plain decimals, as the money input hands them back.
+  // Money input hands back plain decimals.
   it("keeps the sen and the typed link", () => {
     const link = "https://toko.example/lampu"
     const out = upsertProduct([], null, {
@@ -288,6 +304,7 @@ describe("seedFromDetail", () => {
     paymentTerms: "30 days",
     clientRefNo: "V-26-2405-002-E",
     ppnEnabled: false,
+    shippingPpn: false,
     items: [
       {
         id: 11,
@@ -323,6 +340,7 @@ describe("seedFromDetail", () => {
       jatuhTempo: "30",
       clientRefNo: "V-26-2405-002-E",
       ppnEnabled: false,
+      shippingPpn: false,
     })
     expect(s.products.map((p) => [p.id, p.satuan])).toEqual([
       [11, "PCS"],
@@ -344,6 +362,7 @@ describe("seedFromDetail", () => {
       selectedClient: "3",
       selectedContactId: undefined,
       discountPct: 0,
+      discountSteps: null,
       products: [],
       shippingAddress: "",
       shippingTime: "",
@@ -352,12 +371,31 @@ describe("seedFromDetail", () => {
       jatuhTempo: "",
       clientRefNo: "",
       ppnEnabled: false,
+      shippingPpn: false,
+    })
+  })
+
+  it("seeds stored steps", () => {
+    const steps = {
+      ...detail,
+      discountPct: "0.00",
+      discountSteps: [
+        { kind: "pct", value: "5.00", amount: "5000.00" },
+        { kind: "nominal", value: "25000.50", amount: "25000.50" },
+      ],
+    } as QuotationDetail
+    expect(seedFromDetail(steps, new Map())).toMatchObject({
+      discountPct: 0,
+      discountSteps: [
+        { kind: "pct", value: 5 },
+        { kind: "nominal", value: 25000.5 },
+      ],
     })
   })
 })
 
 describe("validityInput", () => {
-  // Zero is sent for the server to refuse, never dropped to blank.
+  // Zero is sent, never dropped.
   it.each([
     ["", undefined],
     ["  ", undefined],
@@ -366,5 +404,53 @@ describe("validityInput", () => {
     ["-2", -2],
   ])("%j is %s", (typed, want) => {
     expect(validityInput(typed)).toBe(want)
+  })
+})
+
+// Same sen as the Go test.
+describe("wizardSummary discount steps", () => {
+  const lines = [
+    product(1, { jumlah: 1.5, hargaJual: 3333.33 }),
+    product(2, { jumlah: 2, hargaJual: 2500 }),
+    product(3, { jumlah: 1, hargaJual: 9999, noOffer: true }),
+  ]
+  const tenThenNominal: StepValue[] = [
+    { kind: "pct", value: 10 },
+    { kind: "nominal", value: 100.01 },
+  ]
+
+  it("spreads the steps as the server stores them", () => {
+    const s = wizardSummary(lines, 0, "100000", true, true, tenThenNominal)
+    expect(s).toMatchObject({
+      productGross: 10000,
+      nominalDiskon: 1100.01,
+      subTotal: 108899.99,
+      dpp: 99825,
+      ppn: 11979,
+      grandTotal: 120878.99,
+      discounts: [
+        { label: "Diskon Produk 10%", amount: 1000 },
+        { label: "Diskon Produk", amount: 100.01 },
+      ],
+    })
+  })
+
+  it("ignores the percent in steps mode", () => {
+    expect(wizardSummary(lines, 50, "100000", true, true, tenThenNominal)).toEqual(
+      wizardSummary(lines, 0, "100000", true, true, tenThenNominal),
+    )
+  })
+
+  it("shows one percent row in percent mode", () => {
+    expect(wizardSummary(lines, 10, "").discounts).toEqual([
+      { label: "Diskon Produk 10%", amount: 1000 },
+    ])
+    expect(wizardSummary(lines, 0, "").discounts).toEqual([])
+  })
+
+  // Server refuses, preview caps.
+  it("caps steps above the product gross", () => {
+    const s = wizardSummary(lines, 0, "", true, true, [{ kind: "nominal", value: 20000 }])
+    expect(s).toMatchObject({ nominalDiskon: 10000, subTotal: 0 })
   })
 })

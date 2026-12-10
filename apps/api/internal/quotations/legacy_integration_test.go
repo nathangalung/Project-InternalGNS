@@ -14,10 +14,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Old numbers answer typed text.
-// A re-imported quotation is found and read by the number it was first
-// issued under; a period search reads only the current number, and a
-// revision starts without the old one.
+// Old numbers answer typed text only.
 func TestLegacyNo_SearchReadRevise(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	tag := strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -64,8 +61,7 @@ func TestLegacyNo_SearchReadRevise(t *testing.T) {
 	assert.Nil(t, revised.LegacyNo, "a revision is a new issue, not the imported one")
 }
 
-// The API never writes it.
-// A create naming legacyNo stores none, and the response omits the field.
+// The API never writes legacyNo.
 func TestLegacyNo_NotWritable(t *testing.T) {
 	srv, _ := resetServer(t)
 	body := map[string]any{

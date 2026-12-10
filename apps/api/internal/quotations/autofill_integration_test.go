@@ -2,7 +2,6 @@ package quotations_test
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -122,9 +121,7 @@ func TestCreate_RefusesBadVendorPicks(t *testing.T) {
 	}
 }
 
-// Saves check the quotation first.
-// Lines are prepared only under the row lock, after the status and client
-// checks, as the live saves do, so those refusals win over a vendor pick.
+// Saves check the quotation before lines.
 func TestSave_ChecksQuotationBeforeLines(t *testing.T) {
 	vendorOnly := func(vendor int64) quotations.CreateItem {
 		l := offered()
@@ -132,24 +129,16 @@ func TestSave_ChecksQuotationBeforeLines(t *testing.T) {
 		return l
 	}
 
-	for _, versioned := range []bool{false, true} {
-		t.Run(fmt.Sprintf("update of a sent quotation, versioned %v", versioned), func(t *testing.T) {
-			ctx, repo, tx := newRepo(t)
-			id := sentWithValidity(t, ctx, repo, intPtr(30))
-			var ifMatch *int32
-			if versioned {
-				d, err := repo.GetDetail(ctx, id)
-				require.NoError(t, err)
-				ifMatch = &d.RowVersion
-			}
-			req := quotations.UpdateRequest{
-				ValidityDays: intPtr(30), DiscountPct: "0",
-				Items: []quotations.CreateItem{vendorOnly(newVendor(t, ctx, tx, true))},
-			}
-			_, err := repo.Update(ctx, id, req, seedUserID, ifMatch)
-			assert.Equal(t, "P0013", sqlState(err))
-		})
-	}
+	t.Run("update of a sent quotation", func(t *testing.T) {
+		ctx, repo, tx := newRepo(t)
+		id := sentWithValidity(t, ctx, repo, intPtr(30))
+		req := quotations.UpdateRequest{
+			ValidityDays: intPtr(30), DiscountPct: "0",
+			Items: []quotations.CreateItem{vendorOnly(newVendor(t, ctx, tx, true))},
+		}
+		_, err := repo.Update(ctx, id, req, seedUserID, version(t, ctx, repo, id))
+		assert.Equal(t, "P0013", sqlState(err))
+	})
 
 	t.Run("create for an inactive client", func(t *testing.T) {
 		ctx, repo, tx := newRepo(t)
@@ -210,8 +199,7 @@ func TestChangeStatus_SendNeedsCompleteLines(t *testing.T) {
 		})
 	}
 
-	// An imported line may arrive without its unit; only live AddLines
-	// stores one.
+	// An imported line may lack its unit.
 	t.Run("no unit", func(t *testing.T) {
 		ctx, repo, _ := newRepo(t)
 		id := createWith(t, ctx, repo, offered())
@@ -232,7 +220,6 @@ func TestChangeStatus_SendNeedsCompleteLines(t *testing.T) {
 }
 
 // Sending needs a validity window.
-// Without one the quotation never expires and prints no Validity.
 func TestChangeStatus_SendNeedsValidity(t *testing.T) {
 	draft := func(t *testing.T) (context.Context, *quotations.Repo, int64) {
 		t.Helper()
@@ -288,8 +275,6 @@ func TestAccept_RefusesWhenNothingIsOffered(t *testing.T) {
 }
 
 // A zero-cost link takes the price.
-// A link saved before its harga beli was known is filled in by the first
-// line that names the vendor with a price; a priced link keeps its own.
 func TestCreate_FillsAnUnpricedLink(t *testing.T) {
 	cases := []struct {
 		name     string

@@ -2,17 +2,14 @@ package quotations
 
 import "github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 
-// Figures hidden per role.
-//
-// A hidden figure is blanked and its omitempty tag drops the key, so the
-// web tells hidden from zero. Operational input sees no selling figure;
-// a shipping line's price is a selling figure too.
+// Hidden figures are blanked and omitted.
 
 func (q *Quotation) redact(role string) {
 	if roles.SeesSelling(role) {
 		return
 	}
 	q.DiscountPct, q.TotalProduk, q.Total, q.TotalDiscount = "", "", "", ""
+	q.DiscountSteps = nil
 	q.Subtotal, q.DppNilaiLain, q.PpnAmount, q.GrandTotal = "", "", "", ""
 }
 
@@ -53,8 +50,7 @@ func (r *RevisionRow) redact(role string) {
 	}
 }
 
-// probesSelling reports a total probe.
-// A total filter or sort would let a role find a figure it cannot see.
+// probesSelling reports a filter on hidden totals.
 func (f ListFilter) probesSelling() bool {
 	return f.MinTotal != nil || f.MaxTotal != nil || sortable.Columns[f.SortBy].Expr == "q.grand_total"
 }

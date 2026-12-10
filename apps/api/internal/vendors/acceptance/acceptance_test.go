@@ -73,7 +73,7 @@ func (s *scenarioState) uniqueName(prefix string) string {
 func (s *scenarioState) createVendor() error {
 	s.name = s.uniqueName("ATDD VENDOR")
 	loc := "Jakarta"
-	body := vendors.CreateVendorRequest{Name: s.name, Location: &loc, ContactInfo: &vendors.ContactInfo{Email: "atdd@vendor.com"}}
+	body := vendors.CreateVendorRequest{StoreURL: storeLink, Name: s.name, Location: &loc, Email: "atdd@vendor.com"}
 	if err := s.sendRequest(http.MethodPost, "/vendors/", body); err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (s *scenarioState) createVendor() error {
 }
 
 func (s *scenarioState) createVendorEmptyName() error {
-	body := vendors.CreateVendorRequest{Name: ""}
+	body := vendors.CreateVendorRequest{StoreURL: storeLink, Name: ""}
 	return s.sendRequest(http.MethodPost, "/vendors/", body)
 }
 
@@ -139,7 +139,7 @@ func (s *scenarioState) vendorNameMatches() error {
 
 func (s *scenarioState) updateVendorName() error {
 	s.name = s.uniqueName("ATDD VENDOR UPDATED")
-	body := vendors.UpdateVendorRequest{Name: s.name, IsActive: true}
+	body := vendors.UpdateVendorRequest{StoreURL: storeLink, Name: s.name, IsActive: true}
 	return s.sendRequest(http.MethodPut, "/vendors/"+strconv.FormatInt(s.vendorID, 10), body)
 }
 

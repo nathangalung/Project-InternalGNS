@@ -11,10 +11,6 @@ import (
 )
 
 // Shipping line without a cost.
-// The wizard lets the address or the days go in before the charge is
-// known. A line keyed on the cost alone dropped the address, and the PO
-// gate then asked for one the user had already typed; a line keyed on the
-// address or cost dropped Waktu Pengiriman entered on its own.
 func TestRepo_ShippingLine_AddressWithoutCost(t *testing.T) {
 	addr := "Pelabuhan Tanjung Priok"
 	blank := "   "
@@ -88,7 +84,7 @@ func TestRepo_ShippingLine_AddressWithoutCost(t *testing.T) {
 				ShippingDays:    tc.days,
 				ShippingCost:    tc.cost,
 				Items:           base.Items,
-			}, seedUserID, nil)
+			}, seedUserID, version(t, ctx, repo, id))
 			require.NoError(t, err)
 			check(t, ctx, repo, id, tc)
 		})

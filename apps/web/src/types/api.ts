@@ -1,17 +1,15 @@
 import type * as G from "./generated"
 
 // Wire types from Go DTOs.
-//
-// generated.ts is the contract; `make gen-types` rewrites it from the Go
-// DTOs. This file re-exports it under the names the app imports, narrows the
-// few fields Go sends as a plain string whose values only the database or a
-// Go literal fixes, and adds the query types that never cross as JSON.
 
 export type {
   AddVendorToItemInput,
   CashDirection,
   CashEntryInput,
   CashEntryRow,
+  CashEntryValues,
+  CashHistoryAction,
+  CashHistoryEntry,
   CashSummary,
   ChangeInvoiceStatusInput,
   ChangeOwnPasswordInput,
@@ -32,6 +30,7 @@ export type {
   DashboardStatusCount,
   DashboardSummary,
   DashboardTimeseriesPoint,
+  DiscountStep,
   InvoiceBackendRow,
   InvoiceBackendStatus,
   InvoiceDatesSaved,
@@ -39,6 +38,7 @@ export type {
   InvoiceDetail,
   InvoiceItemRow,
   InvoiceLineDescriptionInput,
+  InvoiceRecipientSaved,
   InvoiceStatusEvent,
   InvoiceSummary,
   InvoiceTransition,
@@ -99,26 +99,23 @@ export type {
   QuotationReviseInput,
   QuotationRevisionRow,
   QuotationRfqRows,
-  QuotationSaved,
   QuotationSendInput,
   QuotationStatus,
   QuotationStatusCount,
   QuotationStatusEvent,
   QuotationStatusInput,
   QuotationTransition,
-  QuotationUpdateInput,
   RenameItemInput,
   Role,
   UnitRow,
   UpdateClientInput,
   UpdateContactInput,
   UpdateInvoiceDatesInput,
-  UpdateInvoiceDescriptionsInput,
+  UpdateInvoiceRecipientInput,
   UpdateItemInput,
   UpdateUserInput,
   UpdateVendorInput,
   UserRow,
-  VendorContactInfo,
   VendorItemRow,
   VendorRow,
 } from "./generated"
@@ -147,9 +144,6 @@ export type AdvancedSearchResponse = Narrow<
 >
 
 // Request log values.
-//
-// The quotation_item_requests CHECK constraints fix these; Go passes them
-// through as text.
 export type QuotationMatchStatus = "pending" | "matched" | "substituted" | "unavailable"
 export type QuotationRequestSource = "manual" | "ocr" | "import"
 
@@ -183,11 +177,9 @@ export type QuotationListParams = {
   offset?: number
 }
 
-export type DashboardMetric = "quotation" | "invoice" | "revenue" | "profit" | "ppn"
+export type DashboardMetric = "quotation" | "invoice" | "revenue" | "expenses" | "profit" | "ppn"
 
 // Newest quotations of a record.
-//
-// The status is one of the quotation statuses; Go passes it as text.
 type QuotationStatusField = { status: G.QuotationStatus }
 
 export type ItemQuotationRow = Narrow<G.ItemQuotationRow, QuotationStatusField>

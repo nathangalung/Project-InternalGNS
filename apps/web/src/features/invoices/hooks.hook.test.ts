@@ -19,6 +19,7 @@ import {
   useSaveInvoiceDescriptions,
   useSendInvoice,
   useUpdateInvoiceDates,
+  useUpdateInvoiceRecipient,
   useUploadInvoiceAttachment,
 } from "./hooks"
 
@@ -135,12 +136,16 @@ describe("useMarkInvoicePaid", () => {
     expect(toast.success).toHaveBeenCalledWith("Invoice ditandai Dibayar.")
   })
 
-  it("marks paid without a proof", async () => {
+  it("marks paid without a proof, on the day picked", async () => {
     m.changeStatus.mockResolvedValue(undefined)
     const { result } = renderQueryHook(() => useMarkInvoicePaid())
-    await settle(() => result.current.mutateAsync({ id: 4 }))
+    await settle(() => result.current.mutateAsync({ id: 4, paidDate: "2026-12-01" }))
     expect(m.presignPaymentProofUpload).not.toHaveBeenCalled()
-    expect(m.changeStatus).toHaveBeenCalledWith(4, { status: "paid", paymentProofKey: undefined })
+    expect(m.changeStatus).toHaveBeenCalledWith(4, {
+      status: "paid",
+      paymentProofKey: undefined,
+      paidDate: "2026-12-01T00:00:00+07:00",
+    })
   })
 
   it("refuses an invalid proof before uploading or changing status", async () => {
@@ -162,9 +167,7 @@ describe("useMarkInvoicePaid", () => {
 })
 
 describe("replacement", () => {
-  // Cancel alone; Pengganti comes later.
-  //
-  // Ubah PO opens between the two, so the Pengganti bills corrected lines.
+  // Ubah PO opens before the Pengganti.
   it("cancels without issuing the Pengganti and refreshes the PO", async () => {
     m.changeStatus.mockResolvedValue(undefined)
     const { qc, result } = renderQueryHook(() => useCancelInvoice())
@@ -172,7 +175,7 @@ describe("replacement", () => {
     await settle(() => result.current.mutateAsync({ id: 4, note: "Salah jumlah" }))
     expect(m.changeStatus).toHaveBeenCalledWith(4, { status: "cancelled", note: "Salah jumlah" })
     expect(m.replace).not.toHaveBeenCalled()
-    // The PO lines reopen, so its read refreshes too.
+    // Reopened PO lines refresh its read.
     expect(invalidated(qc, [...views, poList])).toEqual([...views, poList])
     expect(toast.success).toHaveBeenCalledWith(
       "Invoice dibatalkan. Perbaiki PO melalui Ubah PO bila perlu, lalu terbitkan invoice pengganti.",
@@ -210,6 +213,23 @@ describe("replacement", () => {
     const { result } = renderQueryHook(() => useReplaceInvoice())
     await settle(() => result.current.mutateAsync(4))
     expect(toast.error).toHaveBeenCalledWith("Gagal menerbitkan invoice pengganti.")
+  })
+
+  it("leaves the PO gate gaps to the page", async () => {
+    const issues = [
+      {
+        kind: "line",
+        id: 3,
+        position: 1,
+        message: "Produk 1 (Tali): vendor belum dipilih",
+        missing: [],
+      },
+    ]
+    const body = { ...problem(422, { code: "po_incomplete" }), issues }
+    m.replace.mockRejectedValue(new ApiError(422, body, "Data belum lengkap."))
+    const { result } = renderQueryHook(() => useReplaceInvoice())
+    await settle(() => result.current.mutateAsync(4))
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })
 
@@ -335,6 +355,32 @@ describe("useSaveInvoiceDescriptions", () => {
     seed(qc, invViews)
     await settle(() => result.current.mutateAsync(vars))
     expect(invalidated(qc, invViews)).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
+describe("useUpdateInvoiceRecipient", () => {
+  const vars = { id: 4, input: { contactId: 7, billToCompany: false }, rowVersion: 2 }
+  const invViews = [invDetail, invList]
+
+  it("saves with the row version and refreshes the invoice", async () => {
+    m.updateRecipient.mockResolvedValue({ rowVersion: 3 })
+    const { qc, result } = renderQueryHook(() => useUpdateInvoiceRecipient())
+    seed(qc, invViews)
+    await settle(() => result.current.mutateAsync(vars))
+    expect(m.updateRecipient).toHaveBeenCalledWith(4, vars.input, 2)
+    expect(invalidated(qc, invViews)).toEqual(invViews)
+  })
+
+  it.each([
+    [409, invViews],
+    [422, []],
+  ])("on a %i reloads only for a conflict", async (status, want) => {
+    m.updateRecipient.mockRejectedValue(new ApiError(status, null, "Ditolak."))
+    const { qc, result } = renderQueryHook(() => useUpdateInvoiceRecipient())
+    seed(qc, invViews)
+    await settle(() => result.current.mutateAsync(vars))
+    await until(() => expect(invalidated(qc, invViews)).toEqual(want))
     expect(toast.error).not.toHaveBeenCalled()
   })
 })

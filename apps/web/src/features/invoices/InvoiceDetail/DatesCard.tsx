@@ -9,17 +9,13 @@ type DatesCardProps = {
   pending: boolean
   // Resolves on success only.
   onSave: (input: { invoiceDate?: string; dueDate?: string }) => Promise<void>
-  // A role that records payment only reads the dates
+  // Payment-only roles just read dates.
   readOnly?: boolean
 }
 
 const dateInput = `${ui.fieldInput} h-11 min-w-0 font-sans ${ui.disabledField}`
 
-// Invoice and due date editor.
-//
-// Paid and cancelled invoices are filed, so their inputs stay visible but
-// locked, with the reason under them. The parent remounts this card per
-// invoice id and row version, which resets the fields to the saved values.
+// Filed invoices show locked inputs.
 export default function DatesCard({ inv, pending, onSave, readOnly = false }: DatesCardProps) {
   const id = useId()
   const [invoiceDate, setInvoiceDate] = useState(() => toInputDate(inv.invoiceDate))
@@ -94,6 +90,11 @@ export default function DatesCard({ inv, pending, onSave, readOnly = false }: Da
             Syarat Pembayaran: <span className="font-semibold">{inv.paymentTerms}</span>
           </p>
         )}
+        {inv.dueDateDefaulted && (
+          <p className="text-caption text-dark-700">
+            Syarat pembayaran tidak menyebut jumlah hari, jadi jatuh tempo memakai 30 hari.
+          </p>
+        )}
         <p
           id={`${id}-hint`}
           className={`text-caption ${!locked && problem ? "text-[#B91C1C]" : "text-dark-500"}`}
@@ -102,7 +103,7 @@ export default function DatesCard({ inv, pending, onSave, readOnly = false }: Da
             ? "Tanggal invoice yang sudah dibayar atau dibatalkan tidak dapat diubah."
             : readOnly
               ? "Tanggal invoice diatur oleh kepala keuangan."
-              : (problem ?? "Jatuh tempo menentukan kapan invoice dianggap Terlambat.")}
+              : (problem ?? "Invoice yang sudah dikirim menjadi Terlambat setelah jatuh tempo.")}
         </p>
       </div>
     </section>

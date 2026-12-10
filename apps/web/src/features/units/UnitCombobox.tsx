@@ -19,9 +19,7 @@ type UnitComboboxProps = {
   leading?: ReactNode
 }
 
-// Unit picker by code, name, alias.
-//
-// The input shows the code once picked, as the hand-built pickers did.
+// Unit picker, input shows picked code.
 export default function UnitCombobox({
   code,
   onCodeChange,

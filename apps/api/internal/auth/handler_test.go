@@ -116,9 +116,7 @@ func TestHandler_Login_WithoutRefreshSetsNoCookie(t *testing.T) {
 	assertNoCookie(t, res)
 }
 
-// mkAuthServerWithRefresh wires refresh too.
-// The refresh repo lets a test hit /auth/refresh end-to-end against the real
-// DB tx.
+// mkAuthServerWithRefresh also wires the refresh repo.
 func mkAuthServerWithRefresh(t *testing.T) (*httptest.Server, users.User) {
 	t.Helper()
 	srv, u, _ := mkRefreshServerTx(t)
@@ -207,9 +205,7 @@ func TestHandler_Refresh_RotatesCookie(t *testing.T) {
 	assert.Equal(t, http.StatusOK, again.StatusCode)
 }
 
-// Page loads never exhaust refresh.
-// Every page load and new tab rotates the cookie, all from one office
-// address; 25 rotations in a minute must all pass.
+// 25 page loads a minute all refresh.
 func TestHandler_Refresh_ManyPageLoads(t *testing.T) {
 	srv, u := mkAuthServerWithRefresh(t)
 	token := loginCookie(t, srv, u.Email)
@@ -221,8 +217,7 @@ func TestHandler_Refresh_ManyPageLoads(t *testing.T) {
 	}
 }
 
-// Refresh reads only the cookie.
-// A token in the body, the old contract, is ignored and left unspent.
+// Refresh ignores a token in the body.
 func TestHandler_Refresh_IgnoresBodyToken(t *testing.T) {
 	srv, u := mkAuthServerWithRefresh(t)
 	token := loginCookie(t, srv, u.Email)
@@ -302,9 +297,7 @@ func TestHandler_Refresh_ReplayPastGraceClears(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, ended.StatusCode, "a replay ends every session")
 }
 
-// Reuse inside grace keeps cookie.
-// Two tabs share one cookie jar: the loser of a concurrent rotation must not
-// expire the winner's fresh cookie, since the service judged it a race.
+// Reuse inside grace keeps the winner's cookie.
 func TestHandler_Refresh_ReuseInsideGraceKeepsCookie(t *testing.T) {
 	srv, u := mkAuthServerWithRefresh(t)
 	first, rotated := rotateCookie(t, srv, u.Email)
@@ -337,10 +330,7 @@ func loginFrom(t *testing.T, srv *httptest.Server, email, origin, contentType st
 	return res
 }
 
-// Login refuses foreign pages.
-// A browser always sends Origin on a POST, so a cross-site form or a sibling
-// subdomain cannot plant a cookie; a client without Origin still signs in.
-// Only JSON is read, which a plain form cannot send.
+// Login refuses foreign Origin and non-JSON bodies.
 func TestHandler_Login_RefusesForeignPage(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -376,8 +366,7 @@ func TestHandler_Login_RefusesForeignPage(t *testing.T) {
 	}
 }
 
-// Refused logins spend no budget.
-// A foreign page must not exhaust the victim's per-address login limit.
+// Refused logins spend no limiter budget.
 func TestHandler_Login_RefusalSkipsLimiter(t *testing.T) {
 	srv, u, _ := mkAuthServer(t)
 	for range 6 {
@@ -393,8 +382,7 @@ func TestHandler_Login_RefusalSkipsLimiter(t *testing.T) {
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 }
 
-// Cookie routes demand Origin, header.
-// A refused request spends nothing: the cookie still refreshes afterwards.
+// Cookie routes demand Origin and CSRF header.
 func TestHandler_CookieRoutes_CSRFGuard(t *testing.T) {
 	cases := []struct {
 		name   string

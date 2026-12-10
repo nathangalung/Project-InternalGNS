@@ -83,7 +83,7 @@ func TestValidateChangeStatus(t *testing.T) {
 		{"reject without note", ChangeStatusRequest{Status: StatusRejected}, "note"},
 		{"cancel blank note", ChangeStatusRequest{Status: StatusCancelled, Note: &blank}, "note"},
 		{"cancel with note", ChangeStatusRequest{Status: StatusCancelled, Note: &reason}, ""},
-		// The database refuses it with a clearer message.
+		// The database refuses it more clearly.
 		{"unknown status passes through", ChangeStatusRequest{Status: "zzz"}, ""},
 	}
 	for _, tt := range tests {

@@ -1,7 +1,7 @@
 # InternalGNS
 
 Internal operations and finance tool for PT Global Niaga Sakti. It runs the
-quotation → purchase order → invoice flow and exports tax documents for
+quotation, purchase order and invoice flow and exports tax documents for
 Indonesian Coretax.
 
 ## Stack
@@ -11,13 +11,14 @@ Indonesian Coretax.
   Playwright.
 - **Backend**: Go 1.27 modular monolith with chi v5, pgx v5, goose v3
   (embedded migrations), JWT (HS256) with bcrypt, and hand-written SQL loaded
-  from `db/queries`. PDFs render through xelatex; spreadsheets through
+  from `db/queries`. PDFs render through lualatex; spreadsheets through
   excelize.
 - **Database**: PostgreSQL 18 with `pg_trgm`, GENERATED STORED totals,
   row-version triggers for optimistic locking, and plpgsql functions for the
   status machines and document numbers.
-- **Infra**: Docker Compose for dev, Dokploy on a single VPS for production,
-  Traefik with Let's Encrypt, MinIO for uploaded files.
+- **Infra**: Podman Compose for dev. Production is one AlmaLinux VPS running
+  rootful Podman containers from Quadlet units, with Caddy for automatic
+  HTTPS and MinIO for uploaded files.
 
 `CLAUDE.md` holds the conventions, the status model and the testing rules.
 
@@ -37,9 +38,9 @@ apps/
     db/import/        Excel-to-seed tool (uv)
     templates/        LaTeX templates, fonts, Coretax workbook
 docs/                 deploy, backup, architecture, ERD, audits
-scripts/              backup.sh, restore.sh
+deploy/               Quadlet units, Caddyfile, env templates
+scripts/              deploy.sh, backup.sh, restore.sh
 compose.dev.yml       dev stack
-compose.prod.yml      production stack (with .env.prod.example)
 Makefile              every task; `make help` lists them
 ```
 
@@ -51,12 +52,12 @@ Makefile              every task; `make help` lists them
 |------|---------|-------|
 | Go | 1.27+ | https://go.dev/dl/ |
 | Bun | 1.3+ | `curl -fsSL https://bun.sh/install \| bash` |
-| Docker | with Compose v2 | runs Postgres, MinIO and pgweb |
+| Podman | with `podman compose` | runs Postgres, MinIO and pgweb |
 | Make | any | Windows: use WSL2 |
 | psql | 14+ | seeds are loaded as raw SQL (`postgresql-client`) |
-| xelatex | TeX Live | only for PDF export and the PDF layout tests |
+| lualatex | TeX Live | only for PDF export and the PDF layout tests |
 
-`make setup` installs `goose` v3.28.0 with `go install` when it is missing.
+`make setup` installs `goose` v3.30.2 with `go install` when it is missing.
 
 ### 2. First-time setup
 
@@ -64,7 +65,7 @@ Makefile              every task; `make help` lists them
 make setup
 ```
 
-It checks for `go`, `bun` and `docker`, copies `apps/api/.env.example` to
+It checks for `go`, `bun` and `podman`, copies `apps/api/.env.example` to
 `apps/api/.env` and `apps/web/.env.example` to `apps/web/.env` when missing,
 installs goose, and runs `go mod tidy` and `bun install`.
 
@@ -120,7 +121,7 @@ Open http://localhost:5174 and sign in with `SUPERADMIN_EMAIL` and
 `SUPERADMIN_PASSWORD` from `apps/api/.env`. Create operational and finance
 users in Manajemen Pengguna.
 
-`make stack-up` runs the API in Docker instead, with the values in
+`make stack-up` runs the API in a container instead, with the values in
 `compose.dev.yml`. On a fresh volume that creates the superadmin
 `admin@globalsakti.com` / `AdminGNS123!`; an account that already exists
 keeps its password.
@@ -141,12 +142,10 @@ keeps its password.
 | `make db-functions-dump` | Refresh `db/functions` after a function change |
 | `make seed` / `make seed-dev` | Master data only / migrate plus every seed |
 | `make seed-build` / `make seed-sql` | Rebuild the historical seed from `Data/` and `db/import/local/` / only rewrite its SQL |
-| `make db-clean-testdata` | Remove leftover acceptance rows (local only) |
 | `make check-reconcile` | Run the verification queries in `db/checks` |
-| `make schema-dump` | Write the schema to `docs/schema_current.sql` |
 | `make db-erd` | Regenerate `docs/erd/` with tbls |
 | `make api` / `make web` / `make dev` | API, SPA, or both |
-| `make stack-up` / `stack-down` / `stack-logs` / `ps` | Dockerized dev stack |
+| `make stack-up` / `stack-down` / `stack-logs` / `ps` | Containerized dev stack |
 | `make reset` | Remove the dev stack and its volumes |
 | `make build` | API binary and web bundle |
 | `make test` | Go tests, web typecheck and Vitest |
@@ -158,7 +157,7 @@ keeps its password.
 | `make fmt` / `make types` | Format / web typecheck |
 | `make gen-types` | Regenerate `apps/web/src/types/generated.ts` from the Go DTOs |
 | `make hooks-install` / `hooks-run` | pre-commit hooks |
-| `make docker-build` | API and web images |
+| `make images` / `image-api` / `image-web` | API and web images |
 | `make orphan-blobs-dry` / `orphan-blobs-purge` | Find / delete unreferenced MinIO objects |
 | `make backup` / `make restore` | Host backups, see `docs/backup_restore.md` |
 | `make clean` | Remove build output |
@@ -179,7 +178,7 @@ make reset && make seed-dev   # wipes the dev volumes
 WSL2) or `brew install libpq && brew link --force libpq` (macOS).
 
 **`goose: command not found`:** `go install
-github.com/pressly/goose/v3/cmd/goose@v3.28.0` and put `$(go env GOPATH)/bin`
+github.com/pressly/goose/v3/cmd/goose@v3.30.2` and put `$(go env GOPATH)/bin`
 on `PATH`.
 
 **Native Windows:** not supported. Use WSL2.
@@ -197,7 +196,8 @@ on `PATH`.
 
 ## Deploy
 
-Production runs on Dokploy from `compose.prod.yml`, with `.env.prod.example`
-as the environment template and `docs/deploy_vps.md` as the guide. CI
-publishes images to `ghcr.io/<owner>/internalgns-api` and
-`ghcr.io/<owner>/internalgns-web`.
+Production runs the Quadlet units in `deploy/quadlet` behind Caddy, with the
+env templates in `deploy/env`. `docs/deploy_vps.md` is the guide. A tag push
+publishes `ghcr.io/<owner>/internalgns-api` and
+`ghcr.io/<owner>/internalgns-web`, and `scripts/deploy.sh vX.Y.Z` moves the
+server to it.

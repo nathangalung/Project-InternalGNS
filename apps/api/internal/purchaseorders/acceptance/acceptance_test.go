@@ -29,7 +29,6 @@ const (
 	defaultUnit       int16 = 19
 )
 
-// testShipDestination addresses fixture lines.
 // The ON_PROGRESS gate refuses unaddressed goods.
 var testShipDestination = "Pelabuhan Tanjung Priok, Jakarta Utara"
 
@@ -41,19 +40,17 @@ type scenarioState struct {
 	userID      int64
 	quotationID int64
 	poID        int64
-	// dnSrv serves delivery note routes.
-	// They need templates, which FullServer omits.
+	// dnSrv has templates, which FullServer omits.
 	dnSrv    *httptest.Server
 	dnNumber string
-	// appSrv hosts role scenarios.
-	// They run on the production router.
+	// appSrv runs the production router.
 	appSrv    *httptest.Server
 	cleaner   *testutil.Cleaner
 	roleToken string
 	roleUsed  bool
 	// gate holds the readiness fixture.
 	gate *readinessFixture
-	// poNumber is the client PO number the accept entered.
+	// poNumber is the number accept entered.
 	poNumber string
 	// bareAccept leaves the PO numberless.
 	bareAccept bool
@@ -118,8 +115,7 @@ func (s *scenarioState) acceptedQuotation() error {
 	return s.acceptedQuotationForCompany(defaultCompany)
 }
 
-// Accept for an incomplete client.
-// Company 2 in the master seed has no NPWP, address or contact.
+// Company 2 lacks NPWP, address and contact.
 func (s *scenarioState) acceptedQuotationIncompleteClient() error {
 	return s.acceptedQuotationForCompany(incompleteCompany)
 }
@@ -163,16 +159,18 @@ func (s *scenarioState) acceptedQuotationFrom(create quotations.CreateRequest) e
 		return err
 	}
 	s.quotationID = resp["id"]
-	// Registered before the PO exists, so a failed accept still cleans up.
+	// Registered first, so failures still clean up.
 	s.cleaner.Quotation(s.quotationID)
 
-	if err := s.sendRequest(http.MethodPost, "/quotations/"+strconv.FormatInt(s.quotationID, 10)+"/send", nil); err != nil {
+	if err := s.sendRequestWithHeaders(http.MethodPost, "/quotations/"+strconv.FormatInt(s.quotationID, 10)+"/send", nil,
+		testutil.QuotationIfMatch(s.t, s.quotationID)); err != nil {
 		return err
 	}
 	if s.last.StatusCode != http.StatusNoContent {
 		return fmt.Errorf("send want 204 got %d body=%s", s.last.StatusCode, s.body)
 	}
-	if err := s.sendRequest(http.MethodPatch, "/quotations/"+strconv.FormatInt(s.quotationID, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"}); err != nil {
+	if err := s.sendRequestWithHeaders(http.MethodPatch, "/quotations/"+strconv.FormatInt(s.quotationID, 10)+"/status",
+		quotations.ChangeStatusRequest{Status: "accepted"}, testutil.QuotationIfMatch(s.t, s.quotationID)); err != nil {
 		return err
 	}
 	if s.last.StatusCode != http.StatusNoContent {
@@ -268,8 +266,7 @@ func (s *scenarioState) poDiscountEquals(want string) error {
 	return nil
 }
 
-// PO totals equal its invoice.
-// PO-05: the PO read model must agree with the invoice it produced.
+// PO-05: PO totals match its invoice.
 func (s *scenarioState) poTotalsEqualInvoice() error {
 	var po purchaseorders.PurchaseOrder
 	if err := json.Unmarshal(s.body, &po); err != nil {
@@ -410,8 +407,7 @@ func (s *scenarioState) attachFile(fileName string, size int64, key string) erro
 	return s.sendRequest(http.MethodPatch, "/purchase-orders/"+strconv.FormatInt(s.poID, 10)+"/file", body)
 }
 
-// Attach a file under key.
-// {po} is this PO, {other} a second one.
+// {po} is this PO, {other} another.
 func (s *scenarioState) attachFileUnderKey(fileName string, size int64, key string) error {
 	key = strings.ReplaceAll(key, "{po}", strconv.FormatInt(s.poID, 10))
 	if strings.Contains(key, "{other}") {
@@ -424,8 +420,7 @@ func (s *scenarioState) attachFileUnderKey(fileName string, size int64, key stri
 	return s.attachFile(fileName, size, key)
 }
 
-// otherPOID accepts a second quotation.
-// acceptedQuotationWith registers it with the cleaner, like the first.
+// otherPOID accepts a second, cleaned quotation.
 func (s *scenarioState) otherPOID() (int64, error) {
 	poID, quotationID := s.poID, s.quotationID
 	defer func() { s.poID, s.quotationID = poID, quotationID }()
@@ -511,10 +506,15 @@ func (s *scenarioState) sendPOItems(discountPct, sellingPrice string, edit func(
 	if err := json.Unmarshal(s.body, &po); err != nil {
 		return err
 	}
+	// The gate needs a vendor and harga beli.
+	item, vendor, cost := int64(1), testutil.SeedVendorID, "50000"
 	body := purchaseorders.UpdateItemsRequest{
 		DiscountPct: discountPct,
 		Items: []purchaseorders.UpdateItemsLine{{
 			ItemName:        "Edited Product",
+			OfferedItemID:   &item,
+			VendorID:        &vendor,
+			CostPrice:       &cost,
 			Qty:             "1",
 			UnitID:          int16PtrAcc(defaultUnit),
 			SellingPrice:    sellingPrice,
@@ -557,8 +557,7 @@ func (s *scenarioState) editPODetails(poNumber string) error {
 	return s.editPODetailsDated(poNumber, "2026-01-15")
 }
 
-// Stale If-Match loses the race.
-// It must never overwrite silently.
+// A stale If-Match never overwrites silently.
 func (s *scenarioState) editPODetailsStaleVersion() error {
 	body := purchaseorders.UpdateDetailsRequest{PoNumber: "PO/STALE", PoDate: "2026-01-15"}
 	return s.sendRequestWithHeaders(
@@ -580,7 +579,6 @@ func (s *scenarioState) editPONotesStaleVersion() error {
 }
 
 // Send the PO's invoice.
-// Sending files it with the client.
 func (s *scenarioState) sendInvoice() error {
 	if err := s.readInvoiceByQuotation(); err != nil {
 		return err

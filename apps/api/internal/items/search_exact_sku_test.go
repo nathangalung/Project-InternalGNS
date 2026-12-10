@@ -17,10 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Exact SKU ranks first.
-//
-// The siblings are created first, so a tie at 0.92 would sort them ahead by
-// id; only the exact branch matching in any case puts the exact SKU on top.
+// Exact SKU ranks first, any case.
 func TestHandler_SearchAdvanced_ExactSKUFirst(t *testing.T) {
 	clean := testutil.NewCleaner(t)
 	srv := newSrv(t)

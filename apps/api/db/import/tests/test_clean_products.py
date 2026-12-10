@@ -475,7 +475,7 @@ def test_item_kind(text: str, kind: str) -> None:
         (
             ("Electrode Holders 500A IMPA 851034", 851031),
             ("Electrode Holeder 500Amp", 851026),
-            "blocked:impa_marks",  # the first line's codes disagree, the second names another
+            "blocked:impa_marks",  # the two lines' codes disagree
         ),
         # 17-20 word order
         (("Red Flare Hand", None), ("Red Hand Flare", None), "auto"),

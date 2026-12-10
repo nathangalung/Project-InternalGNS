@@ -14,13 +14,11 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 )
 
-// The rules below come from DJP's own files: "Sample Faktur PK Template
-// v.1.4.xml" and the Keterangan sheet of "Sample Faktur PK Template
-// v.1.6.1.xlsx", both shipped in ConverterEfakturCoretax v1.6.
+// Rules from DJP's ConverterEfakturCoretax v1.6 samples.
 
 var djpSettings = deps.CoretaxSettings{SellerTIN: "0626381321011000", SellerIDTKU: "0626381321011000000000"}
 
-// djpFixture is two invoices, two lines then one.
+// djpFixture builds two invoices with three lines.
 func djpFixture() ([]Invoice, map[int64][]InvoiceItem, map[int64]clients.Client) {
 	line := func(name, impa string) InvoiceItem {
 		return InvoiceItem{
@@ -65,7 +63,7 @@ func TestCoretaxXML_FollowsDJPSample(t *testing.T) {
 		t.Fatalf("TaxInvoice children\n got %v\nwant %v", got, want)
 	}
 
-	// Kode Barang Jasa must come from DJP's reference, which IMPA is not.
+	// Kode Barang Jasa is DJP's, not IMPA.
 	var doc struct {
 		Codes []string `xml:"ListOfTaxInvoice>TaxInvoice>ListOfGoodService>GoodService>Code"`
 	}
@@ -123,7 +121,7 @@ func TestBuildCoretaxWorkbook_FollowsDJPTemplate(t *testing.T) {
 		return v
 	}
 
-	// Faktur: Baris 1 and 2 on rows 4 and 5, then END.
+	// Faktur: Baris 1 and 2, then END.
 	for row, want := range map[int]string{4: "1", 5: "2", 6: "END"} {
 		if got := cell(coretaxSheetFaktur, fmt.Sprintf("A%d", row)); got != want {
 			t.Errorf("Faktur A%d = %q, want %q", row, got, want)
@@ -136,7 +134,7 @@ func TestBuildCoretaxWorkbook_FollowsDJPTemplate(t *testing.T) {
 		}
 	}
 
-	// DetailFaktur: Baris names the parent Faktur row, then END.
+	// DetailFaktur Baris names its parent, then END.
 	for row, want := range map[int]string{2: "1", 3: "1", 4: "2", 5: "END"} {
 		if got := cell(coretaxSheetDetail, fmt.Sprintf("A%d", row)); got != want {
 			t.Errorf("DetailFaktur A%d = %q, want %q", row, got, want)
@@ -148,12 +146,108 @@ func TestBuildCoretaxWorkbook_FollowsDJPTemplate(t *testing.T) {
 		}
 	}
 
-	// DJP's DetailFaktur has fourteen columns, A to N.
+	// DetailFaktur has DJP's 14 columns, A-N.
 	header, err := f.GetRows(coretaxSheetDetail)
 	if err != nil || len(header) == 0 {
 		t.Fatalf("detail rows: %v", err)
 	}
 	if len(header[0]) != 14 || header[0][13] != "PPnBM" {
 		t.Fatalf("DetailFaktur header = %v, want 14 columns ending in PPnBM", header[0])
+	}
+}
+
+// DJP imports only Normal, Pengganti included.
+func TestCoretax_FilesNormalForPengganti(t *testing.T) {
+	t.Parallel()
+	invs, items, buyers := djpFixture()
+	for i := range invs {
+		invs[i].FakturType = sptr("Pengganti")
+	}
+
+	h := &CoretaxHandler{settings: djpSettings}
+	body, err := xml.Marshal(h.buildBulk(invs[0], items[1], buyers[10]))
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var doc struct {
+		Opt []string `xml:"ListOfTaxInvoice>TaxInvoice>TaxInvoiceOpt"`
+	}
+	if err := xml.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if !reflect.DeepEqual(doc.Opt, []string{"Normal"}) {
+		t.Fatalf("XML TaxInvoiceOpt = %v, want Normal", doc.Opt)
+	}
+
+	out, err := buildCoretaxWorkbook(djpSettings, invs, items, buyers)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(out))
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer func() { _ = f.Close() }()
+	// Jenis Faktur is column C.
+	for _, ref := range []string{"C4", "C5"} {
+		if got, _ := f.GetCellValue(coretaxSheetFaktur, ref); got != "Normal" {
+			t.Errorf("Faktur %s = %q, want Normal", ref, got)
+		}
+	}
+}
+
+// Untaxed shipping stays off both exports.
+func TestCoretax_UntaxedShippingNotFiled(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		taxed bool
+		want  []string
+	}{
+		{"taxed shipping is filed", true, []string{"Tali Tambat", "SHIPPING"}},
+		{"untaxed shipping is left out", false, []string{"Tali Tambat"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			invs, items, buyers := djpFixture()
+			inv := invs[0]
+			inv.ShippingPPN = tc.taxed
+			ship := items[1][0]
+			ship.ItemName, ship.ItemCode, ship.LineType = "SHIPPING", nil, "shipping"
+			lines := []InvoiceItem{items[1][0], ship}
+
+			h := &CoretaxHandler{settings: djpSettings}
+			body, err := xml.Marshal(h.buildBulk(inv, lines, buyers[10]))
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			var doc struct {
+				Names []string `xml:"ListOfTaxInvoice>TaxInvoice>ListOfGoodService>GoodService>Name"`
+			}
+			if err := xml.Unmarshal(body, &doc); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if !reflect.DeepEqual(doc.Names, tc.want) {
+				t.Fatalf("XML goods = %v, want %v", doc.Names, tc.want)
+			}
+
+			out, err := buildCoretaxWorkbook(djpSettings, []Invoice{inv}, map[int64][]InvoiceItem{inv.ID: lines}, buyers)
+			if err != nil {
+				t.Fatalf("build: %v", err)
+			}
+			f, err := excelize.OpenReader(bytes.NewReader(out))
+			if err != nil {
+				t.Fatalf("reopen: %v", err)
+			}
+			defer func() { _ = f.Close() }()
+			rows, err := f.GetRows(coretaxSheetDetail)
+			if err != nil {
+				t.Fatalf("detail rows: %v", err)
+			}
+			// Header, one row per good, END.
+			if got := len(rows) - 2; got != len(tc.want) {
+				t.Fatalf("DetailFaktur rows = %d, want %d", got, len(tc.want))
+			}
+		})
 	}
 }

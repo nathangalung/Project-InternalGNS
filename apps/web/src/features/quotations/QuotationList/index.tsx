@@ -39,8 +39,7 @@ const sortKeyToApi: Record<SortableRowKey, QuotationSortKey> = {
 export default function QuotationList({ onViewDetail }: QuotationListProps) {
   const [showFilter, setShowFilter] = useState(false)
   const role = useMe().data?.role
-  // A total filter or sort is refused for a role that cannot see it, so a
-  // shared URL carrying one is read without it.
+  // Hidden totals dropped from shared URLs.
   const showTotal = seesSelling(role)
 
   const list = useListScreen(quotationListSchema, "/quotations")

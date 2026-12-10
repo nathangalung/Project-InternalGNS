@@ -1,22 +1,17 @@
-// IMPA code rules.
-//
-// Mirrors validate.IMPA in apps/api/internal/shared/validate, the source of
-// truth; its testdata/impa_rules.json runs against both copies. A code is
-// six digits. The forms people type (IMPA 190105, (190105), 19 01 05)
-// reduce to them, and a blank or "-" is no code.
+// Mirrors validate.IMPA, the source of truth.
 
 export const IMPA_ERROR =
   "Kode IMPA harus 6 digit angka, misalnya 190105. Kosongkan bila tidak ada."
 
 // Shown where a product has no code.
-export const NO_IMPA = "-"
+const NO_IMPA = "-"
 
 // Dashes that mean no code.
 const DASHES = new Set(["-", String.fromCharCode(0x2013), String.fromCharCode(0x2014)])
 const MARK = /^IMPA\s*[:.#]?\s*/
 const BODY = /^[0-9][0-9 .-]*[0-9]$/
 
-// The six digits, "" for none or a bad code.
+// The six digits, "" for none.
 function reduce(raw: string): { code: string; ok: boolean } {
   const t = raw.trim()
   if ([...t].every((c) => DASHES.has(c))) return { code: "", ok: true }

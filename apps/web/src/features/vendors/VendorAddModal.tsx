@@ -2,7 +2,7 @@ import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
 import { useCreateVendor } from "@/features/vendors/hooks"
 import { ApiError } from "@/lib/api-client"
-import { storeUrlError } from "@/lib/store-link"
+import { storeUrlError, vendorReachError } from "@/lib/store-link"
 import { ui } from "@/lib/ui"
 import {
   digitsOnly,
@@ -10,18 +10,13 @@ import {
   optionalEmailError,
   optionalPhoneError,
 } from "@/lib/validation"
-import type { VendorContactInfo, VendorRow } from "@/types/api"
+import type { VendorRow } from "@/types/api"
 
 const fieldErrorCls = "mt-1 block text-xs text-error"
-
-const fieldHintCls = "mt-1 block text-xs text-dark-600"
 
 const optionalCls = "text-overline font-normal uppercase italic text-dark-600"
 
 const inputCls = `${ui.fieldInput} placeholder:text-dark-500 ${ui.disabledField}`
-
-// Keeps the UA input font.
-const phoneInputCls = `min-w-0 flex-1 border-0 bg-transparent px-3 text-sm text-dark-900 outline-none placeholder:text-dark-500 ${ui.disabledField}`
 
 type VendorAddModalProps = {
   open: boolean
@@ -38,11 +33,11 @@ export default function VendorAddModal({
   nested = false,
 }: VendorAddModalProps) {
   const [name, setName] = useState("")
-  const [address, setAddress] = useState("")
-  const [sku, setSku] = useState("")
-  const [storeUrl, setStoreUrl] = useState("")
-  const [email, setEmail] = useState("")
+  const [contactName, setContactName] = useState("")
   const [phone, setPhone] = useState("")
+  const [email, setEmail] = useState("")
+  const [storeUrl, setStoreUrl] = useState("")
+  const [address, setAddress] = useState("")
   const [isActive, setIsActive] = useState(true)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const fid = useId()
@@ -53,26 +48,23 @@ export default function VendorAddModal({
   if (!open) return null
 
   const isNameFilled = name.trim().length > 0
-  const addressError = isNameFilled ? optionalAddressError(address) : null
-  // Alamat and Link Toko are optional; filled ones must still be valid.
-  const storeError = isNameFilled ? storeUrlError(storeUrl) : null
-  const isVendorReady = isNameFilled && addressError === null && storeError === null
-
-  const phoneError = isVendorReady ? optionalPhoneError(phone) : null
-  const emailError = isVendorReady ? optionalEmailError(email) : null
-  // One way to reach them, and no filled field the API would refuse.
-  const hasContactWay = phone.trim() !== "" || email.trim() !== ""
-  const isContactValid =
-    isVendorReady && hasContactWay && phoneError === null && emailError === null
-  const canSubmit = isContactValid
+  // Checked once name is filled
+  const check = <T,>(err: T) => (isNameFilled ? err : null)
+  const phoneError = check(optionalPhoneError(phone))
+  const emailError = check(optionalEmailError(email))
+  const storeError = check(storeUrlError(storeUrl))
+  const reachError = check(vendorReachError({ phone, email, storeUrl }, isActive))
+  const addressError = check(optionalAddressError(address))
+  const canSubmit =
+    isNameFilled && !phoneError && !emailError && !storeError && !reachError && !addressError
 
   const reset = () => {
     setName("")
-    setAddress("")
-    setSku("")
-    setStoreUrl("")
-    setEmail("")
+    setContactName("")
     setPhone("")
+    setEmail("")
+    setStoreUrl("")
+    setAddress("")
     setIsActive(true)
     setSubmitError(null)
   }
@@ -87,17 +79,15 @@ export default function VendorAddModal({
     setSubmitError(null)
     if (!canSubmit) return
 
-    const contactInfo: VendorContactInfo = {}
-    if (email.trim()) contactInfo.email = email.trim()
-    if (phone.trim()) contactInfo.phone = phone.trim()
-    if (sku.trim()) contactInfo.sku = sku.trim()
-
     try {
+      // Blank values are left out.
       const created = await createVendor.mutateAsync({
         name: name.trim(),
-        location: address.trim() || undefined,
-        contactInfo: Object.keys(contactInfo).length > 0 ? contactInfo : undefined,
+        contactName: contactName.trim() || undefined,
+        phone: phone.trim() || undefined,
+        email: email.trim() || undefined,
         storeUrl: storeUrl.trim() || undefined,
+        location: address.trim() || undefined,
         isActive,
       })
       onSuccess?.(created)
@@ -112,8 +102,10 @@ export default function VendorAddModal({
     }
   }
 
+  const reachInvalid = reachError ? true : undefined
+
   return (
-    // When nested, neutralise the shared overlay dimming on Modal's root element.
+    // Nested, drop the shared overlay dimming.
     <div
       className={
         nested ? "contents [&>div]:bg-transparent [&>div]:[backdrop-filter:none]" : "contents"
@@ -125,11 +117,6 @@ export default function VendorAddModal({
         footer={
           <>
             {submitError && <span className="flex-1 text-xs text-error">{submitError}</span>}
-            {!submitError && isVendorReady && !hasContactWay && (
-              <span className="flex-1 text-xs text-error">
-                Isi minimal email atau nomor telepon.
-              </span>
-            )}
             <button
               type="button"
               className={ui.modalCancel}
@@ -164,47 +151,79 @@ export default function VendorAddModal({
             />
           </div>
           <div className={ui.field}>
-            <label htmlFor={`${fid}-address`} className={ui.fieldLabel}>
-              Alamat <span className={optionalCls}>(Opsional)</span>
-            </label>
-            <textarea
-              className={`${inputCls} resize-none font-sans leading-5`}
-              id={`${fid}-address`}
-              placeholder="Alamat lengkap kantor pusat atau operasional (min. 20 karakter)"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              rows={3}
-              disabled={!isNameFilled}
-              aria-invalid={addressError ? true : undefined}
-              aria-describedby={`${fid}-address-hint`}
-            />
-            {addressError ? (
-              <span id={`${fid}-address-hint`} className={fieldErrorCls}>
-                {addressError}
-              </span>
-            ) : (
-              <span id={`${fid}-address-hint`} className={fieldHintCls}>
-                Wajib diisi sebelum PO diproses
-              </span>
-            )}
-          </div>
-          <div className={ui.field}>
-            <label htmlFor={`${fid}-sku`} className={ui.fieldLabel}>
-              SKU Vendor <span className={optionalCls}>(Opsional)</span>
+            <label htmlFor={`${fid}-contact`} className={ui.fieldLabel}>
+              Nama Narahubung <span className={optionalCls}>(Opsional)</span>
             </label>
             <input
               className={inputCls}
               type="text"
-              id={`${fid}-sku`}
-              placeholder="Masukkan SKU khusus vendor"
-              value={sku}
-              onChange={(e) => setSku(e.target.value)}
+              id={`${fid}-contact`}
+              placeholder="Nama orang yang dihubungi"
+              maxLength={255}
+              value={contactName}
+              onChange={(e) => setContactName(e.target.value)}
               disabled={!isNameFilled}
             />
           </div>
+        </div>
+
+        <div className={ui.modalSection}>
+          <div className={ui.modalSectionHeading}>Informasi Kontak</div>
+          <p
+            id={`${fid}-reach`}
+            aria-live="polite"
+            className={`m-0 text-xs ${reachError ? "text-error" : "text-dark-600"}`}
+          >
+            {reachError ?? "Isi minimal satu: Nomor Telepon, Email atau Link Toko."}
+          </p>
+          <div className={ui.row2}>
+            <div className={ui.field}>
+              <label htmlFor={`${fid}-phone`} className={ui.fieldLabel}>
+                Nomor Telepon
+              </label>
+              <input
+                className={inputCls}
+                type="tel"
+                inputMode="numeric"
+                id={`${fid}-phone`}
+                placeholder="081234567890"
+                value={phone}
+                onChange={(e) => setPhone(digitsOnly(e.target.value))}
+                disabled={!isNameFilled}
+                aria-invalid={phoneError ? true : reachInvalid}
+                aria-describedby={`${fid}-reach${phoneError ? ` ${fid}-phone-error` : ""}`}
+              />
+              {phoneError && (
+                <span id={`${fid}-phone-error`} className={fieldErrorCls}>
+                  {phoneError}
+                </span>
+              )}
+            </div>
+            <div className={ui.field}>
+              <label htmlFor={`${fid}-email`} className={ui.fieldLabel}>
+                Email
+              </label>
+              <input
+                className={inputCls}
+                type="text"
+                id={`${fid}-email`}
+                placeholder="example@vendor.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={!isNameFilled}
+                aria-invalid={emailError ? true : reachInvalid}
+                aria-describedby={`${fid}-reach${emailError ? ` ${fid}-email-error` : ""}`}
+              />
+              {emailError && (
+                <span id={`${fid}-email-error`} className={fieldErrorCls}>
+                  {emailError}
+                </span>
+              )}
+            </div>
+          </div>
           <div className={ui.field}>
             <label htmlFor={`${fid}-store`} className={ui.fieldLabel}>
-              Link Toko <span className={optionalCls}>(Opsional)</span>
+              Link Toko
             </label>
             <input
               className={inputCls}
@@ -214,8 +233,8 @@ export default function VendorAddModal({
               value={storeUrl}
               onChange={(e) => setStoreUrl(e.target.value)}
               disabled={!isNameFilled}
-              aria-invalid={storeError ? true : undefined}
-              aria-describedby={storeError ? `${fid}-store-error` : undefined}
+              aria-invalid={storeError ? true : reachInvalid}
+              aria-describedby={`${fid}-reach${storeError ? ` ${fid}-store-error` : ""}`}
             />
             {storeError && (
               <span id={`${fid}-store-error`} className={fieldErrorCls}>
@@ -225,47 +244,27 @@ export default function VendorAddModal({
           </div>
         </div>
 
-        <div
-          className={`${ui.modalSection} transition-opacity duration-200 ease-[ease] motion-reduce:transition-none ${
-            !isVendorReady ? "opacity-60" : "opacity-100"
-          }`}
-        >
-          <div className={ui.modalSectionHeading}>Informasi Kontak</div>
-          <div className={ui.row2}>
-            <div className={ui.field}>
-              <label htmlFor={`${fid}-email`} className={ui.fieldLabel}>
-                Email <span className={optionalCls}>(Opsional)</span>
-              </label>
-              <input
-                className={inputCls}
-                type="text"
-                id={`${fid}-email`}
-                placeholder="example@vendor.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={!isVendorReady}
-              />
-              {emailError && <span className={fieldErrorCls}>{emailError}</span>}
-            </div>
-            <div className={ui.field}>
-              <label htmlFor={`${fid}-phone`} className={ui.fieldLabel}>
-                Nomor Telepon <span className={optionalCls}>(Opsional)</span>
-              </label>
-              <div className={ui.prefixWrap}>
-                <span className={ui.prefixLabel}>+62</span>
-                <input
-                  className={phoneInputCls}
-                  type="tel"
-                  inputMode="numeric"
-                  id={`${fid}-phone`}
-                  placeholder="812xxxx"
-                  value={phone}
-                  onChange={(e) => setPhone(digitsOnly(e.target.value))}
-                  disabled={!isVendorReady}
-                />
-              </div>
-              {phoneError && <span className={fieldErrorCls}>{phoneError}</span>}
-            </div>
+        <div className={ui.modalSection}>
+          <div className={ui.field}>
+            <label htmlFor={`${fid}-address`} className={ui.fieldLabel}>
+              Alamat <span className={optionalCls}>(Opsional)</span>
+            </label>
+            <textarea
+              className={`${inputCls} resize-none font-sans leading-5`}
+              id={`${fid}-address`}
+              placeholder="Alamat lengkap kantor pusat atau operasional"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              rows={3}
+              disabled={!isNameFilled}
+              aria-invalid={addressError ? true : undefined}
+              aria-describedby={addressError ? `${fid}-address-error` : undefined}
+            />
+            {addressError && (
+              <span id={`${fid}-address-error`} className={fieldErrorCls}>
+                {addressError}
+              </span>
+            )}
           </div>
         </div>
 

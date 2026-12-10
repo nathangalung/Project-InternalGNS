@@ -68,8 +68,6 @@ func TestRunMigrations_AcquireErrorOnCancelledCtx(t *testing.T) {
 }
 
 // Begin failures name their step.
-// WithTx takes any TxBeginner, so a repo can run it on the pool or nest it
-// inside a caller's transaction.
 func TestWithTx_BeginnerFailureIsWrapped(t *testing.T) {
 	var b db.TxBeginner = testutil.FakeBeginner{}
 	err := db.WithTx(context.Background(), b, func(_ pgx.Tx) error { return nil })
@@ -77,10 +75,7 @@ func TestWithTx_BeginnerFailureIsWrapped(t *testing.T) {
 	assert.Contains(t, err.Error(), "begin tx")
 }
 
-// Failed commit is reported.
-// A deferred constraint only fires at COMMIT, after fn has returned nil, so
-// WithTx must still surface it (wrapped, with its SQLSTATE reachable) rather
-// than report success for rows that were rolled back.
+// A deferred constraint failing at COMMIT surfaces.
 func TestWithTx_CommitFailureIsReported(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()

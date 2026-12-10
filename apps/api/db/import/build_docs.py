@@ -57,7 +57,7 @@ def load_manifest(path: Path = MANIFEST_FILE) -> ModuleType | None:
     return module
 
 
-# Every builder below reads the manifest through this name.
+# Every builder below reads this manifest.
 m: Any = load_manifest()
 
 
@@ -385,7 +385,7 @@ def attach_quotation(po: Doc, spec: Doc, root: Path) -> Doc:
     synthetic = spec.get("synthetic_quotation")
     po["quotation"] = quote_evidence(po, qspec, root) if qspec else None
     po["quotation_missing_reason"] = spec.get("quotation_missing_reason")
-    # Dated on the order: nothing earlier is known
+    # Dated on the order, nothing earlier known.
     po["synthetic_quotation"] = {"date": po["po_date"], **synthetic} if synthetic else None
     gone = (synthetic or {}).get("overwritten_file")
     if gone:

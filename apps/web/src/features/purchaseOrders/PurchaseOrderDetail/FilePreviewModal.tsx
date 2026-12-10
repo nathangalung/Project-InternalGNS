@@ -14,11 +14,7 @@ type FilePreviewModalProps = {
 
 const frame = "h-[70vh] w-full rounded-md border border-dark-200 bg-dark-100"
 
-// PO file, shown inline.
-//
-// The file comes through the authenticated proxy as a blob URL, which the
-// enforced CSP allows as an image and as a frame. Closing unmounts the
-// modal, which revokes the URL. A spreadsheet is never fetched here.
+// PO file inline, unmount revokes URL.
 export default function FilePreviewModal({
   poId,
   objectKey,

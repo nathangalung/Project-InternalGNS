@@ -17,8 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Paging visits each match once.
-// It covers MD-09.
+// Paging visits each match once (MD-09).
 func TestHandler_SearchAdvanced_Paging(t *testing.T) {
 	const n = 5
 	pool := testutil.Pool(t)

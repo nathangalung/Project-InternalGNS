@@ -16,8 +16,6 @@ import (
 )
 
 // PO line code is IMPA.
-// A marked one is stored as six digits; anything else is refused on its
-// field before the line is touched.
 func TestHandler_UpdateItems_ItemCode(t *testing.T) {
 	cases := []struct {
 		name, code, want string
@@ -52,9 +50,7 @@ func TestHandler_UpdateItems_ItemCode(t *testing.T) {
 	}
 }
 
-// Over-length text is refused (PO-08).
-// Each value is one character over its varchar limit. The PO audit saw
-// a 500 here; the answer must be a 422 with Indonesian prose.
+// Over-length text is a 422 (PO-08).
 func TestHandler_OverLengthInputIsUnprocessable(t *testing.T) {
 	tests := []struct {
 		name   string

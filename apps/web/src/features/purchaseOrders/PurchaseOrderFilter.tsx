@@ -23,7 +23,7 @@ type PurchaseOrderFilterProps = {
   onClose: () => void
   onApply: (filters: PoFilterValues) => void
   initialValues?: PoFilterValues
-  // Hidden for a role that sees no total
+  // Hidden when the role sees no total
   showTotalRange?: boolean
 }
 
@@ -196,7 +196,7 @@ export default function PurchaseOrderFilter({
                   {label}
                 </label>
                 <div className={ui.prefixWrap}>
-                  <span className={ui.prefixLabel}>IDR</span>
+                  <span className={ui.prefixLabel}>Rp</span>
                   <input
                     id={id}
                     className={ui.prefixInput}

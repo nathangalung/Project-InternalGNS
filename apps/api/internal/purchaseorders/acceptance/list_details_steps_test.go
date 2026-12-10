@@ -35,8 +35,7 @@ func (s *scenarioState) editPODetailsDated(poNumber, poDate string) error {
 		map[string]string{"If-Match": version})
 }
 
-// currentVersion reads the PO's version.
-// A details or notes write needs it as If-Match.
+// currentVersion reads the If-Match version.
 func (s *scenarioState) currentVersion() (string, error) {
 	if err := s.sendRequest(http.MethodGet, s.poPath(""), nil); err != nil {
 		return "", err
@@ -83,7 +82,6 @@ func (s *scenarioState) poKeepsClientNumber() error {
 }
 
 // Another client PO takes number.
-// The scenario keeps working on the first PO.
 func (s *scenarioState) otherPOHoldsNumber(number string) error {
 	qID, poID := s.quotationID, s.poID
 	defer func() { s.quotationID, s.poID = qID, poID }()
@@ -116,8 +114,7 @@ func (s *scenarioState) poListHasPO(verb string) error {
 	return nil
 }
 
-// exportRowForPO finds this PO's row.
-// It searches the last export, reads the PO number first and restores the export response after.
+// exportRowForPO finds this PO's export row.
 func (s *scenarioState) exportRowForPO() ([]string, error) {
 	f, err := excelize.OpenReader(bytes.NewReader(s.body))
 	if err != nil {
@@ -150,7 +147,7 @@ func (s *scenarioState) exportShowsPOTotal(want string) error {
 	if err != nil {
 		return err
 	}
-	// Total is a number cell; compare the values, not their text.
+	// Total is numeric, so compare values.
 	if len(row) <= exportTotalCol {
 		return fmt.Errorf("want total %s got row %v", want, row)
 	}

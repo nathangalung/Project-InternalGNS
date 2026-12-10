@@ -1,6 +1,4 @@
 // Package badresp breaks wire rules.
-// TestUnnamedResponses_FlagsFixture loads it to prove the scan bites; every
-// handler here writes a response shape gentypes cannot name.
 package badresp
 
 import (

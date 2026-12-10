@@ -13,7 +13,7 @@ function initials(name: string): string {
 
 type EntityLogoProps = {
   name: string
-  // Image URL; initials without one
+  // Image URL, initials without one
   src?: string
 }
 

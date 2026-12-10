@@ -16,9 +16,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Failed migration run is reported.
-// A goose_db_version table without goose's columns makes provider.Up fail
-// on its first query, and RunMigrations must surface that PgError wrapped.
+// A failed Up returns the wrapped PgError.
 func TestRunMigrations_UpFailureIsWrapped(t *testing.T) {
 	admin := testutil.Pool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -48,10 +46,7 @@ func TestRunMigrations_UpFailureIsWrapped(t *testing.T) {
 	assert.Equal(t, "42703", pgErr.Code, "undefined_column from the bogus table")
 }
 
-// Provider build failure is reported.
-// goose merges its process-global Go migration registry into the provider,
-// so a Go migration registered at a version the embedded SQL set already
-// uses makes goose.NewProvider refuse, before any SQL reaches the database.
+// A provider build failure is wrapped.
 func TestRunMigrations_ProviderFailureIsWrapped(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

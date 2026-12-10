@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/items"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
@@ -113,7 +114,7 @@ func TestHandler_SearchAdvanced(t *testing.T) {
 	var body items.AdvancedSearchResponse
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
 	assert.Equal(t, "bearing", body.Query)
-	// tier weights guarantee ITEM_AUTO before VENDOR_OFFER before REQUEST_HISTORY.
+	// Tier weights fix the hit order.
 	for i := 1; i < len(body.Hits); i++ {
 		prev, curr := body.Hits[i-1], body.Hits[i]
 		assert.True(t, tierGE(prev.Tier, curr.Tier),
@@ -121,15 +122,13 @@ func TestHandler_SearchAdvanced(t *testing.T) {
 	}
 }
 
-// Hit isActive matches the catalog.
-// It has to agree with what GET /items/{id} reports for the same item.
+// Hit isActive matches GET /items/{id}.
 func TestHandler_SearchAdvanced_IsActiveMatchesCatalog(t *testing.T) {
 	srv := newSrv(t)
 	pool := testutil.Pool(t)
 	ctx := context.Background()
 
-	// Create the item the search must find. Relying on seed data made this pass
-	// on a developer machine and fail on a freshly migrated CI database.
+	// Create the item, CI has no seed.
 	name := fmt.Sprintf("Kiraflux Bearing %d", time.Now().UnixNano())
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM items WHERE name = $1`, name)
@@ -142,7 +141,7 @@ func TestHandler_SearchAdvanced_IsActiveMatchesCatalog(t *testing.T) {
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 
-	// Decode raw so a missing isActive key is caught, not defaulted to false.
+	// Decode raw to catch a missing isActive.
 	var body struct {
 		Hits []map[string]any `json:"hits"`
 	}
@@ -177,8 +176,7 @@ func TestHandler_SearchAdvanced_BadParams(t *testing.T) {
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 }
 
-// tierGE compares tier weights.
-// It reports a >= b, matching the production ordering inside SearchAdvanced.
+// tierGE reports a >= b by weight.
 func tierGE(a, b string) bool {
 	rank := map[string]int{
 		"ITEM_AUTO":       5,
@@ -350,9 +348,7 @@ func TestHandler_MatchRows_TooManyRows(t *testing.T) {
 	assert.Equal(t, want, p.Fields["rows"])
 }
 
-// minScore stays within (0, 1].
-// Above 1 no fuzzy match passes, so with autoCreate every row without an
-// IMPA hit would become a duplicate catalog item. Nothing is written.
+// minScore must be within (0, 1].
 func TestHandler_MatchRows_MinScoreOutOfRange(t *testing.T) {
 	srv := newSrv(t)
 	name := uniqueItemName("MINSCORE")
@@ -454,9 +450,7 @@ func TestHandler_MatchRows_NoMatch(t *testing.T) {
 	assert.Equal(t, "NONE", out.Rows[0].Source)
 }
 
-// A missing code never falls back.
-// The row names the fixture item exactly, but its code is no product's, so
-// it stays unmatched instead of taking the item by name.
+// An unknown code never matches by name.
 func TestHandler_MatchRows_IMPANotFoundNeverFallsBack(t *testing.T) {
 	out := matchRows(t, items.MatchRowsRequest{Rows: []items.MatchRowInput{
 		{IMPACode: uniqueIMPA(t), Name: "Test Fixture Item", Qty: 1, Unit: "PCS"},
@@ -466,8 +460,7 @@ func TestHandler_MatchRows_IMPANotFoundNeverFallsBack(t *testing.T) {
 	assert.Equal(t, "NONE", out.Rows[0].Source)
 }
 
-// Row codes are six digits.
-// Every bad row is named, and nothing is matched or created.
+// Bad row codes refused, nothing written.
 func TestHandler_MatchRows_BadCodeRefused(t *testing.T) {
 	srv := newSrv(t)
 	body := items.MatchRowsRequest{AutoCreate: true, Rows: []items.MatchRowInput{
@@ -509,7 +502,7 @@ func TestHandler_PresignImageDownload_StorageUnavailable(t *testing.T) {
 func TestHandler_AddImage_BadID(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPost, "/items/abc/images",
-		items.UpdateImageRequest{ObjectKey: "x"})
+		assetproxy.KeyRequest{ObjectKey: "x"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
@@ -517,7 +510,7 @@ func TestHandler_AddImage_BadID(t *testing.T) {
 func TestHandler_AddImage_EmptyObjectKey(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPost, "/items/1/images",
-		items.UpdateImageRequest{ObjectKey: " "})
+		assetproxy.KeyRequest{ObjectKey: " "})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -525,13 +518,12 @@ func TestHandler_AddImage_EmptyObjectKey(t *testing.T) {
 func TestHandler_AddImage_NotFound(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPost, "/items/99999999/images",
-		items.UpdateImageRequest{ObjectKey: "items/1/x.png"})
+		assetproxy.KeyRequest{ObjectKey: "items/1/x.png"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 }
 
-// Unmatched imports become new products.
-// Auto-create leaves their price empty.
+// Auto-created products start without a price.
 func TestHandler_MatchRows_AutoCreate_CreatesProduct(t *testing.T) {
 	srv := newSrv(t)
 	name := fmt.Sprintf("AutoCreate New Product %d", time.Now().UnixNano())
@@ -560,7 +552,7 @@ func TestHandler_MatchRows_AutoCreate_DedupsSameName(t *testing.T) {
 	base := fmt.Sprintf("Duplicate Import Item %d", time.Now().UnixNano())
 	body := items.MatchRowsRequest{
 		AutoCreate: true,
-		MinScore:   new(float32(0.99)), // first row creates; second dedups within the batch
+		MinScore:   new(float32(0.99)), // first creates, second dedups in batch
 		Rows: []items.MatchRowInput{
 			{Name: base, Qty: 1, Unit: "PCS"},
 			{Name: strings.ToLower(base) + " ", Qty: 3, Unit: "PCS"},
@@ -596,10 +588,7 @@ func TestHandler_MatchRows_NoAutoCreate_LeavesNil(t *testing.T) {
 	assert.Equal(t, "NONE", out.Rows[0].Source)
 }
 
-// Failed batch persists nothing.
-// Retrying the same import therefore cannot duplicate the rows created
-// before the failure. The oversized name overflows items.name (VARCHAR(500))
-// and fails the third insert.
+// A failed batch persists nothing.
 func TestHandler_MatchRows_FailedBatchRollsBack(t *testing.T) {
 	srv := newSrv(t)
 	pool := testutil.Pool(t)
@@ -634,13 +623,13 @@ func TestHandler_MatchRows_FailedBatchRollsBack(t *testing.T) {
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, "oversized row must fail the batch")
 	require.Equal(t, 0, countCreated(), "a failed batch must not leave earlier rows behind")
 
-	// Retrying the same broken batch stays at zero, never doubling.
+	// Retrying the broken batch stays at zero.
 	res = doJSON(t, srv, http.MethodPost, "/items/match-rows", failing)
 	res.Body.Close()
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 	require.Equal(t, 0, countCreated(), "retry of a failed batch must not duplicate")
 
-	// Retry without the bad row creates each product exactly once.
+	// Fixed retry creates each product once.
 	fixed := failing
 	fixed.Rows = failing.Rows[:2]
 	res = doJSON(t, srv, http.MethodPost, "/items/match-rows", fixed)

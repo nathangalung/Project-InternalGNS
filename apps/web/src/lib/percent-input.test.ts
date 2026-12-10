@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { PERCENT_ERROR, parsePercent, percentShown } from "./percent-input"
 
 describe("percent input", () => {
-  // Typed text, then the value kept or the refusal.
+  // Typed text, then value or refusal.
   it.each([
     ["2,5", { value: "2.5" }],
     ["2.5", { value: "2.5" }],
@@ -23,7 +23,7 @@ describe("percent input", () => {
     expect(parsePercent(typed)).toEqual(want)
   })
 
-  // A stored percent shows with a decimal comma.
+  // Stored percent shows a decimal comma.
   it.each<[number, string]>([
     [2.5, "2,5"],
     [10, "10"],

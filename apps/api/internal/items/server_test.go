@@ -22,10 +22,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Items routes over any executor.
-//
-// Storage is a bare client: presigning only builds the proxy path, so the
-// image routes run without MinIO.
+// Bare storage client, image routes skip MinIO.
 func mountedSrv(t *testing.T, exec db.Executor) *httptest.Server {
 	t.Helper()
 	r := chi.NewRouter()
@@ -55,9 +52,6 @@ func assertInternalProblem(t *testing.T, res *http.Response) {
 var errFlaky = errors.New("flaky tx failure")
 
 // flakyTx fails past its budget.
-//
-// Begin wraps the savepoint too, so a repo that opens its own transaction
-// keeps spending the same budget.
 type flakyTx struct {
 	pgx.Tx
 	left *int

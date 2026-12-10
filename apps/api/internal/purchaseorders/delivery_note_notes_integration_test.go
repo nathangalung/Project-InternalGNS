@@ -47,8 +47,7 @@ func notesPath(poID int64) string {
 	return fmt.Sprintf("/purchase-orders/%d/delivery-note", poID)
 }
 
-// Notes save, then read back.
-// A cleared note stays empty, never the default.
+// A cleared note stays empty, never default.
 func TestHandler_UpdateDeliveryNote_RoundTrip(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
@@ -88,13 +87,12 @@ func TestHandler_UpdateDeliveryNote_RoundTrip(t *testing.T) {
 }
 
 // Notes writes refused.
-// The status, the version, the lines and the text are each checked.
 func TestHandler_UpdateDeliveryNote_Refusals(t *testing.T) {
 	long := strings.Repeat("n", 501)
 	tests := []struct {
 		name   string
 		status purchaseorders.Status
-		// notes builds the body from this PO's product line and another PO's.
+		// notes mixes this PO's lines and another's.
 		notes   func(line, foreign, shipping int64) []purchaseorders.DeliveryNoteLineNote
 		ifMatch string
 		role    string
@@ -234,8 +232,6 @@ func TestHandler_UpdateDeliveryNote_DatabaseFault(t *testing.T) {
 }
 
 // A client with no address.
-// The lines name two places, so the Address falls back to an empty one and
-// each line says where it goes.
 func TestHandler_ListItems_ClientWithoutAddress(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, err := tx.Exec(ctx, `UPDATE company_client SET address = NULL WHERE id = $1`, seedCompanyID)
@@ -251,9 +247,7 @@ func TestHandler_ListItems_ClientWithoutAddress(t *testing.T) {
 	assert.Equal(t, "Kirim ke: Gudang Cakung", items[0].DnNoteDefault)
 }
 
-// Ubah PO keeps the notes.
-// It replaces every line, so a kept line carries its note by id and a new
-// line starts with none.
+// Ubah PO keeps notes by line id.
 func TestRepo_UpdateItems_KeepsDeliveryNotes(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
@@ -262,11 +256,11 @@ func TestRepo_UpdateItems_KeepsDeliveryNotes(t *testing.T) {
 	_, err := repo.UpdateDeliveryNotes(ctx, poID, []purchaseorders.DeliveryNoteLineNote{{LineID: line, Note: "Serahkan ke mualim"}}, seedUserID, nil)
 	require.NoError(t, err)
 
-	kept := itemsWith(purchaseorders.UpdateItemsLine{ID: &line, ShipDestination: strPtr("Kapal Uji")})
+	kept := itemsWith(sourced(purchaseorders.UpdateItemsLine{ID: &line, ShipDestination: strPtr("Kapal Uji")}, "500"))
 	added := kept.Items[0]
 	added.ID = nil
 	kept.Items = append(kept.Items, added)
-	_, err = repo.UpdateItems(ctx, poID, kept, seedUserID, nil)
+	_, err = repo.UpdateItems(ctx, poID, kept, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
 
 	items, err := repo.ListItems(ctx, poID)
@@ -278,8 +272,6 @@ func TestRepo_UpdateItems_KeepsDeliveryNotes(t *testing.T) {
 }
 
 // The items read carries defaults.
-// A line going somewhere other than the Address starts with where it goes;
-// the client's address is the Address when the lines name two places.
 func TestHandler_ListItems_NoteDefaults(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -328,7 +320,6 @@ func TestHandler_ListItems_ClientAddressFault(t *testing.T) {
 }
 
 // poWithDestinations builds a working PO.
-// Each product line goes to its destination, blank for none.
 func poWithDestinations(t *testing.T, tx pgx.Tx, shipping *string, dests []string) int64 {
 	t.Helper()
 	req := quotations.CreateRequest{
@@ -349,8 +340,6 @@ func poWithDestinations(t *testing.T, tx pgx.Tx, shipping *string, dests []strin
 }
 
 // The note prints its Address and Notes.
-// The Address is where the goods go and prints once; a row prints its saved
-// note, a row going elsewhere says where, and the others stay blank.
 func TestDeliveryNote_PrintsAddressAndNotes(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	addr := "Dermaga Koja Utara"
@@ -363,8 +352,8 @@ func TestDeliveryNote_PrintsAddressAndNotes(t *testing.T) {
 	srv := execServer(t, tx, poTemplatesRoot(t))
 	res := doJSON(t, srv, http.MethodGet, fmt.Sprintf("/purchase-orders/%d/delivery-note.pdf", poID), nil)
 	defer res.Body.Close()
-	if _, err := exec.LookPath("xelatex"); err != nil {
-		t.Skip("xelatex not installed; the PDF body is not checked")
+	if _, err := exec.LookPath("lualatex"); err != nil {
+		t.Skip("lualatex not installed; the PDF body is not checked")
 	}
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	pdf, err := io.ReadAll(res.Body)

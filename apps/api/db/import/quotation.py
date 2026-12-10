@@ -79,8 +79,7 @@ def _units_priced(
     return float(round(units))
 
 
-# A request typed on a numbered row and answered on the unnumbered,
-# priced rows below it: "Offer:" closes the request text.
+# "Offer:" closes the request text.
 _OFFER_LEAD = re.compile(r"(\n|\s)*offer\s*:?\s*$", re.IGNORECASE)
 
 
@@ -359,7 +358,7 @@ def vessel_from_text(text: str | None, known: set[str] | None = None) -> str | N
     m = _VESSEL_PREFIX.match(rest)
     if m:
         name = rest[m.end() :].strip(" :.")
-        # "TB Repair" names a job on a tugboat, not a vessel.
+        # "TB Repair" is a job, no vessel.
         return rest if name and name.upper() not in _NOT_VESSEL_NAMES else None
     if lead and rest and len(rest) <= 40:
         return rest
@@ -756,8 +755,7 @@ def _finish(
     if printed and sheet_number and printed.replace(" ", "") != sheet_number.replace(" ", ""):
         flags.append("print_number_ne_sheet")
 
-    # A workbook saved under another quotation's name and client (Q-499's
-    # file holds Isna Agung's Q-502): the name says nothing about it.
+    # Misnamed workbook, the file name says nothing.
     file_parts, file_refs = fn.parts, fn.refs
     if {"file_client_differs", "file_number_ne_printed"} <= set(flags):
         flags.append("file_name_describes_other_quotation")
@@ -809,8 +807,7 @@ def _finish(
     gross = sum(ln["line_total"] for ln in lines if ln["in_total"])
     discount = resolve_discount(totals, gross, flags)
     year = when.year if when else (folder_year or 2025)
-    # A lone label (a "Total Amount" column header) is not a totals block;
-    # the labels of a real one count even when Excel cached no values.
+    # A lone label is no totals block.
     block = totals if totals is not None and len(totals.rows) >= 2 else None
     ppn_rate, dpp, extras = _tax_setup(block, year, flags)
     computed = compute_totals(lines, discount, ppn_rate, dpp, extras)
@@ -971,7 +968,7 @@ def build_workbook(path: Path, root: Path) -> tuple[list[Record], str | None]:
             label = norm_label(name)
             if pairs and not (re.match(r"^Q-?\d", name.strip()) or label.startswith("PRINT")):
                 side += _side_sheet_lines(load_grid(wb[name]))
-                continue  # PO, Label, Packing List and other side sheets
+                continue  # PO, labels and other side sheets
             pr = read_print(load_grid(wb[name]))
             if not _is_quotation_print(pr):
                 continue
@@ -995,7 +992,7 @@ def build_workbook(path: Path, root: Path) -> tuple[list[Record], str | None]:
     if not records:
         return [], "not a quotation (no DATA ENTRI sheet and no quotation print sheet)"
     for r in records:
-        # Saved time inside the workbook; the disk time is the copy's.
+        # Workbook saved time, not the disk copy's.
         r["source"]["modified"] = modified.isoformat() if modified else None
     if all(not r["lines"] for r in records):
         if fn.number and fn.number.endswith("000"):

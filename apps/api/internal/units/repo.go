@@ -9,7 +9,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/db"
 )
 
-// Units DB access.
+// Repo reads units from the DB.
 type Repo struct {
 	db    db.Executor
 	store queries.Store

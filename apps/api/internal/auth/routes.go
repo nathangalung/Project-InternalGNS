@@ -22,43 +22,30 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/session"
 )
 
-// clientIPKey keys limits by client.
-// The app router resolves the client with its clientIP middleware; IPv6
-// clients share one bucket per /64. Without that middleware the key is empty
-// and every request shares a single bucket, which only tightens the limit.
+// clientIPKey keys limits by client IP.
 func clientIPKey(r *http.Request) (string, error) {
 	return httprate.CanonicalizeIP(middleware.GetClientIP(r.Context())), nil
 }
 
-// limitBy limits per client IP.
-// Each limiter counts on its own monotonic counter, so a wall-clock step
-// cannot reset it.
+// limitBy counts per client IP, monotonic clock.
 func limitBy(requestLimit int) func(http.Handler) http.Handler {
 	return httprate.LimitBy(requestLimit, time.Minute, clientIPKey,
 		httprate.WithLimitCounter(newMonotonicCounter(time.Now)))
 }
 
-// Refresh limits per minute.
-// Every page load and new tab rotates the cookie, and an office reaches the
-// API from one public address, so the address only carries a flood ceiling.
-// A 256-bit token needs no brute-force throttle; the per-cookie limit only
-// stops one cookie being hammered.
+// Office shares one IP, so cookie limits.
 const (
 	refreshPerIP     = 300
 	refreshPerCookie = 20
 )
 
-// refreshCookieKey keys by cookie hash.
-// The limiter's map holds a digest, never a live token.
+// refreshCookieKey keys by cookie digest, not token.
 func refreshCookieKey(r *http.Request) (string, error) {
 	sum := sha256.Sum256([]byte(session.Read(r)))
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// refreshLimit limits refresh calls.
-// A request without a cookie is answered 401 before any database work, so
-// it spends only the address ceiling: a signed-out office must reach the
-// login page at once, not after a 429.
+// Cookieless requests spend only the address ceiling.
 func refreshLimit(perIP, perCookie int) func(http.Handler) http.Handler {
 	byIP := limitBy(perIP)
 	byCookie := httprate.LimitBy(perCookie, time.Minute, refreshCookieKey,
@@ -75,13 +62,7 @@ func refreshLimit(perIP, perCookie int) func(http.Handler) http.Handler {
 	}
 }
 
-// Login and password limits.
-// Every budget counts per minute.
-// An office signs in from one public address at the start of the day, so
-// the address carries only a flood ceiling and the tight budget is per
-// account: per address and email for login, per user for a password change.
-// Keying login on the address too keeps a stranger from spending a
-// colleague's budget. loginBackoff in service.go also slows guessing.
+// Address ceiling is loose, per-account budget tight.
 const (
 	loginPerIP      = 100
 	loginPerAccount = 10
@@ -89,20 +70,13 @@ const (
 	passwordPerUser = 5
 )
 
-// loginBodyMax bounds the login body.
-// A login body is two short fields, about 100 bytes.
+// loginBodyMax bounds the two-field login body.
 const loginBodyMax = 4 << 10
 
 // errLoginTooLarge marks an oversized body.
 var errLoginTooLarge = errors.New("login body too large")
 
-// loginAccountKey keys address and email.
-// It peeks the JSON body and hands it on unread to the handler, decoding
-// the first value the way httpx.DecodeJSON does, so trailing bytes cannot
-// move a login to another bucket. A body past loginBodyMax is refused. The
-// key holds a digest of the email in the form Login looks it up
-// (normalizeEmail), never the address itself. A body it cannot read keys on
-// the address alone.
+// loginAccountKey keys by address and email digest.
 func loginAccountKey(r *http.Request) (string, error) {
 	ip, _ := clientIPKey(r)
 	raw, err := io.ReadAll(io.LimitReader(r.Body, loginBodyMax+1))
@@ -123,8 +97,7 @@ func loginAccountKey(r *http.Request) (string, error) {
 	return ip + "|" + hex.EncodeToString(sum[:]), nil
 }
 
-// loginKeyError renders key failures.
-// The only one the key raises is an oversized body; the counter never fails.
+// loginKeyError renders the oversized body refusal.
 func loginKeyError(w http.ResponseWriter, _ *http.Request, err error) {
 	if errors.Is(err, errLoginTooLarge) {
 		httperr.Render(w, httperr.PayloadTooLarge(httpx.BodyTooLargeDetail))
@@ -159,12 +132,7 @@ func passwordLimit(perIP, perUser int) func(http.Handler) http.Handler {
 	}
 }
 
-// loginGuard stops login CSRF.
-// Login sets the refresh cookie, so a cross-site form or a sibling subdomain
-// posting to it would sign the reader into another account. A browser always
-// sends Origin on a POST, so any Origin must be listed; a client without one
-// (curl, a test harness) is no browser and plants nothing. Only JSON is read,
-// a type a plain form cannot send.
+// loginGuard refuses unlisted Origin and non-JSON logins.
 func loginGuard(o session.Origins) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -187,9 +155,7 @@ func loginGuard(o session.Origins) func(http.Handler) http.Handler {
 func Routes(h *Handler, requireAuth func(http.Handler) http.Handler) chi.Router {
 	r := chi.NewRouter()
 
-	// Every guard refuses before the limiter counts, so a foreign page cannot
-	// spend a reader's login budget. The cookie routes also refuse a missing
-	// Origin or CSRF header.
+	// Guards refuse before the limiter counts.
 	r.With(loginGuard(h.origins), loginLimit(loginPerIP, loginPerAccount)).Post("/login", h.Login)
 	guard := session.Guard(h.origins)
 	r.With(guard, refreshLimit(refreshPerIP, refreshPerCookie)).Post("/refresh", h.Refresh)

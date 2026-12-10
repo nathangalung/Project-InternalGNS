@@ -1,5 +1,6 @@
 import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
 import { type LineProblem, qtyIssue } from "@/features/quotations/lines"
+import { lineUnitProfit } from "@/features/quotations/QuotationDetail/helpers"
 import type { ProductRow, ShippingRow } from "@/features/quotations/types"
 import { nextLineId, type ProductItem, productFields } from "@/features/quotations/wizard"
 import { resolveUnit, type UnitIndex } from "@/features/units/match"
@@ -17,7 +18,12 @@ import type { PoRow } from "./types"
 export type PoProductRow = ProductRow & { itemId?: number; vendorId?: number }
 
 // Map snapshot product items.
-export function poItemsToProducts(items: PurchaseOrderItemRow[] | undefined): PoProductRow[] {
+// Profit after the product discount.
+export function poItemsToProducts(
+  items: PurchaseOrderItemRow[] | undefined,
+  discountPct = 0,
+  nominal = false,
+): PoProductRow[] {
   if (!items) return []
   return items
     .filter((it) => it.itemType === "product")
@@ -36,7 +42,12 @@ export function poItemsToProducts(items: PurchaseOrderItemRow[] | undefined): Po
         qty,
         satuan: it.unitCode ?? "",
         hargaSatuan: sell,
-        profitSatuan: sell - cost,
+        profitSatuan: lineUnitProfit(
+          sell,
+          cost,
+          discountPct,
+          nominal ? { subtotal: toNum(it.subtotal), qty } : undefined,
+        ),
       }
     })
 }
@@ -65,7 +76,7 @@ export function poRowFromBackend(po: PurchaseOrderRow): PoRow {
     companyClientId: po.companyClientId,
     client: po.companyName,
     date: po.poDate,
-    // The PO's own total, which the invoice bills
+    // PO's own total, which the invoice bills
     total: formatRupiah(po.poGrandTotal),
     status: po.status,
     rowVersion: po.rowVersion,
@@ -77,10 +88,7 @@ export function poRowFromBackend(po: PurchaseOrderRow): PoRow {
 
 type PoDetails = { poNumber: string; poDate: string }
 
-// Skip unchanged details write.
-//
-// Once the invoice is filed the server refuses any details write, even one
-// that repeats the stored values, so a file-only upload must not send it.
+// Filed invoice refuses any details write.
 export function detailsChanged(row: Pick<PoRow, "poNumber" | "poDate">, next: PoDetails): boolean {
   return (
     next.poNumber.trim() !== (row.poNumber ?? "").trim() || next.poDate !== row.poDate.slice(0, 10)
@@ -88,14 +96,14 @@ export function detailsChanged(row: Pick<PoRow, "poNumber" | "poDate">, next: Po
 }
 
 // Stored line, resent when untouched.
-export type PoLineSource = {
+type PoLineSource = {
   quotationItemId?: number
   offeredItemId?: number
   itemName: string
   itemCode?: string
   qty: string
   unitId?: number
-  // Absent for a role that sees no harga jual
+  // Absent unless the role sees selling
   sellingPrice?: string
   costPrice?: string
   isAvailable: boolean
@@ -105,7 +113,7 @@ export type PoLineSource = {
 
 // Wizard row with stored line.
 export type PoEditLine = ProductItem & {
-  // Absent on a line added in the wizard
+  // Absent on a wizard-added line
   source?: PoLineSource
   // Set once the line is edited
   touched?: boolean
@@ -132,7 +140,7 @@ export function poLinesToEdit(
         vendor: it.vendorName ?? "",
         jumlah: toNum(it.qty),
         satuan: it.unitCode ?? unitCode(it.unitId),
-        // Unknown cost shows as 0 but is never sent as 0
+        // Unknown cost shows 0, never sent
         hargaBeli: toNum(it.costPrice),
         hargaJual: sell,
         source: {
@@ -152,11 +160,7 @@ export function poLinesToEdit(
     })
 }
 
-// Product form into PO lines.
-//
-// An edited line keeps its stored source and is marked touched; a new line
-// is appended without one. The qty stays as typed, so a line kept at 0 is
-// saved at 0.
+// Edited lines keep their source, marked touched.
 export function upsertPoLine(
   lines: PoEditLine[],
   editing: PoEditLine | null,
@@ -174,16 +178,10 @@ function unitIdOf(line: PoEditLine, unitByText: UnitIndex): number | undefined {
   return resolveUnit(unitByText, line.satuan)?.id
 }
 
-// Save payload line.
-//
-// An untouched line goes back exactly as stored, so a quantity edit
-// elsewhere cannot reset its availability, destination, unit, vendor or
-// unknown cost. An edited line keeps the stored fields the wizard cannot
-// show, and leaves its quotation line once the product changes. A vendor
-// picked without a link travels as vendorId and the server links it.
+// Untouched lines go back exactly as stored.
 export function lineToInput(line: PoEditLine, unitByText: UnitIndex): PoItemInput {
   const s = line.source
-  // The stored line id lets a role that sets no price keep its harga jual
+  // Line id keeps the stored harga jual
   const id = s ? line.id : undefined
   if (s && !line.touched) return { ...s, id }
   const costUnknown = s !== undefined && s.costPrice === undefined && line.hargaBeli === 0
@@ -206,11 +204,7 @@ export function lineToInput(line: PoEditLine, unitByText: UnitIndex): PoItemInpu
   }
 }
 
-// A line's unit refused.
-//
-// An untouched line goes back as stored, and a stored line may keep no
-// unit or the retired one it has. An edited or new line names a current
-// unit the catalogue knows (fn_update_po_items).
+// Mirrors fn_update_po_items unit rule.
 function unitRefused(line: PoEditLine, unitByText: UnitIndex): boolean {
   const s = line.source
   if (s && !line.touched) return false
@@ -221,14 +215,13 @@ function unitRefused(line: PoEditLine, unitByText: UnitIndex): boolean {
   return resolveUnit(unitByText, line.satuan)?.isActive === false
 }
 
-// Lines a PO save refuses
-//
-// Mirrors fn_update_po_items: a name, a quantity of 0 or more, a known
-// unit, and harga jual above 0 for a role that sets it.
+// Mirrors fn_update_po_items line checks.
 export function poLinesToFix(
   lines: PoEditLine[],
   unitByText: UnitIndex,
   pricing: boolean,
+  // Past the gate, lines stay sourced
+  sourced = false,
 ): LineProblem[] {
   return lines.flatMap((l, i) => {
     const name = (l.nama || l.requestedNama).trim()
@@ -237,6 +230,10 @@ export function poLinesToFix(
     if (qtyIssue(l.jumlah, true)) problems.push("jumlah")
     if (unitRefused(l, unitByText)) problems.push("satuan")
     if (pricing && !(l.hargaJual > 0)) problems.push("harga jual")
+    if (sourced && l.vendorProductId === undefined && l.vendorId === undefined) {
+      problems.push("vendor")
+    }
+    if (sourced && !(l.hargaBeli > 0)) problems.push("harga beli")
     if (problems.length === 0) return []
     return [{ id: l.id, position: i + 1, name: name || "Tanpa nama", problems }]
   })
@@ -251,10 +248,7 @@ export type PoSaveNotice = {
 
 const ADDRESS_NOTICE = "Alamat pengiriman wajib diisi karena ada produk tanpa alamat tujuan."
 
-// What else a save refuses.
-//
-// Past the gate the address its lines rely on, and on a reopened DELIVERED
-// PO one product line with a quantity. Only the heads fill the address.
+// Address past the gate, qty when reopened.
 export function poSaveNotices(
   status: PurchaseOrderRow["status"],
   lines: PoEditLine[],
@@ -275,28 +269,25 @@ export function poSaveNotices(
   return out
 }
 
-// Lines the PO address covers.
-//
-// Mirrors the server's shipping gate: a product line with its own
-// destination needs no PO address; any other line does.
+// Lines without their own destination.
 export function linesNeedAddress(lines: PoEditLine[]): boolean {
   return lines.some((l) => !l.source?.shipDestination?.trim())
 }
 
+// Work started, so the gate holds.
+export function poPastGate(status: PurchaseOrderRow["status"]): boolean {
+  return status === "ON_PROGRESS" || status === "DELIVERED"
+}
+
 // Address required past the gate.
-//
-// ON_PROGRESS and a reopened DELIVERED PO keep the address their lines
-// rely on; fn_update_po_items refuses a delivered edit without it.
 export function poNeedsAddress(status: PurchaseOrderRow["status"], lines: PoEditLine[]): boolean {
-  return (status === "ON_PROGRESS" || status === "DELIVERED") && linesNeedAddress(lines)
+  return poPastGate(status) && linesNeedAddress(lines)
 }
 
 // Creation row's fixed note.
 const CREATED_NOTE = "PO dibuat"
 
-// Timeline entry for one event.
-//
-// The actor is a name when the viewer may list users, else the id.
+// Actor name when readable, else id.
 export function poHistoryEntry(
   ev: PoStatusEvent,
   actorName?: string,
@@ -304,7 +295,7 @@ export function poHistoryEntry(
   const to = PO_LABEL[ev.toStatus]
   const note = ev.note?.trim()
   let action: string
-  // A row that keeps its status records a client or contact change.
+  // Same status means client or contact change.
   if (ev.fromStatus === ev.toStatus) {
     action = note || to
   } else if (ev.fromStatus) {
@@ -328,9 +319,7 @@ export function loadFailureMessage(unitsFailed: boolean, itemsFailed: boolean): 
   return `${what} Coba lagi dalam beberapa saat.`
 }
 
-// Trail name of a PO.
-//
-// The client's PO number, or the quotation it came from until one is entered.
+// Client PO number, else its quotation.
 export function poCrumbLabel(poNumber: string | undefined, quotationNo: string): string {
   const no = poNumber?.trim()
   return no ? `PO ${no}` : `PO dari ${quotationNo}`

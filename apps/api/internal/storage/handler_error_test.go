@@ -45,10 +45,7 @@ func (failingGetStore) GetObject(context.Context, string, string) (io.ReadCloser
 
 type probeKey struct{}
 
-// Failures log cause, render problem.
-// A proxy failure is a 5xx the operator has to act on, so it must log its
-// cause under the request context, and answer as problem+json like every
-// other API error.
+// Proxy failures log cause, answer problem+json.
 func TestHandler_FailuresLogCauseAndRenderProblem(t *testing.T) {
 	const url = "/storage/object?bucket=" + BucketItemImages + "&key=items/7/1-a.png"
 	cases := []struct {
@@ -98,8 +95,7 @@ func TestHandler_FailuresLogCauseAndRenderProblem(t *testing.T) {
 	}
 }
 
-// Refusals answer as problem+json.
-// Client mistakes do too, not only failures.
+// Refusals also answer as problem+json.
 func TestHandler_RefusalsRenderProblem(t *testing.T) {
 	cases := []struct {
 		name       string

@@ -8,9 +8,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 )
 
-// Routes mounts Kas Lain.
-// Finance input lists, adds and edits entries; deleting one and exporting
-// the ledger are for the finance head and superadmin.
+// Routes mounts Kas Lain for finance roles.
 func Routes(d deps.Deps) chi.Router {
 	r := chi.NewRouter()
 	h := NewHandler(NewRepo(d.Pool, d.Queries))
@@ -21,8 +19,10 @@ func Routes(d deps.Deps) chi.Router {
 	r.Get("/summary", h.Summary)
 	r.Get("/categories", h.Categories)
 	r.With(headOnly).Get("/export.xlsx", h.Export)
+	r.With(headOnly).Get("/deleted", h.Deleted)
 	r.Get("/{id}", h.Get)
 	r.Put("/{id}", h.Update)
 	r.With(headOnly).Delete("/{id}", h.Delete)
+	r.With(headOnly).Get("/{id}/history", h.History)
 	return r
 }

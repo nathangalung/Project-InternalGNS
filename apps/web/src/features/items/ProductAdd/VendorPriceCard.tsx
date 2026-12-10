@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu"
 import { useId } from "react"
+import { CheckIcon } from "@/components/document/icons"
 import LoadError from "@/components/shared/LoadError"
 import MoneyInput from "@/components/shared/MoneyInput"
 import StoreLink from "@/components/shared/StoreLink"
@@ -16,7 +17,6 @@ import { dropdown, dropdownLabel, ui } from "@/lib/ui"
 import { cn } from "@/lib/utils"
 import {
   AddNewButton,
-  CheckmarkIcon,
   type DropdownKey,
   formatRp,
   type HistorisOption,
@@ -44,11 +44,11 @@ type VendorPriceCardProps = {
   vendorFailure?: LookupFailure | null
   historyFailure?: LookupFailure | null
   recommendationFailure?: LookupFailure | null
-  // False for a role that sets no harga jual
+  // False when role sets no selling
   pricing?: boolean
   // Link Produk shown for the picked vendor
   linkUrl?: string
-  // Absent for a role that may not write the catalog
+  // Absent unless the role writes the catalog
   onLinkChange?: (url: string) => void
 }
 
@@ -139,9 +139,9 @@ export default function VendorPriceCard({
                     <AutocompleteItem key={v.nama} value={v.nama} onClick={() => onPickVendor(v)}>
                       <span className={dropdownLabel(isActive)}>{v.nama}</span>
                       {v.harga > 0 ? (
-                        <span className={priceCls(isActive)}>Rp {formatRp(v.harga)}</span>
+                        <span className={priceCls(isActive)}>Rp{formatRp(v.harga)}</span>
                       ) : isActive ? (
-                        <CheckmarkIcon />
+                        <CheckIcon />
                       ) : null}
                     </AutocompleteItem>
                   )
@@ -268,7 +268,7 @@ export default function VendorPriceCard({
                         onClick={() => onPickHistoris(h.harga)}
                       >
                         <span className={dropdownLabel(isActive)}>{h.keterangan}</span>
-                        <span className={priceCls(isActive)}>Rp {formatRp(h.harga)}</span>
+                        <span className={priceCls(isActive)}>Rp{formatRp(h.harga)}</span>
                       </Menu.Item>
                     )
                   })}
@@ -290,7 +290,7 @@ export default function VendorPriceCard({
               profit === 0 ? "text-dark-500" : "text-dark-900"
             } ${!isVendorFilled ? "bg-[#F7F7F8]" : ""}`}
           >
-            {profit === 0 ? "Otomatis terisi" : `Rp ${formatRp(profit)} (${profitPct}%)`}
+            {profit === 0 ? "Otomatis terisi" : `Rp${formatRp(profit)} (${profitPct})`}
           </div>
         </div>
       )}

@@ -152,8 +152,8 @@ cannot build the seed without it.
 make reimport-dev            # DATABASE_URL from the Makefile, local hosts only
 ```
 
-The target refuses any `DATABASE_URL` whose host is not local (the same
-guard as `db-clean-testdata`), runs the script with `psql -f`, and then
+The target refuses any `DATABASE_URL` whose host is not local (the
+`local-db` guard), runs the script with `psql -f`, and then
 `verify_seed.py`, which exits non-zero on any failed check. Run it from
 Linux or WSL (see the import README's Windows note). Stop `make dev` first
 or expect the open browser tabs to show the old rows until they reload.

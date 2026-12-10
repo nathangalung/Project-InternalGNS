@@ -84,13 +84,11 @@ describe("vendor writes", () => {
     m.create.mockResolvedValue({ id: 4 } as never)
     const { qc, result } = renderQueryHook(() => useCreateVendor())
     seed(qc, [list, queryKeys.items.list()])
-    await settle(() => result.current.mutateAsync({ name: "CV B" }))
+    await settle(() => result.current.mutateAsync({ name: "CV B", storeUrl: "https://b.example" }))
     expect(invalidated(qc, [list, queryKeys.items.list()])).toEqual([list])
   })
 
   // Lists printing the vendor name.
-  //
-  // PO lines, item vendor lists and Quotation Terakhir carry the vendor name.
   it("refreshes the lists that print the vendor name, and nothing else", async () => {
     m.update.mockResolvedValue({ id: 4 } as never)
     const { qc, result } = renderQueryHook(() => useUpdateVendor())
@@ -102,7 +100,10 @@ describe("vendor writes", () => {
     const keys = [detail, itemVendors, poItems, itemQuotations, itemDetail, poDetail]
     seed(qc, keys)
     await settle(() =>
-      result.current.mutateAsync({ id: 4, input: { name: "CV B", isActive: true } }),
+      result.current.mutateAsync({
+        id: 4,
+        input: { name: "CV B", isActive: true, storeUrl: "https://b.example" },
+      }),
     )
     expect(invalidated(qc, keys)).toEqual([detail, itemVendors, poItems, itemQuotations])
   })
@@ -111,7 +112,12 @@ describe("vendor writes", () => {
   it("leaves a failed update to the form", async () => {
     m.update.mockRejectedValue(new ApiError(409, null, "Nama vendor sudah dipakai."))
     const { result } = renderQueryHook(() => useUpdateVendor())
-    await settle(() => result.current.mutateAsync({ id: 4, input: { name: "B", isActive: true } }))
+    await settle(() =>
+      result.current.mutateAsync({
+        id: 4,
+        input: { name: "B", isActive: true, storeUrl: "https://b.example" },
+      }),
+    )
     await until(() => expect(result.current.isError).toBe(true))
     expect(toast.error).not.toHaveBeenCalled()
   })
@@ -173,8 +179,7 @@ describe("useVendorRecentQuotations", () => {
 })
 
 describe("useDeleteVendor", () => {
-  // The open detail page is not refetched into a 404, and the product
-  // pages drop the vendor's offers.
+  // Detail not refetched, product offers dropped.
   it("marks vendor views and offer lists stale, refetches none, and confirms", async () => {
     m.get.mockResolvedValue({ id: 4 } as never)
     m.remove.mockResolvedValue(undefined)

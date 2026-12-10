@@ -45,7 +45,7 @@ func TestCleaner_QuotationRemovesPOAndInvoice(t *testing.T) {
 		}, seedUserID))
 		testutil.EnterPONumber(t, ctx, pool, poID)
 		for _, s := range []purchaseorders.Status{purchaseorders.StatusOnProgress, purchaseorders.StatusDelivered} {
-			require.NoError(t, porepo.ChangeStatus(ctx, poID, s, seedUserID))
+			require.NoError(t, porepo.Transition(ctx, poID, s, "", seedUserID))
 		}
 		var invoices int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM invoices WHERE po_id = $1`, poID).Scan(&invoices))

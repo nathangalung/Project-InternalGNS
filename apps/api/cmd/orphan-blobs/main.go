@@ -1,6 +1,4 @@
 // orphan-blobs sweeps unreferenced MinIO keys.
-// A key is an orphan when no DB row references it.
-// Use --dry-run (default true) to list orphans without deleting.
 package main
 
 import (
@@ -24,15 +22,14 @@ type bucketSpec struct {
 	query  string
 }
 
-// specs maps buckets to columns.
-// Each bucket lists every DB column referencing its object keys.
+// specs maps buckets to referencing columns.
 var specs = []bucketSpec{
 	{storage.BucketPODocs, "SELECT file_url FROM purchase_orders WHERE file_url IS NOT NULL"},
 	{storage.BucketClientLogos, "SELECT logo_object_key FROM company_client WHERE logo_object_key IS NOT NULL"},
 	{storage.BucketVendorLogos, "SELECT logo_object_key FROM vendors WHERE logo_object_key IS NOT NULL"},
-	// The gallery holds every photo; the cover column is kept as a safety net.
+	// The cover column is a safety net.
 	{storage.BucketItemImages, "SELECT object_key FROM item_images UNION SELECT image_object_key FROM items WHERE image_object_key IS NOT NULL"},
-	// Payment proofs share the invoice bucket; the history keeps each one too.
+	// Payment proofs share the invoice bucket.
 	{storage.BucketInvoiceAttachments, `SELECT attachment_object_key FROM invoices WHERE attachment_object_key IS NOT NULL
 UNION SELECT payment_proof_key FROM invoices WHERE payment_proof_key IS NOT NULL
 UNION SELECT payment_proof_key FROM invoice_status_history WHERE payment_proof_key IS NOT NULL`},

@@ -13,9 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 )
 
-// Oversized JSON is a 413.
-// The 2 MiB body limit used to surface as 400 "invalid json", which told
-// the user the request was malformed instead of too large.
+// Oversized JSON is a 413, not 400.
 func TestRouter_OversizedJSONIs413(t *testing.T) {
 	r := mkRouter(t)
 	userIDs := rbacUsers(t)
@@ -37,6 +35,8 @@ func TestRouter_OversizedJSONIs413(t *testing.T) {
 			req, err := http.NewRequest(c.method, srv.URL+c.path, strings.NewReader(body))
 			require.NoError(t, err)
 			req.Header.Set("Content-Type", "application/json")
+			// Moves need a version first.
+			req.Header.Set("If-Match", "1")
 			req.Header.Set("Authorization", "Bearer "+mintToken(t, userIDs["superadmin"], "superadmin"))
 			res, err := srv.Client().Do(req)
 			require.NoError(t, err)

@@ -87,7 +87,7 @@ export function validateAsset(kind: AssetKind, file: File): void {
     const allowed = Array.from(policy.extensions).join(", ")
     throw new Error(`Format ${policy.label} tidak didukung. Gunakan: ${allowed}.`)
   }
-  // Treat empty MIME as octet-stream; rely on extension allowlist.
+  // Empty MIME passes, extension decides.
   if (file.type && !policy.mimeTypes.has(file.type)) {
     throw new Error(`Jenis berkas ${policy.label} tidak didukung.`)
   }

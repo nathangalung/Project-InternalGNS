@@ -29,12 +29,7 @@ var ErrInUse = errors.New("vendor in use")
 // ErrNoTx marks a non-transactional executor.
 var ErrNoTx = errors.New("vendors: executor cannot begin a transaction")
 
-// totalPurchaseExpr sums accepted costs.
-// A deal counts at its PO line costs, since PO lines can be edited after
-// acceptance and the dashboard books them, each line under the vendor it
-// stores, so a vendor swapped in Ubah PO takes the cost with it; a deal with
-// no PO yet counts at its quotation cost, and a cancelled PO drops it.
-// Matches total_purchase in vendors.sql.
+// totalPurchaseExpr sums PO line costs, else quotation's.
 const totalPurchaseExpr = "COALESCE((SELECT SUM(c.cost) FROM (" +
 	"SELECT poi.total_cost AS cost FROM purchase_order_items poi" +
 	" JOIN purchase_orders po ON po.id = poi.po_id" +
@@ -47,9 +42,7 @@ const totalPurchaseExpr = "COALESCE((SELECT SUM(c.cost) FROM (" +
 	" WHERE vp.vendor_id = v.id AND q.status = 'accepted'" +
 	" AND NOT EXISTS (SELECT 1 FROM purchase_orders po WHERE po.quotation_id = q.id)) c), 0)"
 
-// productCountExpr counts listed products.
-// Only active links to active items count, the rows vendors.list_items
-// pages. Matches product_count in vendors.sql.
+// productCountExpr counts active links to active items.
 const productCountExpr = "(SELECT COUNT(*) FROM vendor_products vp" +
 	" JOIN items i ON i.id = vp.item_id AND i.is_active = TRUE" +
 	" WHERE vp.vendor_id = v.id AND vp.is_active = TRUE)"
@@ -128,7 +121,8 @@ func (r *Repo) GetByID(ctx context.Context, id int64) (Vendor, error) {
 
 func (r *Repo) Create(ctx context.Context, req CreateVendorRequest, userID int64) (Vendor, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("vendors.create"),
-		req.Name, req.Location, req.ContactInfo, req.IsActive, userID, req.StoreURL,
+		req.Name, req.Location, req.IsActive, userID,
+		req.StoreURL, req.ContactName, req.Phone, req.Email,
 	)
 	if err != nil {
 		return Vendor{}, err
@@ -139,7 +133,8 @@ func (r *Repo) Create(ctx context.Context, req CreateVendorRequest, userID int64
 // Update edits a vendor row.
 func (r *Repo) Update(ctx context.Context, id int64, req UpdateVendorRequest, userID int64) (Vendor, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("vendors.update"),
-		id, req.Name, req.Location, req.ContactInfo, req.IsActive, userID, req.StoreURL,
+		id, req.Name, req.Location, req.IsActive, userID,
+		req.StoreURL, req.ContactName, req.Phone, req.Email,
 	)
 	if err != nil {
 		return Vendor{}, err
@@ -181,14 +176,12 @@ func (r *Repo) ListItems(ctx context.Context, vendorID int64, limit, offset int)
 }
 
 // Usage counts documents using a vendor.
-// A document counts once, however many of its lines use the vendor.
 type Usage struct {
 	Quotations     int64
 	PurchaseOrders int64
 }
 
-// Uses lists the non-zero counts.
-// Each reads as "3 quotation", the way the 409 detail prints it.
+// Uses lists non-zero counts for the 409.
 func (u Usage) Uses() []string {
 	var out []string
 	if u.Quotations > 0 {
@@ -200,12 +193,7 @@ func (u Usage) Uses() []string {
 	return out
 }
 
-// Delete removes an unused vendor.
-// The vendor and its links are locked without waiting, the documents with
-// a line through a link counted, and only with none are the links and the
-// vendor deleted, all in one transaction; the linked items stay. It
-// returns the deleted name, or ErrInUse with the usage. A lock another
-// transaction holds fails with SQLSTATE 55P03.
+// Delete drops an unused vendor, locking NOWAIT.
 func (r *Repo) Delete(ctx context.Context, id int64) (string, Usage, error) {
 	b, ok := r.db.(db.TxBeginner)
 	if !ok {
@@ -242,9 +230,7 @@ func (r *Repo) Delete(ctx context.Context, id int64) (string, Usage, error) {
 	return name, usage, err
 }
 
-// RecentQuotations lists the newest quotations.
-// Only quotations that reached the client count (every status but draft
-// and cancelled), newest first; these are the lines supplied through the vendor.
+// RecentQuotations lists quotations that reached the client.
 func (r *Repo) RecentQuotations(ctx context.Context, id int64) ([]VendorQuotation, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("vendors.recent_quotations"), id, RecentQuotationCount)
 	if err != nil {
@@ -254,6 +240,6 @@ func (r *Repo) RecentQuotations(ctx context.Context, id int64) ([]VendorQuotatio
 	if err != nil {
 		return nil, fmt.Errorf("recent quotations: %w", err)
 	}
-	// Always a list, so the web never reads null.
+	// Never nil, so the web reads [].
 	return append([]VendorQuotation{}, out...), nil
 }

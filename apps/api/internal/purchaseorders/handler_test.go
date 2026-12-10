@@ -22,7 +22,6 @@ func newSrv(t *testing.T) *httptest.Server {
 }
 
 // Filtered list exports as XLSX.
-// The sheet has a delivery-note number column.
 func TestHandler_Export_XLSX(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodGet, "/purchase-orders/export.xlsx", nil)

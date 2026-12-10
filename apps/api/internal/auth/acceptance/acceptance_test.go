@@ -35,9 +35,7 @@ const (
 	adminPassword = "Admin-pw1!"
 )
 
-// ipSeq varies each client address.
-// Every request gets its own address, so the per-IP login limiter only
-// fires in the scenario that pins one on purpose.
+// ipSeq gives each request its own address.
 var ipSeq atomic.Int64
 
 func nextIP() string {
@@ -64,7 +62,6 @@ type scenarioState struct {
 }
 
 // newServer builds the production router.
-// It runs on the test database.
 func (s *scenarioState) newServer() {
 	cfg := app.Config{
 		JWTSecret:          "auth-acceptance-secret",
@@ -155,7 +152,6 @@ func (s *scenarioState) loginAs(email, password, ip string) error {
 }
 
 // captureTokens keeps the returned session.
-// It stores what a successful login or refresh returned.
 func (s *scenarioState) captureTokens() error {
 	if s.last.StatusCode != http.StatusOK {
 		return nil
@@ -193,8 +189,7 @@ func (s *scenarioState) loggedIn() error {
 	return nil
 }
 
-// loggedInAgain opens a second session.
-// It keeps the first token for replay.
+// loggedInAgain keeps the first token for replay.
 func (s *scenarioState) loggedInAgain() error {
 	if err := s.logInRight(); err != nil {
 		return err
@@ -206,11 +201,7 @@ func (s *scenarioState) logInUnknown() error {
 	return s.loginAs(fmt.Sprintf("nobody_%d@example.test", time.Now().UnixNano()), rightPassword, "")
 }
 
-// logInUnknownFromOneAddress repeats one unknown email.
-// An unknown email pays the backoff an account would, so ten misses in a
-// row would wait out almost eight seconds. All but the last go out at once,
-// overlapping their delays; the limiter counts each on arrival, so the last
-// meets it.
+// All but last overlap their backoff delays.
 func (s *scenarioState) logInUnknownFromOneAddress(n int) error {
 	ip := nextIP()
 	email := fmt.Sprintf("nobody_%d@example.test", time.Now().UnixNano())
@@ -239,8 +230,7 @@ func (s *scenarioState) logInUnknownFromOneAddress(n int) error {
 	return s.loginAs(email, rightPassword, ip)
 }
 
-// postBlind posts, discarding the answer.
-// It leaves the scenario's last response alone, so goroutines may share it.
+// postBlind posts without touching the last response.
 func (s *scenarioState) postBlind(path, ip string, body []byte) error {
 	req, err := http.NewRequest(http.MethodPost, s.srv.URL+path, bytes.NewReader(body))
 	if err != nil {
@@ -337,8 +327,7 @@ func (s *scenarioState) refreshRotated() error {
 	return nil
 }
 
-// backdateRevocations passes the reuse grace.
-// It moves the account's revocations back that far.
+// backdateRevocations moves revocations past the grace.
 func (s *scenarioState) backdateRevocations(secs int) error {
 	_, err := testutil.Pool(s.t).Exec(context.Background(),
 		`UPDATE refresh_tokens SET revoked_at = now() - make_interval(secs => $2)
@@ -346,8 +335,7 @@ func (s *scenarioState) backdateRevocations(secs int) error {
 	return err
 }
 
-// admin signs in a superadmin.
-// A fresh one signs in once per scenario.
+// admin signs in a superadmin once.
 func (s *scenarioState) admin() (string, error) {
 	if s.adminToken != "" {
 		return s.adminToken, nil
@@ -419,9 +407,7 @@ func (s *scenarioState) changeOwnPassword(current, next string) error {
 		auth.ChangeOwnPasswordRequest{CurrentPassword: current, NewPassword: next})
 }
 
-// Own change during admin reset.
-// The reset lands while the change waits on the account row, after it
-// verified the old password.
+// Reset lands while the change awaits row.
 func (s *scenarioState) changeOwnPasswordDuringReset(next, reset string) error {
 	ctx := context.Background()
 	pool := testutil.Pool(s.t)
@@ -453,8 +439,7 @@ func (s *scenarioState) changeOwnPasswordDuringReset(next, reset string) error {
 	return <-done
 }
 
-// waitBlockedOn polls for a waiter.
-// It returns once some backend waits on pid.
+// waitBlockedOn returns once something waits on pid.
 func (s *scenarioState) waitBlockedOn(ctx context.Context, pid int, done <-chan error) error {
 	deadline := time.After(5 * time.Second)
 	for {
@@ -648,9 +633,7 @@ func TestAuthFeatures(t *testing.T) {
 	}
 }
 
-// cookiePost calls a cookie route.
-// It sends what the SPA sends: the listed Origin, the CSRF header and, when
-// token is set, the refresh cookie. shape may then strip or alter any of it.
+// cookiePost sends Origin, CSRF header and cookie.
 func (s *scenarioState) cookiePost(path, token string, shape func(*http.Request)) error {
 	return s.sendWith(http.MethodPost, path, "", "", nil, func(r *http.Request) {
 		r.Header.Set("Origin", spaOrigin)
@@ -713,8 +696,7 @@ func (s *scenarioState) refreshInBody() error {
 		})
 }
 
-// logInFrom shapes a login request.
-// It sends the right password with the given Origin and Content-Type.
+// logInFrom logs in with given Origin, Content-Type.
 func (s *scenarioState) logInFrom(origin, contentType string) error {
 	return s.sendWith(http.MethodPost, "/api/v1/auth/login", "", "",
 		auth.LoginRequest{Email: s.account.Email, Password: s.password}, func(r *http.Request) {

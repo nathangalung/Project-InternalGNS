@@ -8,18 +8,13 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// Password length bounds.
-// The maximum is bcrypt's own input limit: anything longer made the hash
-// call fail and surfaced as a 500.
+// Max is bcrypt's own input limit.
 const (
 	passwordMinRunes = 8
 	passwordMaxBytes = 72
 )
 
-// ValidatePassword returns the policy message.
-// It is "" when pw passes.
-// Mirrors apps/web/src/features/users/password.ts so the form and the server
-// accept exactly the same passwords.
+// ValidatePassword mirrors the web password policy.
 func ValidatePassword(pw string) string {
 	var missing []string
 	if len([]rune(pw)) < passwordMinRunes {
@@ -54,9 +49,7 @@ func ValidatePassword(pw string) string {
 	return "Kata sandi harus memuat " + strings.Join(missing, ", ") + "."
 }
 
-// validateEmail requires one mailbox.
-// The format rule is shared/validate, the one clients, contacts, vendors
-// and the web forms use.
+// validateEmail uses the shared/validate format rule.
 func validateEmail(email string) string {
 	trimmed := strings.TrimSpace(email)
 	if trimmed == "" {
@@ -102,10 +95,7 @@ func validateCreate(req CreateUserRequest) map[string]string {
 	return errs
 }
 
-// validateUpdate enforces the update payload.
-// stored reads the account's current address, only when the new one fails
-// the format rule. An unchanged address is kept: accounts made under the
-// older net/mail rule stay editable, and a changed address must pass.
+// validateUpdate keeps an unchanged legacy address valid.
 func validateUpdate(req UpdateUserRequest, stored func() (string, error)) map[string]string {
 	errs := map[string]string{}
 	put(errs, "email", validateEmail(req.Email))

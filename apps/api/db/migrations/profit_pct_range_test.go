@@ -11,9 +11,6 @@ import (
 )
 
 // Every price ratio fits.
-// A quotation line and its PO line take the widest ratio the NUMERIC(15,2)
-// prices can make, harga beli 0,01 against the largest harga jual, and the
-// low ones a real line reaches.
 func TestMigration00119_ProfitPctHoldsEveryRatio(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qrepo := quotations.NewRepo(tx, testutil.Store(t))

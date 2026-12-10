@@ -48,12 +48,11 @@ export default function ContactCard({
             Nomor Telepon <span className={optionalCls}>(Opsional)</span>
           </label>
           <div className={ui.prefixWrap}>
-            <span className={ui.prefixLabel}>+62</span>
             <input
               id={`${id}-phone`}
               className={ui.prefixInput}
               type="tel"
-              placeholder="812xxxx"
+              placeholder="081234567890"
               value={form.nomorTelepon}
               onChange={(e) => onChange("nomorTelepon", e.target.value)}
               disabled={!isNamaKontakFilled}

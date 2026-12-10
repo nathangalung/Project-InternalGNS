@@ -1,7 +1,4 @@
-// List empty-state text.
-//
-// "Belum ada …" reads as if nothing exists, which is wrong when a search
-// or a filter hides the rows; then the text names what narrowed the list.
+// Names what narrowed an empty list.
 export function emptyListText(
   list: { debouncedSearch: string; narrowed: boolean },
   empty: string,

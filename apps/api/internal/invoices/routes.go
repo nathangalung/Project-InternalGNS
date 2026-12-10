@@ -2,7 +2,6 @@ package invoices
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -20,9 +19,7 @@ const (
 	attachmentUploadExpiry   = 15 * time.Minute
 	attachmentDownloadExpiry = 1 * time.Hour
 
-	// One folder per invoice.
-	// Proofs keep a sub-folder, so an attachment never passes as a proof or the
-	// other way round.
+	// Proofs keep a sub-folder apart from attachments.
 	keyPrefix   = "invoices"
 	proofKeySub = "payment"
 )
@@ -39,7 +36,7 @@ func proofFolder(id int64) string {
 
 // Routes mounts the invoice API.
 func Routes(d deps.Deps) chi.Router {
-	// A nil client must stay a nil interface.
+	// Keep a nil client a nil interface.
 	var proofs ProofStore
 	if d.Storage != nil {
 		proofs = d.Storage
@@ -47,8 +44,7 @@ func Routes(d deps.Deps) chi.Router {
 	return RoutesWithProofs(d, proofs)
 }
 
-// RoutesWithProofs injects the proof store.
-// Tests pass a fake; production goes through Routes.
+// RoutesWithProofs injects the proof store for tests.
 func RoutesWithProofs(d deps.Deps, proofs ProofStore) chi.Router {
 	r := chi.NewRouter()
 	repo := NewRepo(d.Pool, d.Queries)
@@ -67,6 +63,7 @@ func RoutesWithProofs(d deps.Deps, proofs ProofStore) chi.Router {
 	r.With(finInput).Post("/{id}/replacement", h.Replace)
 	r.With(finInput).Patch("/{id}/dates", h.UpdateDates)
 	r.With(finInput).Patch("/{id}/descriptions", h.UpdateDescriptions)
+	r.With(finInput).Patch("/{id}/contact", h.UpdateRecipient)
 
 	attachment := attachmentAsset(d.Storage, d.Objects, repo)
 	r.With(finInput).Get("/{id}/attachment/upload-url", assetproxy.Upload(attachment))
@@ -93,22 +90,23 @@ func RoutesWithProofs(d deps.Deps, proofs ProofStore) chi.Router {
 // attachmentAsset describes attachment routes.
 func attachmentAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetproxy.Descriptor {
 	return assetproxy.Descriptor{
-		Storage:     sc,
-		Objects:     objects,
-		Bucket:      storage.BucketInvoiceAttachments,
-		KeyPrefix:   keyPrefix,
-		NotFoundMsg: "invoice not found",
-		NoAssetMsg:  "no attachment",
-		UploadTTL:   attachmentUploadExpiry,
-		DownloadTTL: attachmentDownloadExpiry,
+		Storage:       sc,
+		Objects:       objects,
+		Bucket:        storage.BucketInvoiceAttachments,
+		KeyPrefix:     keyPrefix,
+		OwnerNotFound: ErrNotFound,
+		NotFoundMsg:   "invoice not found",
+		NoAssetMsg:    "no attachment",
+		UploadTTL:     attachmentUploadExpiry,
+		DownloadTTL:   attachmentDownloadExpiry,
 		Exists: func(ctx context.Context, id int64) error {
 			_, err := repo.GetByID(ctx, id)
-			return assetErr(err)
+			return err
 		},
 		CurrentAsset: func(ctx context.Context, id int64) (assetproxy.Asset, error) {
 			inv, err := repo.GetByID(ctx, id)
 			if err != nil {
-				return assetproxy.Asset{}, assetErr(err)
+				return assetproxy.Asset{}, err
 			}
 			var key string
 			if inv.AttachmentObjectKey != nil {
@@ -117,7 +115,7 @@ func attachmentAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) a
 			return assetproxy.Asset{Key: key}, nil
 		},
 		SetKey: func(ctx context.Context, id int64, key string, actor int64) error {
-			return assetErr(repo.UpdateAttachment(ctx, id, key, actor))
+			return repo.UpdateAttachment(ctx, id, key, actor)
 		},
 	}
 }
@@ -130,7 +128,7 @@ func paymentProofAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo)
 	d.CurrentAsset = func(ctx context.Context, id int64) (assetproxy.Asset, error) {
 		inv, err := repo.GetByID(ctx, id)
 		if err != nil {
-			return assetproxy.Asset{}, assetErr(err)
+			return assetproxy.Asset{}, err
 		}
 		var key string
 		if inv.PaymentProofKey != nil {
@@ -140,12 +138,4 @@ func paymentProofAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo)
 	}
 	d.SetKey = nil
 	return d
-}
-
-// assetErr maps onto shared sentinels.
-func assetErr(err error) error {
-	if errors.Is(err, ErrNotFound) {
-		return assetproxy.ErrNotFound
-	}
-	return err
 }

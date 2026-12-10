@@ -4,9 +4,9 @@ import type { Crumb } from "@/lib/nav-trail"
 import { ui } from "@/lib/ui"
 
 type NavTrailProps = {
-  // This page's name, also the crumb it leaves behind
+  // This page's name and crumb label
   current: string
-  // Shown when the page was opened without a trail
+  // Shown when opened without a trail
   fallback: Crumb[]
 }
 
@@ -15,10 +15,7 @@ function plainClick(e: MouseEvent): boolean {
   return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 }
 
-// Breadcrumb of the way here.
-//
-// Each crumb is a real anchor, so a new tab still opens it; a plain click
-// goes back in history when it can, keeping the page as it was left.
+// Breadcrumb, a plain click goes back.
 export default function NavTrail({ current, fallback }: NavTrailProps) {
   usePageName(current, fallback)
   const { crumbs, goTo } = useNavTrail(fallback)

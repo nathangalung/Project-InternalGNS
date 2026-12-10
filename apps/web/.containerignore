@@ -1,0 +1,17 @@
+node_modules
+dist
+.vite
+.cache
+.turbo
+.git
+.gitignore
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+coverage
+e2e/.report
+e2e/.results
+.lighthouseci
+.tanstack

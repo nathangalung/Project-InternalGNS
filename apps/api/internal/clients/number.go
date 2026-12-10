@@ -15,8 +15,7 @@ const msgNumberInvalid = "Nomor klien harus 4 digit dan belum dipakai."
 // Mirrors company_client_number_format_check.
 var numberFormat = regexp.MustCompile(`^[0-9]{4}$`)
 
-// normalizeNumber trims; blank becomes nil.
-// ok is false when a sent number is malformed.
+// normalizeNumber trims, blank becomes nil.
 func normalizeNumber(p *string) (out *string, ok bool) {
 	if p == nil {
 		return nil, true

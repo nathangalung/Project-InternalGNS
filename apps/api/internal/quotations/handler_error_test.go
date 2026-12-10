@@ -25,6 +25,7 @@ func faultySrv(t *testing.T) *httptest.Server {
 
 func TestHandler_ErrorPaths(t *testing.T) {
 	srv := faultySrv(t)
+	ifMatch := map[string]string{"If-Match": "1"}
 
 	cases := []struct {
 		name    string
@@ -51,13 +52,13 @@ func TestHandler_ErrorPaths(t *testing.T) {
 			},
 		}, map[string]string{"If-Match": "0"}, http.StatusInternalServerError},
 		{"status", http.MethodPatch, "/quotations/1/status",
-			quotations.ChangeStatusRequest{Status: "sent"}, nil, http.StatusInternalServerError},
-		{"send", http.MethodPost, "/quotations/1/send", nil, nil, http.StatusInternalServerError},
+			quotations.ChangeStatusRequest{Status: "sent"}, ifMatch, http.StatusInternalServerError},
+		{"send", http.MethodPost, "/quotations/1/send", nil, ifMatch, http.StatusInternalServerError},
 		{"export xlsx", http.MethodGet, "/quotations/export.xlsx", nil, nil, http.StatusInternalServerError},
 		{"revisions", http.MethodGet, "/quotations/1/revisions", nil, nil, http.StatusInternalServerError},
 		{"contact", http.MethodPatch, "/quotations/1/contact",
 			quotations.ChangeContactRequest{ContactID: 1}, nil, http.StatusInternalServerError},
-		{"revise", http.MethodPost, "/quotations/1/revise", nil, nil, http.StatusInternalServerError},
+		{"revise", http.MethodPost, "/quotations/1/revise", nil, ifMatch, http.StatusInternalServerError},
 		{"requests list", http.MethodGet, "/quotations/1/requests", nil, nil, http.StatusInternalServerError},
 		{"requests create", http.MethodPost, "/quotations/1/requests",
 			quotations.ItemRequestCreate{LineNo: 1, RequestText: "X"}, nil, http.StatusInternalServerError},
@@ -89,7 +90,7 @@ func TestHandler_ErrorPaths(t *testing.T) {
 			require.NoError(t, err)
 			defer res.Body.Close()
 			assert.Equal(t, c.want, res.StatusCode)
-			// The raw driver error never reaches the client.
+			// The raw driver error stays hidden.
 			var e httperr.Error
 			require.NoError(t, json.NewDecoder(res.Body).Decode(&e))
 			assert.Equal(t, "internal server error", e.Detail)

@@ -232,12 +232,11 @@ func (s *scenarioState) rowCreatedWithEmptyPrice() error {
 	return nil
 }
 
-// IMPA and vendor steps.
-// They cover MD-01, MD-03, MD-04 and MD-11.
+// IMPA and vendor steps (MD-01 to MD-11).
 func (s *scenarioState) seedItemWithIMPA() error {
 	s.impa = testutil.UniqueIMPA(s.t)
 	s.name = s.uniqueName("ATDD IMPA ITEM")
-	// Typed the way a client writes it: stored as its six digits.
+	// Typed loosely, stored as six digits.
 	typed := " impa " + s.impa + " "
 	body := items.CreateItemRequest{Name: s.name, IMPACode: &typed}
 	if err := s.sendRequest(http.MethodPost, "/items/", body); err != nil {
@@ -361,8 +360,7 @@ func (s *scenarioState) linkInactiveVendor() error {
 	return s.linkVendor(vendorID)
 }
 
-// Input validation steps.
-// They cover MD-10, MD-15, MD-17, MD-18 and MD-19.
+// Input validation steps (MD-10 to MD-19).
 func (s *scenarioState) createItemNamed(name string) error {
 	name = strings.ReplaceAll(name, `\t`, "\t")
 	if err := s.sendRequest(http.MethodPost, "/items/", items.CreateItemRequest{Name: name}); err != nil {

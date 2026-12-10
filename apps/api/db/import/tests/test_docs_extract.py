@@ -104,7 +104,7 @@ def test_parse_pelita_order_lines_across_pages() -> None:
     )
     assert first.remark == "ANGLE VALVE NR 16K 25\nOD Valve             : 125 mm"
     assert first.supplier_remark == "Offered: F-7304 bronze"
-    # The group number 69 runs into the description column
+    # Group number 69 runs into the description.
     assert lines[1].description == (
         "Stainless Steel Hexagon Head Bolts and Nuts\nHEX HEAD BOLT/NUT STAINLESS, STEEL\n"
         "M16 X 100MM"

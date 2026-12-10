@@ -1,24 +1,17 @@
 import { readFileSync } from "node:fs"
 import type { BrowserContext, Page } from "@playwright/test"
 
-// Production content policy.
-//
-// Read from the web router's label in compose.prod.yml, so the policy the
-// suite runs under is the one production serves. The one substitution is
-// the API origin: production names https://${API_HOST}, a local run names
-// the API it talks to.
+// Policy read from the Caddyfile.
 export type SitePolicy = { policy: string; enforced: boolean }
 
-const composeFile = new URL("../../../../compose.prod.yml", import.meta.url)
-const label =
-  /headers\.customResponseHeaders\.(Content-Security-Policy(?:-Report-Only)?)=([^"\n]+)"/g
-// biome-ignore lint/suspicious/noTemplateCurlyInString: the compose placeholder, verbatim
-const apiSource = "https://${API_HOST}"
+const caddyfile = new URL("../../../../deploy/caddy/Caddyfile", import.meta.url)
+const header = /header (Content-Security-Policy(?:-Report-Only)?) "([^"]+)"/g
+const apiSource = "https://{$API_HOST}"
 
 export function sitePolicy(apiOrigin: string): SitePolicy {
-  const found = [...readFileSync(composeFile, "utf8").matchAll(label)]
+  const found = [...readFileSync(caddyfile, "utf8").matchAll(header)]
   if (found.length !== 1) {
-    throw new Error(`compose.prod.yml sets ${found.length} content policies, expected one`)
+    throw new Error(`the Caddyfile sets ${found.length} content policies, expected one`)
   }
   const [, key, value] = found[0]
   if (value.split(apiSource).length !== 2) {
@@ -30,10 +23,7 @@ export function sitePolicy(apiOrigin: string): SitePolicy {
   }
 }
 
-// Violations seen this test.
-//
-// One list per worker process; tests in a worker run one at a time, and the
-// fixture drains it after each.
+// One list per worker, drained per test.
 const seen: string[] = []
 
 export function violations(): readonly string[] {
@@ -46,10 +36,7 @@ export function takeViolations(): string[] {
 
 type Reporter = { __reportCsp?: (line: string) => void }
 
-// Records every violation in a context.
-//
-// The DOM event carries the directive and source; the console line also
-// catches a refusal made before the init script ran.
+// Console also catches early refusals.
 export async function guardCsp(context: BrowserContext): Promise<void> {
   await context.exposeBinding("__reportCsp", ({ page }, line: string) => {
     seen.push(`${page.url()}: ${line}`)

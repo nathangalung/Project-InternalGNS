@@ -1,5 +1,5 @@
 import type { ProductRow, QuotationData, ShippingRow } from "@/features/quotations/types"
-import { formatDate, formatDateTime, formatNumber } from "@/lib/format"
+import { formatDate, formatDateTime, formatNumber, toNum } from "@/lib/format"
 import type {
   QuotationDetail as ApiQuotationDetail,
   QuotationItemRow as ApiQuotationItem,
@@ -7,16 +7,14 @@ import type {
   QuotationStatusEvent as ApiStatusEvent,
   QuotationItemInput,
 } from "@/types/api"
+import { filedLines } from "./discount"
 import { parseQty, requestedCode } from "./lines"
+import { lineUnitProfit } from "./QuotationDetail/helpers"
 import type { QuotationRow } from "./QuotationList/helpers"
 import { quotationStatusLabel } from "./status"
 import type { ProductItem } from "./wizard"
 
-// Status history entry text.
-//
-// Creation carries a fixed server note, so only the status is shown. A row
-// that keeps its status records another change, such as a new client, which
-// its note names.
+// Same-status rows show their note.
 export function historyAction(ev: ApiStatusEvent): string {
   const to = quotationStatusLabel(ev.toStatus)
   if (!ev.fromStatus) return `Dibuat sebagai ${to}`
@@ -25,9 +23,7 @@ export function historyAction(ev: ApiStatusEvent): string {
   return ev.note ? `${move}: ${ev.note}` : move
 }
 
-// History date, system moves marked.
-//
-// A move with no acting user reads Sistem.
+// No acting user reads Sistem.
 export function historyDate(ev: ApiStatusEvent): string {
   const date = formatDateTime(ev.changedAt)
   return ev.changedBy === null ? `${date} · Sistem` : date
@@ -41,10 +37,7 @@ function offered(it: ApiQuotationItem): { kode: string; nama: string } {
   }
 }
 
-// API line to wizard product.
-//
-// Shows the offered item like the detail does; the request stays alongside
-// and is what toItemInput sends back.
+// Request kept for toItemInput.
 export function toWizardProduct(
   it: ApiQuotationItem,
   fallbackId: number,
@@ -72,14 +65,7 @@ export function toWizardProduct(
   }
 }
 
-// Wizard line to API.
-//
-// Add and edit share it, so a stored request round-trips unchanged and the
-// IMPA saved is the one the request block shows (see requestedCode). A
-// vendor picked without a link travels as vendorId and the server links it
-// (fn_prepare_quotation_lines); a Tidak Ditawarkan line goes out unpriced. A
-// role that sets no price (pricing false) sends no harga jual; the server
-// keeps the stored one.
+// Shared by add and edit.
 export function toItemInput(p: ProductItem, unitId: number, pricing = true): QuotationItemInput {
   const base = {
     requestedItemId: p.requestedItemId,
@@ -100,7 +86,12 @@ export function toItemInput(p: ProductItem, unitId: number, pricing = true): Quo
   }
 }
 
-function toProductRow(it: ApiQuotationItem, unitName: string): ProductRow {
+function toProductRow(
+  it: ApiQuotationItem,
+  unitName: string,
+  pct: number,
+  nominal: boolean,
+): ProductRow {
   const sell = Number(it.sellingPrice)
   const cost = it.costPrice !== undefined ? Number(it.costPrice) : 0
   const { kode, nama } = offered(it)
@@ -114,7 +105,15 @@ function toProductRow(it: ApiQuotationItem, unitName: string): ProductRow {
     qty: Number(it.qty),
     satuan: unitName,
     hargaSatuan: Number.isFinite(sell) ? sell : 0,
-    profitSatuan: Number.isFinite(sell) && Number.isFinite(cost) ? sell - cost : 0,
+    profitSatuan:
+      Number.isFinite(sell) && Number.isFinite(cost)
+        ? lineUnitProfit(
+            sell,
+            cost,
+            pct,
+            nominal ? { subtotal: toNum(it.subtotal), qty: Number(it.qty) } : undefined,
+          )
+        : 0,
     vendor: it.vendorName,
     vendorId: it.vendorId,
     productUrl: it.productUrl,
@@ -143,7 +142,9 @@ export function toQuotationData(
 ): QuotationData {
   const products = api.items
     .filter((i) => i.itemType === "product")
-    .map((i) => toProductRow(i, unitOf(i.unitId)))
+    .map((i) =>
+      toProductRow(i, unitOf(i.unitId), toNum(api.discountPct), api.discountSteps !== undefined),
+    )
   const shipping = toShipping(api.items)
   const grandTotal = Number(api.grandTotal)
   const subtotal = Number(api.subtotal)
@@ -169,8 +170,14 @@ export function toQuotationData(
     dppNilaiLain: Number.isFinite(dpp) ? dpp : 0,
     ppnAmount: Number.isFinite(ppn) ? ppn : 0,
     ppnEnabled: api.ppnEnabled,
+    shippingPpn: api.shippingPpn,
     totalDiscount: Number.isFinite(totalDiscount) ? totalDiscount : 0,
     discountPct: Number.isFinite(discount) ? discount : 0,
+    discounts: filedLines(
+      Number.isFinite(discount) ? discount : 0,
+      Number.isFinite(totalDiscount) ? totalDiscount : 0,
+      api.discountSteps,
+    ),
     products,
     shipping,
     history: api.history.map((ev) => ({

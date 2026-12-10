@@ -16,9 +16,6 @@ import (
 )
 
 // 429s become problem+json.
-// httprate writes a plain-text 429, which the SPA feeds to JSON.parse and
-// reports as "Unexpected token 'T'". The mount rewrites it as problem+json
-// and leaves a response that is already problem+json alone.
 func TestProblemJSON429(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -81,14 +78,10 @@ func TestProblemJSON429(t *testing.T) {
 	})
 }
 
-// loginAttempts exceeds one account's budget.
-// auth allows 10 a minute per address and email.
+// loginAttempts exceeds one account's minute budget.
 const loginAttempts = 11
 
 // Limited login answers problem+json.
-// End to end through the mounted limiter: the eleventh login to one
-// account in a minute must come back as problem+json, not as text the SPA
-// cannot parse.
 func TestRouter_RateLimitedLoginIsProblemJSON(t *testing.T) {
 	srv := httptest.NewServer(mkRouter(t))
 	t.Cleanup(srv.Close)
@@ -121,9 +114,6 @@ func TestRouter_RateLimitedLoginIsProblemJSON(t *testing.T) {
 }
 
 // Spoofed forwarding keeps the limit.
-// A peer outside the private networks is not Traefik, so its own
-// X-Forwarded-For is ignored: rotating it per request must still hit the
-// login limit on the eleventh attempt, keyed by the peer address.
 func TestRouter_SpoofedForwardedForKeepsLoginLimit(t *testing.T) {
 	router := mkRouter(t)
 	var last int
@@ -140,10 +130,7 @@ func TestRouter_SpoofedForwardedForKeepsLoginLimit(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, last)
 }
 
-// Rewrite keeps writer contract.
-// A body written without a status is a 200 that passes through, a second
-// status is ignored as net/http does, and the real writer stays reachable
-// for http.ResponseController.
+// Rewrite keeps the writer contract.
 func TestProblemJSON429_WriterContract(t *testing.T) {
 	t.Run("implicit 200 passes the body", func(t *testing.T) {
 		rec := httptest.NewRecorder()

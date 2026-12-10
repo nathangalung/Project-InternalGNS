@@ -3,18 +3,14 @@ import type {
   InvoiceDetail,
   PurchaseOrderRow,
   QuotationCreated,
+  QuotationDetail,
   UnitRow,
 } from "../../src/types/generated"
 import { call, expectOk, generatePassword, type User } from "./api"
 import type { Role } from "./env"
 import { uploadPoFile } from "./sales"
 
-// Finance and admin spec data.
-//
-// Invoice and user data, built through the API. Every name carries a unique
-// tag so parallel workers and reruns never collide. Quotations, POs and
-// invoices have no DELETE route, so they stay behind; clients and users are
-// deactivated by the spec that made them.
+// Unique tags, no DELETE for documents.
 
 // Unique per call.
 export function uniqueTag(): string {
@@ -72,8 +68,7 @@ export async function deactivateClient(token: string, id: number): Promise<void>
   await send(token, "PUT", `/clients/${id}`, { ...c, isActive: false })
 }
 
-// Move the client to another NPWP
-// Its TKU follows the new NPWP, as a real change would.
+// TKU follows the new NPWP.
 export async function moveClientNpwp(token: string, id: number, npwp: string): Promise<void> {
   const c = await json<Record<string, unknown>>(call(`/clients/${id}`, { token }), `get ${id}`)
   await send(token, "PUT", `/clients/${id}`, { ...c, npwp, tkuId: `${npwp}000000` })
@@ -84,13 +79,10 @@ export type SeedInvoice = Pick<
   "id" | "quotationId" | "quotationNo" | "invoiceNo" | "poNumber" | "status"
 >
 
-// Quotation to delivered PO.
-//
-// Delivering the PO files the draft invoice, the only way one is made. The
-// line carries its address, which the ON_PROGRESS gate requires.
+// Delivering the PO files the invoice.
 export async function deliveredInvoice(token: string, client: SeedClient): Promise<SeedInvoice> {
   const units = await json<UnitRow[]>(call("/units", { token }), "list units")
-  // A sent line needs a product and a vendor; the server links the two.
+  // Server links product and vendor.
   const item = await json<{ id: number }>(
     call("/items", {
       method: "POST",
@@ -105,8 +97,10 @@ export async function deliveredInvoice(token: string, client: SeedClient): Promi
       token,
       body: JSON.stringify({
         name: `Vendor Tali ${client.id}`,
+        storeUrl: "https://toko.example/vendor-tali",
         location: "Surabaya",
-        contactInfo: { email: "vendor@example.com", phone: "81298765432" },
+        email: "vendor@example.com",
+        phone: "81298765432",
       }),
     }),
     "create vendor",
@@ -135,14 +129,18 @@ export async function deliveredInvoice(token: string, client: SeedClient): Promi
     }),
     "create quotation",
   )
-  await send(token, "POST", `/quotations/${q.id}/send`)
-  await send(token, "PATCH", `/quotations/${q.id}/status`, { status: "accepted" })
+  // Moves send the version just read.
+  const seen = async () => {
+    const d = await json<QuotationDetail>(call(`/quotations/${q.id}`, { token }), "get quotation")
+    return { "If-Match": String(d.rowVersion) }
+  }
+  await send(token, "POST", `/quotations/${q.id}/send`, undefined, await seen())
+  await send(token, "PATCH", `/quotations/${q.id}/status`, { status: "accepted" }, await seen())
   const po = await json<PurchaseOrderRow>(
     call(`/purchase-orders/by-quotation/${q.id}`, { token }),
     "get PO",
   )
-  // Work needs the client's PO number. It goes first, while po still
-  // carries the stored version, since the file upload bumps it.
+  // PO number first, upload bumps version.
   await send(
     token,
     "PATCH",
@@ -182,8 +180,6 @@ export async function setInvoiceStatus(
   await send(token, "PATCH", `/invoices/${id}/status`, { status, note })
 }
 
-// Raw invoice date PATCH.
-//
 // Dates are YYYY-MM-DD in WIB.
 export async function patchInvoiceDates(
   token: string,

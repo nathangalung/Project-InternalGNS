@@ -5,9 +5,7 @@ export const queryKeys = {
   },
   clients: {
     all: ["clients"] as const,
-    // Prefix for every list variant.
-    //
-    // Matches each list param variant without touching detail.
+    // Matches every list variant, not detail.
     lists: () => ["clients", "list"] as const,
     list: (params: { limit?: number; offset?: number } = {}) =>
       ["clients", "list", params] as const,
@@ -80,6 +78,8 @@ export const queryKeys = {
     list: (params: Record<string, unknown> = {}) => ["cash-entries", "list", params] as const,
     summary: (params: Record<string, unknown> = {}) => ["cash-entries", "summary", params] as const,
     categories: () => ["cash-entries", "categories"] as const,
+    history: (id: number) => ["cash-entries", "history", id] as const,
+    deleted: (params: Record<string, unknown> = {}) => ["cash-entries", "deleted", params] as const,
   },
   dashboard: {
     all: ["dashboard"] as const,

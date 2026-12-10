@@ -42,9 +42,7 @@ func offers(from, to invoices.Status) bool {
 	return false
 }
 
-// Go map mirrors the database.
-// Every pair fn_change_invoice_status accepts is offered, and every pair
-// it refuses is not.
+// Go map mirrors fn_change_invoice_status.
 func TestTransitions_MirrorTheDatabase(t *testing.T) {
 	for _, from := range invoices.StatusOrder {
 		for _, to := range invoices.StatusOrder {
@@ -95,8 +93,7 @@ func TestChangeStatus_CancelRequiresNote(t *testing.T) {
 	}
 }
 
-// Cancelling needs a PO.
-// Without one no Pengganti can follow, so a cancel is a dead end.
+// Cancelling needs a PO for a Pengganti.
 func TestChangeStatus_CancelRequiresPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)
@@ -156,10 +153,7 @@ func TestChangeStatus_PaidWithoutProof(t *testing.T) {
 	assert.Nil(t, det.PaymentProofKey)
 }
 
-// Repaying refuses a proof.
-// Another tab may mark the invoice paid first; a proof sent with the second
-// mark used to vanish behind a 204. It is refused instead, while a repeat
-// without proof stays a no-op.
+// A repeat payment with proof is refused.
 func TestChangeStatus_RepaidWithProofRefused(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)
@@ -203,8 +197,7 @@ func TestChangeStatus_ProofOnlyWhenPaid(t *testing.T) {
 	assert.Equal(t, "P0014", sqlState(err))
 }
 
-// Proofs outside the folder fail.
-// The database only records a proof from this invoice's payment folder.
+// Proofs outside the payment folder fail.
 func TestChangeStatus_ProofOutsidePaymentFolder(t *testing.T) {
 	cases := []struct {
 		name string

@@ -1,16 +1,12 @@
 import type { Browser, Page } from "@playwright/test"
 import { savedTokens } from "./fixtures"
 import { e2eUsers } from "./support/env"
-import { api } from "./support/sales"
+import { api, expectNotInCatalog } from "./support/sales"
 import { expect, test } from "./support/seed"
 import { signedInContext } from "./support/session"
 import { xlsx } from "./support/xlsx"
 
-// Live editing of one draft.
-//
-// Two users edit the same draft at once: each claims the line or header it
-// opens, the other sees that part read-only with the editor's name, and
-// every save reaches the other page without a reload.
+// Two users edit one draft live.
 
 const operationalName = e2eUsers.operational.name
 
@@ -51,7 +47,7 @@ test.describe("live quotation editing", () => {
       await other.page.goto(`/quotations/${q.id}/edit`)
       await toStep(other.page, 2)
 
-      // The operational editor opens line 2; this page sees it taken.
+      // Operational opens line 2, shown taken here.
       await other.page.getByRole("button", { name: "Ubah produk 2" }).click()
       const theirs = other.page.getByRole("dialog", { name: "Ubah Produk Quotation" })
       await expect(theirs).toBeVisible()
@@ -59,7 +55,7 @@ test.describe("live quotation editing", () => {
       await expect(page.getByRole("button", { name: "Ubah produk 2" })).toBeDisabled()
       await expect(page.getByRole("button", { name: "Hapus produk 2" })).toBeDisabled()
 
-      // Line 1 stays free: this page edits it while line 2 is open.
+      // Line 1 stays free here.
       await page.getByRole("button", { name: "Ubah produk 1" }).click()
       const mine = page.getByRole("dialog", { name: "Ubah Produk Quotation" })
       await mine.getByLabel("Jumlah Produk *").fill("6")
@@ -70,7 +66,7 @@ test.describe("live quotation editing", () => {
       await theirs.getByRole("button", { name: "Simpan Perubahan" }).click()
       await expect(theirs).toBeHidden()
 
-      // Both saves land, and each page shows the other's without a reload.
+      // Both saves show on both pages.
       await expect
         .poll(async () =>
           (await seed.getQuotation(q.id)).items
@@ -95,7 +91,7 @@ test.describe("live quotation editing", () => {
     const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 25_000 }] })
     const other = await secondEditor(browser)
     try {
-      // The operational editor reaches the terms first and holds the header.
+      // Operational editor holds the header first.
       await other.page.goto(`/quotations/${q.id}/edit`)
       await toStep(other.page, 4)
       await expect(other.page.getByLabel(/BERLAKU SAMPAI/)).toBeEnabled()
@@ -109,7 +105,7 @@ test.describe("live quotation editing", () => {
       ).toBeVisible()
       await expect(page.getByLabel(/BERLAKU SAMPAI/)).toBeDisabled()
 
-      // Their save frees the header, and this page takes it with their value.
+      // Their save frees the header.
       await other.page.getByLabel(/BERLAKU SAMPAI/).fill("21")
       await other.page.getByRole("button", { name: "Simpan" }).click()
       await expect(other.page).toHaveURL(new RegExp(`/quotations/${q.id}$`), { timeout: 15_000 })
@@ -133,14 +129,13 @@ test.describe("live quotation editing", () => {
     const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 25_000 }] })
     const other = await secondEditor(browser)
     try {
-      // Picking the second contact claims the header on step 1 already.
+      // Picking a contact claims the header.
       await other.page.goto(`/quotations/${q.id}/edit`)
       const theirPick = other.page.getByRole("button", { name: new RegExp(`^${second}`) })
       await theirPick.click()
       await expect(theirPick).toHaveAttribute("aria-pressed", "true")
 
-      // So this page cannot hold a pick of its own that a later save would
-      // lay over theirs: the contact is read-only, naming the holder.
+      // Contact stays read-only, naming the holder.
       await page.goto(`/quotations/${q.id}/edit`)
       await expect(
         page.getByText(
@@ -154,7 +149,7 @@ test.describe("live quotation editing", () => {
       await toStep(other.page, 4)
       await expect(other.page.getByLabel(/BERLAKU SAMPAI/)).toBeEnabled()
 
-      // Their save reaches this page without a reload and frees the contact.
+      // Their save frees the contact here.
       await other.page.getByRole("button", { name: "Simpan" }).click()
       await expect(other.page).toHaveURL(new RegExp(`/quotations/${q.id}$`), { timeout: 15_000 })
       await expect.poll(async () => (await seed.getQuotation(q.id)).contactId).toBe(secondId)
@@ -180,7 +175,7 @@ test.describe("live quotation editing", () => {
       const theirChange = other.page.getByRole("button", { name: "Ganti Klien" })
       await expect(theirChange).toBeVisible()
 
-      // Opening Ganti Klien claims the header, so the other page waits.
+      // Ganti Klien claims the header.
       await page.goto(`/quotations/${q.id}/edit`)
       await page.getByRole("button", { name: "Ganti Klien" }).click()
       await expect(
@@ -198,7 +193,7 @@ test.describe("live quotation editing", () => {
       await dialog.getByRole("button", { name: "Simpan Klien" }).click()
       await expect(dialog).toBeHidden()
 
-      // The move and the freed header reach the other page without a reload.
+      // Move and freed header reach the other.
       await expect(other.page.getByRole("button").filter({ hasText: sister.name })).toBeVisible()
       await expect(theirChange).toBeVisible()
       await expect.poll(async () => (await seed.getQuotation(q.id)).companyClientId).toBe(sister.id)
@@ -207,9 +202,7 @@ test.describe("live quotation editing", () => {
     }
   })
 
-  // An import lands at once.
-  // A row whose unit the catalog does not know is stored without one and
-  // fixed through its edit, as in the add wizard.
+  // Unknown unit is fixed through edit.
   test("an imported line without a known unit is fixed through its edit", async ({
     page,
     seed,
@@ -217,7 +210,7 @@ test.describe("live quotation editing", () => {
     const client = await seed.client()
     const item = await seed.item()
     const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 25_000 }] })
-    const fresh = `Qzvx ${seed.prefix.slice(3).toLowerCase()} impor`
+    const fresh = seed.unknownName("impor")
     const file = xlsx({
       rows: [
         ["No", "Kode IMPA", "Nama", "Jumlah", "Satuan"],
@@ -233,7 +226,7 @@ test.describe("live quotation editing", () => {
       buffer: file,
     })
     await expect(page.getByText("Satuan belum diisi.")).toBeVisible()
-    await seed.adopt("item", fresh)
+    await expectNotInCatalog(fresh)
 
     await page.getByRole("button", { name: "Ubah produk 2" }).click()
     const product = page.getByRole("dialog", { name: "Ubah Produk Quotation" })
@@ -242,7 +235,7 @@ test.describe("live quotation editing", () => {
     await product.getByRole("button", { name: "Simpan Perubahan" }).click()
     await expect(product).toBeHidden()
     await expect(page.getByText("Satuan belum diisi.")).toHaveCount(0)
-    // Deleting is saved at once, so it asks first.
+    // Delete saves at once, so confirm.
     const ask = page.getByRole("dialog", { name: "Hapus Produk Ini dari Quotation?" })
     await page.getByRole("button", { name: "Hapus produk 1" }).click()
     await ask.getByRole("button", { name: "Batal" }).click()
@@ -293,7 +286,7 @@ test.describe("live quotation editing", () => {
     await page.goto(`/quotations/${q.id}/edit`)
     await toStep(page, 2)
     await expect(page.locator("main")).toContainText("PRODUK 1")
-    // Another user saves the whole draft while this editor is open.
+    // Another user saves the whole draft.
     await seed.updateQuotation(q, {
       client,
       lines: [
@@ -320,7 +313,7 @@ test.describe("live quotation editing", () => {
     if (await expand.isVisible()) await expand.click()
     await expect(page.getByText("(0 permintaan)")).toBeVisible()
 
-    // Another user adds, saves and deletes a request.
+    // Another user adds, saves, deletes a request.
     const added = await api<{ id: number; rowVersion: number }>("POST", path, {
       lineNo: 1,
       requestText: text,
@@ -334,7 +327,7 @@ test.describe("live quotation editing", () => {
     }
     await api("PUT", `${path}/${added.id}`, body, { "If-Match": String(added.rowVersion) })
     await expect(page.getByRole("row", { name: new RegExp(`${text} 16mm`) })).toBeVisible()
-    // A save from the old version is refused, not merged.
+    // Old version save is refused.
     await expect(
       api("PUT", `${path}/${added.id}`, body, { "If-Match": String(added.rowVersion) }),
     ).rejects.toMatchObject({ status: 409 })

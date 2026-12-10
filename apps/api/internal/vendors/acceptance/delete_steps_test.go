@@ -29,8 +29,7 @@ func (s *scenarioState) problemReads(code, detail string) error {
 	return nil
 }
 
-// linkVendor offers a new item.
-// When quoted, a committed quotation line uses the link.
+// linkVendor offers an item, optionally quoted.
 func (s *scenarioState) linkVendor(quoted bool) error {
 	pool := testutil.Pool(s.t)
 	ctx := context.Background()
@@ -58,7 +57,7 @@ func (s *scenarioState) linkVendor(quoted bool) error {
 		s.uniqueName("Q-ATDD-HAPUS")).Scan(&qid); err != nil {
 		return fmt.Errorf("insert quotation: %w", err)
 	}
-	// Runs before the Cleaner drops the item and vendor.
+	// Runs before the Cleaner drops rows.
 	s.t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM quotation_status_history WHERE quotation_id = $1`, qid)
 		_, _ = pool.Exec(ctx, `DELETE FROM quotations WHERE id = $1`, qid)

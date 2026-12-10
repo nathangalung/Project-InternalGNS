@@ -40,10 +40,7 @@ func exportCoretaxXML(t *testing.T, tx pgx.Tx, invoiceID int64) *httptest.Respon
 	return rec
 }
 
-// Export needs an Indonesian NPWP.
-// Filing an Indonesian buyer as a passport holder produces a tax invoice DJP
-// cannot match to the buyer. The invoiced NPWP is checked, here a legacy
-// row backfilled from a client that had none.
+// Export refuses an Indonesian buyer without NPWP.
 func TestCoretaxExport_RefusesIndonesianBuyerWithoutNPWP(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)

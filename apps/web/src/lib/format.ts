@@ -1,22 +1,16 @@
 import { JAKARTA_TZ } from "@/lib/date-range"
 
-// Figure not loaded yet.
-//
-// KPI cards show it until their summary arrives, or for good when it fails,
-// so zero is never shown as data.
+// Not loaded yet, never shown as zero.
 export const PENDING_FIGURE = "-"
 
-// NaN-safe string/null → number coercion.
+// NaN-safe string or null -> number.
 export function toNum(v: string | number | null | undefined): number {
   if (v == null || v === "") return 0
   const n = typeof v === "number" ? v : Number(v)
   return Number.isFinite(n) ? n : 0
 }
 
-// Rupiah, sen only when present.
-//
-// Tax figures such as DPP can carry sen. Those always print two digits
-// ("Rp16.155.994,50"), never one or three; whole amounts print none.
+// Sen only when present, always two digits.
 export function formatRupiah(value: string | number | null | undefined, fallback = "Rp0"): string {
   if (value === null || value === undefined || value === "") return fallback
   const n = typeof value === "number" ? value : Number(value)
@@ -32,10 +26,7 @@ export function formatNumber(value: number | string | null | undefined, fallback
   return n.toLocaleString("id-ID")
 }
 
-// Percent, Indonesian style.
-//
-// At most two decimals, a decimal comma and no trailing zeros ("5%",
-// "2,5%"), as pdfgen.FormatPct prints it. Missing or junk input is "".
+// Matches pdfgen.FormatPct: "5%", "2,5%".
 export function formatPercent(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return ""
   const n = typeof value === "number" ? value : Number(value)
@@ -45,10 +36,11 @@ export function formatPercent(value: string | number | null | undefined): string
 
 // Compact rupiah axis ticks.
 export function formatRupiahAxis(v: number): string {
-  if (v >= 1_000_000_000) return `Rp ${(v / 1_000_000_000).toFixed(0)}M`
-  if (v >= 1_000_000) return `Rp ${(v / 1_000_000).toFixed(0)}Jt`
-  if (v >= 1_000) return `Rp ${(v / 1_000).toFixed(0)}K`
-  return `Rp ${v}`
+  const short = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 1 })
+  if (v >= 1_000_000_000) return `Rp${short(v / 1_000_000_000)}M`
+  if (v >= 1_000_000) return `Rp${short(v / 1_000_000)}Jt`
+  if (v >= 1_000) return `Rp${short(v / 1_000)}K`
+  return `Rp${short(v)}`
 }
 
 // Parsed instant, or null.
@@ -57,11 +49,7 @@ function parseDate(iso: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
-// Indonesian short date, in WIB.
-//
-// Document dates are WIB days. A date-only value parses as UTC midnight,
-// which is 07:00 WIB on the same day, so formatting in Jakarta keeps its day
-// in any browser zone; a timestamp lands on its WIB calendar day.
+// Date-only values keep their WIB day.
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return ""
   const d = parseDate(iso)
@@ -105,47 +93,67 @@ function toSen(rp: number): number {
   return Math.round(rp * 100)
 }
 
-// Integer division, half up.
-//
-// Matches Postgres ROUND on numeric; operands are never negative here.
+// Half up, like Postgres ROUND.
 function divRound(a: bigint, b: bigint): bigint {
   const q = a / b
   return (a % b) * BigInt(2) >= b ? q + BigInt(1) : q
 }
 
-// Sum rupiah in sen.
-//
-// Adds whole sen so two-decimal amounts never pick up float noise.
+// Sums in sen to avoid float noise.
 export function sumRupiah(values: number[]): number {
   return values.reduce((sum, v) => sum + toSen(v), 0) / 100
 }
 
-// One line's net, in rupiah.
-//
-// qty × price less discountPct, rounded to the sen the way
-// quotation_items.subtotal and purchase_order_items.subtotal store it.
-// Exact for the two-decimal inputs the API accepts.
+// Rounded to sen as subtotal stores it.
 export function lineNet(qty: number, price: number, discountPct = 0): number {
   const n = BigInt(toSen(qty)) * BigInt(toSen(price)) * BigInt(10_000 - toSen(discountPct))
   return Number(divRound(n, BigInt(1_000_000))) / 100
 }
 
-// Indonesian tax math, per line.
-//
-// Each line net (shipping is a line of its own) gives DPP Nilai Lain =
-// ROUND(net × 11/12) and PPN = ROUND(that DPP × 12%), summed over the lines,
-// as the server stores them for the quotation, the PO and the invoice. A
-// document without PPN carries neither, and its grand total is the net.
+// Mirrors fn_discount_shares, null above the total.
+export function discountShares(nominal: number, gross: number[]): number[] | null {
+  const n = BigInt(toSen(nominal))
+  const g = gross.map((v) => BigInt(toSen(v)))
+  const total = g.reduce((s, v) => s + v, 0n)
+  if (n < 0n || n > total) return null
+  if (total === 0n) return g.map(() => 0)
+  // Largest remainder in sen, never above gross.
+  const parts = g.map((v, i) => ({ i, v, f: (n * v) / total, r: (n * v) % total }))
+  const left = n - parts.reduce((s, p) => s + p.f, 0n)
+  // Bigint to number keeps the sign.
+  const order = [...parts].sort((a, b) => Number(b.r - a.r) || Number(b.v - a.v) || a.i - b.i)
+  for (const p of order.slice(0, Number(left))) p.f += 1n
+  return parts.map((p) => Number(p.f) / 100)
+}
+
+// One discount step as numbers.
+export type StepValue = { kind: "pct" | "nominal"; value: number }
+
+// Mirrors fn_discount_steps_apply, each step compounds.
+export function applyDiscountSteps(steps: StepValue[], gross: number): number[] {
+  let base = BigInt(toSen(gross))
+  return steps.map((s) => {
+    const sen =
+      s.kind === "pct"
+        ? divRound(base * BigInt(toSen(s.value)), BigInt(10_000))
+        : BigInt(toSen(s.value))
+    base -= sen
+    return Number(sen) / 100
+  })
+}
+
+// Per line tax, untaxed at face value.
 export function computeTaxBreakdown(
   lineNets: number[],
   withPPN = true,
+  untaxed = 0,
 ): {
   subtotal: number
   dppNilaiLain: number
   ppnAmount: number
   grandTotal: number
 } {
-  let net = 0
+  let net = toSen(untaxed)
   let dpp = 0
   let ppn = 0
   for (const rp of lineNets) {
@@ -164,10 +172,7 @@ export function computeTaxBreakdown(
   }
 }
 
-// Tidy address for display.
-// Mirrors pdfgen.NormalizeAddress: typed line breaks, stray spaces and
-// doubled commas become one ", " between parts, and a bare number after a
-// number keeps its comma ("No. 2,6,8").
+// Mirrors pdfgen.NormalizeAddress.
 export function formatAddress(value: string | null | undefined): string {
   const parts = (value ?? "")
     .replace(/\r\n|\r|\n/g, ",")
@@ -181,4 +186,15 @@ export function formatAddress(value: string | null | undefined): string {
     out += p
   }
   return out
+}
+
+// Mirrors pdfgen.InternationalPhone: dial code, trunk dropped.
+export function formatPhone(
+  dialCode: string | undefined,
+  phone: string | undefined,
+): string | undefined {
+  const p = phone?.trim()
+  if (!p) return undefined
+  if (!dialCode || p.startsWith("+")) return p
+  return `${dialCode} ${p.replace(/^0/, "")}`
 }

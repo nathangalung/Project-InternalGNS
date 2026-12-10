@@ -2,6 +2,8 @@ package invoices_test
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -13,21 +15,30 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
+// poVersion reads the PO's row version.
+func poVersion(t *testing.T, ctx context.Context, repo *purchaseorders.Repo, id int64) int32 {
+	t.Helper()
+	po, err := repo.GetByID(ctx, id)
+	require.NoError(t, err)
+	return po.RowVersion
+}
+
 // oneLine bills qty at 100000.
 func oneLine(qty string) purchaseorders.UpdateItemsRequest {
 	unit := seedUnitID
 	address := "Jl. Pelabuhan 1, Jakarta"
+	// The Pengganti gate needs a supplier.
+	item, vendor, cost := int64(1), testutil.SeedVendorID, "50000"
 	return purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0", ShippingAddress: &address,
 		Items: []purchaseorders.UpdateItemsLine{{
 			ItemName: "Test Product", Qty: qty, UnitID: &unit, SellingPrice: "100000",
+			OfferedItemID: &item, VendorID: &vendor, CostPrice: &cost,
 		}},
 	}
 }
 
-// No Rp 0 Pengganti.
-// fn_create_invoice refuses a PO with no billable product line, whatever
-// left its lines that way.
+// No Rp 0 Pengganti is issued.
 func TestReplace_RefusesZeroProductPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID, invID := deliveredPOWithInvoice(t, tx)
@@ -41,14 +52,14 @@ func TestReplace_RefusesZeroProductPO(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = repo.Replace(ctx, invID, seedUserID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(),
-		"PO ini belum memiliki baris produk bernilai, sehingga invoice tidak dapat diterbitkan. Perbaiki melalui Ubah PO.")
+	// The PO gate names the zero quantity.
+	var gate *invoices.GateError
+	require.ErrorAs(t, err, &gate)
+	require.Len(t, gate.Issues, 1)
+	assert.Equal(t, purchaseorders.GapLinesQty, gate.Issues[0].Missing[0].Code)
 }
 
-// Pengganti bills corrected lines.
-// Cancelling the invoice reopens Ubah PO, and the Pengganti issued after
-// the edit bills the corrected quantity, not the cancelled amount.
+// Pengganti bills the corrected PO lines.
 func TestReplace_BillsCorrectedPoLines(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID, invID := deliveredPOWithInvoice(t, tx)
@@ -60,7 +71,7 @@ func TestReplace_BillsCorrectedPoLines(t *testing.T) {
 	require.NoError(t, repo.ChangeStatus(ctx, invID, invoices.ChangeStatusRequest{
 		Status: invoices.StatusCancelled, Note: &note,
 	}, seedUserID))
-	_, err := porepo.UpdateItems(ctx, poID, oneLine("1"), seedUserID, nil)
+	_, err := porepo.UpdateItems(ctx, poID, oneLine("1"), seedUserID, poVersion(t, ctx, porepo, poID))
 	require.NoError(t, err)
 
 	det, err := repo.Replace(ctx, invID, seedUserID)
@@ -69,13 +80,11 @@ func TestReplace_BillsCorrectedPoLines(t *testing.T) {
 	assert.Equal(t, "100000.00", *det.Dpp)
 
 	// The live Pengganti locks the lines again.
-	_, err = porepo.UpdateItems(ctx, poID, oneLine("5"), seedUserID, nil)
+	_, err = porepo.UpdateItems(ctx, poID, oneLine("5"), seedUserID, poVersion(t, ctx, porepo, poID))
 	require.ErrorIs(t, err, purchaseorders.ErrLocked)
 }
 
-// Pengganti serialises with Ubah PO.
-// Whichever runs second waits on the PO row: an edit after the Pengganti
-// is refused, and a Pengganti after the edit bills the edited lines.
+// Pengganti waits on the PO row lock.
 func TestReplace_SerialisesWithPoEdit(t *testing.T) {
 	ctx := context.Background()
 	pool := testutil.Pool(t)
@@ -100,9 +109,11 @@ func TestReplace_SerialisesWithPoEdit(t *testing.T) {
 		_, err = invoices.NewRepo(tx, store).Replace(ctx, invID, seedUserID)
 		require.NoError(t, err)
 
+		porepo := purchaseorders.NewRepo(pool, store)
+		seen := poVersion(t, ctx, porepo, poID)
 		done := make(chan error, 1)
 		go func() {
-			_, err := purchaseorders.NewRepo(pool, store).UpdateItems(ctx, poID, oneLine("1"), seedUserID, nil)
+			_, err := porepo.UpdateItems(ctx, poID, oneLine("1"), seedUserID, seen)
 			done <- err
 		}()
 		select {
@@ -120,7 +131,7 @@ func TestReplace_SerialisesWithPoEdit(t *testing.T) {
 		tx, err := pool.Begin(ctx)
 		require.NoError(t, err)
 		defer func() { _ = tx.Rollback(ctx) }()
-		_, err = purchaseorders.NewRepo(tx, store).UpdateItems(ctx, poID, oneLine("1"), seedUserID, nil)
+		_, err = purchaseorders.NewRepo(tx, store).UpdateItems(ctx, poID, oneLine("1"), seedUserID, poVersion(t, ctx, purchaseorders.NewRepo(tx, store), poID))
 		require.NoError(t, err)
 
 		type replaced struct {
@@ -143,4 +154,33 @@ func TestReplace_SerialisesWithPoEdit(t *testing.T) {
 		require.NotNil(t, r.det.Dpp)
 		assert.Equal(t, "100000.00", *r.det.Dpp)
 	})
+}
+
+// A Pengganti passes the delivery gate.
+func TestHandler_Replace_RunsPoGate(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	_, poID, invID := deliveredPOWithInvoice(t, tx)
+	repo := invoices.NewRepo(tx, testutil.Store(t))
+	require.NoError(t, repo.ChangeStatus(ctx, invID, move(invoices.StatusCancelled), seedUserID))
+	// Ubah PO dropped the line's vendor.
+	_, err := tx.Exec(ctx, `
+		UPDATE purchase_order_items SET vendor_product_id = NULL
+		WHERE po_id = $1 AND item_type = 'product'`, poID)
+	require.NoError(t, err)
+
+	srv := assetServer(t, tx)
+	code, body := call(t, srv, http.MethodPost, fmt.Sprintf("/invoices/%d/replacement", invID), nil)
+	require.Equal(t, http.StatusUnprocessableEntity, code)
+	assert.Equal(t, purchaseorders.IncompleteCode, body["code"])
+	issues, ok := body["issues"].([]any)
+	require.True(t, ok, "issues %v", body)
+	require.Len(t, issues, 1)
+	issue := issues[0].(map[string]any)
+	assert.Equal(t, "line", issue["kind"])
+	assert.Equal(t, "Produk 1 (Test Product): vendor belum dipilih", issue["message"])
+
+	// Nothing was issued.
+	det, err := repo.GetDetail(ctx, invID)
+	require.NoError(t, err)
+	assert.Nil(t, det.ReplacedByInvoiceID)
 }

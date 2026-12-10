@@ -39,10 +39,7 @@ function DownloadIcon() {
   )
 }
 
-// Breadcrumb, title, meta, downloads.
-//
-// Quotation and PO links fall back to text for finance, which cannot open
-// those pages; the client link works for every role.
+// Links fall back to text for finance.
 export default function Header({ inv, status, onDownloadPdf }: HeaderProps) {
   const badge = INVOICE_STATUS_STYLE[status]
   return (
@@ -52,18 +49,18 @@ export default function Header({ inv, status, onDownloadPdf }: HeaderProps) {
       <div className={ui.detailHeader}>
         <div className={ui.detailHeaderLeft}>
           <div className="min-w-0">
-            <h1 className={ui.detailTitle}>Invoice {inv.invoiceNo}</h1>
+            <h1 className={ui.detailTitle}>
+              Invoice <span className="inline-block">{inv.invoiceNo}</span>
+            </h1>
             <div className={ui.metaRow}>
               <LegacyNo value={inv.legacyNo} />
               <span className={ui.metaText}>Dibuat pada: {formatDate(inv.createdAt)}</span>
-              <span className={ui.metaSep}>|</span>
               <span className={ui.metaText}>
                 Klien:{" "}
                 <EntityLink kind="client" id={inv.companyClientId} tone="name">
                   {inv.companyName}
                 </EntityLink>
               </span>
-              <span className={ui.metaSep}>|</span>
               <span className={ui.metaText}>
                 Dari Quotation{" "}
                 <EntityLink kind="quotation" id={inv.quotationId}>
@@ -71,23 +68,16 @@ export default function Header({ inv, status, onDownloadPdf }: HeaderProps) {
                 </EntityLink>
               </span>
               {inv.poNumber && (
-                <>
-                  <span className={ui.metaSep}>|</span>
-                  <span className={ui.metaText}>
-                    No. PO:{" "}
-                    <EntityLink kind="purchaseOrder" quotationId={inv.quotationId}>
-                      {inv.poNumber}
-                    </EntityLink>
-                  </span>
-                </>
+                <span className={ui.metaText}>
+                  No. PO:{" "}
+                  <EntityLink kind="purchaseOrder" quotationId={inv.quotationId}>
+                    {inv.poNumber}
+                  </EntityLink>
+                </span>
               )}
               {inv.poDate && (
-                <>
-                  <span className={ui.metaSep}>|</span>
-                  <span className={ui.metaText}>Tanggal PO: {formatDate(inv.poDate)}</span>
-                </>
+                <span className={ui.metaText}>Tanggal PO: {formatDate(inv.poDate)}</span>
               )}
-              <span className={ui.metaSep}>|</span>
               <StatusBadge bg={badge.bg} color={badge.color}>
                 {INVOICE_LABEL[status]}
               </StatusBadge>

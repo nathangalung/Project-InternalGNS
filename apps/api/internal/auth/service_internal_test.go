@@ -10,9 +10,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Dummy hash matches real cost.
-// The unknown-email path must do real bcrypt work at the same cost as a
-// stored hash, otherwise timing still separates registered addresses.
+// Dummy hash uses the real bcrypt cost.
 func TestDummyPasswordHash_MatchesDefaultCost(t *testing.T) {
 	require.NotEmpty(t, dummyPasswordHash)
 
@@ -23,9 +21,7 @@ func TestDummyPasswordHash_MatchesDefaultCost(t *testing.T) {
 	assert.Error(t, bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte("any-guess")))
 }
 
-// Backoff spares typos, escalates guessing.
-// It must stay invisible for ordinary typos and escalate only under
-// sustained guessing, with a ceiling a real user can wait out.
+// Backoff spares typos, escalates sustained guessing.
 func TestLoginBackoff(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -49,9 +45,7 @@ func TestLoginBackoff(t *testing.T) {
 	}
 }
 
-// Abandoned callers stop paying.
-// The wait ends at the request deadline, so a dropped connection does not
-// hold a handler goroutine for the whole backoff.
+// Throttle stops at the caller's deadline.
 func TestThrottle_EndsAtTheCallerDeadline(t *testing.T) {
 	tests := []struct {
 		name    string

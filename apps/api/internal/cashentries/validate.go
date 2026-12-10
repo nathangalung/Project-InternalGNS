@@ -26,8 +26,7 @@ func normalize(in *EntryInput) {
 	in.Description = strings.TrimSpace(in.Description)
 }
 
-// fieldErrors checks an input.
-// It returns nil when the input passes.
+// fieldErrors returns nil when the input passes.
 func fieldErrors(in EntryInput) map[string]string {
 	f := validate.Fields{}
 	if _, err := time.Parse(time.DateOnly, in.EntryDate); err != nil {

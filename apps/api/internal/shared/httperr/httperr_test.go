@@ -70,19 +70,17 @@ func TestUnprocessable(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, e.Status)
 	assert.Equal(t, "Unprocessable Entity", e.Title)
 	assert.Equal(t, "msg", e.Fields["field"])
-	// Fields drive the form; Detail is what the toast reads. It carries the
-	// field messages, never the field names.
+	// Detail carries messages, never field names.
 	assert.Equal(t, "msg", e.Detail)
 }
 
 // Detail keeps each field message.
-// It must not flatten them to one sentence.
 func TestUnprocessable_DetailKeepsFieldMessages(t *testing.T) {
 	e := Unprocessable(map[string]string{
 		"email":    "Email wajib diisi.",
 		"password": "Kata sandi wajib diisi.",
 	})
-	// Sorted by field name so the message never depends on map order.
+	// Sorted by field name, not map order.
 	assert.Equal(t, "Email wajib diisi. Kata sandi wajib diisi.", e.Detail)
 	assert.NotContains(t, e.Detail, "email")
 	assert.NotContains(t, e.Detail, "password")
@@ -96,8 +94,7 @@ func TestUnprocessable_DetailIsStableAcrossRuns(t *testing.T) {
 	}
 }
 
-// Blank fields get generic prose.
-// A field with no usable message still needs prose for the toast.
+// Blank fields fall back to generic prose.
 func TestUnprocessable_BlankFieldsFallBackToGenericProse(t *testing.T) {
 	assert.Equal(t, genericInvalidPayload, Unprocessable(nil).Detail)
 	assert.Equal(t, genericInvalidPayload, Unprocessable(map[string]string{}).Detail)
@@ -111,8 +108,7 @@ func TestUnprocessableDetail(t *testing.T) {
 	assert.Equal(t, "required", e.Fields["name"])
 }
 
-// Every 422 carries prose.
-// None may lean on a synthetic field key.
+// Every 422 carries prose in Detail.
 func TestUnprocessable_AlwaysHasDetail(t *testing.T) {
 	codes := []string{"P0001", "P0012", "P0014", "23502", "23514", "22P02", "22003"}
 	for _, code := range codes {
@@ -153,7 +149,6 @@ func TestFromDBErr_SQLSTATE(t *testing.T) {
 }
 
 // Business raises keep their message.
-// Only opaque codes are curated.
 func TestFromDBErr_BusinessCodesKeepMessage(t *testing.T) {
 	got := FromDBErr(&pgconn.PgError{Code: "P0014", Message: "discount_pct must be between 0 and 100"})
 	assert.Equal(t, "discount_pct must be between 0 and 100", got.Detail)
@@ -162,8 +157,7 @@ func TestFromDBErr_BusinessCodesKeepMessage(t *testing.T) {
 	assert.Equal(t, "PO 7 has an invoice; cannot revert from DELIVERED", got.Detail)
 }
 
-// A validation raise naming an input.
-// RAISE ... COLUMN marks it, so the form shows it on that field.
+// RAISE with COLUMN maps to that field.
 func TestFromDBErr_ValidationColumn(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -188,7 +182,7 @@ func TestFromDBErr_ValidationColumn(t *testing.T) {
 func TestFromDBErr_Fallback(t *testing.T) {
 	got := FromDBErr(errors.New("plain"))
 	assert.Equal(t, http.StatusInternalServerError, got.Status)
-	// Raw error text must never reach the client.
+	// Raw error text never reaches the client.
 	assert.Equal(t, "internal server error", got.Detail)
 	assert.NotContains(t, got.Detail, "plain")
 }
@@ -236,7 +230,7 @@ func TestRenderDBErrCtx_LogsWithRequestContext(t *testing.T) {
 	}{
 		{"server error", errors.New("boom"), http.StatusInternalServerError, slog.LevelError, "unhandled server error"},
 		{"deadline exceeded", context.DeadlineExceeded, http.StatusServiceUnavailable, slog.LevelWarn, "request deadline exceeded"},
-		// The client left; nothing failed on our side.
+		// The client left, nothing failed here.
 		{"client cancelled", fmt.Errorf("list quotations: %w", context.Canceled),
 			StatusClientClosedRequest, slog.LevelInfo, "request canceled by client"},
 	}
@@ -263,9 +257,7 @@ func TestRenderDBErrCtx_LogsWithRequestContext(t *testing.T) {
 	}
 }
 
-// Mapped SQLSTATEs are named constants.
-// Every SQLSTATE httperr maps is named once, in shared/db, so a migration's
-// ERRCODE and the status it renders as are tied to one constant.
+// Mapped SQLSTATEs are named in shared/db.
 func TestFromDBErr_NamedSQLStates(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -296,9 +288,7 @@ func TestFromDBErr_NamedSQLStates(t *testing.T) {
 	}
 }
 
-// Translated codes pin literal values.
-// Repos turn these into sentinel errors before httperr sees them, so the
-// constant's value is the contract with the plpgsql ERRCODE.
+// SQLSTATE values match the plpgsql ERRCODEs.
 func TestSQLStateValues(t *testing.T) {
 	cases := []struct {
 		name string
@@ -320,11 +310,7 @@ func TestSQLStateValues(t *testing.T) {
 	}
 }
 
-// Bad input is client error.
-// Postgres raises these when a value cannot be stored as sent: a NUL byte or
-// invalid UTF-8 (22021), text past its column (22001), a malformed or
-// out-of-range date (22007, 22008). They are not server faults, so they must
-// not answer 500 or page the error stream, and the raw message stays hidden.
+// Unstorable values are client errors, not 500.
 func TestFromDBErr_DataExceptionsAreClientErrors(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -350,9 +336,7 @@ func TestFromDBErr_DataExceptionsAreClientErrors(t *testing.T) {
 	}
 }
 
-// Constraint refusals read Indonesian.
-// A slice that does not map its own 23505 or 23503 hands this text to the
-// toast verbatim, so it must be written for the user (AU-12).
+// Constraint refusals read in Indonesian (AU-12).
 func TestFromDBErr_ConstraintDetailsIndonesian(t *testing.T) {
 	cases := []struct {
 		code   string
@@ -373,8 +357,7 @@ func TestFromDBErr_ConstraintDetailsIndonesian(t *testing.T) {
 	}
 }
 
-// Stale version is a tagged 409.
-// The web branches on the code, and a user reads the detail.
+// A stale version is a tagged 409.
 func TestVersionConflict(t *testing.T) {
 	e := VersionConflict()
 	assert.Equal(t, http.StatusConflict, e.Status)
@@ -418,9 +401,7 @@ func TestRenderAs(t *testing.T) {
 	assert.Equal(t, []any{"x"}, body["issues"])
 }
 
-// Another editor's lock is tagged.
-// The web shows the part as read-only on the code; the detail names who
-// holds it.
+// Another editor's lock is tagged edit_locked.
 func TestFromDBErr_EditLocked(t *testing.T) {
 	got := FromDBErr(&pgconn.PgError{Code: "P0015", Message: "Sedang diubah oleh Budi."})
 	assert.Equal(t, http.StatusConflict, got.Status)
@@ -429,9 +410,7 @@ func TestFromDBErr_EditLocked(t *testing.T) {
 	assert.Equal(t, "Sedang diubah oleh Budi.", got.Detail)
 }
 
-// Detail reads as sentences.
-// A message shared by two fields prints once, and every joined message ends
-// with a full stop, never a semicolon.
+// Detail joins deduped messages as sentences.
 func TestUnprocessable_DetailJoinsSentences(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -452,8 +431,7 @@ func TestUnprocessable_DetailJoinsSentences(t *testing.T) {
 	}
 }
 
-// Refused deletes are tagged.
-// The detail lists every use and points to deactivating.
+// Refused deletes are tagged in_use.
 func TestInUse(t *testing.T) {
 	cases := []struct {
 		name string
@@ -476,8 +454,7 @@ func TestInUse(t *testing.T) {
 	}
 }
 
-// A row lock held elsewhere.
-// A refused NOWAIT lock is a retryable 409, never a 500.
+// A held NOWAIT lock is retryable 409.
 func TestFromDBErr_LockNotAvailable(t *testing.T) {
 	got := FromDBErr(&pgconn.PgError{Code: "55P03", Message: "could not obtain lock on row"})
 	assert.Equal(t, http.StatusConflict, got.Status)

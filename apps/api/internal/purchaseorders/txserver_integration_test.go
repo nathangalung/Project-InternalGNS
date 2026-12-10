@@ -19,19 +19,14 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// txServer serves PO routes transactionally.
-// Every row a test creates rolls back with it, so nothing reaches the
-// shared database and no cleanup is needed. Requests run one at a time,
-// which is all a pgx.Tx supports. Storage is the zero client: presigning
-// builds a proxy path and never calls MinIO, and Objects finds every upload.
+// txServer rolls back every row per test.
 func txServer(t *testing.T) (context.Context, pgx.Tx, *httptest.Server) {
 	t.Helper()
 	ctx, tx := testutil.BeginTx(t)
 	return ctx, tx, execServer(t, tx, "")
 }
 
-// execServer mounts routes on executors.
-// A non-empty templatesRoot also mounts the delivery note route.
+// templatesRoot also mounts the delivery note.
 func execServer(t *testing.T, exec db.Executor, templatesRoot string) *httptest.Server {
 	t.Helper()
 	r := chi.NewRouter()
@@ -49,7 +44,6 @@ func execServer(t *testing.T, exec db.Executor, templatesRoot string) *httptest.
 }
 
 // problem decodes RFC 7807 bodies.
-// Code tags a lock or a stale version.
 type problem struct {
 	Status int               `json:"status"`
 	Detail string            `json:"detail"`
@@ -72,8 +66,7 @@ func readJSON(t *testing.T, res *http.Response, v any) {
 	require.NoError(t, json.NewDecoder(res.Body).Decode(v))
 }
 
-// poAt walks a fresh PO.
-// It reaches status through the real paths.
+// poAt walks a fresh PO to status.
 func poAt(t *testing.T, tx pgx.Tx, status purchaseorders.Status) (int64, int64) {
 	t.Helper()
 	qID, poID := acceptedQuotationWithPO(t, tx)
@@ -81,8 +74,7 @@ func poAt(t *testing.T, tx pgx.Tx, status purchaseorders.Status) (int64, int64) 
 	return qID, poID
 }
 
-// reachStatus walks a PENDING PO.
-// It moves forward to status.
+// reachStatus walks a PENDING PO forward.
 func reachStatus(t *testing.T, tx pgx.Tx, poID int64, status purchaseorders.Status) {
 	t.Helper()
 	ctx := context.Background()
@@ -103,13 +95,12 @@ func reachStatus(t *testing.T, tx pgx.Tx, poID int64, status purchaseorders.Stat
 		case purchaseorders.StatusCancelled:
 			require.NoError(t, repo.Transition(ctx, poID, s, "Dibatalkan klien", seedUserID))
 		default:
-			require.NoError(t, repo.ChangeStatus(ctx, poID, s, seedUserID))
+			require.NoError(t, repo.Transition(ctx, poID, s, "", seedUserID))
 		}
 	}
 }
 
-// ownedPOFile keys an attach payload.
-// The key sits in its PO's folder.
+// ownedPOFile keys a file in its folder.
 func ownedPOFile(poID int64) purchaseorders.UpdateFileRequest {
 	return purchaseorders.UpdateFileRequest{
 		FileName:  "po.pdf",
@@ -118,8 +109,7 @@ func ownedPOFile(poID int64) purchaseorders.UpdateFileRequest {
 	}
 }
 
-// createQuotation accepts a quotation.
-// It returns the quotation and PO ids.
+// createQuotation returns quotation and PO ids.
 func createQuotation(t *testing.T, tx pgx.Tx, req quotations.CreateRequest) (int64, int64) {
 	t.Helper()
 	ctx := context.Background()

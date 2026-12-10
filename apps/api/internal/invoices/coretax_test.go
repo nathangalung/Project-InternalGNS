@@ -82,7 +82,7 @@ func TestBuildGoodService_DBToCoretaxOptRemap(t *testing.T) {
 	})
 }
 
-// Coretax refuses a goods unit on a service line.
+// No goods unit on a service line.
 func TestBuildGoodService_UnitByLineType(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -132,7 +132,7 @@ func TestBuildBulk_BuyerIDTKUFallback(t *testing.T) {
 		CompanyNpwp:    &npwp,
 		CompanyAddress: &addr,
 	}
-	// The invoice carries the buyer; email and country stay the client's.
+	// Email and country stay the client's.
 	client := clients.Client{
 		Name:        "PT Buyer Baru",
 		Email:       &email,

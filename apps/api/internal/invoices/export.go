@@ -4,19 +4,16 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
-
-	"github.com/go-chi/chi/v5"
+	"strings"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
 )
 
-// ExportHandler renders an invoice PDF.
-// The detail row carries the buyer, PO and vessel, so a failed read is an
-// error, never a PDF with blank parties.
+// ExportHandler renders PDFs, never with blank parties.
 type ExportHandler struct {
 	repo     *Repo
 	renderer *pdfgen.Renderer
@@ -51,9 +48,7 @@ type exportData struct {
 	DueDate           string
 	Items             []exportItem
 	Total             string
-	HasDiscount       bool
-	DiscountPct       string
-	Diskon            string
+	Discounts         []pdfgen.DiscountRow
 	Subtotal          string
 	WithPPN           bool
 	DPPNilaiLain      string
@@ -68,9 +63,8 @@ type exportData struct {
 }
 
 func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid id"))
+	id, ok := httpx.PathID(w, r, "id", "invalid id")
+	if !ok {
 		return
 	}
 
@@ -101,13 +95,9 @@ func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// buildData maps one invoice.
-// A cancelled invoice still prints, marked DIBATALKAN, and a Pengganti
-// names the invoice it replaces.
+// buildData maps one invoice, marks included.
 func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) exportData {
-	// Discount comes from the invoice snapshot, not the quotation: it is the
-	// realised per-line discount, so Total - Diskon = Sub Total (the DPP) by
-	// construction. Only its percent is derived, never an amount.
+	// Discount comes from the snapshot, not quotation.
 	discount := pdfgen.StrDeref(det.TotalDiscount)
 
 	poDate := ""
@@ -122,21 +112,23 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 		if it.UnitCode != nil {
 			unit = *it.UnitCode
 		}
-		// Print the gross price; the discount is a separate row. Historical
-		// rows predate the snapshot and fall back to the net unit price.
+		// Print gross, legacy rows print net.
 		gross := it.UnitPrice
 		if it.GrossUnitPrice != nil {
 			gross = *it.GrossUnitPrice
 		}
 		amt := pdfgen.BigMul(it.Qty, gross)
-		// Total spans every line, shipping included, so that
-		// Total - Diskon lands exactly on DPP.
+		// Total covers shipping, so Total - Diskon = DPP.
 		totalStr = pdfgen.BigAdd(totalStr, amt)
+		name := pdfgen.ProductLabel(it.ItemName, it.ItemCode)
+		if it.LineType == "shipping" && det.PPNEnabled && !det.ShippingPPN {
+			name += pdfgen.UntaxedShipping
+		}
 		expItems = append(expItems, exportItem{
 			No:          i + 1,
 			Qty:         pdfgen.FormatQty(it.Qty),
 			Unit:        pdfgen.LatexEscape(unit),
-			Name:        pdfgen.ProductLabel(it.ItemName, it.ItemCode),
+			Name:        name,
 			Description: pdfgen.LatexAddress(lineDescription(it), pdfgen.CellKeep),
 			UnitPrice:   pdfgen.FormatIDRCents(gross),
 			Amount:      pdfgen.FormatIDRCents(amt),
@@ -148,7 +140,7 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 		dueDate = det.DueDate.Format("2 January 2006")
 	}
 
-	// An invoice made before the snapshot prints the configured terms.
+	// Pre-snapshot invoices print the configured terms.
 	terms := h.settings.PaymentTerms
 	if det.PaymentTerms != nil {
 		terms = *det.PaymentTerms
@@ -168,9 +160,7 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 		DueDate:           dueDate,
 		Items:             expItems,
 		Total:             pdfgen.FormatIDRCents(totalStr),
-		HasDiscount:       !pdfgen.IsZero(discount),
-		DiscountPct:       pdfgen.FormatPct(pdfgen.StrDeref(det.DiscountPct)),
-		Diskon:            pdfgen.FormatIDRCents(discount),
+		Discounts:         pdfgen.DiscountRows(det.DiscountSteps, pdfgen.StrDeref(det.DiscountPct), discount),
 		Subtotal:          pdfgen.FormatIDRCents(pdfgen.StrDeref(det.Dpp)),
 		WithPPN:           det.PPNEnabled,
 		DPPNilaiLain:      pdfgen.FormatIDRCents(pdfgen.StrDeref(det.DppNilaiLain)),
@@ -185,12 +175,15 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 	}
 }
 
-// lineDescription is the Description cell.
-// A saved description wins, an empty one included; until one is saved the
-// line prints its destination.
+// lineDescription prints saved text, else the destination.
 func lineDescription(it InvoiceItem) string {
 	if it.Description != nil {
 		return *it.Description
 	}
-	return pdfgen.StrDeref(it.ShipDestination)
+	dest := pdfgen.StrDeref(it.ShipDestination)
+	// The shipping name already prints it.
+	if strings.Contains(it.ItemName, dest) {
+		return ""
+	}
+	return dest
 }

@@ -25,8 +25,7 @@ func asRole(role string) map[string]string {
 	return map[string]string{roleHeader: role}
 }
 
-// getMap decodes by key.
-// A struct decode cannot tell an absent key from an empty one.
+// getMap decodes by key to see absence.
 func getMap(t *testing.T, srv *httptest.Server, path, role string) map[string]any {
 	t.Helper()
 	res := doJSONWithHeaders(t, srv, http.MethodGet, path, nil, asRole(role))
@@ -38,8 +37,6 @@ func getMap(t *testing.T, srv *httptest.Server, path, role string) map[string]an
 }
 
 // Input sees no selling figure.
-// Harga beli stays, every selling figure and the moves go; the finance head
-// sees every figure but no move.
 func TestHandler_DetailByRole(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	id, _ := liveDraftOver(t, srv)
@@ -105,8 +102,6 @@ func TestHandler_ListByRole(t *testing.T) {
 }
 
 // Operational input keeps stored prices.
-// Its line and header saves carry prices, and none is stored; its new lines
-// and new quotations start at harga jual 0 and no discount.
 func TestHandler_InputKeepsPrices(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	id, lines := liveDraftOver(t, srv)
@@ -128,7 +123,7 @@ func TestHandler_InputKeepsPrices(t *testing.T) {
 	addr, days, cost := "Tanjung Priok", 4, "1"
 	off := false
 	res = doJSONWithHeaders(t, srv, http.MethodPut, base+"/header",
-		quotations.HeaderRequest{DiscountPct: "50", ShippingAddress: &addr, ShippingDays: &days, ShippingCost: &cost, PPNEnabled: &off}, in)
+		quotations.HeaderRequest{DiscountPct: "50", ShippingAddress: &addr, ShippingDays: &days, ShippingCost: &cost, PPNEnabled: &off, ShippingPPN: &off}, in)
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 
@@ -144,6 +139,7 @@ func TestHandler_InputKeepsPrices(t *testing.T) {
 	res.Body.Close()
 	assert.Equal(t, "10.00", d.DiscountPct, "the stored discount")
 	assert.True(t, d.PPNEnabled, "the PPN choice is a head's")
+	assert.True(t, d.ShippingPPN, "so is the shipping PPN")
 	for _, it := range d.Items {
 		switch {
 		case it.ID == lines[0]:
@@ -162,6 +158,7 @@ func TestHandler_InputKeepsPrices(t *testing.T) {
 	req := sampleCreate()
 	req.Items = []quotations.CreateItem{offered()}
 	req.PPNEnabled = &off
+	req.ShippingPPN = &off
 	res = doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/", req, in)
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	var created map[string]int64
@@ -173,13 +170,13 @@ func TestHandler_InputKeepsPrices(t *testing.T) {
 	res.Body.Close()
 	assert.Equal(t, "0.00", fresh.DiscountPct)
 	assert.True(t, fresh.PPNEnabled, "a new quotation keeps PPN")
+	assert.True(t, fresh.ShippingPPN, "and taxed shipping")
 	for _, it := range fresh.Items {
 		assert.Equal(t, "0.00", it.SellingPrice, "%s line", it.ItemType)
 	}
 }
 
 // Operational input downloads no quotation.
-// The gate refuses before rendering, so no xelatex is needed.
 func TestRoutes_PDFRefusedToInput(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {

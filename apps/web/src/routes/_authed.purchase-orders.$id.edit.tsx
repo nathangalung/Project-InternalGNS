@@ -21,8 +21,6 @@ export const Route = createFileRoute("/_authed/purchase-orders/$id/edit")({
 })
 
 // $id is the quotation id.
-//
-// As on the detail route.
 function PurchaseOrderEditRoute() {
   const { id } = Route.useParams()
   const { step, line } = Route.useSearch()
@@ -56,6 +54,6 @@ function PurchaseOrderEditRoute() {
     )
   }
 
-  // Keyed so another PO starts a fresh form.
+  // Keyed so another PO starts fresh.
   return <PurchaseOrderEdit key={po.id} po={po} startStep={step} startLine={line} />
 }

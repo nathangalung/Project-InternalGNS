@@ -11,8 +11,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
 )
 
-// wibFirstOfMonth is 30 September UTC.
-// 00:30 WIB on 1 October is still 30 September in UTC.
+// wibFirstOfMonth is still 30 September UTC.
 var wibFirstOfMonth = time.Date(2026, 10, 1, 0, 30, 0, 0, tz.Jakarta())
 
 func TestParseRange_DefaultWindowFollowsWIB(t *testing.T) {
@@ -110,6 +109,7 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 		"revenue":   {"2026-01": "1000000", "2026-02": "500000"},
 		"profit":    {"2026-01": "400000"},
 		"ppn":       {"2026-02": "60000"},
+		"expenses":  {"2026-01": "600000"},
 	}
 
 	var buf bytes.Buffer
@@ -138,14 +138,17 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 	if v, _ := f.GetCellValue("Ringkasan", "A12"); v != "Invoice Terlambat" {
 		t.Errorf("Ringkasan A12 = %q, want Invoice Terlambat", v)
 	}
-	// Missing metric for a month falls back to 0.
+	// Missing metric month falls back to 0.
 	if v, _ := f.GetCellValue("Bulanan", "F2"); v != "0" { // ppn 2026-01 absent
 		t.Errorf("Bulanan F2 (ppn jan) = %q, want 0", v)
+	}
+	// Product cost, apart from profit.
+	if rows[0][6] != "Pengeluaran" || rows[1][6] != "600000" {
+		t.Errorf("Bulanan Pengeluaran = %q %q", rows[0][6], rows[1][6])
 	}
 }
 
 // Dashboard cells centre vertically.
-// Every header and value cell on both sheets sits on its row's middle.
 func TestBuildDashboardWorkbook_CellsCentred(t *testing.T) {
 	var buf bytes.Buffer
 	series := map[string]map[string]string{"revenue": {"2026-01": "1000000"}}
@@ -193,8 +196,6 @@ type failingWriter struct{}
 func (failingWriter) Write([]byte) (int, error) { return 0, errSink }
 
 // Sink failure fails the build.
-// A writer that refuses the bytes must surface its error, not report a
-// workbook that never left the process.
 func TestBuildDashboardWorkbook_SinkFailure(t *testing.T) {
 	err := buildDashboardWorkbook(failingWriter{}, Summary{}, []string{"2026-01"}, nil)
 	if !errors.Is(err, errSink) {

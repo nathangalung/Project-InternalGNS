@@ -21,9 +21,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// committedPO builds committed POs.
-// A race needs a second connection to see the rows, so they cannot live in
-// a test transaction; the Cleaner removes them after the test.
+// committedPO commits rows a race can see.
 func committedPO(t *testing.T, pool *pgxpool.Pool, build func(tx pgx.Tx) int64) int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -51,9 +49,7 @@ func committedPO(t *testing.T, pool *pgxpool.Pool, build func(tx pgx.Tx) int64) 
 	return poID
 }
 
-// holder opens a competing transaction.
-// It returns the transaction and its backend pid, so a test can see what
-// waits on it.
+// holder returns a competing tx and pid.
 func holder(t *testing.T, pool *pgxpool.Pool) (pgx.Tx, int32) {
 	t.Helper()
 	ctx := context.Background()
@@ -72,9 +68,7 @@ type reply struct {
 	err    error
 }
 
-// deliverBehind races a delivery.
-// The request starts while held is open, must wait for it, and finishes once
-// held commits.
+// deliverBehind waits on held, then delivers.
 func deliverBehind(t *testing.T, pool *pgxpool.Pool, srv *httptest.Server, held pgx.Tx, pid int32, poID int64) reply {
 	t.Helper()
 	ctx := context.Background()
@@ -113,8 +107,7 @@ func deliverBehind(t *testing.T, pool *pgxpool.Pool, srv *httptest.Server, held 
 	}
 }
 
-// requireRefusedFor asserts the gate refusal.
-// The PO stays ON_PROGRESS and no invoice is issued.
+// The PO stays ON_PROGRESS without invoice.
 func requireRefusedFor(t *testing.T, pool *pgxpool.Pool, res reply, poID int64, gap purchaseorders.GapCode) {
 	t.Helper()
 	require.Equal(t, http.StatusUnprocessableEntity, res.status)
@@ -137,9 +130,6 @@ func requireRefusedFor(t *testing.T, pool *pgxpool.Pool, res reply, poID int64, 
 }
 
 // Gate reads the locked status.
-// A delivery that starts while the PO is still UPLOADED, behind a move to
-// ON_PROGRESS, is judged from ON_PROGRESS once the move commits, so an
-// incomplete client still stops it.
 func TestHandler_Deliver_GateSeesLockedStatus(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
@@ -163,10 +153,7 @@ func TestHandler_Deliver_GateSeesLockedStatus(t *testing.T) {
 	requireRefusedFor(t, pool, res, poID, purchaseorders.GapClientNpwp)
 }
 
-// The gate holds the client.
-// A client edit that leaves a malformed NPWP while a delivery runs either
-// lands before the gate reads the client or waits for the move, so the
-// invoice never copies a buyer the gate did not pass.
+// The gate share-locks the client.
 func TestHandler_Deliver_GateHoldsClient(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()

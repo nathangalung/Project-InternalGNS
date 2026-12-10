@@ -1,4 +1,4 @@
--- Canonical current body of fn_update_po_details (deployed by migration 00103).
+-- Canonical current body of fn_update_po_details (deployed by migration 00127).
 CREATE OR REPLACE FUNCTION public.fn_update_po_details(p_po_id bigint, p_if_match integer, p_po_number text, p_po_date date, p_user_id bigint)
  RETURNS integer
  LANGUAGE plpgsql
@@ -24,11 +24,17 @@ BEGIN
       USING ERRCODE = 'P0010';
   END IF;
 
+  -- A cancelled PO is closed.
+  IF v_status = 'CANCELLED' THEN
+    RAISE EXCEPTION 'Nomor dan tanggal PO yang dibatalkan tidak dapat diubah.'
+      USING ERRCODE = 'P0013';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM invoices
     WHERE po_id = p_po_id AND status IN ('sent', 'paid', 'overdue')
   ) THEN
-    RAISE EXCEPTION 'Nomor dan tanggal PO % tidak dapat diubah setelah invoice dikirim.', p_po_id
+    RAISE EXCEPTION 'Nomor dan tanggal PO tidak dapat diubah setelah invoice dikirim.'
       USING ERRCODE = 'P0013';
   END IF;
 

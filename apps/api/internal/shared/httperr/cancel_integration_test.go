@@ -13,8 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// A cancelled query is 499.
-// pgx wraps the cancel, so the check must see through its error.
+// A cancelled query renders 499 through pgx.
 func TestRenderDBErrCtx_CancelledQuery(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx, cancel := context.WithCancel(context.Background())

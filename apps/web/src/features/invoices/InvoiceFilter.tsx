@@ -20,6 +20,8 @@ export type InvoiceFilterValues = {
   statuses: InvoiceDisplayStatus[]
   minHarga: string
   maxHarga: string
+  // Set from the Menunggu Pengganti card.
+  awaiting: boolean
 }
 
 type InvoiceFilterProps = {
@@ -39,6 +41,7 @@ const DEFAULTS: InvoiceFilterValues = {
   statuses: [],
   minHarga: "",
   maxHarga: "",
+  awaiting: false,
 }
 
 // Dibatalkan is off by default.
@@ -142,6 +145,7 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
   const fieldId = useId()
   const [minHarga, setMinHarga] = useState(initialValues?.minHarga ?? DEFAULTS.minHarga)
   const [maxHarga, setMaxHarga] = useState(initialValues?.maxHarga ?? DEFAULTS.maxHarga)
+  const [awaiting, setAwaiting] = useState(initialValues?.awaiting ?? DEFAULTS.awaiting)
 
   const dirty =
     createdPreset !== DEFAULTS.createdPreset ||
@@ -152,7 +156,8 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
     dueEnd !== DEFAULTS.dueEnd ||
     activeStatuses.length > 0 ||
     minHarga !== DEFAULTS.minHarga ||
-    maxHarga !== DEFAULTS.maxHarga
+    maxHarga !== DEFAULTS.maxHarga ||
+    awaiting
 
   const toggleStatus = (s: InvoiceDisplayStatus) =>
     setActiveStatuses((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
@@ -167,6 +172,7 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
     setActiveStatuses([])
     setMinHarga(DEFAULTS.minHarga)
     setMaxHarga(DEFAULTS.maxHarga)
+    setAwaiting(DEFAULTS.awaiting)
   }
 
   const handleApply = () => {
@@ -180,6 +186,7 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
       statuses: activeStatuses,
       minHarga,
       maxHarga,
+      awaiting,
     })
     onClose()
   }
@@ -232,7 +239,7 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
                 {label}
               </label>
               <div className={ui.prefixWrap}>
-                <span className={ui.prefixLabel}>IDR</span>
+                <span className={ui.prefixLabel}>Rp</span>
                 <input
                   id={id}
                   className={ui.prefixInput}

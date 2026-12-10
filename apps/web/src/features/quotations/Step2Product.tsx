@@ -5,14 +5,15 @@ import RowsPerPageMenu from "@/components/shared/RowsPerPageMenu"
 import { matchRows, recommend } from "@/features/items/api"
 import type { UnitIndex } from "@/features/units/match"
 import { errorMessage } from "@/lib/errors"
-import { formatPercent } from "@/lib/format"
+import { formatPercent, type StepValue } from "@/lib/format"
 import { clampPage, pageCount } from "@/lib/pagination"
 import { entityLink, ui } from "@/lib/ui"
 import { parseRfq } from "./api"
-import { importedLines, importSummary } from "./import"
-import { lineGaps, qtyIssue, requestDiffers, requestedCode } from "./lines"
+import { type DiscountLine, discountButtonLabel } from "./discount"
+import { importedLines, importReview, importSummary } from "./import"
+import LineProblemList from "./LineProblemList"
+import { type LineProblem, lineGaps, qtyIssue, requestDiffers, requestedCode } from "./lines"
 import PpnSwitch from "./PpnSwitch"
-import { discountLabel } from "./QuotationDetail/helpers"
 import QuotationReviewCard from "./QuotationReviewCard"
 import RequestOffer from "./RequestOffer"
 import { countUnknownUnits, type ProductItem, unitIssue } from "./wizard"
@@ -44,18 +45,26 @@ type Step2ProductProps = {
   setIsRowDropdownOpen: (open: boolean) => void
   setShowDiscountModal: (show: boolean) => void
   discountPct: number
+  // Stacked steps, else null
+  discountSteps?: StepValue[] | null
   formatRp: (n: number) => string
   summaryTotalHargaBeli: number
   // Every line, shipping included, before the discount
   summaryTotal: number
-  nominalDiskon: number
+  // One row per discount step
+  discounts: DiscountLine[]
   summarySubTotal: number
   summaryDpp: number
   summaryPpn: number
   summaryGrandTotal: number
+  // Product net minus harga beli
+  summaryProfit: number
   // Taxed at 12%, or sold without PPN
   withPPN?: boolean
-  // Absent where the choice is not this page's to make
+  // False bills shipping without PPN
+  shippingPpn?: boolean
+  shippingCost?: string
+  // Absent when not this page's choice.
   setWithPPN?: (on: boolean) => void
   onImportProducts: (products: ProductItem[]) => void
   quotationId?: number
@@ -67,15 +76,15 @@ type Step2ProductProps = {
   clientId?: number
   // Marks a line Tidak Ditawarkan
   toggleNoOffer?: (id: number) => void
-  // Opens a line for editing, when claiming it first
+  // Opens a line, claiming it first.
   editProduct?: (p: ProductItem) => void
   // Editor names of lines other users hold
   lockedBy?: Record<number, string>
-  // A PO line may stay at qty 0
+  // A PO line may stay at 0.
   allowZeroQty?: boolean
-  // False for a role that sets no harga jual: no selling figure shows
+  // False for non-pricing roles.
   pricing?: boolean
-  // Lines are edited in place only: no add, import or delete
+  // No add, import or delete.
   fixedLines?: boolean
 }
 
@@ -106,15 +115,19 @@ export default function Step2Product({
   setIsRowDropdownOpen,
   setShowDiscountModal,
   discountPct,
+  discountSteps = null,
   formatRp,
   summaryTotalHargaBeli,
   summaryTotal,
-  nominalDiskon,
+  discounts,
   summarySubTotal,
   summaryDpp,
   summaryPpn,
   summaryGrandTotal,
+  summaryProfit,
   withPPN = true,
+  shippingPpn = true,
+  shippingCost = "",
   setWithPPN,
   onImportProducts,
   quotationId,
@@ -131,7 +144,11 @@ export default function Step2Product({
   // No unit warnings before the list loads
   const unitsReady = unitByText.size > 0
   const importFileRef = useRef<HTMLInputElement>(null)
-  const [importMsg, setImportMsg] = useState<{ text: string; ok: boolean } | null>(null)
+  const [importMsg, setImportMsg] = useState<{
+    text: string
+    ok: boolean
+    review?: LineProblem[]
+  } | null>(null)
   const [prodExpanded, setProdExpanded] = useState(true)
 
   const [importing, setImporting] = useState(false)
@@ -141,22 +158,25 @@ export default function Step2Product({
     if (!file) return
     e.target.value = ""
 
-    // The API checks the format and refuses a file without product rows.
+    // The API refuses files without products.
     setImporting(true)
     try {
       const rows = await parseRfq(file)
-      const resp = await matchRows(rows, { autoCreate: true })
-      // One call prices every matched line for this client. The rows are
-      // already matched (and new products created), so a failed call still
-      // imports them, just unfilled.
+      // Import never creates products.
+      const resp = await matchRows(rows, { clientId })
+      // Failed pricing still imports, just unfilled.
       const itemIds = [...new Set(resp.rows.flatMap((r) => (r.matched ? [r.matched.itemId] : [])))]
       const recs = itemIds.length ? await recommend(itemIds, clientId).catch(() => []) : []
       const baseId = products.reduce((m, p) => Math.max(m, p.id), 0)
       const built = importedLines(resp.rows, recs, baseId, unitByText)
       onImportProducts(built)
       const unknownUnits = unitsReady ? countUnknownUnits(built, unitByText) : 0
-      // Stays up: it says which lines still need work.
-      setImportMsg({ text: importSummary(built, resp.rows, unknownUnits, pricing), ok: true })
+      // Stays up, naming lines needing work.
+      setImportMsg({
+        text: importSummary(built, resp.rows, unknownUnits, pricing),
+        ok: true,
+        review: importReview(built, resp.rows, products.length),
+      })
     } catch (err) {
       const detail = errorMessage(err, "")
       const text = detail ? `Gagal membaca berkas: ${detail}` : "Gagal membaca berkas. Coba lagi."
@@ -166,7 +186,7 @@ export default function Step2Product({
     }
   }
 
-  // The edit page claims the line first; the add page opens the dialog.
+  // The edit page claims first.
   function openEditor(p: ProductItem) {
     if (editProduct) return editProduct(p)
     setEditingProduct(p)
@@ -178,7 +198,6 @@ export default function Step2Product({
   // Removed lines can shrink pages.
   const page = clampPage(prodPage, totalPages)
   const start = (page - 1) * prodPageSize
-  const summaryProfit = summarySubTotal - summaryTotalHargaBeli
 
   return (
     <div className={qe.stepContent}>
@@ -241,7 +260,7 @@ export default function Step2Product({
               >
                 <path d="M12 5v14M5 12h14" />
               </svg>
-              {discountPct > 0 ? `Diskon (${formatPercent(discountPct)})` : "Tambah Diskon"}
+              {discountButtonLabel(discountPct, discountSteps)}
             </button>
           )}
           {!fixedLines && (
@@ -281,6 +300,19 @@ export default function Step2Product({
           }`}
         >
           {importMsg.text}
+          {importMsg.review && importMsg.review.length > 0 && (
+            <div className="mt-2 text-[#B45309]">
+              {importMsg.review.length} produk perlu dicek sebelum dikirim.
+              <LineProblemList
+                lines={importMsg.review}
+                action="Periksa"
+                onOpen={(line) => {
+                  const p = products.find((x) => x.id === line.id)
+                  if (p) openEditor(p)
+                }}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -356,14 +388,13 @@ export default function Step2Product({
               products.slice(start, start + prodPageSize).map((p, i) => {
                 const globalIndex = start + i + 1
                 const profit = p.hargaJual - p.hargaBeli
-                const profitPct =
-                  p.hargaBeli > 0 ? ((profit / p.hargaBeli) * 100).toFixed(2) : "0.00"
+                const profitPct = formatPercent(p.hargaBeli > 0 ? (profit / p.hargaBeli) * 100 : 0)
                 const requestNama = p.requestedNama || p.nama
                 const requestKode = requestedCode(p)
                 const isDifferent = requestDiffers(p)
                 const qtyError = qtyErrors[p.id] ?? qtyIssue(p.jumlah, allowZeroQty)
                 const unitError = unitsReady ? unitIssue(p.satuan, unitByText) : null
-                // Only a quotation has a send rule to fill in for
+                // Only quotations have a send rule.
                 const gaps = toggleNoOffer ? lineGaps(p, pricing) : []
                 const editor = lockedBy[p.id]
                 return (
@@ -375,7 +406,7 @@ export default function Step2Product({
                           <span className={noOfferBadge}>Tidak Ditawarkan</span>
                         ) : (
                           gaps.length > 0 && (
-                            // Opens the line, so the missing fields are one click away.
+                            // Opens the line to fill gaps.
                             <button
                               type="button"
                               onClick={() => openEditor(p)}
@@ -501,23 +532,19 @@ export default function Step2Product({
                         <div className={qep.col}>
                           <div className={qep.field}>
                             <span className={qep.fieldLabel}>HARGA BELI SATUAN</span>
-                            <div className={qep.fieldInput}>
-                              <span className={qep.rp}>Rp</span> {formatRp(p.hargaBeli)}
-                            </div>
+                            <div className={qep.fieldInput}>{formatRp(p.hargaBeli)}</div>
                           </div>
                           {pricing && (
                             <>
                               <div className={qep.field}>
                                 <span className={qep.fieldLabel}>HARGA JUAL SATUAN</span>
-                                <div className={qep.fieldInput}>
-                                  <span className={qep.rp}>Rp</span> {formatRp(p.hargaJual)}
-                                </div>
+                                <div className={qep.fieldInput}>{formatRp(p.hargaJual)}</div>
                               </div>
                               <div className={qep.field}>
                                 <span className={qep.fieldLabel}>PROFIT</span>
                                 <div className={qep.fieldInput}>
-                                  <span className={qep.rp}>Rp</span> {formatRp(profit)}{" "}
-                                  <span className={qep.profitPct}>({profitPct}%)</span>
+                                  {formatRp(profit)}{" "}
+                                  <span className={qep.profitPct}>({profitPct})</span>
                                 </div>
                               </div>
                             </>
@@ -546,27 +573,25 @@ export default function Step2Product({
           </div>
           <div className={costRow}>
             <span>Total Harga Beli</span>
-            <span className={costValue}>Rp {formatRp(summaryTotalHargaBeli)}</span>
+            <span className={costValue}>{formatRp(summaryTotalHargaBeli)}</span>
           </div>
           {pricing && (
             <>
               <div className={costRow}>
                 <span>Total</span>
-                <span className={costValue}>Rp {formatRp(summaryTotal)}</span>
+                <span className={costValue}>{formatRp(summaryTotal)}</span>
               </div>
-              {discountPct > 0 && (
-                <div className={costRow}>
-                  <span>{discountLabel(discountPct)}</span>
-                  <span className="font-semibold text-[#10B981]">
-                    - Rp {formatRp(nominalDiskon)}
-                  </span>
+              {discounts.map((d, i) => (
+                <div key={`${i}-${d.label}`} className={costRow}>
+                  <span>{d.label}</span>
+                  <span className="font-semibold text-[#10B981]">- {formatRp(d.amount)}</span>
                 </div>
-              )}
+              ))}
               <div className={costRow}>
                 <span>Sub Total</span>
-                <span className={costValue}>Rp {formatRp(summarySubTotal)}</span>
+                <span className={costValue}>{formatRp(summarySubTotal)}</span>
               </div>
-              <div className={costRow}>
+              <div className={`${costRow} items-center`}>
                 <span>{withPPN ? "Dengan PPN 12%" : "Tanpa PPN"}</span>
                 {setWithPPN && <PpnSwitch on={withPPN} onChange={setWithPPN} />}
               </div>
@@ -574,12 +599,18 @@ export default function Step2Product({
                 <>
                   <div className={costRow}>
                     <span>DPP Nilai Lain</span>
-                    <span className={costValue}>Rp {formatRp(summaryDpp)}</span>
+                    <span className={costValue}>{formatRp(summaryDpp)}</span>
                   </div>
                   <div className={costRow}>
                     <span>PPN 12%</span>
-                    <span className={costValue}>Rp {formatRp(summaryPpn)}</span>
+                    <span className={costValue}>{formatRp(summaryPpn)}</span>
                   </div>
+                  {!shippingPpn && Number(shippingCost) > 0 && (
+                    <div className={costRow}>
+                      <span>Ongkir tanpa PPN</span>
+                      <span className={costValue}>{formatRp(Number(shippingCost))}</span>
+                    </div>
+                  )}
                 </>
               )}
             </>
@@ -590,9 +621,9 @@ export default function Step2Product({
           <>
             <div className="mb-4 h-px bg-[#E5E7EB]" />
 
-            <div className="mb-5 flex justify-between text-[11px] font-bold uppercase text-[#6B7280]">
-              <span>Total Estimasi Profit</span>
-              <span className="text-xs text-primary-700">Rp {formatRp(summaryProfit)}</span>
+            <div className="mb-5 flex justify-between text-[11px] font-bold text-[#6B7280]">
+              <span className="uppercase">Total Estimasi Profit</span>
+              <span className="text-xs text-primary-700">{formatRp(summaryProfit)}</span>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -600,7 +631,7 @@ export default function Step2Product({
                 Grand Total
               </span>
               <span className="text-[28px] font-extrabold tracking-[-0.5px] text-primary-700">
-                Rp {formatRp(summaryGrandTotal)}
+                {formatRp(summaryGrandTotal)}
               </span>
             </div>
           </>

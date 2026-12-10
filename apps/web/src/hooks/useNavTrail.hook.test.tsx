@@ -146,7 +146,7 @@ describe("useNavTrail", () => {
     const router = setup("/products")
     await open(router)
     await follow(router, "/quotations/12")
-    // A plain navigation keeps no trail but adds an entry.
+    // Plain navigation adds an entry, no trail.
     await act(async () => {
       await router.navigate({ href: "/products/7", state: { trail: seen.state.trail } })
       await router.navigate({ href: "/products/7?foto=2", state: { trail: seen.state.trail } })

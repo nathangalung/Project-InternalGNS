@@ -60,9 +60,7 @@ func captureLogs(t *testing.T) *ctxLogCapture {
 
 type logProbeKey struct{}
 
-// Auth DB errors log context.
-// A database outage during authentication is a 500 the operator has to
-// trace, so its log line must carry the request context for request_id.
+// Auth DB errors log with request context.
 func TestAuthMiddleware_DBErrorLogsWithRequestContext(t *testing.T) {
 	logs := captureLogs(t)
 	svc := auth.NewService(users.NewRepo(testutil.FakeExec{}, testutil.Store(t)), middlewareSecret, time.Hour)
@@ -83,8 +81,6 @@ func TestAuthMiddleware_DBErrorLogsWithRequestContext(t *testing.T) {
 }
 
 // Purge failures log with context.
-// A background sweep has no request, but its failure line should still go
-// through the context-aware logger with the error under the usual key.
 func TestRunRefreshPurgeLoop_LogsWithContext(t *testing.T) {
 	logs := captureLogs(t)
 	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), logProbeKey{}, "sweep"))

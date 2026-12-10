@@ -97,7 +97,7 @@ def parse_id_date(text: str) -> date | None:
     m = re.search(r"(\d{4})/(\d{1,2})/(\d{1,2})", s)
     if m:
         return date(int(m[1]), int(m[2]), int(m[3]))
-    # The year may follow the month unspaced: "29 December2025"
+    # The year may follow unspaced.
     m = re.search(r"(\d{1,2})[\s-]+([A-Za-z]+)[\s-]*(\d{4})", s)
     if m and m[2].lower() in MONTHS:
         return date(int(m[3]), MONTHS[m[2].lower()], int(m[1]))
@@ -240,7 +240,7 @@ def _portal_lines(text: str) -> list[PortalLine]:
             desc_lines.append(left)
             j += 1
         code = code.strip()
-        # A long name pushes the group number (code[:2]) into it
+        # A long name absorbs the group number.
         group = f" {code[:2]}"
         if len(desc_lines) > 1 and code.isdigit() and desc_lines[1].endswith(group):
             desc_lines[1] = desc_lines[1][: -len(group)].rstrip()
@@ -386,7 +386,7 @@ def read_invoice(values: Workbook, formulas: Workbook) -> InvoiceDoc:
     ppn_form = inv_f[ppn_cell].value
     zero_vat = ppn == 0 or (isinstance(ppn_form, str) and ppn_form.replace(" ", "").endswith("*0"))
 
-    # A PO number inside a line's text is not the PO reference
+    # PO numbers inside line text don't count.
     line_rows = {ln.row for ln in lines}
     po_hits = [h for h in _strings(inv_v, PO_NO) if inv_v[h[0]].row not in line_rows]
     po_number = po_hits[0][1] if po_hits else None
@@ -454,7 +454,7 @@ def _do_date(do_v: Worksheet | None) -> date | None:
     return None
 
 
-# A phone line or a contact person ends the address.
+# A phone or contact ends the address.
 _CONTACT_LINE = re.compile(
     r"^[\d\s()+/.-]{7,}$|^(bp|bpk|bapak|ibu|pak|mr|mrs|ms)\b|\b0\d{8,}|telp|phone|fax",
     re.IGNORECASE,

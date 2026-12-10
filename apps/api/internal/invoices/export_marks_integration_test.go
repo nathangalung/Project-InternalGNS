@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,9 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Void and Pengganti are printed.
-// A cancelled invoice still downloads, marked DIBATALKAN so it cannot pass
-// as payable, and its Pengganti names the invoice it replaces.
+// Cancelled and Pengganti invoices print their marks.
 func TestExport_PDF_MarksCancelledAndPengganti(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, oldID := deliveredPOWithInvoice(t, tx)
@@ -48,11 +47,12 @@ func TestExport_PDF_MarksCancelledAndPengganti(t *testing.T) {
 		defer res.Body.Close()
 		body, err := io.ReadAll(res.Body)
 		require.NoError(t, err)
-		if _, err := exec.LookPath("xelatex"); err != nil {
-			t.Skip("xelatex not installed; the PDF text is not checked")
+		if _, err := exec.LookPath("lualatex"); err != nil {
+			t.Skip("lualatex not installed; the PDF text is not checked")
 		}
 		require.Equal(t, http.StatusOK, res.StatusCode, string(body))
-		return invoicePDFText(t, body)
+		// pdftotext may split the title line.
+		return strings.Join(strings.Fields(invoicePDFText(t, body)), " ")
 	}
 
 	voidText := render(oldID)
@@ -65,8 +65,7 @@ func TestExport_PDF_MarksCancelledAndPengganti(t *testing.T) {
 	assert.NotContains(t, penggantiText, "DIBATALKAN")
 }
 
-// invoicePDFText extracts the text layer.
-// It skips the test without pdftotext.
+// invoicePDFText extracts text, skipping without pdftotext.
 func invoicePDFText(t *testing.T, pdf []byte) string {
 	t.Helper()
 	bin, err := exec.LookPath("pdftotext")

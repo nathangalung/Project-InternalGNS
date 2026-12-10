@@ -7,6 +7,8 @@ updates:
       day: monday
       time: "06:00"
       timezone: Asia/Jakarta
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     labels:
       - dependencies
@@ -17,9 +19,7 @@ updates:
           - minor
           - patch
 
-  # The web app is locked by bun.lock. The npm ecosystem bumped package.json
-  # without refreshing it, so every PR died on bun install --frozen-lockfile.
-  # Bun has no Dependabot security updates; CI's bun audit covers that gap.
+  # Bun ecosystem keeps bun.lock in step.
   - package-ecosystem: bun
     directory: /apps/web
     schedule:
@@ -27,6 +27,8 @@ updates:
       day: monday
       time: "06:00"
       timezone: Asia/Jakarta
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     labels:
       - dependencies
@@ -52,6 +54,8 @@ updates:
       day: monday
       time: "06:00"
       timezone: Asia/Jakarta
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 3
     labels:
       - dependencies
@@ -61,15 +65,15 @@ updates:
         patterns:
           - "*"
 
-  # Base images are pinned as tag@sha256 index digests; these entries move
-  # both. Workflow images cannot be tracked, so ci.yml copies the compose
-  # pins and fails until it matches both compose files.
+  # Containerfile tags and digests.
   - package-ecosystem: docker
     directory: /apps/api
     schedule:
       interval: monthly
       time: "06:00"
       timezone: Asia/Jakarta
+    cooldown:
+      default-days: 3
     labels:
       - dependencies
       - docker
@@ -80,26 +84,26 @@ updates:
       interval: monthly
       time: "06:00"
       timezone: Asia/Jakarta
+    cooldown:
+      default-days: 3
     labels:
       - dependencies
       - docker
-    # nginx follows the stable branch (even minor). Odd minors are mainline,
-    # so take patches here and move to the next stable branch by hand.
+    # nginx stays on the stable branch.
     ignore:
       - dependency-name: nginx
         update-types:
           - version-update:semver-minor
 
-  # compose.dev.yml and compose.prod.yml. pgsty/silo gets digest updates for
-  # its tag only: RELEASE.<timestamp> tags do not parse as versions, so move
-  # the tag by hand (docs/deploy_vps.md). A postgres major needs a dump and
-  # restore, not a bump.
+  # Dev compose, CI enforces copies.
   - package-ecosystem: docker-compose
     directory: /
     schedule:
       interval: monthly
       time: "06:00"
       timezone: Asia/Jakarta
+    cooldown:
+      default-days: 3
     labels:
       - dependencies
       - docker

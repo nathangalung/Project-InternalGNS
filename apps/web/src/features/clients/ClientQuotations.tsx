@@ -15,8 +15,7 @@ const columns = [
   { label: "Status" },
 ]
 
-// The client's newest quotations.
-// The total is a selling figure, left out for a role that sees none.
+// Total hidden from roles without selling.
 export default function ClientQuotations({ clientId }: { clientId: number }) {
   const { data, isPending, isError } = useClientRecentQuotations(clientId)
   const showTotal = seesSelling(useMe().data?.role)
@@ -31,7 +30,7 @@ export default function ClientQuotations({ clientId }: { clientId: number }) {
       renderRow={(r) => (
         <>
           <td className={ui.tdCenter}>{formatDate(r.createdAt)}</td>
-          <td className={ui.tdCenter}>
+          <td className={`${ui.tdCenter} whitespace-nowrap`}>
             <EntityLink kind="quotation" id={r.id}>
               {r.quotationNo}
             </EntityLink>

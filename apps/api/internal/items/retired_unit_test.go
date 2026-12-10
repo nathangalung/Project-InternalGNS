@@ -25,9 +25,7 @@ func unitByCode(t *testing.T, code string) int16 {
 	return id
 }
 
-// A retired default is refused.
-// A product keeps OTH it already has, but neither a new product nor a
-// changed one picks it.
+// A retired default unit is refused.
 func TestHandler_RetiredDefaultUnit(t *testing.T) {
 	oth, pcs := unitByCode(t, "OTH"), unitByCode(t, "PCS")
 	kept := createItem(t, items.CreateItemRequest{Name: uniqueItemName("SATUAN LAMA"), DefaultUnitID: &pcs})

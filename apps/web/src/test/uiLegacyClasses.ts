@@ -1,10 +1,4 @@
-// Pre-recipe class strings.
-//
-// Dumped from the string-based ui.ts at 8846416, the last commit before the
-// tv() recipes. The recipes must produce exactly these class sets. Since
-// then pill(false) changed, from text-dark-500 (4.34:1 on dark-100) to
-// text-dark-600 for 4.5:1 contrast, and the breadcrumb became a wrapping
-// list whose long labels truncate, for the navigation trail.
+// Class strings from ui.ts at 8846416.
 export const legacyClasses: Record<string, string> = {
   focusRing:
     "focus-visible:outline-none focus-visible:transition-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white",
@@ -32,13 +26,13 @@ export const legacyClasses: Record<string, string> = {
   entityLinkMuted:
     "rounded-sm text-inherit no-underline underline-offset-2 transition-colors hover:text-primary-700 hover:underline focus-visible:outline-none focus-visible:transition-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white",
   selectBtn:
-    "flex w-full items-center justify-between rounded-md border-[1.5px] border-transparent bg-dark-200 px-4 py-3 font-sans text-sm font-normal text-dark-900 outline-none transition-[border-color] duration-200 focus:border-primary-600 focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)] disabled:cursor-not-allowed disabled:bg-[#F7F7F8] disabled:opacity-60",
+    "min-h-12 flex w-full items-center justify-between rounded-md border-[1.5px] border-transparent bg-dark-200 px-4 py-3 font-sans text-sm font-normal text-dark-900 outline-none transition-[border-color] duration-200 focus:border-primary-600 focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)] disabled:cursor-not-allowed disabled:bg-[#F7F7F8] disabled:opacity-60",
   prefixWrap:
-    "flex h-11 overflow-hidden rounded-md border-[1.5px] border-transparent bg-dark-200 transition focus-within:border-primary-600 focus-within:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]",
+    "min-h-12 flex overflow-hidden rounded-md border-[1.5px] border-transparent bg-dark-200 transition focus-within:border-primary-600 focus-within:shadow-[0_0_0_3px_rgba(124,58,237,0.12)] has-disabled:cursor-not-allowed has-disabled:bg-[#F7F7F8] has-disabled:opacity-60",
   prefixLabel:
     "flex items-center whitespace-nowrap border-r border-dark-300 px-3 text-sm font-medium text-dark-600",
   prefixInput:
-    "min-w-0 flex-1 border-0 bg-transparent px-3 font-sans text-sm text-dark-900 outline-none placeholder:text-dark-500 disabled:cursor-not-allowed disabled:bg-[#F7F7F8] disabled:opacity-60",
+    "min-w-0 flex-1 border-0 bg-transparent px-3 font-sans text-sm text-dark-900 outline-none placeholder:text-dark-500 disabled:cursor-not-allowed",
   tableWrap: "overflow-x-auto rounded-md bg-white",
   theadRow: "bg-dark-100",
   thCenter:
@@ -54,7 +48,7 @@ export const legacyClasses: Record<string, string> = {
   field: "flex flex-col gap-2",
   fieldLabel: "text-sm font-semibold leading-5 text-dark-900",
   fieldInput:
-    "w-full rounded-md border-[1.5px] border-transparent bg-dark-200 px-4 py-3 text-sm text-dark-900 outline-none transition focus:border-primary-600 focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]",
+    "min-h-12 w-full rounded-md border-[1.5px] border-transparent bg-dark-200 px-4 py-3 text-sm text-dark-900 outline-none transition focus:border-primary-600 focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]",
   row2: "grid grid-cols-1 gap-6 sm:grid-cols-2",
   codeNameRow: "grid grid-cols-1 gap-4 sm:grid-cols-[9rem_minmax(0,1fr)]",
   fieldError: "m-0 text-[12px] text-error",
@@ -73,10 +67,11 @@ export const legacyClasses: Record<string, string> = {
   detailHeader: "flex items-start justify-between gap-4 max-sm:flex-col max-sm:gap-3",
   detailHeaderLeft: "flex min-w-0 items-start gap-3",
   detailActions: "flex flex-shrink-0 items-center gap-3 pt-8 max-sm:flex-wrap max-sm:pt-0",
-  detailTitle: "text-3xl font-bold leading-9 tracking-tight text-dark-900 [overflow-wrap:anywhere]",
-  metaRow: "mt-2 flex flex-wrap items-center gap-3",
+  detailTitle:
+    "text-3xl font-bold leading-9 tracking-tight text-dark-900 [overflow-wrap:anywhere] max-sm:text-2xl max-sm:leading-8",
+  metaRow:
+    "mt-2 -ml-1 flex flex-wrap items-center gap-3 overflow-x-clip pl-1 *:relative *:before:absolute *:before:top-1/2 *:before:-left-1.5 *:before:h-4 *:before:w-px *:before:-translate-y-1/2 *:before:bg-dark-300",
   metaText: "text-sm font-medium text-[#4A4455]",
-  metaSep: "text-base text-dark-300",
   statusBar:
     "flex items-center justify-between rounded-md bg-[#F2F4F6] px-6 py-5 max-sm:flex-col max-sm:items-start max-sm:gap-4 max-sm:*:flex-wrap",
   statusTrigger:

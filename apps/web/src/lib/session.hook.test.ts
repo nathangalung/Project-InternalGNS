@@ -183,7 +183,7 @@ describe("across tabs", () => {
     const second = await openTab()
     first.signIn("a1")
     await flush()
-    // The second tab restores; the first adopts its rotation.
+    // Second tab restores, first adopts its rotation.
     await second.restoreSession()
     await flush()
     expect(first.getAccessToken()).toBe("a2")

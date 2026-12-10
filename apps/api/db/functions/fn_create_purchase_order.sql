@@ -1,4 +1,4 @@
--- Canonical current body of fn_create_purchase_order (deployed by migration 00112).
+-- Canonical current body of fn_create_purchase_order (deployed by migration 00134).
 CREATE OR REPLACE FUNCTION public.fn_create_purchase_order(p_quotation_id bigint, p_user_id bigint)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -8,14 +8,19 @@ DECLARE
   v_company_id   BIGINT;
   v_contact_id   BIGINT;
   v_ppn_on       BOOLEAN;
+  v_ship_ppn     BOOLEAN;
+  v_terms        TEXT;
+  v_ref          TEXT;
+  v_steps        JSONB;
 BEGIN
   SELECT id INTO v_po_id FROM purchase_orders WHERE quotation_id = p_quotation_id;
   IF v_po_id IS NOT NULL THEN
     RETURN v_po_id;
   END IF;
 
-  SELECT company_client_id, contact_id, ppn_enabled
-  INTO v_company_id, v_contact_id, v_ppn_on
+  SELECT company_client_id, contact_id, ppn_enabled, shipping_ppn,
+         NULLIF(btrim(payment_terms), ''), NULLIF(btrim(client_ref_no), ''), discount_steps
+  INTO v_company_id, v_contact_id, v_ppn_on, v_ship_ppn, v_terms, v_ref, v_steps
   FROM quotations WHERE id = p_quotation_id;
 
   IF v_company_id IS NULL THEN
@@ -26,10 +31,12 @@ BEGIN
   -- po_number is the client's own, entered later.
   INSERT INTO purchase_orders (
     quotation_id, company_client_id, contact_id,
-    po_date, status, created_by, updated_by, ppn_enabled
+    po_date, status, created_by, updated_by, ppn_enabled, shipping_ppn,
+    payment_terms, client_ref_no, discount_steps
   ) VALUES (
     p_quotation_id, v_company_id, v_contact_id,
-    CURRENT_DATE, 'PENDING', p_user_id, p_user_id, v_ppn_on
+    CURRENT_DATE, 'PENDING', p_user_id, p_user_id, v_ppn_on, v_ship_ppn,
+    v_terms, v_ref, v_steps
   ) RETURNING id INTO v_po_id;
 
   INSERT INTO purchase_order_items (
@@ -57,6 +64,9 @@ BEGIN
     -- A Tidak Ditawarkan request is never ordered.
     AND (qi.item_type <> 'product' OR qi.is_available)
   ORDER BY qi.line_number;
+
+  -- Spread like quotation, offered only.
+  PERFORM fn_po_spread_discount(v_po_id);
 
   RETURN v_po_id;
 END;

@@ -10,7 +10,7 @@ var (
 	jakarta     *time.Location
 )
 
-// Asia/Jakarta location, lazy.
+// Jakarta is the lazy Asia/Jakarta location.
 func Jakarta() *time.Location {
 	jakartaOnce.Do(func() { jakarta = jakartaFrom(time.LoadLocation) })
 	return jakarta
@@ -25,5 +25,5 @@ func jakartaFrom(load func(string) (*time.Location, error)) *time.Location {
 	return loc
 }
 
-// Current time in Jakarta.
+// Now is the current time in Jakarta.
 func Now() time.Time { return time.Now().In(Jakarta()) }

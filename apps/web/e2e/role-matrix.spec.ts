@@ -1,14 +1,6 @@
 import { expect, type Session, test } from "./fixtures"
 
-// Every route, per session.
-//
-// Each route is typed into the address bar.
-//
-// The expectation is written out from the CLAUDE.md role table, not derived
-// from rbac.ts, so a wrong guard cannot agree with itself. Detail routes use
-// an id that does not exist: the route's own "tidak ditemukan" state proves
-// both the guard and the API let the reader through, since a 403 renders the
-// error fallback instead.
+// Expectations written out, not derived from rbac.ts.
 
 const MISSING = "999999999"
 

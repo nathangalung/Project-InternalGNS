@@ -12,9 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
 
-// Cancelled PO leaves the total.
-// The quotation stays accepted, so every read path, the minTotal filter
-// included, must drop the vendor's cost once the PO is cancelled.
+// A cancelled PO drops the vendor's cost.
 func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := vendors.NewRepo(tx, testutil.Store(t))
@@ -50,7 +48,7 @@ func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 	_, err := tx.Exec(ctx, `SELECT fn_change_quotation_status($1, 'accepted', $2)`, quotationID, seedUserID)
 	require.NoError(t, err)
 
-	update := vendors.UpdateVendorRequest{Name: name, IsActive: true}
+	update := vendors.UpdateVendorRequest{StoreURL: storeLink, Name: name, IsActive: true}
 	assertTotal := func(want string, minTotalRows int) {
 		t.Helper()
 		got, err := repo.GetByID(ctx, vendorID)
@@ -84,11 +82,7 @@ func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 	assertTotal("0", 0)
 }
 
-// The cost follows the PO lines.
-// A PO line stores its own vendor; its edited cost is what the dashboard
-// books, so the total, the minTotal filter and the sort read it, and a
-// vendor swapped in Ubah PO takes the cost with it. An accepted deal with no
-// PO counts at quotation cost.
+// Total follows PO line cost and vendor.
 func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := vendors.NewRepo(tx, testutil.Store(t))
@@ -129,11 +123,11 @@ func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 	_, err := tx.Exec(ctx, `SELECT fn_change_quotation_status($1, 'accepted', $2)`, quotationID, seedUserID)
 	require.NoError(t, err)
 
-	// Accepted before POs existed: no PO, so the quotation cost counts.
+	// No PO, so quotation cost counts.
 	noPO, noPOItem, noPOVP := newVendor(prefix + " B")
 	deal(prefix+" B", "accepted", noPOItem, noPOVP, "1", "9000")
 
-	// Picked for the PO line in Ubah PO.
+	// Picked for the line in Ubah PO.
 	swapped, _, _ := newVendor(prefix + " C")
 
 	check := func(wantEdited, wantSwapped string, wantOrder []int64, minRows int) {
@@ -147,7 +141,7 @@ func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 		other, err := repo.GetByID(ctx, noPO)
 		require.NoError(t, err)
 		assert.Equal(t, "9000.00", other.TotalPurchase, "no PO falls back to the quotation")
-		updated, err := repo.Update(ctx, edited, vendors.UpdateVendorRequest{Name: prefix + " A", IsActive: true}, seedUserID)
+		updated, err := repo.Update(ctx, edited, vendors.UpdateVendorRequest{StoreURL: storeLink, Name: prefix + " A", IsActive: true}, seedUserID)
 		require.NoError(t, err)
 		assert.Equal(t, wantEdited, updated.TotalPurchase, "vendors.update")
 
@@ -182,7 +176,7 @@ func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 	editLine(fmt.Sprintf(`"vendorProductId":"%d"`, editedVP))
 	check("4000.00", "0", []int64{noPO, edited, swapped}, 0)
 
-	// The quotation line still names the old vendor; the PO line decides.
+	// The PO line vendor decides, not quotation's.
 	editLine(fmt.Sprintf(`"vendorId":"%d"`, swapped))
 	check("0", "4000.00", []int64{noPO, swapped, edited}, 0)
 }

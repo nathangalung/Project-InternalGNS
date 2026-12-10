@@ -2,11 +2,7 @@ import type { Page } from "@playwright/test"
 import type { SalesSeed } from "./support/sales"
 import { expect, test } from "./support/seed"
 
-// Document links between pages.
-//
-// Every client name opens the client, an accepted quotation opens its PO,
-// and an edit page names its document and links back to its detail. The
-// breadcrumb names each page by its record.
+// Document links and breadcrumbs between pages.
 
 // The client summary card.
 function clientCard(page: Page) {

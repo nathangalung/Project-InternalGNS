@@ -16,6 +16,7 @@ import {
   poLinesToEdit,
   poLinesToFix,
   poNeedsAddress,
+  poPastGate,
   poRowFromBackend,
   poSaveNotices,
   upsertPoLine,
@@ -59,6 +60,21 @@ describe("poItemsToProducts", () => {
       [42, 7, "PT Laut", "https://toko.example/rope", "https://toko.example"],
       [undefined, undefined, undefined, undefined, undefined],
     ])
+  })
+
+  it("takes the product discount off the line profit", () => {
+    const [row] = poItemsToProducts([line({ sellingPrice: "1000", costPrice: "600" })], 10)
+    expect(row?.profitSatuan).toBe(300)
+  })
+
+  // Nominal mode reads the stored net line.
+  it("takes a nominal share off the line profit", () => {
+    const [row] = poItemsToProducts(
+      [line({ qty: "2", sellingPrice: "1000", costPrice: "600", subtotal: "1950" })],
+      0,
+      true,
+    )
+    expect(row?.profitSatuan).toBe(375)
   })
 
   it("skips the shipping line", () => {
@@ -303,7 +319,7 @@ describe("upsertPoLine", () => {
     vendorProductId: 700,
   }
 
-  // A PO line may be kept at qty 0.
+  // A PO line may keep qty 0.
   it("keeps a qty 0 edit at 0 and sends it so", () => {
     const [edited] = upsertPoLine([stored], stored, form)
     expect(edited).toMatchObject({ id: 7, jumlah: 0, touched: true, source: stored.source })
@@ -383,6 +399,19 @@ describe("poLinesToFix", () => {
   it("leaves harga jual to the heads", () => {
     expect(fix([{ ...known, hargaJual: 0, touched: true }], false)).toEqual([])
   })
+
+  it("asks past the gate for a vendor and harga beli", () => {
+    const bare = { ...known, vendorId: undefined, vendorProductId: undefined, hargaBeli: 0 }
+    expect(fix([bare])).toEqual([])
+    expect(poLinesToFix([bare], units, true, true)).toEqual([
+      { id: 2, position: 1, name: "Known", problems: ["vendor", "harga beli"] },
+    ])
+    const picked = { ...bare, vendorId: 7, hargaBeli: 500 }
+    expect(poLinesToFix([picked], units, true, true)).toEqual([])
+    expect(
+      poLinesToFix([{ ...picked, vendorId: undefined, vendorProductId: 3 }], units, true, true),
+    ).toEqual([])
+  })
 })
 
 describe("poSaveNotices", () => {
@@ -441,6 +470,12 @@ describe("poNeedsAddress", () => {
   it("keeps the address optional before the gate", () => {
     expect(poNeedsAddress("PENDING", [bare])).toBe(false)
     expect(poNeedsAddress("UPLOADED", [bare])).toBe(false)
+  })
+
+  it("names the statuses past the gate", () => {
+    expect(
+      (["PENDING", "UPLOADED", "ON_PROGRESS", "DELIVERED", "CANCELLED"] as const).map(poPastGate),
+    ).toEqual([false, false, true, true, false])
   })
 })
 
