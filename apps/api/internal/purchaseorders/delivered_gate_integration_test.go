@@ -78,7 +78,7 @@ func TestHandler_DeliveredGate_ReopenedGaps(t *testing.T) {
 			require.NoError(t, err)
 		}, purchaseorders.GapClientNpwp},
 		{"vendor reach cleared", func(t *testing.T, tx pgx.Tx, _ *httptest.Server, poID int64) {
-			_, err := tx.Exec(context.Background(), `UPDATE vendors SET store_url = NULL, phone = NULL, email = NULL
+			_, err := tx.Exec(context.Background(), `UPDATE vendors SET store_url = NULL, phone = NULL, email = NULL, location = NULL
 				WHERE id IN (SELECT vp.vendor_id FROM purchase_order_items poi
 				JOIN vendor_products vp ON vp.id = poi.vendor_product_id WHERE poi.po_id = $1)`, poID)
 			require.NoError(t, err)

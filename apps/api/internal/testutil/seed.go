@@ -98,7 +98,7 @@ func SeedMasterIfMissing(ctx context.Context, pool *pgxpool.Pool) error {
 
 		// No reach, the incomplete vendor.
 		`INSERT INTO vendors (id, name, location, contact_name, created_by, updated_by)
-		 VALUES (2, 'CV Marine Supply', 'Surabaya', 'Bp. Marine', 1, 1)
+		 VALUES (2, 'CV Marine Supply', NULL, 'Bp. Marine', 1, 1)
 		 ON CONFLICT (id) DO NOTHING`,
 
 		`INSERT INTO vendors (id, name, location, email, created_by, updated_by, store_url)

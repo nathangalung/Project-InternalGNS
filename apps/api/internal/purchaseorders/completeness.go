@@ -38,6 +38,7 @@ type VendorCompleteness struct {
 	StoreURL *string `db:"store_url"`
 	Phone    *string `db:"phone"`
 	Email    *string `db:"email"`
+	Location *string `db:"location"`
 }
 
 // LineCompleteness is a PO line.
@@ -162,12 +163,12 @@ func missingClientFields(c ClientCompleteness) []CompletenessGap {
 	return missing
 }
 
-// One of link, phone, email.
+// One of phone, email, link, address.
 func missingVendorFields(v VendorCompleteness) []CompletenessGap {
-	if filled(v.StoreURL) || filled(v.Phone) || filled(v.Email) {
+	if filled(v.Phone) || filled(v.Email) || filled(v.StoreURL) || filled(v.Location) {
 		return nil
 	}
-	return []CompletenessGap{{GapVendorReach, "Link Toko, Telepon atau Email"}}
+	return []CompletenessGap{{GapVendorReach, "Telepon, Email, Link Toko atau Alamat"}}
 }
 
 // recordIssue builds a party issue.

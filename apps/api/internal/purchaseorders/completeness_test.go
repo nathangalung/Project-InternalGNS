@@ -83,7 +83,7 @@ func TestMissingClientFields(t *testing.T) {
 	}
 }
 
-// One of link, phone, email.
+// One of phone, email, link, address.
 func TestMissingVendorFields(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -93,7 +93,8 @@ func TestMissingVendorFields(t *testing.T) {
 		{"link only", VendorCompleteness{ID: 1, Name: "Toko ABC", StoreURL: s("https://toko.example")}, []GapCode{}},
 		{"phone only", VendorCompleteness{ID: 4, Name: "CV Telp", Phone: s("081234567890")}, []GapCode{}},
 		{"email only", VendorCompleteness{ID: 5, Name: "CV Mail", Email: s("a@b.co")}, []GapCode{}},
-		{"all blank", VendorCompleteness{ID: 2, Name: "CV Marine", StoreURL: s("  "), Phone: s(" "), Email: s("")}, []GapCode{GapVendorReach}},
+		{"address only", VendorCompleteness{ID: 6, Name: "CV Alamat", Location: s("Jl. Pluit Raya 1")}, []GapCode{}},
+		{"all blank", VendorCompleteness{ID: 2, Name: "CV Marine", StoreURL: s("  "), Phone: s(" "), Email: s(""), Location: s(" ")}, []GapCode{GapVendorReach}},
 		{"nothing filled", VendorCompleteness{ID: 3, Name: "PT X"}, []GapCode{GapVendorReach}},
 	}
 	for _, tc := range cases {
@@ -116,7 +117,7 @@ func TestGapLabels(t *testing.T) {
 		missingClientFields(ClientCompleteness{
 			Number: s("1"), Npwp: s(validNPWP), Address: s("3"), ContactInactive: true,
 		}))
-	assert.Equal(t, []CompletenessGap{{Code: GapVendorReach, Label: "Link Toko, Telepon atau Email"}},
+	assert.Equal(t, []CompletenessGap{{Code: GapVendorReach, Label: "Telepon, Email, Link Toko atau Alamat"}},
 		missingVendorFields(VendorCompleteness{}))
 }
 
@@ -131,12 +132,12 @@ func TestRecordIssue(t *testing.T) {
 func TestCompletenessFields(t *testing.T) {
 	issues := []CompletenessIssue{
 		recordIssue(KindClient, 7, "PT X", []CompletenessGap{{Code: GapClientNpwp, Label: "NPWP"}}),
-		recordIssue(KindVendor, 3, "CV Y", []CompletenessGap{{Code: GapVendorReach, Label: "Link Toko, Telepon atau Email"}}),
+		recordIssue(KindVendor, 3, "CV Y", []CompletenessGap{{Code: GapVendorReach, Label: "Telepon, Email, Link Toko atau Alamat"}}),
 		shippingIssues(41, []LineCompleteness{{ItemType: "product"}})[0],
 	}
 	assert.Equal(t, map[string]string{
 		"klien:7":       "Data klien PT X belum lengkap: NPWP",
-		"vendor:3":      "Data vendor CV Y belum lengkap: Link Toko, Telepon atau Email",
+		"vendor:3":      "Data vendor CV Y belum lengkap: Telepon, Email, Link Toko atau Alamat",
 		"pengiriman:41": "Alamat pengiriman belum diisi",
 	}, completenessFields(issues))
 }

@@ -236,9 +236,7 @@ ORDER BY line_number;
 
 -- name: purchase_orders.completeness_vendors
 -- Line vendors, gated POs only.
-SELECT DISTINCT v.id, v.name, v.store_url,
-       v.phone,
-       v.email
+SELECT DISTINCT v.id, v.name, v.store_url, v.phone, v.email, v.location
 FROM purchase_order_items poi
 JOIN purchase_orders po ON po.id = poi.po_id AND po.vendor_reach_gated
 JOIN vendor_products vp ON vp.id = poi.vendor_product_id

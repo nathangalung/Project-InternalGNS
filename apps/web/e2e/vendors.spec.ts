@@ -1,4 +1,4 @@
-import { type ApiError, api } from "./support/sales"
+import { type ApiError, api, SEED_STORE_URL } from "./support/sales"
 import { expect, test } from "./support/seed"
 
 // Vendor master data flows.
@@ -21,10 +21,12 @@ test("Tambah Vendor creates an active vendor the list finds", async ({ page, see
   const save = modal.getByRole("button", { name: "Simpan Vendor" })
   await modal.getByLabel("Nama Vendor *").fill(name)
   await modal.getByLabel("Nama Narahubung (Opsional)").fill("Budi Santoso")
-  await modal.getByLabel("Alamat (Opsional)").fill("Jl. Rungkut Industri No. 5, Surabaya")
   // One reach way needed.
-  await expect(modal.getByText("Isi Link Toko, nomor telepon atau email.")).toBeVisible()
+  await expect(modal.getByText("Isi nomor telepon, email, Link Toko atau alamat.")).toBeVisible()
   await expect(save).toBeDisabled()
+  // The address alone is enough.
+  await modal.getByLabel("Alamat", { exact: true }).fill("Jl. Rungkut Industri No. 5, Surabaya")
+  await expect(save).toBeEnabled()
   await modal.getByLabel("Link Toko").fill("ftp://toko.example")
   await expect(modal.getByText("Link toko harus diawali http:// atau https://.")).toBeVisible()
   await expect(save).toBeDisabled()
@@ -70,10 +72,11 @@ test("a vendor's email and phone can be cleared", async ({ page, seed }) => {
 
   // Last reach way stays.
   await page.getByLabel("Link Toko").fill("")
+  await page.getByLabel("Alamat", { exact: true }).fill("")
   await page.getByRole("button", { name: "Simpan Perubahan" }).click()
-  await expect(page.getByText("Isi Link Toko, nomor telepon atau email.")).toBeVisible()
+  await expect(page.getByText("Isi nomor telepon, email, Link Toko atau alamat.")).toBeVisible()
   const v = await api<Vendor>("GET", `/vendors/${vendor.id}`)
-  expect(v.storeUrl).toBeTruthy()
+  expect([v.storeUrl, v.location]).toEqual([SEED_STORE_URL, "Surabaya"])
 })
 
 test("the vendor's product list links to each product", async ({ page, seed }) => {

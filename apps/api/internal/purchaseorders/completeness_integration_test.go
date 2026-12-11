@@ -96,7 +96,18 @@ func TestRepo_Completeness(t *testing.T) {
 		assert.Equal(t, purchaseorders.KindVendor, issues[0].Kind)
 		assert.Equal(t, incompleteVendorID, issues[0].ID)
 		assert.Equal(t, []purchaseorders.GapCode{purchaseorders.GapVendorReach}, gapCodes(issues[0]))
-		assert.Equal(t, "Data vendor CV Marine Supply belum lengkap: Link Toko, Telepon atau Email", issues[0].Message)
+		assert.Equal(t, "Data vendor CV Marine Supply belum lengkap: Telepon, Email, Link Toko atau Alamat", issues[0].Message)
+	})
+
+	t.Run("vendor address is enough", func(t *testing.T) {
+		ctx, tx := testutil.BeginTx(t)
+		poID := acceptedQuotationWithVendor(t, tx, seedCompanyID)
+		_, err := tx.Exec(ctx, `UPDATE vendors SET location = 'Jl. Pluit Raya 1' WHERE id = $1`, incompleteVendorID)
+		require.NoError(t, err)
+
+		issues, err := purchaseorders.NewRepo(tx, testutil.Store(t)).Completeness(ctx, poID)
+		require.NoError(t, err)
+		assert.Empty(t, issues)
 	})
 
 	t.Run("PO before 00136 skips vendor reach", func(t *testing.T) {
@@ -317,14 +328,14 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 
 	refused(map[string]string{
 		clientKey: "Data klien PT Tanpa Alamat belum lengkap: Alamat",
-		vendorKey: "Data vendor CV Tanpa Lokasi belum lengkap: Link Toko, Telepon atau Email",
+		vendorKey: "Data vendor CV Tanpa Lokasi belum lengkap: Telepon, Email, Link Toko atau Alamat",
 		shipKey:   "Alamat pengiriman belum diisi",
 	})
 
 	_, err = tx.Exec(ctx, `UPDATE company_client SET address = 'Jl. Pelabuhan No. 1, Jakarta Utara' WHERE id = $1`, clientID)
 	require.NoError(t, err)
 	refused(map[string]string{
-		vendorKey: "Data vendor CV Tanpa Lokasi belum lengkap: Link Toko, Telepon atau Email",
+		vendorKey: "Data vendor CV Tanpa Lokasi belum lengkap: Telepon, Email, Link Toko atau Alamat",
 		shipKey:   "Alamat pengiriman belum diisi",
 	})
 

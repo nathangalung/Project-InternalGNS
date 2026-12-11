@@ -10,10 +10,10 @@ const VENDOR_FORM_FIELDS = [
   "location",
 ] as const
 
-// Reach shows once, not thrice.
+// Reach shows once, not four times.
 export type VendorFormField = (typeof VENDOR_FORM_FIELDS)[number] | "reach"
 
-const REACH_KEYS = ["phone", "email", "storeUrl"] as const
+const REACH_KEYS = ["phone", "email", "storeUrl", "location"] as const
 
 // Route save errors to their inputs.
 export function vendorFormErrors(err: unknown, fallback: string): FormErrors<VendorFormField> {

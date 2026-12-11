@@ -104,10 +104,10 @@ describe("VendorAddModal", () => {
       "Nomor Telepon",
       "Email",
       "Link Toko",
-      "Alamat (Opsional)",
+      "Alamat",
     ])
     expect(document.body.textContent).toContain(
-      "Isi minimal satu: Nomor Telepon, Email atau Link Toko.",
+      "Isi minimal satu: Nomor Telepon, Email, Link Toko atau Alamat.",
     )
     expect(document.body.textContent).not.toContain("SKU Vendor")
   })

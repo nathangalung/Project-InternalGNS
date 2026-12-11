@@ -38,6 +38,7 @@ describe("vendorFormErrors", () => {
       phone: VENDOR_REACH_ERROR,
       email: VENDOR_REACH_ERROR,
       storeUrl: VENDOR_REACH_ERROR,
+      location: VENDOR_REACH_ERROR,
     })
     expect(vendorFormErrors(err, "gagal")).toEqual({
       fields: { reach: VENDOR_REACH_ERROR },

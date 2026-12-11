@@ -834,16 +834,20 @@ record in use adds where to deactivate it instead (`deactivateHint`: the
 Status Klien or Status Vendor switch, then Simpan).
 
 A vendor needs its name, and an active one a way to reach it: at least one
-of Link Toko, phone or email (00136 made `contact_name`, `phone` and
-`email` plain columns in place of `contact_info`). Each is optional on its
-own, and a create or an active save with all three blank is a 422 with
-`vendors.MsgVendorReach` on `storeUrl`, `phone` and `email`. The phone
-follows `validate.Phone` (`vendors_phone_check`, 9 to 15 digits), the email
-`validate.Email`. The narahubung (`contactName`) and the address (Alamat)
-are optional and never block anything. A PUT replaces, so an absent field
-is cleared. The gate's one vendor gap is a vendor with none of the three
-(`vendor_reach`, labelled Link Toko, Telepon atau Email), which blocks
-ON_PROGRESS and DELIVERED and links to the vendor page in Data Belum
+of phone, email, Link Toko or address (Alamat, `location`; 00136 made
+`contact_name`, `phone` and `email` plain columns in place of
+`contact_info`). Each is optional on its own, and a create or an active
+save with all four blank is a 422 with `vendors.MsgVendorReach` on
+`phone`, `email`, `storeUrl` and `location`. The handler trims each, and a
+blank address stores NULL. The phone follows `validate.Phone`
+(`vendors_phone_check`, 9 to 15 digits), the email `validate.Email`. The
+narahubung (`contactName`) is optional and never blocks anything. A PUT
+replaces, so an absent field is cleared. The vendor forms show the four
+under one hint; the product dialog's Tambah Vendor Baru has no address
+field, so its hint names the other three. The gate's one vendor gap is a
+vendor with none of the four (`vendor_reach`, labelled Telepon, Email,
+Link Toko atau Alamat), which blocks ON_PROGRESS and DELIVERED, and so the
+delivery note number, and links to the vendor page in Data Belum
 Lengkap. It applies only to a PO made after 00136
 (`purchase_orders.vendor_reach_gated`, FALSE on every older PO), so an
 order already running is never held by vendor data it never needed.
@@ -880,9 +884,9 @@ vendor sells that product (Link Produk), and a vendor's own `store_url`
 `productUrlError` and `storeUrlError` in `lib/store-link`, so the anchor
 never runs script. The vendor create and edit forms (`VendorAddModal`,
 `VendorDetail`, and the product dialog's Tambah Vendor Baru) write Link Toko,
-with the vendor writes' roles. Link Toko is one of the three ways to reach
+with the vendor writes' roles. Link Toko is one of the four ways to reach
 an active vendor (see the vendor rule above). An update that saves it
-inactive, the deactivate switch included, takes all three blank, so
+inactive, the deactivate switch included, takes all four blank, so
 retiring a vendor needs no new data. A vendor stored without any stays
 valid until it is next saved active or until one of its gated PO lines
 meets the gate.
