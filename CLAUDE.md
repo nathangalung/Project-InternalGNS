@@ -983,23 +983,52 @@ accepted line first. It fills the offer like history but carries
 Tidak Ditawarkan is never history, so it stays open. Then a row with a code resolves only by that exact code among
 active products; when no product holds it, `autoCreate` adds one under
 that code, else the row stays unmatched; it is never matched by name.
-Only a row without a code is matched by name (`items.match_candidates`):
-up to ten candidates from `fn_match_request`, plus active products whose
-name holds every number of the row (`CATALOG_NUMBER`, scored both ways).
-`choose` (`items/matchguard.go`) keeps the number rule: every run of two
+Only a row without a code is matched by name, first by tokens
+(`items/similar.go`, source `CATALOG_SIMILAR`), then by trigram. The token
+matcher reads every active product once per import (`items.match_catalog`)
+and normalises both sides like the R4 duplicate audit: upper case, letters
+split from digits (`6205ZZ` is `6205 ZZ`), units folded (`1/2"` is `1/2
+IN`), common Indonesian words translated (`TALI` is `ROPE`) and filler
+words dropped. Each token weighs by its rarity in the catalog, and a
+product scores 0.7 of its own weight found in the row plus 0.3 of the
+row's weight found in it, so a long request with specs still finds a
+short name. Four number rules reject a product before scoring: a part
+number of three or more digits on each side that the other lacks (6204
+never takes 6205), the same for shorter numbers (P-9 never takes P-46),
+a row whose part numbers the product holds none of, and a product with
+no number at all for a numbered row (a bare Bearing never takes 6205ZZ).
+A whole size with its fraction is one number (`2 1/2` never takes `2`),
+and a product naming another variant of a group the row names is
+rejected too: colour, material (SS, black, galvanized, brass), side,
+inner or outer, Phillips or flat, male or female, gas, size word, and ZZ
+or RS seals (the groups of the R4 audit).
+A row number the product lacks, such as a header line's Series 6200ZZ,
+only flags it. The top product needs 0.6 (or the request's higher
+`minScore`), ties go to a priced product, then the lower id, and a score
+under 0.85 or a missing number carries `review`. Measured on every filed
+request of prod (2026-12-11), it matched the offer people chose on 1722
+of 2535 rows without a code against 1624 before, and left 471 unmatched
+against 536. Most other picks it makes without `review` are a copy of the
+same product the catalog still holds twice. A row it leaves goes to `items.match_candidates`: up to ten
+candidates from `fn_match_request`, plus active products whose name holds
+every number of the row (`CATALOG_NUMBER`, scored both ways), each
+dropped when it breaks the number rules above. `choose`
+(`items/matchguard.go`) then keeps its own number rule: every run of two
 or more digits is a number, a candidate sharing none of the row's numbers
 is a different product (bearing 6330 never takes 6311), one missing some
 is kept but flagged, and a `CATALOG_NUMBER` hit on a number of four
 digits or more passes from 0.25, since that is a part number. A name
 holding every number wins, then a priced item scoring 0.8 or more, then
 the score. A pick that is not sure carries `review`, the Indonesian
-reason to check it. The RFQ import sends `clientId` and never
-`autoCreate`: a row nothing matches keeps its request text and code with
-no offer, the draft saves it (the product dialog opens the unit and qty
-on the request alone for a draft), and the line asks for a product
-before sending. Its banner counts each group (from an earlier quotation,
-catalog, to check, not yet known) and lists the lines to check with
-Periksa (`importReview`). Salin ke Offer still sends `autoCreate`. A
+reason to check it. The RFQ import sends `clientId` and `autoCreate`, so
+it does what Salin ke Offer does for every row: past offer, code, name,
+and only a row nothing matches is added to the catalog under its request
+text (and code), one product per text or code within the import. Added
+rows never match each other by similarity, so two new sizes stay two
+products. Its banner counts each group (from an earlier quotation,
+catalog, added to the catalog, to check, not yet known), says that a new
+product has no vendor or price yet, and lists the lines to check with
+Periksa (`importReview`). A
 search whose query is a code (`fn_search_items`, search-advanced) returns
 only its holder, and no search compares codes by trigram similarity; a
 partly typed code still finds codes containing it.

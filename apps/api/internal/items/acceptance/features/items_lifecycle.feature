@@ -193,3 +193,15 @@ Feature: Item lifecycle
       | 0     |
       | 1     |
       | 60    |
+
+  Scenario: An RFQ row written its own way reuses the stocked product
+    Given the catalog stocks a bearing by part number and brand
+    When the user imports an RFQ with auto-create naming that bearing its own way
+    Then the response status is 200
+    And the row takes the stocked bearing marked for review
+
+  Scenario: Another part number is added to the catalog once
+    Given the catalog stocks a bearing by part number and brand
+    When the user imports an RFQ with auto-create asking twice for another part number
+    Then the response status is 200
+    And both rows take one new product, not the stocked bearing

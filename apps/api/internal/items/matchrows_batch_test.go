@@ -123,7 +123,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 	counted := items.NewRepo(countingTx{Tx: tx, n: &n}, testutil.Store(t))
 	out, err := counted.MatchRows(ctx, items.MatchRowsRequest{Rows: rows}, 0.5, seedUserID)
 	require.NoError(t, err)
-	assert.Equal(t, 5, n, "one split, one history, one IMPA, one name and one price statement per chunk")
+	assert.Equal(t, 6, n, "one split, history, IMPA, catalog, name and price statement")
 	require.Len(t, out, len(rows))
 
 	cost := "200.00"
@@ -209,7 +209,8 @@ func TestRepo_MatchRows_StatementsPerChunk(t *testing.T) {
 	}{
 		// Coded misses skip the name statement.
 		{"one chunk of misses", misses(3), 3},
-		{"no codes", []items.MatchRowInput{{Name: fmt.Sprintf("ZZQV%dSOLO", nonce)}}, 3},
+		// One catalog read per import.
+		{"no codes", []items.MatchRowInput{{Name: fmt.Sprintf("ZZQV%dSOLO", nonce)}}, 4},
 		// Nameless rows skip the history statement.
 		{"nameless codes", []items.MatchRowInput{{IMPACode: uniqueIMPA(t)}}, 2},
 		{"five chunks of misses", misses(items.MaxMatchRows), 15},
@@ -229,7 +230,7 @@ func TestRepo_MatchRows_StatementsPerChunk(t *testing.T) {
 
 // A broken stream errors, never misses.
 func TestRepo_MatchRows_BrokenStreamIsAnError(t *testing.T) {
-	// Split, history, IMPA, name, create, price.
+	// Split, history, IMPA, catalog, name, create, price.
 	cases := []struct {
 		name string
 		skip int
@@ -238,9 +239,10 @@ func TestRepo_MatchRows_BrokenStreamIsAnError(t *testing.T) {
 		{"split stream", 0, "split rows 0-1"},
 		{"history stream", 1, "match rows 0-1 by history"},
 		{"IMPA stream", 2, "match rows 0-1 by IMPA"},
-		{"name stream", 3, "match rows 0-1 by name"},
-		{"create stream", 4, "create row 1"},
-		{"price stream", 5, "price rows 0-1"},
+		{"catalog stream", 3, "match rows 0-1 by name"},
+		{"name stream", 4, "match rows 0-1 by name"},
+		{"create stream", 5, "create row 1"},
+		{"price stream", 6, "price rows 0-1"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

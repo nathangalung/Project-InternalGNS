@@ -135,10 +135,12 @@ describe("importSummary", () => {
   }
 
   it("puts every row in one group and says what still needs work", () => {
-    const rows = [history(0, 11), matched(1, 12), check(2, 13), row(3)]
+    const added: MatchRowResult = { ...matched(4, 14), source: "CREATED" }
+    const rows = [history(0, 11), matched(1, 12), check(2, 13), row(3), added]
     expect(importSummary(importedLines(rows, [filled], 0), rows, 0)).toBe(
-      "4 produk diimpor: 1 dari quotation sebelumnya, 1 cocok dengan katalog, 1 perlu dicek, 1 belum dikenali. " +
-        "1 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
+      "5 produk diimpor: 1 dari quotation sebelumnya, 1 cocok dengan katalog, 1 ditambahkan ke katalog, " +
+        "1 perlu dicek, 1 belum dikenali. 1 terisi otomatis. 4 perlu dilengkapi sebelum dikirim. " +
+        "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah. " +
         "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
     )
   })
@@ -146,7 +148,8 @@ describe("importSummary", () => {
   it("says when every line is filled", () => {
     const rows = [matched(0, 11)]
     expect(importSummary(importedLines(rows, [filled], 0), rows, 0)).toBe(
-      "1 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, 0 belum dikenali. Semua terisi otomatis.",
+      "1 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 ditambahkan ke katalog, " +
+        "0 perlu dicek, 0 belum dikenali. Semua terisi otomatis.",
     )
   })
 

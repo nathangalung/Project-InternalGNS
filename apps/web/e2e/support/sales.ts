@@ -69,9 +69,9 @@ export async function uniqueImpa(): Promise<string> {
 }
 
 // Import creates no catalog product.
-export async function expectNotInCatalog(name: string): Promise<void> {
+export async function expectInCatalog(name: string): Promise<void> {
   const rows = await api<{ name: string }[]>("GET", `/items?q=${encodeURIComponent(name)}`)
-  if (rows.some((r) => r.name === name)) throw new Error(`item ${name} was created`)
+  if (!rows.some((r) => r.name === name)) throw new Error(`item ${name} was not created`)
 }
 
 export async function api<T>(

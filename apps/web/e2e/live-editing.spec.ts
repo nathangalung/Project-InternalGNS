@@ -1,7 +1,7 @@
 import type { Browser, Page } from "@playwright/test"
 import { savedTokens } from "./fixtures"
 import { e2eUsers } from "./support/env"
-import { api, expectNotInCatalog } from "./support/sales"
+import { api, expectInCatalog } from "./support/sales"
 import { expect, test } from "./support/seed"
 import { signedInContext } from "./support/session"
 import { xlsx } from "./support/xlsx"
@@ -226,7 +226,7 @@ test.describe("live quotation editing", () => {
       buffer: file,
     })
     await expect(page.getByText("Satuan belum diisi.")).toBeVisible()
-    await expectNotInCatalog(fresh)
+    await expectInCatalog(fresh)
 
     await page.getByRole("button", { name: "Ubah produk 2" }).click()
     const product = page.getByRole("dialog", { name: "Ubah Produk Quotation" })

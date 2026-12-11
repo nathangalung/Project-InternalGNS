@@ -3,7 +3,7 @@ import { wibDay } from "./support/finance"
 import {
   api,
   deactivate,
-  expectNotInCatalog,
+  expectInCatalog,
   idFrom,
   insertUnreachableContact,
   rupiah,
@@ -481,12 +481,12 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, 1 belum dikenali. " +
-          "0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
-          "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
+        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 1 ditambahkan ke katalog, 0 perlu dicek, " +
+          "0 belum dikenali. 0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
+          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
       ),
     ).toBeVisible()
-    await expectNotInCatalog(fresh)
+    await expectInCatalog(fresh)
 
     const main = page.locator("main")
     // Offer shows code apart from name.
@@ -521,21 +521,22 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "3 produk diimpor: 0 dari quotation sebelumnya, 2 cocok dengan katalog, 0 perlu dicek, 1 belum dikenali. " +
-          "0 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
-          "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
+        "3 produk diimpor: 0 dari quotation sebelumnya, 2 cocok dengan katalog, 1 ditambahkan ke katalog, " +
+          "0 perlu dicek, 0 belum dikenali. 0 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
+          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
       ),
     ).toBeVisible()
-    const created = await api<{ id: number }[]>("GET", `/items?q=${newCode}`)
-    expect(created).toEqual([])
+    // An unknown code becomes a product.
+    const created = await api<{ impaCode?: string }[]>("GET", `/items?q=${newCode}`)
+    expect(created.map((c) => c.impaCode)).toEqual([newCode])
 
     const main = page.locator("main")
     await expect(main.getByText(`IMPA ${item.impaCode}`, { exact: true })).toHaveCount(3)
-    // Unknown code stays on request, no offer.
-    await expect(main.getByText(`IMPA ${newCode}`, { exact: true })).toHaveCount(1)
+    // Request and new offer share it.
+    await expect(main.getByText(`IMPA ${newCode}`, { exact: true })).toHaveCount(2)
     await expect(main.getByText("nama lain dari klien", { exact: true })).toBeVisible()
-    // Second offer and third request lack codes.
-    await expect(main.getByText("IMPA -", { exact: true })).toHaveCount(2)
+    // Third request lacks a code.
+    await expect(main.getByText("IMPA -", { exact: true })).toHaveCount(1)
   })
 
   // API skips merged banner rows.
@@ -567,12 +568,12 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, 1 belum dikenali. " +
-          "0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
-          "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
+        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 1 ditambahkan ke katalog, 0 perlu dicek, " +
+          "0 belum dikenali. 0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
+          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
       ),
     ).toBeVisible()
-    await expectNotInCatalog(fresh)
+    await expectInCatalog(fresh)
     const main = page.locator("main")
     // Offer shows code apart from name.
     await expect(main.getByText(`IMPA ${item.impaCode}`, { exact: true }).first()).toBeVisible()
@@ -630,18 +631,19 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor: 1 dari quotation sebelumnya, 0 cocok dengan katalog, 0 perlu dicek, 1 belum dikenali. " +
-          "1 terisi otomatis. 1 perlu dilengkapi sebelum dikirim. 1 produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah. " +
-          "Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.",
+        "2 produk diimpor: 1 dari quotation sebelumnya, 0 cocok dengan katalog, 1 ditambahkan ke katalog, " +
+          "0 perlu dicek, 0 belum dikenali. 1 terisi otomatis. 1 perlu dilengkapi sebelum dikirim. " +
+          "1 produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah. " +
+          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
       ),
     ).toBeVisible()
-    await expectNotInCatalog(fresh)
+    await expectInCatalog(fresh)
 
     const main = page.locator("main")
     await expect(main).toContainText(vendor.name)
     await expect(main).toContainText("Rp100.000")
     await expect(main).toContainText("Rp150.000")
-    await expect(main).toContainText("Belum lengkap: produk, vendor, harga beli, harga jual")
+    await expect(main).toContainText("Belum lengkap: vendor, harga beli, harga jual")
     await expect(
       page.getByRole("alert").filter({ hasText: 'Satuan "GLN" tidak dikenal.' }),
     ).toBeVisible()

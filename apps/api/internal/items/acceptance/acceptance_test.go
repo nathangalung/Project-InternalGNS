@@ -37,6 +37,7 @@ type scenarioState struct {
 	impa    string
 	newImpa string
 	hist    historyFixture
+	sim     similarFixture
 }
 
 func (s *scenarioState) sendRequest(method, path string, body any) error {

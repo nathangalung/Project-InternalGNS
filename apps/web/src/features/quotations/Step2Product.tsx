@@ -162,8 +162,8 @@ export default function Step2Product({
     setImporting(true)
     try {
       const rows = await parseRfq(file)
-      // Import never creates products.
-      const resp = await matchRows(rows, { clientId })
+      // Like Salin ke Offer: reuse, else add.
+      const resp = await matchRows(rows, { clientId, autoCreate: true })
       // Failed pricing still imports, just unfilled.
       const itemIds = [...new Set(resp.rows.flatMap((r) => (r.matched ? [r.matched.itemId] : [])))]
       const recs = itemIds.length ? await recommend(itemIds, clientId).catch(() => []) : []

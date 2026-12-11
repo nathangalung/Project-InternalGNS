@@ -58,7 +58,7 @@ func TestRepo_MatchRows_MapsEveryRowAcrossChunks(t *testing.T) {
 		assert.Equal(t, want[i], got.Matched.ItemID, "row %d item", i)
 	}
 	assert.Equal(t, "IMPA_EXACT", out[0].Source)
-	assert.Equal(t, "CATALOG_MATCH", out[1].Source)
+	assert.Equal(t, "CATALOG_SIMILAR", out[1].Source)
 }
 
 // Auto-create dedups across chunks.

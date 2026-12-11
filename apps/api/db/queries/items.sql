@@ -219,6 +219,16 @@ CROSS JOIN LATERAL (
      LIMIT 10)
 ) c;
 
+-- name: items.match_catalog
+-- Active products for the token matcher.
+SELECT i.id, i.name::text, EXISTS (
+           SELECT 1 FROM vendor_products vp
+           JOIN vendors v ON v.id = vp.vendor_id AND v.is_active = TRUE
+           WHERE vp.item_id = i.id AND vp.is_active = TRUE
+       ) AS has_vendor
+FROM items i
+WHERE i.is_active = TRUE;
+
 -- name: items.split_rows
 -- Splits each row as fn_impa_split stores it.
 SELECT r.ord AS idx, COALESCE(s.name, '') AS name, COALESCE(s.code, '') AS code
