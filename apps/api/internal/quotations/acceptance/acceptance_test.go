@@ -46,7 +46,9 @@ type scenarioState struct {
 	snap snapshotState
 	// The other holding member and its narahubung.
 	sister, sisterContact int64
-	clean                 *testutil.Cleaner
+	// RFQ workflow fixtures.
+	flow  rfqFlow
+	clean *testutil.Cleaner
 }
 
 func (s *scenarioState) reset() error {
@@ -378,6 +380,7 @@ func initScenario(t *testing.T, clean *testutil.Cleaner) func(*godog.ScenarioCon
 		registerStatusSteps(sc, state)
 		registerEdgeSteps(sc, state)
 		registerRFQSteps(sc, state)
+		registerRFQWorkflowSteps(sc, state)
 		registerOfferSnapshotSteps(sc, state)
 		registerChangeClientSteps(sc, state)
 

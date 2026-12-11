@@ -235,8 +235,10 @@ export class SalesSeed {
   }
 
   // Catalog item, optionally vendor-linked.
-  async item(opts: { vendor?: SeedVendor; cost?: number; label?: string } = {}): Promise<SeedItem> {
-    const name = this.name(opts.label ?? "Produk")
+  async item(
+    opts: { vendor?: SeedVendor; cost?: number; label?: string; name?: string } = {},
+  ): Promise<SeedItem> {
+    const name = opts.name ?? this.name(opts.label ?? "Produk")
     const impaCode = await uniqueImpa()
     const created = await api<{ id: number }>("POST", "/items", {
       name,
