@@ -37,8 +37,8 @@ Feature: RFQ upload
     Given the client's last deal sold a stocked bearing
     When the user uploads the client's RFQ asking for that bearing its own way, another part number twice and a product nothing resembles
     And the user matches the rows for that client, adding what nothing matches
-    Then the bearing takes the stocked product, marked for review
-    And the other part number becomes one new product and the unknown request another
+    Then the bearing takes the stocked product, flagged for the clearance it lacks and not for the group header
+    And the other part number becomes one new product on one line without the group header, and the unknown request another
     When the user drafts the quotation from the matched rows as the wizard does
     Then the response status is 201
     And the bearing line starts from the client's last deal and the new products start unpriced

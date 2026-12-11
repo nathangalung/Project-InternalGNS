@@ -1002,14 +1002,40 @@ and a product naming another variant of a group the row names is
 rejected too: colour, material (SS, black, galvanized, brass), side,
 inner or outer, Phillips or flat, male or female, gas, size word, and ZZ
 or RS seals (the groups of the R4 audit).
-A row number the product lacks, such as a header line's Series 6200ZZ,
-only flags it. The top product needs 0.6 (or the request's higher
-`minScore`), ties go to a priced product, then the lower id, and a score
-under 0.85 or a missing number carries `review`. Measured on every filed
-request of prod (2026-12-11), it matched the offer people chose on 1722
-of 2535 rows without a code against 1624 before, and left 471 unmatched
-against 536. Most other picks it makes without `review` are a copy of the
-same product the catalog still holds twice. A row it leaves goes to `items.match_candidates`: up to ten
+TANPA, WITHOUT or W/O excludes the next word, so 6205ZZ C3 never takes
+6205 ZZ TANPA C3. A bearing clearance (C2 to C5, CN) is one word of its
+own variant group, read glued too (`6311C3`), and keeps its digit, so an
+MCB's C3A still differs from C4A. Each number binds to the unit after it,
+across an X or a range (`10 X 5 M`, `220-240V`), and a product with the
+same unit but no number in common is rejected, so 2 TON X 1 METER never
+takes 1 ton x 2 meter and a 60W lamp never takes 100W. A number in brackets
+of only sizes and measures, such as (ID 40mm, OD 90mm), costs the product
+nothing. A brand (`items/brand.go`, a reviewed list of makers in the
+catalog, leaving out words such as 3M, Standard or Crocodile) never
+rejects, since people offer an equivalent of another maker: when the row
+names a brand, another brand and an origin word (Japan, Original) cost
+the product nothing, a product carrying the asked brand ranks first, and
+a brand alone matches only a product whose every word the row holds. A row
+number the product lacks only flags it. The top product needs 0.6 (or the
+request's higher `minScore`), ties go to a priced product, then the lower
+id. `review` (`reviewFor`, the same for the trigram pick below) names every
+gap at once, the numbers, a clearance and an asked brand the offer lacks
+("Angka 6200, kode C3 dan merek SKF di request tidak ada di nama offer."),
+else a score under 0.85 says the name is only similar. Measured on every
+filed request of prod (2026-12-11), it matched the offer people chose on
+1727 of 2535 rows without a code against 1624 before, made 336 other
+picks against 342 without the brand and unit rules, and left 472
+unmatched against 536. Most other picks it makes without `review` are a
+copy of the same product the catalog still holds twice.
+Before the name is matched or a product is added, `requestName` drops the
+lines the others already say: a first line that heads two or more
+requests of the match whose words all recur below (Series 6200ZZ over a
+group of bearings), and any line whose words and numbers recur elsewhere,
+where a SERIES line's 6200 counts as the series of a 6205 below. Words
+compare exactly, so a dropped line never changes the token match. A
+product added from a row takes that text on one line, and the request
+keeps its own lines. Every item name is stored on one line (`oneLine` in
+the create, update and rename handlers). A row it leaves goes to `items.match_candidates`: up to ten
 candidates from `fn_match_request`, plus active products whose name holds
 every number of the row (`CATALOG_NUMBER`, scored both ways), each
 dropped when it breaks the number rules above. `choose`
@@ -1026,7 +1052,8 @@ and only a row nothing matches is added to the catalog under its request
 text (and code), one product per text or code within the import. Added
 rows never match each other by similarity, so two new sizes stay two
 products. Its banner counts each group (from an earlier quotation,
-catalog, added to the catalog, to check, not yet known), says that a new
+catalog, added to the catalog with how many products those rows made, to
+check, not yet known), says that a new
 product has no vendor or price yet, and lists the lines to check with
 Periksa (`importReview`). A
 search whose query is a code (`fn_search_items`, search-advanced) returns
@@ -1053,7 +1080,14 @@ has a typed Kode IMPA Request beside Nama Produk Request, and a read-only
 Kode IMPA Offer (the picked product's) beside the Nama Produk Offer search,
 which still takes a code or a name. Lists, the request and offer cells
 (`RequestOffer`) and the pickers show the code apart from the name, a
-missing one as "-" (`impaLabel`, display only). The quotation PDF prints
+missing one as "-" (`impaLabel`, display only). A request keeps the
+client's line breaks, which a single-line input would drop and glue the
+words, so the dialog and the Permintaan editor show it on one line and
+send the stored text back unless it was edited (`lib/one-line`,
+`keepLines`), Salin ke Offer included, and a paste into any single-line
+input turns its line breaks into spaces (`pasteOneLine`, a capture
+listener in `main.tsx`). The dialog asks Konfirmasi Perubahan Harga only
+for a price that was above 0, so pricing an imported line asks nothing. The quotation PDF prints
 the request in two columns, IMPA (1 cm, six digits) and Request Item,
 as wide as Offer Description (a request without a code prints a grey
 "-"). Every other PDF product cell (the

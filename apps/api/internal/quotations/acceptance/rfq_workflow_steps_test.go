@@ -45,7 +45,7 @@ func randomWord() string {
 
 // bearingLine writes ship wording.
 func (f rfqFlow) bearingLine(part int) string {
-	return fmt.Sprintf("Series 6200ZZ\nBALL BEARING SINGLE ROW, DEEP GROOVE NO.%dZZ\nBEARING %s %dZZ", part, f.brand, part)
+	return fmt.Sprintf("Series 6200ZZ\nBALL BEARING SINGLE ROW, DEEP GROOVE NO.%dZZ C3\nBEARING %s %dZZ C3", part, f.brand, part)
 }
 
 // createdFor returns the id.
@@ -166,8 +166,8 @@ func (s *scenarioState) bearingTakesStocked() error {
 	if r.Source != "CATALOG_SIMILAR" || r.Matched == nil || r.Matched.ItemID != s.flow.stocked {
 		return fmt.Errorf("bearing row = %s %+v, want the stocked bearing %d", r.Source, r.Matched, s.flow.stocked)
 	}
-	if !strings.Contains(r.Review, "6200") {
-		return fmt.Errorf("review %q does not name the header number", r.Review)
+	if want := "Kode C3 di request tidak ada di nama offer. Periksa lagi sebelum dikirim."; r.Review != want {
+		return fmt.Errorf("review %q, want %q", r.Review, want)
 	}
 	return nil
 }
@@ -185,6 +185,10 @@ func (s *scenarioState) newRequestsCreated() error {
 	}
 	if part == s.flow.stocked || unknown == s.flow.stocked || unknown == part {
 		return fmt.Errorf("new products %d and %d reuse another row's product", part, unknown)
+	}
+	want := fmt.Sprintf("BALL BEARING SINGLE ROW, DEEP GROOVE NO.%dZZ C3 BEARING %s %dZZ C3", s.flow.part+1, s.flow.brand, s.flow.part+1)
+	if name := m[1].Matched.ItemName; name != want {
+		return fmt.Errorf("new product named %q, want %q", name, want)
 	}
 	return nil
 }
@@ -379,8 +383,8 @@ func registerRFQWorkflowSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the client's last deal sold a stocked bearing$`, s.lastDealSoldBearing)
 	sc.Step(`^the user uploads the client's RFQ asking for that bearing its own way, another part number twice and a product nothing resembles$`, s.uploadClientRFQ)
 	sc.Step(`^the user matches the rows for that client, adding what nothing matches$`, s.matchClientRows)
-	sc.Step(`^the bearing takes the stocked product, marked for review$`, s.bearingTakesStocked)
-	sc.Step(`^the other part number becomes one new product and the unknown request another$`, s.newRequestsCreated)
+	sc.Step(`^the bearing takes the stocked product, flagged for the clearance it lacks and not for the group header$`, s.bearingTakesStocked)
+	sc.Step(`^the other part number becomes one new product on one line without the group header, and the unknown request another$`, s.newRequestsCreated)
 	sc.Step(`^the user drafts the quotation from the matched rows as the wizard does$`, s.draftFromMatches)
 	sc.Step(`^the bearing line starts from the client's last deal and the new products start unpriced$`, s.bearingStartsFromLastDeal)
 	sc.Step(`^sending is refused for (\d+) incomplete lines$`, s.sendRefusedFor)

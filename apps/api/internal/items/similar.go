@@ -2,7 +2,6 @@ package items
 
 import (
 	"cmp"
-	"fmt"
 	"math"
 	"regexp"
 	"slices"
@@ -14,7 +13,7 @@ import (
 var simplePunct = strings.NewReplacer(
 	"½", " 1/2", "¼", " 1/4", "¾", " 3/4", "⅛", " 1/8", "⅜", " 3/8", "⅝", " 5/8", "⅞", " 7/8",
 	"”", `"`, "“", `"`, "’", "'", "‘", "'", "´", "'", "`", "'", "×", " X ", "⁄", "/",
-	"(+)", " PHILLIPS ", "(-)", " FLAT ",
+	"(+)", " PHILLIPS ", "(-)", " FLAT ", "W/O ", " WITHOUT ",
 )
 
 var (
@@ -23,6 +22,7 @@ var (
 	reTimes        = regexp.MustCompile(`(\d)\s*[X*]\s*(\d)`)
 	reTrailingZero = regexp.MustCompile(`(\d)\.0+\b`)
 	reWholeFrac    = regexp.MustCompile(`(\d)\s+(\d+/\d+)`)
+	reGluedClear   = regexp.MustCompile(`(\d|ZZ|RS|DDU|NR)(C[2-5])\b`)
 	reNonToken     = regexp.MustCompile(`[^A-Z0-9./_ ]+`)
 	reLoneDot      = regexp.MustCompile(`(^|[^0-9])[./]|[./]([^0-9]|$)`)
 )
@@ -96,25 +96,48 @@ func matchTokens(s string) []string {
 	for _, u := range unitWords {
 		s = u.re.ReplaceAllString(s, u.rep)
 	}
+	s = reGluedClear.ReplaceAllString(s, "$1 $2")
 	s = reTrailingZero.ReplaceAllString(s, "$1")
 	// 2 1/2 is one size.
 	s = reWholeFrac.ReplaceAllString(s, "${1}_$2")
 	s = reNonToken.ReplaceAllString(s, " ")
 	s = reLoneDot.ReplaceAllString(s, "$1 $2")
 	var out []string
+	neg := false
 	for f := range strings.FieldsSeq(s) {
-		for _, t := range splitAlnum(f) {
+		parts := splitAlnum(f)
+		// C3 also keeps its digit.
+		if clearance[f] && f != "CN" {
+			parts = []string{f, f[1:]}
+		}
+		// TANPA excludes the next word.
+		negField := neg
+		neg = false
+		for _, t := range parts {
 			if v, ok := synonyms[t]; ok {
 				t = v
 			}
+			if t == "TANPA" || t == "WITHOUT" {
+				neg = true
+				continue
+			}
 			if t == "" || stopWords[t] {
 				continue
+			}
+			if negField {
+				t = "!" + t
 			}
 			out = append(out, t)
 		}
 	}
 	return out
 }
+
+// clearance classes stay one token.
+var clearance = map[string]bool{"C2": true, "C3": true, "C4": true, "C5": true, "CN": true}
+
+// negated marks an excluded word.
+func negated(t string) bool { return strings.HasPrefix(t, "!") }
 
 // splitAlnum splits letter and digit runs.
 func splitAlnum(f string) []string {
@@ -140,6 +163,8 @@ type catalogItem struct {
 	name      string
 	hasVendor bool
 	tokens    []string
+	// soft only adds when asked.
+	soft map[string]bool
 }
 
 // similarIndex scores requests against the catalog.
@@ -153,7 +178,15 @@ type similarIndex struct {
 func newSimilarIndex(items []catalogItem) *similarIndex {
 	ix := &similarIndex{items: items, byTok: map[string][]int{}, weight: map[string]float64{}}
 	for i := range ix.items {
-		ix.items[i].tokens = uniq(matchTokens(ix.items[i].name))
+		it := &ix.items[i]
+		it.tokens = tokenSet(it.name)
+		core := matchTokens(reParens.ReplaceAllStringFunc(simplePunct.Replace(it.name), keepVariant))
+		it.soft = map[string]bool{}
+		for _, t := range it.tokens {
+			if !slices.Contains(core, t) {
+				it.soft[t] = true
+			}
+		}
 		for _, t := range ix.items[i].tokens {
 			ix.byTok[t] = append(ix.byTok[t], i)
 		}
@@ -230,46 +263,78 @@ const (
 
 // pick finds the best product without a number conflict.
 func (ix *similarIndex) pick(request string, minScore float64) pick {
-	req := uniq(matchTokens(request))
+	req := tokenSet(request)
+	branded := hasBrand(req)
+	// Free words cost nothing.
+	free := func(t string) bool { return branded && neutral[t] }
 	var reqW float64
 	for _, t := range req {
-		reqW += ix.w(t)
+		if !bound(t) {
+			reqW += ix.w(t)
+		}
 	}
 	seen := map[int]bool{}
 	for _, t := range req {
 		// Common words alone never qualify.
-		if list := ix.byTok[t]; len(list) <= max(len(ix.items)/commonShare, 3) {
+		if list := ix.byTok[t]; !bound(t) && len(list) <= max(len(ix.items)/commonShare, 3) {
 			for _, i := range list {
 				seen[i] = true
 			}
 		}
 	}
-	var top *catalogItem
-	var topScore float64
+	floor := max(similarScore, minScore)
+	var top, topSame *catalogItem
+	var topScore, topSameScore float64
 	for i := range seen {
 		it := &ix.items[i]
 		if breaksNumbers(req, it.tokens) {
 			continue
 		}
 		var both, itemW float64
+		var hit, brandHit, missed bool
 		for _, t := range it.tokens {
-			itemW += ix.w(t)
-			if slices.Contains(req, t) {
+			switch {
+			case bound(t):
+				continue
+			case slices.Contains(req, t):
 				both += ix.w(t)
+				itemW += ix.w(t)
+				hit = hit || !it.soft[t] && !brands[t]
+				brandHit = brandHit || brands[t]
+				continue
+			case !it.soft[t] && !free(t):
+				itemW += ix.w(t)
+			}
+			missed = true
+		}
+		// No size-only or brand-only match.
+		if !hit && (!brandHit || missed) {
+			continue
+		}
+		rw := reqW
+		for _, t := range req {
+			if !bound(t) && free(t) && !slices.Contains(it.tokens, t) {
+				rw -= ix.w(t)
 			}
 		}
-		score := 0.7*both/itemW + 0.3*both/reqW
+		score := 0.7*both/itemW + 0.3*both/max(rw, both)
+		if score >= floor && sharesBrand(req, it.tokens) && (topSame == nil || better(score, it, topSameScore, topSame)) {
+			topSame, topSameScore = it, score
+		}
 		if top == nil || better(score, it, topScore, top) {
 			top, topScore = it, score
 		}
 	}
-	if top == nil || topScore < max(similarScore, minScore) {
+	// The asked brand ranks first.
+	if topSame != nil {
+		top, topScore = topSame, topSameScore
+	}
+	if top == nil || topScore < floor {
 		return pick{}
 	}
 	p := pick{itemID: top.id, confidence: float32(min(topScore, 1)), source: "CATALOG_SIMILAR"}
-	if missing := missingNumbers(req, top.tokens); len(missing) > 0 {
-		p.review = fmt.Sprintf(msgReviewNumbers, strings.Join(missing, ", "))
-	} else if topScore < similarSure {
+	p.review = reviewFor(req, top.tokens)
+	if p.review == "" && topScore < similarSure {
 		p.review = msgReviewSimilar
 	}
 	return p
@@ -306,6 +371,7 @@ var variantGroups = [][]string{
 	{"LPG", "OXYGEN", "ACETYLENE"},
 	{"SMALL", "MEDIUM", "LARGE", "XL", "XXL", "XXXL"},
 	{"ZZ", "RS"},
+	{"C2", "C3", "C4", "C5", "CN"},
 }
 
 // variantConflict: each names another variant.
@@ -323,10 +389,78 @@ func variantConflict(req, item []string) bool {
 
 // breaksNumbers applies every number and variant rule.
 func breaksNumbers(req, item []string) bool {
-	return numConflict(req, item) || missesKeyNumber(req, item) || bareName(req, item) || variantConflict(req, item)
+	return numConflict(req, item) || missesKeyNumber(req, item) || bareName(req, item) ||
+		variantConflict(req, item) || negConflict(req, item) || negConflict(item, req) || unitConflict(req, item)
+}
+
+// Units a number binds.
+var boundUnits = setOf("T", "KG", "G", "M", "MM", "CM", "IN", "L", "ML", "V", "W", "A")
+
+// tokenSet adds number unit pairs.
+func tokenSet(s string) []string {
+	ts := matchTokens(s)
+	out := slices.Clone(ts)
+	for j, u := range ts {
+		if !boundUnits[u] {
+			continue
+		}
+		// Covers 10 X 5 M.
+		for k := j - 1; k >= 0 && (isNumber(ts[k]) || ts[k] == "X"); k-- {
+			if isNumber(ts[k]) {
+				out = append(out, "#"+ts[k]+"@"+u)
+			}
+		}
+	}
+	return uniq(out)
+}
+
+// bound marks a number unit.
+func bound(t string) bool { return strings.HasPrefix(t, "#") }
+
+// unitConflict: same unit, other numbers.
+func unitConflict(req, item []string) bool {
+	for u := range boundUnits {
+		of := func(ts []string) []string {
+			var out []string
+			for _, t := range ts {
+				if bound(t) && strings.HasSuffix(t, "@"+u) {
+					out = append(out, t)
+				}
+			}
+			return out
+		}
+		a, b := of(req), of(item)
+		if len(a) > 0 && len(b) > 0 && !slices.ContainsFunc(a, func(t string) bool { return slices.Contains(b, t) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// negConflict: excluded word is named.
+func negConflict(a, b []string) bool {
+	return slices.ContainsFunc(a, func(t string) bool { return negated(t) && slices.Contains(b, t[1:]) })
 }
 
 // conflicts says a name breaks the number rules.
 func conflicts(request, name string) bool {
-	return breaksNumbers(uniq(matchTokens(request)), uniq(matchTokens(name)))
+	return breaksNumbers(tokenSet(request), tokenSet(name))
+}
+
+// measureWords only describe a size.
+var measureWords = map[string]bool{"MM": true, "CM": true, "M": true, "IN": true, "KG": true, "G": true,
+	"L": true, "ML": true, "ID": true, "OD": true, "T": true, "W": true, "H": true, "D": true, "X": true,
+	"DIA": true, "LTR": true, "MTR": true, "METER": true, "TON": true, "GR": true, "HZ": true, "V": true, "A": true}
+
+// reParens finds one bracket group.
+var reParens = regexp.MustCompile(`\([^()]*\)`)
+
+// keepVariant drops only size brackets.
+func keepVariant(paren string) string {
+	for _, t := range matchTokens(paren) {
+		if !isNumber(t) && !measureWords[t] {
+			return paren
+		}
+	}
+	return " "
 }

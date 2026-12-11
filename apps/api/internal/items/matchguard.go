@@ -2,7 +2,6 @@ package items
 
 import (
 	"cmp"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -23,7 +22,7 @@ const (
 // Review reasons shown per row.
 const (
 	msgReviewSimilar     = "Nama offer hanya mirip dengan request. Periksa lagi sebelum dikirim."
-	msgReviewNumbers     = "Angka %s di request tidak ada di nama offer. Periksa lagi sebelum dikirim."
+	msgReviewMissing     = "%s di request tidak ada di nama offer. Periksa lagi sebelum dikirim."
 	msgReviewNearHistory = "Teks request sedikit berbeda dari quotation sebelumnya. Periksa lagi sebelum dikirim."
 )
 
@@ -96,6 +95,8 @@ type pick struct {
 	confidence float32
 	source     string
 	review     string
+	// name is the trigram candidate's.
+	name string
 }
 
 // choose picks the best candidate by numbers.
@@ -137,10 +138,10 @@ func choose(request string, cands []candidate, minScore float32) pick {
 			cmp.Compare(a.ItemID, b.ItemID),
 		)
 	})
-	p := pick{itemID: top.ItemID, confidence: top.Confidence, source: top.Source}
+	p := pick{itemID: top.ItemID, confidence: top.Confidence, source: top.Source, name: top.ItemName}
 	switch {
 	case top.g == guardPartial:
-		p.review = fmt.Sprintf(msgReviewNumbers, strings.Join(top.missing, ", "))
+		p.review = missingReview([]string{"angka " + strings.Join(top.missing, ", ")})
 	case top.Source != "LEARNED_EXACT" && top.Confidence < sureScore:
 		p.review = msgReviewSimilar
 	}

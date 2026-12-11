@@ -7,6 +7,7 @@ import {
 } from "@/features/quotations/hooks"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { impaCodeError, impaLabel, normalizeImpa } from "@/lib/impa"
+import { keepLines, oneLine } from "@/lib/one-line"
 import { ui } from "@/lib/ui"
 import type {
   QuotationItemRequestRow,
@@ -24,6 +25,8 @@ interface DraftRow {
   rowVersion: number
   lineNo: number
   requestText: string
+  // Stored text with its lines
+  storedText?: string
   requestImpa: string
   requestedQty: string
   requestedUom: string
@@ -51,7 +54,8 @@ function rowToDraft(r: QuotationItemRequestRow): DraftRow {
     id: r.id,
     rowVersion: r.rowVersion,
     lineNo: r.lineNo,
-    requestText: r.requestText,
+    requestText: oneLine(r.requestText),
+    storedText: r.requestText,
     requestImpa: r.requestImpa ?? "",
     requestedQty: r.requestedQty ?? "",
     requestedUom: r.requestedUom ?? "",
@@ -118,7 +122,7 @@ export default function QuotationReviewCard({ quotationId }: QuotationReviewCard
     }
     const base = {
       lineNo: draft.lineNo,
-      requestText: draft.requestText.trim(),
+      requestText: keepLines(draft.requestText.trim(), draft.storedText),
       requestImpa: normalizeImpa(draft.requestImpa) || undefined,
       requestedQty: draft.requestedQty.trim() || undefined,
       requestedUom: draft.requestedUom.trim() || undefined,

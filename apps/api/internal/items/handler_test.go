@@ -88,6 +88,18 @@ func TestHandler_Create_HappyPath(t *testing.T) {
 	testutil.NewCleaner(t).Item(it.ID)
 }
 
+// Pasted names stay one line.
+func TestHandler_Create_FoldsLines(t *testing.T) {
+	srv := newSrv(t)
+	res := doJSON(t, srv, http.MethodPost, "/items/", items.CreateItemRequest{Name: " API ITEM\r\nFOLD  TEST\n"})
+	defer res.Body.Close()
+	require.Equal(t, http.StatusCreated, res.StatusCode)
+	var it items.Item
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&it))
+	testutil.NewCleaner(t).Item(it.ID)
+	assert.Equal(t, "API ITEM FOLD TEST", it.Name)
+}
+
 func TestHandler_Create_BadJSON(t *testing.T) {
 	srv := newSrv(t)
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/items/", strings.NewReader("?"))

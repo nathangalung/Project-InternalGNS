@@ -715,8 +715,12 @@ test.describe("quotation wizard import and requests", () => {
       lines: [{ item: stocked, qty: 1, price: 120_000 }],
     })
     await seed.send(deal.id)
+    // Cells keep client line breaks.
     const asked = (p: number) =>
-      `Series 6200ZZ BALL BEARING SINGLE ROW, DEEP GROOVE NO.${p}ZZ BEARING ${brand} ${p}ZZ`
+      `Series 6200ZZ\nBALL BEARING SINGLE ROW, DEEP GROOVE NO.${p}ZZ C3\nBEARING ${brand} ${p}ZZ C3`
+    // One line, no header.
+    const named = (p: number) =>
+      `BALL BEARING SINGLE ROW, DEEP GROOVE NO.${p}ZZ C3 BEARING ${brand} ${p}ZZ C3`
     // Resembles nothing in catalog.
     const unknown = [randomWord(), randomWord()].join(" ")
     const rfq = [
@@ -737,22 +741,23 @@ test.describe("quotation wizard import and requests", () => {
     await page.getByRole("button", { name: new RegExp(client.name) }).click()
     await page.getByRole("button", { name: "Lanjut" }).click()
     await upload(rfq)
-    // Counts rows, not products.
+    // Two rows ask one product.
     await expect(
       page.getByText(
-        "4 produk diimpor: 0 dari quotation sebelumnya, 0 cocok dengan katalog, 3 ditambahkan ke katalog, " +
+        "4 produk diimpor: 0 dari quotation sebelumnya, 0 cocok dengan katalog, " +
+          "3 ditambahkan ke katalog sebagai 2 produk baru, " +
           "1 perlu dicek, 0 belum dikenali. 1 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
           "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
       ),
     ).toBeVisible()
     await expect(page.getByText("1 produk perlu dicek sebelum dikirim.")).toBeVisible()
-    // Stocked bearing, flagged header.
+    // Flags C3, never the header.
     await expect(
       page.getByText(
-        `ditawarkan ${stocked.name}. Angka 6200 di request tidak ada di nama offer. Periksa lagi sebelum dikirim.`,
+        `ditawarkan ${stocked.name}. Kode C3 di request tidak ada di nama offer. Periksa lagi sebelum dikirim.`,
       ),
     ).toBeVisible()
-    for (const name of [asked(part + 1), unknown]) {
+    for (const name of [named(part + 1), unknown]) {
       await expectInCatalog(name)
       await seed.adopt("item", name)
     }
@@ -771,11 +776,7 @@ test.describe("quotation wizard import and requests", () => {
       await product.getByLabel("Harga Beli Satuan *").fill("30000")
       await product.getByLabel("Harga Jual Satuan *").fill("45000")
       await product.getByRole("button", { name: "Simpan Perubahan" }).click()
-      // Rp0 start asks confirmation.
-      await page
-        .getByRole("dialog", { name: "Konfirmasi Perubahan Harga" })
-        .getByRole("button", { name: "Ya, Ubah" })
-        .click()
+      // First price needs no confirm.
       await expect(product).toBeHidden()
     }
     await expect(main).not.toContainText("Belum lengkap")
@@ -815,8 +816,8 @@ test.describe("quotation wizard import and requests", () => {
     ).filter((l) => l.itemType === "product")
     expect(ordered.map((l) => [l.itemName, l.vendorName])).toEqual([
       [stocked.name, vendor.name],
-      [asked(part + 1), vendor.name],
-      [asked(part + 1), vendor.name],
+      [named(part + 1), vendor.name],
+      [named(part + 1), vendor.name],
       [unknown, vendor.name],
     ])
     await page.goto(`/purchase-orders/${created}`)

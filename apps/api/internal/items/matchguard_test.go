@@ -1,7 +1,6 @@
 package items
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -83,7 +82,7 @@ func TestChoose(t *testing.T) {
 			name:   "a partial number match asks for a check",
 			req:    "BOLT M10 X 70MM",
 			cands:  []candidate{c(1, "BOLT M12 X 70MM", 0.95, true)},
-			wantID: 1, review: fmt.Sprintf(msgReviewNumbers, "10"), wantSrc: "CATALOG_MATCH",
+			wantID: 1, review: "Angka 10 di request tidak ada di nama offer. Periksa lagi sebelum dikirim.", wantSrc: "CATALOG_MATCH",
 		},
 		{
 			name: "a priced item beats an unpriced exact copy",

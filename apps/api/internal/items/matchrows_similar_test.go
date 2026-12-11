@@ -27,7 +27,7 @@ func TestRepo_MatchRows_SimilarThenCreate(t *testing.T) {
 	_, _ = txPricedItem(t, ctx, tx, repo, fmt.Sprintf("BALL BEARING %d ZZ %s", other, brand))
 
 	rfq := func(part int) string {
-		return fmt.Sprintf("Series 6200ZZ\nBALL BEARING SINGLE ROW, DEEP GROOVE NO.%dZZ\nBEARING %s %dZZ", part, brand, part)
+		return fmt.Sprintf("Series 6200ZZ\nBALL BEARING SINGLE ROW, DEEP GROOVE NO.%dZZ C3\nBEARING %s %dZZ C3", part, brand, part)
 	}
 	rows := []items.MatchRowInput{
 		{Name: rfq(stocked), Qty: 1},
@@ -41,13 +41,17 @@ func TestRepo_MatchRows_SimilarThenCreate(t *testing.T) {
 	require.NotNil(t, out[0].Matched)
 	assert.Equal(t, stockedID, out[0].Matched.ItemID, "the stocked bearing, not a copy")
 	assert.Equal(t, "CATALOG_SIMILAR", out[0].Source)
-	assert.Contains(t, out[0].Review, "6200", "the header number is named for review")
+	assert.Equal(t, "Kode C3 di request tidak ada di nama offer. Periksa lagi sebelum dikirim.", out[0].Review, "the header number is skipped")
 
 	// Another part number is a new product.
 	require.NotNil(t, out[1].Matched)
 	assert.Equal(t, "CREATED", out[1].Source)
 	assert.NotEqual(t, stockedID, out[1].Matched.ItemID)
 	assert.Equal(t, out[1].Matched.ItemID, out[2].Matched.ItemID, "one product per new request")
+	created, err := repo.GetByID(ctx, out[1].Matched.ItemID)
+	require.NoError(t, err)
+	assert.Equal(t, fmt.Sprintf("BALL BEARING SINGLE ROW, DEEP GROOVE NO.%dZZ C3 BEARING %s %dZZ C3", fresh, brand, fresh), created.Name,
+		"one line, without the group header")
 }
 
 // A trigram hit keeps the number rules.

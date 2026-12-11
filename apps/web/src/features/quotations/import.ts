@@ -48,7 +48,11 @@ export function importSummary(
   const history = rows.filter((r) => r.matched && !r.review && r.source === "HISTORY").length
   const check = rows.filter((r) => r.matched && r.review).length
   const unknown = rows.filter((r) => !r.matched).length
-  const created = rows.filter((r) => r.matched && !r.review && r.source === "CREATED").length
+  const createdRows = rows.filter((r) => r.matched && !r.review && r.source === "CREATED")
+  const created = createdRows.length
+  // Repeated requests share one product.
+  const products = new Set(createdRows.map((r) => r.matched?.itemId)).size
+  const asProducts = products < created ? ` sebagai ${products} produk baru` : ""
   const catalog = rows.length - history - check - unknown - created
   const pending = lines.filter((l) => !isLineComplete(l, pricing)).length
   const filled = lines.length - pending
@@ -66,7 +70,7 @@ export function importSummary(
     : ""
   return (
     `${lines.length} produk diimpor: ${history} dari quotation sebelumnya, ${catalog} cocok dengan katalog, ` +
-    `${created} ditambahkan ke katalog, ${check} perlu dicek, ${unknown} belum dikenali. ` +
+    `${created} ditambahkan ke katalog${asProducts}, ${check} perlu dicek, ${unknown} belum dikenali. ` +
     `${fill}${units}${added}${missing}`
   )
 }
