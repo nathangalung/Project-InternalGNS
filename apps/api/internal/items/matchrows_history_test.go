@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 
@@ -241,5 +242,44 @@ func TestRepo_MatchRows_AcceptedFirst(t *testing.T) {
 		require.NotNil(t, r.Matched, "row %d", i)
 		assert.Equal(t, bought, r.Matched.ItemID, "row %d", i)
 		assert.Equal(t, "HISTORY", r.Source, "row %d", i)
+	}
+}
+
+// Inserted rows never shift past offers.
+func TestRepo_MatchRows_HistoryByTextNotRow(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	repo := items.NewRepo(tx, testutil.Store(t))
+	tag := testutil.LetterTag(time.Now().UnixNano())
+	client := txClient(t, ctx, tx)
+
+	requests := []string{"ROPE MANILA 20MM " + tag, "SHACKLE BOW 16MM " + tag, "PAINT BRUSH 3 INCH " + tag}
+	offered := make([]int64, len(requests))
+	for i, req := range requests {
+		item, link := txPricedItem(t, ctx, tx, repo, fmt.Sprintf("Produk Lama %d %s", i, tag))
+		txOffer(t, ctx, tx, client, "sent", req, item, &link)
+		offered[i] = item
+	}
+
+	// New RFQ: same lines, new ones between.
+	rows := make([]items.MatchRowInput, 0, 61*len(requests))
+	at := make([]int, len(requests))
+	for i, req := range requests {
+		for j := range 60 {
+			rows = append(rows, items.MatchRowInput{Name: fmt.Sprintf("SISIPAN %d %d %s", i, j, tag)})
+		}
+		at[i] = len(rows)
+		rows = append(rows, items.MatchRowInput{Name: req})
+	}
+	out, err := repo.MatchRows(ctx, items.MatchRowsRequest{Rows: rows, ClientID: &client}, 0.5, seedUserID)
+	require.NoError(t, err)
+	require.Len(t, out, len(rows))
+	for i, row := range out {
+		if k := slices.Index(at, i); k >= 0 {
+			require.NotNil(t, row.Matched, "row %d", i)
+			assert.Equal(t, offered[k], row.Matched.ItemID, "row %d", i)
+			assert.Equal(t, "HISTORY", row.Source, "row %d", i)
+			continue
+		}
+		assert.NotEqual(t, "HISTORY", row.Source, "row %d", i)
 	}
 }
