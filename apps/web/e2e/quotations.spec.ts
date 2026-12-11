@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto"
 import type { Locator, Page } from "@playwright/test"
 import { wibDay } from "./support/finance"
 import {
@@ -19,6 +20,11 @@ import { xlsx } from "./support/xlsx"
 type Request = { requestText: string; matchStatus: string }
 
 const ROMAN_MONTHS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
+
+// Letters no fixture shares.
+function randomWord(): string {
+  return Array.from({ length: 10 }, () => String.fromCharCode(65 + randomInt(26))).join("")
+}
 
 // Amount next to a label.
 function amountAfter(scope: Locator, label: string): Locator {
@@ -688,6 +694,148 @@ test.describe("quotation wizard import and requests", () => {
       "150000.00",
     ])
     expect([notOffered.isAvailable, notOffered.sellingPrice]).toEqual([false, "0.00"])
+  })
+
+  // Ship RFQ, upload to PO.
+  test("a client's RFQ in its own words runs to a PO and its next RFQ reuses the offer", async ({
+    page,
+    seed,
+  }) => {
+    const client = await seed.client()
+    const vendor = await seed.vendor()
+    const brand = `SKF${seed.prefix.replace(/\d/g, (d) => "QRSTUVWXYZ"[Number(d)])}`
+    const part = randomInt(10000, 90000)
+    const stocked = await seed.item({
+      vendor,
+      cost: 80_000,
+      name: `BALL BEARING ${part} ZZ ${brand}`,
+    })
+    const deal = await seed.quotation({
+      client,
+      lines: [{ item: stocked, qty: 1, price: 120_000 }],
+    })
+    await seed.send(deal.id)
+    const asked = (p: number) =>
+      `Series 6200ZZ BALL BEARING SINGLE ROW, DEEP GROOVE NO.${p}ZZ BEARING ${brand} ${p}ZZ`
+    // Resembles nothing in catalog.
+    const unknown = [randomWord(), randomWord()].join(" ")
+    const rfq = [
+      [1, null, asked(part), 2, "PCS"],
+      [2, null, asked(part + 1), 1, "PCS"],
+      [3, null, asked(part + 1), 3, "PCS"],
+      [4, null, unknown, 1, "PCS"],
+    ]
+    const upload = (rows: (string | number | null)[][]) =>
+      page.locator('input[type="file"][accept=".csv,.xlsx"]').setInputFiles({
+        name: "permintaan.xlsx",
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        buffer: xlsx({ rows: [["No", "Kode IMPA", "Nama", "Jumlah", "Satuan"], ...rows] }),
+      })
+
+    await page.goto("/quotations/add")
+    await page.getByLabel("Cari klien").fill(seed.prefix)
+    await page.getByRole("button", { name: new RegExp(client.name) }).click()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await upload(rfq)
+    // Counts rows, not products.
+    await expect(
+      page.getByText(
+        "4 produk diimpor: 0 dari quotation sebelumnya, 0 cocok dengan katalog, 3 ditambahkan ke katalog, " +
+          "1 perlu dicek, 0 belum dikenali. 1 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
+          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
+      ),
+    ).toBeVisible()
+    await expect(page.getByText("1 produk perlu dicek sebelum dikirim.")).toBeVisible()
+    // Stocked bearing, flagged header.
+    await expect(
+      page.getByText(
+        `ditawarkan ${stocked.name}. Angka 6200 di request tidak ada di nama offer. Periksa lagi sebelum dikirim.`,
+      ),
+    ).toBeVisible()
+    for (const name of [asked(part + 1), unknown]) {
+      await expectInCatalog(name)
+      await seed.adopt("item", name)
+    }
+    const main = page.locator("main")
+    await expect(main).toContainText(vendor.name)
+    await expect(main).toContainText("Rp80.000")
+    await expect(main).toContainText("Rp120.000")
+
+    // Price each new product.
+    for (const line of [2, 3, 4]) {
+      await page.getByRole("button", { name: `Ubah produk ${line}` }).click()
+      const product = page.getByRole("dialog", { name: "Ubah Produk Quotation" })
+      await product.getByLabel("Nama Vendor *").click()
+      await product.getByLabel("Nama Vendor *").fill(vendor.name)
+      await page.getByRole("option", { name: new RegExp(vendor.name) }).click()
+      await product.getByLabel("Harga Beli Satuan *").fill("30000")
+      await product.getByLabel("Harga Jual Satuan *").fill("45000")
+      await product.getByRole("button", { name: "Simpan Perubahan" }).click()
+      // Rp0 start asks confirmation.
+      await page
+        .getByRole("dialog", { name: "Konfirmasi Perubahan Harga" })
+        .getByRole("button", { name: "Ya, Ubah" })
+        .click()
+      await expect(product).toBeHidden()
+    }
+    await expect(main).not.toContainText("Belum lengkap")
+
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByLabel("Waktu Pengiriman (Hari) *").fill("7")
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByLabel("JATUH TEMPO PEMBAYARAN (HARI) *").fill("30")
+    await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
+    await page.getByRole("button", { name: "Buat Penawaran" }).click()
+    await expect(page).toHaveURL(/\/quotations$/)
+    const created = await seed.adoptNewestQuotation(client)
+
+    await page.goto(`/quotations/${created}`)
+    let menu = await openStatusMenu(page, "Draf")
+    await menu.getByRole("menuitem", { name: "Dikirim" }).click()
+    await page
+      .getByRole("dialog", { name: "Ubah Status ke Dikirim" })
+      .getByRole("button", { name: "Simpan Status" })
+      .click()
+    await expectStatus(page, "Dikirim")
+    menu = await openStatusMenu(page, "Dikirim")
+    await menu.getByRole("menuitem", { name: "Disetujui" }).click()
+    await page
+      .getByRole("dialog", { name: "Ubah Status ke Disetujui" })
+      .getByRole("button", { name: "Setujui" })
+      .click()
+    await expect(page.getByText("PO sudah dibuat")).toBeVisible()
+
+    // PO orders the offer.
+    const po = await seed.poByQuotation(created)
+    const ordered = (
+      await api<{ itemType: string; itemName: string; vendorName?: string }[]>(
+        "GET",
+        `/purchase-orders/${po.id}/items`,
+      )
+    ).filter((l) => l.itemType === "product")
+    expect(ordered.map((l) => [l.itemName, l.vendorName])).toEqual([
+      [stocked.name, vendor.name],
+      [asked(part + 1), vendor.name],
+      [asked(part + 1), vendor.name],
+      [unknown, vendor.name],
+    ])
+    await page.goto(`/purchase-orders/${created}`)
+    for (const name of [stocked.name, unknown]) {
+      await expect(page.locator("main").getByText(name, { exact: true }).first()).toBeVisible()
+    }
+
+    // Next RFQ reuses offers.
+    await page.goto("/quotations/add")
+    await page.getByLabel("Cari klien").fill(seed.prefix)
+    await page.getByRole("button", { name: new RegExp(client.name) }).click()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await upload([...rfq].reverse())
+    await expect(
+      page.getByText(
+        "4 produk diimpor: 4 dari quotation sebelumnya, 0 cocok dengan katalog, 0 ditambahkan ke katalog, " +
+          "0 perlu dicek, 0 belum dikenali. Semua terisi otomatis.",
+      ),
+    ).toBeVisible()
   })
 
   // An unfinished line blocks sending.

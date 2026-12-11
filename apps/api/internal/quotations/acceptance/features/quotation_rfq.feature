@@ -32,3 +32,20 @@ Feature: RFQ upload
     When the user uploads an RFQ with 501 product rows
     Then the response status is 422
     And the problem detail mentions "Berkas berisi 501 baris produk, padahal paling banyak 500 per unggahan."
+
+  Scenario: A client's RFQ runs from upload to purchase order and back
+    Given the client's last deal sold a stocked bearing
+    When the user uploads the client's RFQ asking for that bearing its own way, another part number twice and a product nothing resembles
+    And the user matches the rows for that client, adding what nothing matches
+    Then the bearing takes the stocked product, marked for review
+    And the other part number becomes one new product and the unknown request another
+    When the user drafts the quotation from the matched rows as the wizard does
+    Then the response status is 201
+    And the bearing line starts from the client's last deal and the new products start unpriced
+    And sending is refused for 3 incomplete lines
+    When the user gives each new product a vendor and prices
+    And the user sends the quotation
+    Then the response status is 204
+    When the user accepts the quotation
+    Then the purchase order orders every line as offered, with its vendor and price
+    And the client's next RFQ lists the same rows in another order, each takes the product offered before
