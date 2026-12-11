@@ -48,7 +48,8 @@ export function importSummary(
   const history = rows.filter((r) => r.matched && !r.review && r.source === "HISTORY").length
   const check = rows.filter((r) => r.matched && r.review).length
   const unknown = rows.filter((r) => !r.matched).length
-  const catalog = rows.length - history - check - unknown
+  const created = rows.filter((r) => r.matched && !r.review && r.source === "CREATED").length
+  const catalog = rows.length - history - check - unknown - created
   const pending = lines.filter((l) => !isLineComplete(l, pricing)).length
   const filled = lines.length - pending
   const fill = pending
@@ -57,12 +58,16 @@ export function importSummary(
   const units = unknownUnits
     ? ` ${unknownUnits} produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah.`
     : ""
+  const added = created
+    ? " Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah."
+    : ""
   const missing = unknown
     ? ` Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.`
     : ""
   return (
     `${lines.length} produk diimpor: ${history} dari quotation sebelumnya, ${catalog} cocok dengan katalog, ` +
-    `${check} perlu dicek, ${unknown} belum dikenali. ${fill}${units}${missing}`
+    `${created} ditambahkan ke katalog, ${check} perlu dicek, ${unknown} belum dikenali. ` +
+    `${fill}${units}${added}${missing}`
   )
 }
 
