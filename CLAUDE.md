@@ -371,7 +371,9 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   only an unpriced line (see Roles), and the web toasts the refusal.
   The same function links a vendor a line names by `vendorId` when the item
   has no link to it yet, and refuses a `vendorProductId` that names another
-  product (P0014). A save of a draft, the full `PUT` included, runs it only
+  product (P0014), and a vendor on a line with no offered product. The
+  product dialog opens Nama Vendor only once the line has a catalog offer
+  (`canPickVendor`), so it never sends that. A save of a draft, the full `PUT` included, runs it only
   after locking the quotation row and passing the status checks, so a
   vendor link never locks before the quotation; a create runs it after the
   client checks.
@@ -1487,17 +1489,15 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
    `TestLatexExports_LongPartyWraps` checks with `pdftotext -bbox` that they
    stay left of that block. `TestLatexExports_Clean` and `_MultiPage`
    fail on any overfull or underfull box, which is what keeps text from being
-   cut. A cancelled invoice still downloads, marked DIBATALKAN beside its
-   title, in its running header and as a page watermark (a kernel
-   `shipout/background` hook, no extra package); a Pengganti prints
-   `Pengganti dari <no>` at the top of its right-hand block. The export reads
-   the one detail row (`invoices.get_detail_by_id`), so a failed read is a
-   5xx, never a PDF with a blank party; `TestLatexExports_InvoiceMarks` keeps
-   both marks on one clean sheet with five products and shipping. A
-   quotation that is not a live offer carries the same three marks with
-   the invoice's sizes: DRAF for a draft, DIBATALKAN for a cancelled one
-   and DITOLAK for a rejected one (`pdfMarks` in `quotations/export.go`),
-   checked by the same test.
+   cut. Every PDF prints plain whatever its status: no watermark and no
+   status word by the title or in the running header, so a draft,
+   cancelled or rejected quotation and a cancelled invoice download like
+   any other (`TestLatexExports_PlainTitles`,
+   `TestBuildExportData_SameForEveryStatus`). A Pengganti prints
+   `Pengganti dari <no>` at the top of its right-hand block, which the
+   same test keeps on one clean sheet with five products and shipping.
+   The export reads the one detail row (`invoices.get_detail_by_id`), so
+   a failed read is a 5xx, never a PDF with a blank party.
 9. Invoice tax figures are rounded per line, then summed to the header (matching
    DJP e-faktur), and `ppn_amount` is computed from the already-rounded DPP
    base. The quotation (`fn_line_dpp`, `fn_line_ppn`, stored by the functions

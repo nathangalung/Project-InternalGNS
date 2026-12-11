@@ -256,8 +256,26 @@ func registerReadinessSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the user fills the client address$`, s.fillClientAddress)
 	sc.Step(`^the user fills the PO shipping address$`, s.fillShippingAddress)
 	sc.Step(`^the user fills the vendor link$`, s.fillVendorLink)
+	sc.Step(`^the user fills only the vendor (phone|email|link|address)$`, s.fillVendorOnly)
+	sc.Step(`^the client and shipping addresses are filled$`, s.fillClientAndShipping)
 	sc.Step(`^every address is filled$`, s.fillEveryAddress)
 	sc.Step(`^the quotation's chosen contact is deactivated$`, s.deactivateChosenContact)
 	sc.Step(`^the user chooses the client's other contact on the PO$`, s.chooseOtherContact)
 	sc.Step(`^the gate lists exactly these gaps:$`, s.gateListsExactly)
+}
+
+// Fills one vendor column only.
+func (s *scenarioState) fillVendorOnly(way string) error {
+	col := map[string]string{
+		"phone": "phone = '081234567890'", "email": "email = 'beli@toko.example'",
+		"link": "store_url = 'https://toko.example/lokasi'", "address": "location = 'Jl. Pluit Raya No. 1, Jakarta Utara'",
+	}[way]
+	return s.execFixture(`UPDATE vendors SET `+col+` WHERE id = $1`, s.gate.vendorID)
+}
+
+func (s *scenarioState) fillClientAndShipping() error {
+	if err := s.fillClientAddress(); err != nil {
+		return err
+	}
+	return s.fillShippingAddress()
 }

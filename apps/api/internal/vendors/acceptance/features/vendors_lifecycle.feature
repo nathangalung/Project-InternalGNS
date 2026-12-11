@@ -136,3 +136,29 @@ Feature: Vendor lifecycle
       | action             | padding  | status |
       | creates a vendor   | a tab    | 201    |
       | updates the vendor | newlines | 200    |
+
+  Scenario Outline: An active vendor needs a phone, email, link or address
+    Given an existing vendor
+    When the user <action> with no way to reach it
+    Then the response status is 422
+    And the reach error sits on phone, email, link and address
+    When the user <action> reachable only by <way>
+    Then the response status is <status>
+    And the vendor keeps only its <way>, trimmed
+
+    Examples:
+      | action               | way     | status |
+      | creates a vendor     | phone   | 201    |
+      | creates a vendor     | email   | 201    |
+      | creates a vendor     | link    | 201    |
+      | creates a vendor     | address | 201    |
+      | activates the vendor | phone   | 200    |
+      | activates the vendor | email   | 200    |
+      | activates the vendor | link    | 200    |
+      | activates the vendor | address | 200    |
+
+  Scenario: Retiring a vendor needs no way to reach it
+    Given an existing vendor
+    When the user deactivates the vendor with no way to reach it
+    Then the response status is 200
+    And the vendor keeps no way to reach it

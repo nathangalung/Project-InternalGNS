@@ -188,6 +188,7 @@ func (s *scenarioState) vendorContactUnchanged(field string) error {
 }
 
 func registerRuleSteps(sc *godog.ScenarioContext, state *scenarioState) {
+	registerReachSteps(sc, state)
 	sc.Step(`^the user creates a vendor with contact (phone|email) "([^"]*)"$`, state.createVendorWithContact)
 	sc.Step(`^the user sets the vendor contact (phone|email) to "([^"]*)"$`, state.setVendorContact)
 	sc.Step(`^the (phone|email) field error reads "([^"]+)"$`, state.fieldErrorReads)
