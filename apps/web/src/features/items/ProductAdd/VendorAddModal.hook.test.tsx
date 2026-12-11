@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { STORE_URL_ERROR, VENDOR_REACH_ERROR } from "@/lib/store-link"
+import { STORE_URL_ERROR } from "@/lib/store-link"
 import { EMAIL_ERROR } from "@/lib/validation"
 import { button, mount, unmount } from "@/test/dom"
 import { EMPTY_VENDOR_FORM, type NewVendorForm } from "./helpers"
@@ -15,10 +15,13 @@ async function render(patch: Partial<NewVendorForm>) {
   return button("Simpan")
 }
 
+// The hint turns red when refused.
+const reachHint = () => document.querySelector<HTMLElement>("p[aria-live=polite]") as HTMLElement
+
 describe("ProductAdd VendorAddModal", () => {
   it("refuses a vendor with no way to reach it", async () => {
     const save = await render({ narahubung: "Budi" })
-    expect(document.body.textContent).toContain(VENDOR_REACH_ERROR)
+    expect(reachHint().className).toContain("text-error")
     expect(save.disabled).toBe(true)
   })
 
@@ -28,7 +31,7 @@ describe("ProductAdd VendorAddModal", () => {
     ["a link", { link: "https://toko.example" }],
   ])("saves with %s alone", async (_name, patch) => {
     const save = await render(patch)
-    expect(document.body.textContent).not.toContain(VENDOR_REACH_ERROR)
+    expect(reachHint().className).not.toContain("text-error")
     expect(save.disabled).toBe(false)
   })
 

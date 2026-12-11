@@ -271,8 +271,8 @@ describe("completenessIssues", () => {
       kind: "vendor",
       id: 3,
       name: "CV Bahari",
-      message: "Data vendor CV Bahari belum lengkap: Link Toko, Telepon atau Email",
-      missing: [{ code: "vendor_reach", label: "Link Toko, Telepon atau Email" }],
+      message: "Data vendor CV Bahari belum lengkap: Telepon, Email, Link Toko atau Alamat",
+      missing: [{ code: "vendor_reach", label: "Telepon, Email, Link Toko atau Alamat" }],
     },
     {
       kind: "shipping",

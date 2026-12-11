@@ -22,6 +22,9 @@ const optionalCls = "text-overline font-normal uppercase italic text-dark-600"
 
 const errorCls = "mt-1 block text-xs text-error"
 
+// Address lives on the vendor page.
+const REACH_HINT = "Isi minimal satu: Nomor Telepon, Email atau Link Toko."
+
 // New vendor inline modal.
 export default function VendorAddModal({
   open,
@@ -40,8 +43,9 @@ export default function VendorAddModal({
   const phoneError = trimmed ? optionalPhoneError(form.telepon) : null
   const emailError = trimmed ? optionalEmailError(form.email) : null
   const linkError = trimmed ? storeUrlError(form.link) : null
-  const reach = { phone: form.telepon, email: form.email, storeUrl: form.link }
-  const reachError = trimmed ? vendorReachError(reach, true) : null
+  // No address field here.
+  const reach = { phone: form.telepon, email: form.email, storeUrl: form.link, location: "" }
+  const reachError = trimmed && vendorReachError(reach, true) ? REACH_HINT : null
   const disableSubmit =
     !trimmed ||
     !isHargaValid ||
@@ -112,7 +116,7 @@ export default function VendorAddModal({
           aria-live="polite"
           className={`m-0 text-xs ${reachError ? "text-error" : "text-dark-600"}`}
         >
-          {reachError ?? "Isi minimal satu: Nomor Telepon, Email atau Link Toko."}
+          {REACH_HINT}
         </p>
         <div className={ui.row2}>
           <div className={ui.field}>

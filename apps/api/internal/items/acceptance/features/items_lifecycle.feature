@@ -180,3 +180,16 @@ Feature: Item lifecycle
     Then the response status is 200
     And the page holds 3 hits of 7
     And the pages together hold every token item
+
+  Scenario Outline: A reordered RFQ takes past offers by request text, not by row
+    Given a client's sent quotation offered 3 requests
+    When the user imports that RFQ again with <extra> new rows before each request
+    Then the response status is 200
+    And each request takes the product it was offered before
+    And no inserted row takes a past offer
+
+    Examples:
+      | extra |
+      | 0     |
+      | 1     |
+      | 60    |

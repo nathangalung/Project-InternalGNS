@@ -98,6 +98,7 @@ func (k *katalog) pagesCoverAll() error {
 }
 
 func registerRuleSteps(sc *godog.ScenarioContext, state *scenarioState) {
+	registerHistorySteps(sc, state)
 	k := &katalog{}
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		*k = katalog{seen: map[int64]bool{}}

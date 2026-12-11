@@ -65,7 +65,7 @@ function fieldCls(invalid: boolean): string {
 
 const gridCls = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-6"
 
-const REACH_HINT = "Isi minimal satu: Nomor Telepon, Email atau Link Toko."
+const REACH_HINT = "Isi minimal satu: Nomor Telepon, Email, Link Toko atau Alamat."
 
 // Joins the ids that apply.
 function describedBy(...ids: (string | false | null | undefined)[]): string | undefined {
@@ -209,7 +209,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
     if (emailError) errs.email = emailError
     if (storeUrlError) errs.storeUrl = storeUrlError
     // Only active saves need reach.
-    const reach = vendorReachError({ phone, email, storeUrl }, isActive)
+    const reach = vendorReachError({ phone, email, storeUrl, location: address }, isActive)
     if (reach) errs.reach = reach
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs)
@@ -527,22 +527,25 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
 
             <div>
               <label htmlFor={addressId} className={labelCls}>
-                Alamat {canWrite && <span className={optionalCls}>(Opsional)</span>}
+                Alamat
               </label>
               <textarea
                 id={addressId}
                 value={address}
                 onChange={(e) => {
                   setAddress(e.target.value)
-                  setFieldErrors((p) => ({ ...p, location: "" }))
+                  setFieldErrors((p) => ({ ...p, location: "", reach: "" }))
                 }}
                 rows={3}
                 readOnly={!canWrite}
                 placeholder={canWrite ? "Alamat lengkap kantor pusat atau operasional" : "-"}
-                aria-invalid={fieldErrors.location ? true : undefined}
-                aria-describedby={fieldErrors.location ? addressErrorId : undefined}
+                aria-invalid={fieldErrors.location || reachError ? true : undefined}
+                aria-describedby={describedBy(
+                  fieldErrors.location && addressErrorId,
+                  canWrite && reachId,
+                )}
                 className={`${inputBase} h-auto min-h-24 resize-y rounded-md font-sans ${
-                  fieldErrors.location ? "border-[#DC2626]" : "border-transparent"
+                  fieldErrors.location || reachError ? "border-[#DC2626]" : "border-transparent"
                 }`}
               />
               <FieldError id={addressErrorId} message={fieldErrors.location} />

@@ -151,6 +151,42 @@ describe("ProductAdd saved line", () => {
   const hasLinkField = () =>
     [...document.querySelectorAll("label")].some((l) => l.textContent?.startsWith("Link Produk"))
 
+  it("asks for a catalog offer before a vendor", async () => {
+    items.listVendors.mockResolvedValue([])
+    // An imported request nothing matched.
+    const request: ProductAddInitialData = {
+      kodeImpa: "",
+      nama: "",
+      requestedNama: "BEARING SKF 6221 C3",
+      jumlah: 8,
+      satuan: "PCS",
+      vendor: "",
+      hargaBeli: 0,
+      hargaJual: 0,
+    }
+    const onSuccess = await openLine(request)
+    const vendor = field("Nama Vendor")
+    expect(vendor.disabled).toBe(true)
+    expect(vendor.placeholder).toBe("Pilih produk offer dulu")
+    // A typed offer name is no pick.
+    await type(field("Nama Produk Offer"), "BEARING SKF 6221 C3")
+    expect(field("Nama Vendor").disabled).toBe(true)
+    // The request alone still saves.
+    expect(saveButton().disabled).toBe(false)
+    await save()
+    expect(onSuccess).toHaveBeenCalledWith(
+      expect.not.objectContaining({ vendorId: expect.anything() }),
+    )
+  })
+
+  it("opens the vendor once the line has its offer", async () => {
+    items.listVendors.mockResolvedValue([link])
+    await openLine(line)
+    const vendor = field("Nama Vendor")
+    expect(vendor.disabled).toBe(false)
+    expect(vendor.placeholder).toBe("Ketik atau pilih vendor")
+  })
+
   it("carries a typed product link with the line", async () => {
     items.listVendors.mockResolvedValue([link])
     const onSuccess = await openLine(line, { storeLinks: true })

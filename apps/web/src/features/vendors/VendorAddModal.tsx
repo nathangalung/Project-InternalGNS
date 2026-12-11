@@ -53,7 +53,9 @@ export default function VendorAddModal({
   const phoneError = check(optionalPhoneError(phone))
   const emailError = check(optionalEmailError(email))
   const storeError = check(storeUrlError(storeUrl))
-  const reachError = check(vendorReachError({ phone, email, storeUrl }, isActive))
+  const reachError = check(
+    vendorReachError({ phone, email, storeUrl, location: address }, isActive),
+  )
   const addressError = check(optionalAddressError(address))
   const canSubmit =
     isNameFilled && !phoneError && !emailError && !storeError && !reachError && !addressError
@@ -174,7 +176,7 @@ export default function VendorAddModal({
             aria-live="polite"
             className={`m-0 text-xs ${reachError ? "text-error" : "text-dark-600"}`}
           >
-            {reachError ?? "Isi minimal satu: Nomor Telepon, Email atau Link Toko."}
+            {reachError ?? "Isi minimal satu: Nomor Telepon, Email, Link Toko atau Alamat."}
           </p>
           <div className={ui.row2}>
             <div className={ui.field}>
@@ -247,7 +249,7 @@ export default function VendorAddModal({
         <div className={ui.modalSection}>
           <div className={ui.field}>
             <label htmlFor={`${fid}-address`} className={ui.fieldLabel}>
-              Alamat <span className={optionalCls}>(Opsional)</span>
+              Alamat
             </label>
             <textarea
               className={`${inputCls} resize-none font-sans leading-5`}
@@ -257,8 +259,8 @@ export default function VendorAddModal({
               onChange={(e) => setAddress(e.target.value)}
               rows={3}
               disabled={!isNameFilled}
-              aria-invalid={addressError ? true : undefined}
-              aria-describedby={addressError ? `${fid}-address-error` : undefined}
+              aria-invalid={addressError ? true : reachInvalid}
+              aria-describedby={`${fid}-reach${addressError ? ` ${fid}-address-error` : ""}`}
             />
             {addressError && (
               <span id={`${fid}-address-error`} className={fieldErrorCls}>

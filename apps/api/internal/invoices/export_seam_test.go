@@ -43,7 +43,6 @@ func (h *ExportHandler) PDFTotalsForTest(det InvoiceDetail, items []InvoiceItem)
 type PDFHeaderForTest struct {
 	VesselName, PONo, PODate, CompanyNPWP, InvoiceDate, DueDate  string
 	CompanyName, CompanyAddress, ReplacesInvoiceNo, PaymentTerms string
-	Cancelled                                                    bool
 }
 
 // Header block as printed.
@@ -53,7 +52,7 @@ func (h *ExportHandler) PDFHeaderForTest(det InvoiceDetail, items []InvoiceItem)
 		VesselName: d.VesselName, PONo: d.PONo, PODate: d.PODate,
 		CompanyNPWP: d.CompanyNPWP, InvoiceDate: d.InvoiceDate, DueDate: d.DueDate,
 		CompanyName: d.CompanyName, CompanyAddress: d.CompanyAddress,
-		ReplacesInvoiceNo: d.ReplacesInvoiceNo, Cancelled: d.Cancelled,
-		PaymentTerms: d.PaymentTerms,
+		ReplacesInvoiceNo: d.ReplacesInvoiceNo,
+		PaymentTerms:      d.PaymentTerms,
 	}
 }

@@ -37,7 +37,6 @@ type exportItem struct {
 type exportData struct {
 	InvoiceNo         string
 	ReplacesInvoiceNo string
-	Cancelled         bool
 	PONo              string
 	PODate            string
 	CompanyName       string
@@ -149,7 +148,6 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 	return exportData{
 		InvoiceNo:         pdfgen.LatexEscape(det.InvoiceNo),
 		ReplacesInvoiceNo: pdfgen.LatexEscape(pdfgen.StrDeref(det.ReplacesInvoiceNo)),
-		Cancelled:         det.Status == StatusCancelled,
 		PONo:              pdfgen.LatexEscape(pdfgen.StrDeref(det.PoNumber)),
 		PODate:            poDate,
 		CompanyName:       pdfgen.LatexBreakable(det.CompanyName),

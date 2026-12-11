@@ -371,7 +371,9 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   only an unpriced line (see Roles), and the web toasts the refusal.
   The same function links a vendor a line names by `vendorId` when the item
   has no link to it yet, and refuses a `vendorProductId` that names another
-  product (P0014). A save of a draft, the full `PUT` included, runs it only
+  product (P0014), and a vendor on a line with no offered product. The
+  product dialog opens Nama Vendor only once the line has a catalog offer
+  (`canPickVendor`), so it never sends that. A save of a draft, the full `PUT` included, runs it only
   after locking the quotation row and passing the status checks, so a
   vendor link never locks before the quotation; a create runs it after the
   client checks.
@@ -834,16 +836,20 @@ record in use adds where to deactivate it instead (`deactivateHint`: the
 Status Klien or Status Vendor switch, then Simpan).
 
 A vendor needs its name, and an active one a way to reach it: at least one
-of Link Toko, phone or email (00136 made `contact_name`, `phone` and
-`email` plain columns in place of `contact_info`). Each is optional on its
-own, and a create or an active save with all three blank is a 422 with
-`vendors.MsgVendorReach` on `storeUrl`, `phone` and `email`. The phone
-follows `validate.Phone` (`vendors_phone_check`, 9 to 15 digits), the email
-`validate.Email`. The narahubung (`contactName`) and the address (Alamat)
-are optional and never block anything. A PUT replaces, so an absent field
-is cleared. The gate's one vendor gap is a vendor with none of the three
-(`vendor_reach`, labelled Link Toko, Telepon atau Email), which blocks
-ON_PROGRESS and DELIVERED and links to the vendor page in Data Belum
+of phone, email, Link Toko or address (Alamat, `location`; 00136 made
+`contact_name`, `phone` and `email` plain columns in place of
+`contact_info`). Each is optional on its own, and a create or an active
+save with all four blank is a 422 with `vendors.MsgVendorReach` on
+`phone`, `email`, `storeUrl` and `location`. The handler trims each, and a
+blank address stores NULL. The phone follows `validate.Phone`
+(`vendors_phone_check`, 9 to 15 digits), the email `validate.Email`. The
+narahubung (`contactName`) is optional and never blocks anything. A PUT
+replaces, so an absent field is cleared. The vendor forms show the four
+under one hint; the product dialog's Tambah Vendor Baru has no address
+field, so its hint names the other three. The gate's one vendor gap is a
+vendor with none of the four (`vendor_reach`, labelled Telepon, Email,
+Link Toko atau Alamat), which blocks ON_PROGRESS and DELIVERED, and so the
+delivery note number, and links to the vendor page in Data Belum
 Lengkap. It applies only to a PO made after 00136
 (`purchase_orders.vendor_reach_gated`, FALSE on every older PO), so an
 order already running is never held by vendor data it never needed.
@@ -880,9 +886,9 @@ vendor sells that product (Link Produk), and a vendor's own `store_url`
 `productUrlError` and `storeUrlError` in `lib/store-link`, so the anchor
 never runs script. The vendor create and edit forms (`VendorAddModal`,
 `VendorDetail`, and the product dialog's Tambah Vendor Baru) write Link Toko,
-with the vendor writes' roles. Link Toko is one of the three ways to reach
+with the vendor writes' roles. Link Toko is one of the four ways to reach
 an active vendor (see the vendor rule above). An update that saves it
-inactive, the deactivate switch included, takes all three blank, so
+inactive, the deactivate switch included, takes all four blank, so
 retiring a vendor needs no new data. A vendor stored without any stays
 valid until it is next saved active or until one of its gated PO lines
 meets the gate.
@@ -1483,17 +1489,15 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
    `TestLatexExports_LongPartyWraps` checks with `pdftotext -bbox` that they
    stay left of that block. `TestLatexExports_Clean` and `_MultiPage`
    fail on any overfull or underfull box, which is what keeps text from being
-   cut. A cancelled invoice still downloads, marked DIBATALKAN beside its
-   title, in its running header and as a page watermark (a kernel
-   `shipout/background` hook, no extra package); a Pengganti prints
-   `Pengganti dari <no>` at the top of its right-hand block. The export reads
-   the one detail row (`invoices.get_detail_by_id`), so a failed read is a
-   5xx, never a PDF with a blank party; `TestLatexExports_InvoiceMarks` keeps
-   both marks on one clean sheet with five products and shipping. A
-   quotation that is not a live offer carries the same three marks with
-   the invoice's sizes: DRAF for a draft, DIBATALKAN for a cancelled one
-   and DITOLAK for a rejected one (`pdfMarks` in `quotations/export.go`),
-   checked by the same test.
+   cut. Every PDF prints plain whatever its status: no watermark and no
+   status word by the title or in the running header, so a draft,
+   cancelled or rejected quotation and a cancelled invoice download like
+   any other (`TestLatexExports_PlainTitles`,
+   `TestBuildExportData_SameForEveryStatus`). A Pengganti prints
+   `Pengganti dari <no>` at the top of its right-hand block, which the
+   same test keeps on one clean sheet with five products and shipping.
+   The export reads the one detail row (`invoices.get_detail_by_id`), so
+   a failed read is a 5xx, never a PDF with a blank party.
 9. Invoice tax figures are rounded per line, then summed to the header (matching
    DJP e-faktur), and `ppn_amount` is computed from the already-rounded DPP
    base. The quotation (`fn_line_dpp`, `fn_line_ppn`, stored by the functions

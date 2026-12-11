@@ -36,6 +36,8 @@ type VendorPriceCardProps = {
   setOpenDropdown: (key: DropdownKey | null) => void
   closeIfMatch: (key: DropdownKey) => void
   isJumlahFilled: boolean
+  // Needs a catalog offer first
+  canPickVendor?: boolean
   isVendorFilled: boolean
   profit: number
   profitPct: string
@@ -65,6 +67,7 @@ export default function VendorPriceCard({
   setOpenDropdown,
   closeIfMatch,
   isJumlahFilled,
+  canPickVendor = isJumlahFilled,
   isVendorFilled,
   profit,
   profitPct,
@@ -105,16 +108,20 @@ export default function VendorPriceCard({
           onValueChange={(v, d) => {
             if (d.reason === "input-change") onChange("namaVendor", v)
           }}
-          open={vendorOpen && isJumlahFilled}
+          open={vendorOpen && canPickVendor}
           onOpenChange={(open) => (open ? setOpenDropdown("vendor") : closeIfMatch("vendor"))}
-          disabled={!isJumlahFilled}
+          disabled={!canPickVendor}
         >
           <AutocompleteInput
             id={vendorId}
             className={`font-sans ${ui.disabledField}`}
-            placeholder="Ketik atau pilih vendor"
+            placeholder={
+              isJumlahFilled && !canPickVendor
+                ? "Pilih produk offer dulu"
+                : "Ketik atau pilih vendor"
+            }
             onFocus={() => {
-              if (isJumlahFilled) setOpenDropdown("vendor")
+              if (canPickVendor) setOpenDropdown("vendor")
             }}
           />
           <AutocompleteContent>

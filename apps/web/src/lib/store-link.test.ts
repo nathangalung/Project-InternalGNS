@@ -35,13 +35,14 @@ describe.each([
 })
 
 describe("vendorReachError", () => {
-  const none = { phone: "", email: " ", storeUrl: "  " }
+  const none = { phone: "", email: " ", storeUrl: "  ", location: " " }
   it.each([
     ["all blank, active", none, true, VENDOR_REACH_ERROR],
     ["all blank, inactive", none, false, null],
     ["phone only", { ...none, phone: "081234567890" }, true, null],
     ["email only", { ...none, email: "a@b.co" }, true, null],
     ["link only", { ...none, storeUrl: "https://toko.example" }, true, null],
+    ["address only", { ...none, location: "Jl. Pluit Raya 1" }, true, null],
   ] as const)("%s", (_name, reach, active, want) => {
     expect(vendorReachError(reach, active)).toBe(want)
   })
@@ -51,7 +52,7 @@ describe("messages", () => {
   it("name the link they sit on", () => {
     expect(PRODUCT_URL_ERROR).toBe("Link produk harus diawali http:// atau https://.")
     expect(STORE_URL_ERROR).toBe("Link toko harus diawali http:// atau https://.")
-    expect(VENDOR_REACH_ERROR).toBe("Isi Link Toko, nomor telepon atau email.")
+    expect(VENDOR_REACH_ERROR).toBe("Isi nomor telepon, email, Link Toko atau alamat.")
   })
 })
 

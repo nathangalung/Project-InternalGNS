@@ -314,12 +314,10 @@ test.describe("purchase order status", () => {
       `/vendors/${vendor.id}`,
     )
     await expect(modal.getByRole("listitem").getByText("NPWP", { exact: true })).toBeVisible()
-    // Reach only, never the address.
     const vendorGaps = modal.getByRole("listitem").filter({ hasText: vendor.name })
     await expect(
-      vendorGaps.getByText("Link Toko, Telepon atau Email", { exact: true }),
+      vendorGaps.getByText("Telepon, Email, Link Toko atau Alamat", { exact: true }),
     ).toBeVisible()
-    await expect(vendorGaps.getByText("Alamat", { exact: true })).toHaveCount(0)
     await modal.getByRole("button", { name: "Mengerti" }).click()
     await expect(modal).toBeHidden()
     expect((await seed.poByQuotation(q.id)).status).toBe("UPLOADED")

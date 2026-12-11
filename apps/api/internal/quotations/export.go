@@ -46,17 +46,8 @@ type exportItem struct {
 	Amount    string
 }
 
-// pdfMarks names documents not on offer.
-var pdfMarks = map[Status]string{
-	StatusDraft:     "DRAF",
-	StatusCancelled: "DIBATALKAN",
-	StatusRejected:  "DITOLAK",
-}
-
 type exportData struct {
-	QuotationNo string
-	// Mark flags a document not on offer.
-	Mark          string
+	QuotationNo   string
 	ClientRefNo   string
 	CompanyName   string
 	AttnName      string
@@ -211,7 +202,6 @@ func buildExportData(
 
 	return exportData{
 		QuotationNo:   pdfgen.LatexEscape(d.QuotationNo),
-		Mark:          pdfMarks[d.Status],
 		ClientRefNo:   pdfgen.LatexEscape(pdfgen.StrDeref(d.ClientRefNo)),
 		CompanyName:   pdfgen.LatexBreakable(d.CompanyClientName),
 		AttnName:      pdfgen.LatexEscape(attn),

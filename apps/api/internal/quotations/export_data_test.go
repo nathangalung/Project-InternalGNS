@@ -369,25 +369,21 @@ func TestBuildExportData_DatedAtLastSend(t *testing.T) {
 	}
 }
 
-// A document not on offer is marked.
-func TestBuildExportData_StatusMark(t *testing.T) {
-	cases := []struct {
-		status Status
-		want   string
-	}{
-		{StatusDraft, "DRAF"},
-		{StatusSent, ""},
-		{StatusRevision, ""},
-		{StatusAccepted, ""},
-		{StatusRejected, "DITOLAK"},
-		{StatusCancelled, "DIBATALKAN"},
+// No status changes what prints.
+func TestBuildExportData_SameForEveryStatus(t *testing.T) {
+	printed := func(s Status) exportData {
+		d := QuotationDetail{Quotation: header("0", "0", "0", "0", "0", "0", "0")}
+		d.Status = s
+		out := buildExportData(d, qUnits, "", "", "Director", exportNow)
+		// A draft is dated today.
+		out.DateLine = ""
+		return out
 	}
-	for _, c := range cases {
-		t.Run(string(c.status), func(t *testing.T) {
-			d := QuotationDetail{Quotation: header("0", "0", "0", "0", "0", "0", "0")}
-			d.Status = c.status
-			if got := buildExportData(d, qUnits, "", "", "Director", exportNow).Mark; got != c.want {
-				t.Errorf("Mark = %q, want %q", got, c.want)
+	want := printed(StatusSent)
+	for _, s := range []Status{StatusDraft, StatusRevision, StatusAccepted, StatusRejected, StatusCancelled} {
+		t.Run(string(s), func(t *testing.T) {
+			if got := printed(s); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s prints %+v, want %+v", s, got, want)
 			}
 		})
 	}

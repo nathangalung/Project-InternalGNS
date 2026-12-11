@@ -7,22 +7,16 @@ import (
 	"testing"
 )
 
-// Void, Pengganti and status marks fit.
-func TestLatexExports_InvoiceMarks(t *testing.T) {
+// Plain titles, Pengganti line fits.
+func TestLatexExports_PlainTitles(t *testing.T) {
 	withShipping := sampleItems(5)
 	withShipping = append(withShipping, map[string]any{
 		"No": 6, "Qty": "1", "Unit": "", "Name": "Pengiriman", "Description": "Pelabuhan Tanjung Priok",
 		"UnitPrice": "Rp50.000", "Amount": "Rp50.000",
 	})
-	marked := func(items []map[string]any) map[string]any {
+	replacing := func(items []map[string]any) map[string]any {
 		d := invoiceData(items)
-		d["Cancelled"] = true
 		d["ReplacesInvoiceNo"] = "INV-26400393 1/GNS/IV/2026"
-		return d
-	}
-	quotation := func(mark string, items []map[string]any) map[string]any {
-		d := quotationData(items)
-		d["Mark"] = mark
 		return d
 	}
 	const invoice, quote = "invoice/Invoice.tex.tmpl", "quotation/Quotation.tex.tmpl"
@@ -35,12 +29,11 @@ func TestLatexExports_InvoiceMarks(t *testing.T) {
 		also      []string
 		wantPages int
 	}{
-		{"five products and shipping", invoice, marked(withShipping), "INVOICE DIBATALKAN", pengganti, 1},
-		{"seven products", invoice, marked(sampleItems(7)), "INVOICE DIBATALKAN", pengganti, 1},
-		{"multi-page", invoice, marked(sampleItems(60)), "INVOICE DIBATALKAN", pengganti, 0},
-		{"quotation draft", quote, quotation("DRAF", sampleItems(2)), "QUOTATION DRAF", nil, 1},
-		{"quotation cancelled", quote, quotation("DIBATALKAN", sampleItems(5)), "QUOTATION DIBATALKAN", nil, 0},
-		{"quotation rejected multi-page", quote, quotation("DITOLAK", sampleItems(60)), "QUOTATION DITOLAK", nil, 0},
+		{"five products and shipping", invoice, replacing(withShipping), "INVOICE", pengganti, 1},
+		{"seven products", invoice, replacing(sampleItems(7)), "INVOICE", pengganti, 1},
+		{"multi-page", invoice, replacing(sampleItems(60)), "INVOICE", pengganti, 0},
+		{"quotation", quote, quotationData(sampleItems(2)), "QUOTATION", nil, 1},
+		{"quotation multi-page", quote, quotationData(sampleItems(60)), "QUOTATION", nil, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -65,9 +58,13 @@ func TestLatexExports_InvoiceMarks(t *testing.T) {
 			}
 			// pdftotext may split the title line.
 			text := strings.Join(strings.Fields(string(out)), " ")
-			// The rotated watermark is not counted.
 			if got := strings.Count(text, c.title); got < pages {
 				t.Errorf("%s printed %d times over %d page(s), want one per page", c.title, got, pages)
+			}
+			for _, mark := range []string{"DRAF", "DIBATALKAN", "DITOLAK"} {
+				if strings.Contains(text, mark) {
+					t.Errorf("status mark %q printed:\n%s", mark, text)
+				}
 			}
 			for _, want := range c.also {
 				if !strings.Contains(text, want) {
