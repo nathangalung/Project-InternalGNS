@@ -90,6 +90,7 @@ var RequiredKeys = []string{
 	"items.list_count_base",
 	"items.list_vendors_for_item",
 	"items.match_candidates",
+	"items.match_catalog",
 	"items.match_history",
 	"items.match_history_near",
 	"items.match_with_vendor_by_ids",

@@ -44,6 +44,51 @@ type rowMatcher struct {
 	userID   int64
 	// created dedups auto-creates across chunks.
 	created map[string]int64
+	// catalog loads once per import.
+	catalog *similarIndex
+}
+
+// byName tries tokens, then trigram candidates.
+func (m *rowMatcher) byName(ctx context.Context, texts []string, textRow []int, picks []pick) error {
+	if len(texts) == 0 {
+		return nil
+	}
+	if m.catalog == nil {
+		cat, err := m.repo.matchCatalog(ctx)
+		if err != nil {
+			return err
+		}
+		m.catalog = newSimilarIndex(cat)
+	}
+	var rest []string
+	var restRow []int
+	for t, text := range texts {
+		if p := m.catalog.pick(text, float64(m.minScore)); p.itemID != 0 {
+			picks[textRow[t]] = p
+			continue
+		}
+		rest, restRow = append(rest, text), append(restRow, textRow[t])
+	}
+	cands, err := m.repo.matchCandidatesBatch(ctx, rest)
+	if err != nil {
+		return err
+	}
+	byText := make([][]candidate, len(rest))
+	for _, c := range cands {
+		byText[c.Idx-1] = append(byText[c.Idx-1], c)
+	}
+	for t, list := range byText {
+		var kept []candidate
+		for _, c := range list {
+			if !conflicts(rest[t], c.ItemName) {
+				kept = append(kept, c)
+			}
+		}
+		if p := choose(rest[t], kept, m.minScore); p.itemID != 0 {
+			picks[restRow[t]] = p
+		}
+	}
+	return nil
 }
 
 func (m *rowMatcher) run(ctx context.Context) ([]MatchRowResult, error) {
@@ -107,18 +152,8 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 			textRow = append(textRow, i)
 		}
 	}
-	cands, err := m.repo.matchCandidatesBatch(ctx, texts)
-	if err != nil {
+	if err := m.byName(ctx, texts, textRow, picks); err != nil {
 		return nil, fmt.Errorf("match rows %d-%d by name: %w", start, last, err)
-	}
-	byText := make([][]candidate, len(texts))
-	for _, c := range cands {
-		byText[c.Idx-1] = append(byText[c.Idx-1], c)
-	}
-	for t, list := range byText {
-		if p := choose(texts[t], list, m.minScore); p.itemID != 0 {
-			picks[textRow[t]] = p
-		}
 	}
 
 	if m.req.AutoCreate {
@@ -301,6 +336,19 @@ type splitRow struct {
 	Idx  int64  `db:"idx"`
 	Name string `db:"name"`
 	Code string `db:"code"`
+}
+
+// matchCatalog lists active products for tokens.
+func (r *Repo) matchCatalog(ctx context.Context) ([]catalogItem, error) {
+	rows, err := r.db.Query(ctx, r.store.Get("items.match_catalog"))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (catalogItem, error) {
+		var c catalogItem
+		err := row.Scan(&c.id, &c.name, &c.hasVendor)
+		return c, err
+	})
 }
 
 // splitRows cleans rows like fn_impa_split.

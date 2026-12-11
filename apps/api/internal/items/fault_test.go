@@ -90,9 +90,10 @@ func TestRepo_MatchRows_FailureNamesStage(t *testing.T) {
 		{0, "split rows 0-1"},
 		{1, "match rows 0-1 by history"},
 		{2, "match rows 0-1 by IMPA"},
-		{3, "match rows 0-1 by name"},
-		{4, "create row 1"},
-		{5, "price rows 0-1"},
+		{3, "match rows 0-1 by name"}, // catalog read
+		{4, "match rows 0-1 by name"},
+		{5, "create row 1"},
+		{6, "price rows 0-1"},
 	}
 	for _, c := range cases {
 		t.Run(c.want, func(t *testing.T) {

@@ -133,7 +133,7 @@ func TestRepo_MatchRows_PartNumbers(t *testing.T) {
 
 	require.NotNil(t, out[0].Matched)
 	assert.Equal(t, rightID, out[0].Matched.ItemID)
-	assert.Equal(t, "CATALOG_NUMBER", out[0].Source)
+	assert.Equal(t, "CATALOG_SIMILAR", out[0].Source)
 	assert.NotEmpty(t, out[0].Review)
 
 	assert.Nil(t, out[1].Matched, "no product holds the part")
