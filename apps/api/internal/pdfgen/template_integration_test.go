@@ -47,7 +47,6 @@ func TestRealTemplate_Invoice(t *testing.T) {
 		PaymentTerms, BankName, BankAccountNo, BankAccountName                        string
 		DateLine, SignerName                                                          string
 		UseA4                                                                         bool
-		Cancelled                                                                     bool
 		ReplacesInvoiceNo                                                             string
 	}{
 		InvoiceNo:         "INV-2026-0001",
@@ -73,13 +72,13 @@ func TestRealTemplate_Invoice(t *testing.T) {
 		DateLine:          "Jakarta, 1 January 2026",
 		SignerName:        "Direktur",
 		UseA4:             true,
-		Cancelled:         true,
 		ReplacesInvoiceNo: "INV-2026-0000",
 	}
 	out := execTemplate(t, "invoice/Invoice.tex.tmpl", data)
-	if !strings.Contains(out, "Pengganti dari & : & INV-2026-0000") || !strings.Contains(out, "DIBATALKAN") {
-		t.Error("invoice output missing the Pengganti line or the DIBATALKAN mark")
+	if !strings.Contains(out, "Pengganti dari & : & INV-2026-0000") {
+		t.Error("invoice output missing the Pengganti line")
 	}
+	assertNoStatusMark(t, out)
 	if !strings.Contains(out, `\documentclass`) {
 		t.Error("invoice output missing \\documentclass preamble")
 	}
@@ -97,7 +96,7 @@ func TestRealTemplate_Quotation(t *testing.T) {
 		UnitPrice, Amount      string
 	}
 	data := struct {
-		QuotationNo, Mark, ClientRefNo, CompanyName                string
+		QuotationNo, ClientRefNo, CompanyName                      string
 		AttnName, AttnEmail, AttnPhone, DateLine                   string
 		Items                                                      []item
 		Total, Subtotal                                            string
@@ -108,7 +107,6 @@ func TestRealTemplate_Quotation(t *testing.T) {
 		UseA4                                                      bool
 	}{
 		QuotationNo:   "Q-2026-0001",
-		Mark:          "DRAF",
 		ClientRefNo:   "REF-1",
 		CompanyName:   "PT Sample",
 		AttnName:      "Budi",
@@ -130,9 +128,7 @@ func TestRealTemplate_Quotation(t *testing.T) {
 		UseA4:         true,
 	}
 	out := execTemplate(t, "quotation/Quotation.tex.tmpl", data)
-	if strings.Count(out, "DRAF") != 3 {
-		t.Error("quotation output missing a DRAF mark")
-	}
+	assertNoStatusMark(t, out)
 	if !strings.Contains(out, `\documentclass`) {
 		t.Error("quotation output missing \\documentclass preamble")
 	}
@@ -174,5 +170,15 @@ func TestRealTemplate_DeliveryNote(t *testing.T) {
 	}
 	if !strings.Contains(out, "DN-PO-001") {
 		t.Error("delivery note output missing DeliveryNoteNo")
+	}
+}
+
+// A PDF carries no status watermark.
+func assertNoStatusMark(t *testing.T, out string) {
+	t.Helper()
+	for _, mark := range []string{"DRAF", "DIBATALKAN", "DITOLAK", "shipout/background", "rotatebox"} {
+		if strings.Contains(out, mark) {
+			t.Errorf("template output still holds %q", mark)
+		}
 	}
 }

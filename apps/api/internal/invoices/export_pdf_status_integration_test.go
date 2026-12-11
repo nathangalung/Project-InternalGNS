@@ -17,8 +17,8 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Cancelled and Pengganti invoices print their marks.
-func TestExport_PDF_MarksCancelledAndPengganti(t *testing.T) {
+// A cancelled invoice prints plain, Pengganti names it.
+func TestExport_PDF_CancelledPlainPenggantiNamed(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, oldID := deliveredPOWithInvoice(t, tx)
 	repo := invoices.NewRepo(tx, testutil.Store(t))
@@ -33,10 +33,8 @@ func TestExport_PDF_MarksCancelledAndPengganti(t *testing.T) {
 
 	h := newExportHandler(t, tx)
 	voided := h.PDFHeaderForTest(old, nil)
-	assert.True(t, voided.Cancelled)
 	assert.Empty(t, voided.ReplacesInvoiceNo)
 	replacing := h.PDFHeaderForTest(pengganti, nil)
-	assert.False(t, replacing.Cancelled)
 	assert.Equal(t, pdfgen.LatexEscape(old.InvoiceNo), replacing.ReplacesInvoiceNo)
 
 	srv := exportServer(t, tx, templatesRoot(t))
@@ -56,7 +54,8 @@ func TestExport_PDF_MarksCancelledAndPengganti(t *testing.T) {
 	}
 
 	voidText := render(oldID)
-	assert.Contains(t, voidText, "INVOICE DIBATALKAN")
+	assert.Contains(t, voidText, "INVOICE "+old.InvoiceNo)
+	assert.NotContains(t, voidText, "DIBATALKAN")
 	assert.NotContains(t, voidText, "Pengganti dari")
 
 	penggantiText := render(pengganti.ID)
