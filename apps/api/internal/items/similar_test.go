@@ -26,6 +26,13 @@ func TestMatchTokens(t *testing.T) {
 		{"Lampu ½ watt", []string{"LAMP", "1/2", "W"}},
 		{"Ruler 20×52", []string{"RULER", "20", "X", "52"}},
 		{"&& -", nil},
+		{"Bearing 6205 ZZ tanpa C3", []string{"BEARING", "6205", "ZZ", "!C3", "!3"}},
+		{"Safety Sign W/O Text", []string{"SAFETY", "SIGN", "!TEXT"}},
+		{"Tanpa merk Bearing", []string{"BEARING"}},
+		{"BALL BEARING 6311C3", []string{"BALL", "BEARING", "6311", "C3", "3"}},
+		{"6308ZZ/C3", []string{"6308", "ZZ", "C3", "3"}},
+		{"MCB C3A", []string{"MCB", "C3", "3", "A"}},
+		{"Bearing 6205 CN", []string{"BEARING", "6205", "CN"}},
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {
@@ -70,6 +77,17 @@ func TestVariantConflict(t *testing.T) {
 		{"other seal", "Bearing 6205 ZZ", "Bearing 6205 2RS", true},
 		{"both named", "Glove Black White", "Glove White", false},
 		{"variant only on one side", "Hex Bolt M24", "Hex Bolt M24 Galvanized", false},
+		{"other clearance", "Bearing 6205 C3", "Bearing 6205 C4", true},
+		{"clearance one side", "Bearing 6205", "Bearing 6205 C3", false},
+		{"excluded clearance", "Bearing 6205ZZ C3", "Bearing 6205 ZZ tanpa C3", true},
+		{"excluded either way", "Bearing 6205 ZZ tanpa C3", "Bearing 6205ZZ C3", true},
+		{"both exclude", "Ember tanpa tutup", "Ember tanpa tutup", false},
+		{"swapped sizes", "Sling belt 2 ton x 1 meter", "Webbing sling belt 1 ton x 2 meter", true},
+		{"other wattage", "Hand lamp 220V 60W", "Hand lamp 220v 100w", true},
+		{"same dimensions", "Terpal 10*5M", "Terpal ukuran 5x10m", false},
+		{"voltage range", "Flood light AC220-240V 100W", "Flood light 100W, 220V", false},
+		{"model digits", "Contactor LC1D09 220V", "Contactor LC1D09 M7, 220V", false},
+		{"size in one unit", "Kabel ties 8 MM panjang 45 CM", "Kabel ties 45 CM (8 X 450MM)", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -106,7 +124,7 @@ func TestSimilarPick(t *testing.T) {
 		{"same name", "BALL BEARING 6205 ZZ SKF", 0.5, 1, ""},
 		{"split code", "BALL BEARING 6205ZZ SKF", 0.5, 1, ""},
 		{"header line", "Series 6200ZZ BALL BEARING NO.6205ZZ BEARING SKF 6205ZZ", 0.5, 1,
-			fmt.Sprintf(msgReviewNumbers, "6200")},
+			"Angka 6200 di request tidak ada di nama offer. Periksa lagi sebelum dikirim."},
 		{"shorter request", "BEARING 6205 SKF", 0.5, 1, msgReviewSimilar},
 		{"other part number", "BALL BEARING 6206 ZZ SKF", 0.5, 0, ""},
 		{"other size", "O RING JIS B2401 P-9", 0.5, 0, ""},
@@ -128,4 +146,49 @@ func TestSimilarPick(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSimilarPickBrand(t *testing.T) {
+	ix := testCatalog(
+		catalogItem{id: 1, name: "Ball Bearing 6306 ZZ NTN Japan", hasVendor: true},
+		catalogItem{id: 2, name: "BALL BEARING 6306 ZZ SKF"},
+		catalogItem{id: 3, name: "Bearing 6308 ZZ C3 (ID 40mm, OD 90mm, T 23mm) NTN"},
+		catalogItem{id: 4, name: "Ball bearing 6310 NTN"},
+		catalogItem{id: 5, name: "SUNLIGHT (5 LTR)"},
+		catalogItem{id: 6, name: "Mama lemon 610ml"},
+		catalogItem{id: 7, name: "Lampu TL Philips 18W"},
+		catalogItem{id: 8, name: "Lampu TL 18W"},
+	)
+	cases := []struct {
+		name, req string
+		want      int64
+		review    string
+	}{
+		{"asked brand first", "BALL BEARING 6306ZZ SKF", 2, ""},
+		{"no brand asked", "BALL BEARING 6306ZZ", 2, msgReviewSimilar},
+		{"size brackets never count", "BEARING 6308ZZ C3 NTN", 3, ""},
+		{"other brand flagged", "BEARING SKF 6308ZZ C3", 3,
+			"Merek SKF di request tidak ada di nama offer. Periksa lagi sebelum dikirim."},
+		{"every gap named", "BALL BEARING 6310ZZ C3 SKF", 4,
+			"Kode C3 dan merek SKF di request tidak ada di nama offer. Periksa lagi sebelum dikirim."},
+		{"either brand", "MAMA LEMON/SUNLIGHT", 6,
+			"Merek SUNLIGHT di request tidak ada di nama offer. Periksa lagi sebelum dikirim."},
+		{"brand alone never matches", "SUNLIGHT JERUK NIPIS 800 ML", 0, ""},
+		{"brand with the whole name", "SUNLIGHT 5 LTR", 5, ""},
+		{"brand ranks a lamp", "LAMPU TL PHILIPS 18 WATT", 7, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := ix.pick(c.req, 0.5)
+			assert.Equal(t, c.want, p.itemID)
+			assert.Equal(t, c.review, p.review)
+		})
+	}
+}
+
+func TestReviewFor(t *testing.T) {
+	tok := func(s string) []string { return uniq(matchTokens(s)) }
+	assert.Empty(t, reviewFor(tok("Bearing 6205 SKF"), tok("Bearing 6205 ZZ SKF")))
+	assert.Equal(t, "Angka 6200, kode C3 dan merek NSK, SKF di request tidak ada di nama offer. Periksa lagi sebelum dikirim.",
+		reviewFor(tok("Series 6200 Bearing 6205 C3 SKF/NSK"), tok("Bearing 6205 NTN")))
 }

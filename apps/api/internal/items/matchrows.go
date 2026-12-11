@@ -46,6 +46,8 @@ type rowMatcher struct {
 	created map[string]int64
 	// catalog loads once per import.
 	catalog *similarIndex
+	// heads count shared first lines.
+	heads map[string]int
 }
 
 // byName tries tokens, then trigram candidates.
@@ -85,6 +87,10 @@ func (m *rowMatcher) byName(ctx context.Context, texts []string, textRow []int, 
 			}
 		}
 		if p := choose(rest[t], kept, m.minScore); p.itemID != 0 {
+			// Same review as tokens.
+			if r := reviewFor(tokenSet(rest[t]), tokenSet(p.name)); r != "" {
+				p.review = r
+			}
 			picks[restRow[t]] = p
 		}
 	}
@@ -92,6 +98,7 @@ func (m *rowMatcher) byName(ctx context.Context, texts []string, textRow []int, 
 }
 
 func (m *rowMatcher) run(ctx context.Context) ([]MatchRowResult, error) {
+	m.heads = groupHeads(m.req.Rows)
 	out := make([]MatchRowResult, 0, len(m.req.Rows))
 	for start := 0; start < len(m.req.Rows); start += matchChunk {
 		end := min(start+matchChunk, len(m.req.Rows))
@@ -148,7 +155,7 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 	for i, row := range rows {
 		// A coded row never matches by name.
 		if row.IMPACode == "" && picks[i].itemID == 0 && strings.TrimSpace(row.Name) != "" {
-			texts = append(texts, row.Name)
+			texts = append(texts, requestName(row.Name, m.heads))
 			textRow = append(textRow, i)
 		}
 	}
@@ -199,7 +206,7 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 
 // autoCreate adds one item per key.
 func (m *rowMatcher) autoCreate(ctx context.Context, row MatchRowInput) (int64, error) {
-	name := strings.TrimSpace(row.Name)
+	name := requestName(row.Name, m.heads)
 	if name == "" {
 		return 0, nil
 	}

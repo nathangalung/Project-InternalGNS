@@ -20,6 +20,7 @@ import { formatPercent, toNum } from "@/lib/format"
 import { impaCodeError, normalizeImpa } from "@/lib/impa"
 import { lookupFailure } from "@/lib/lookup"
 import { moneyFromStored } from "@/lib/money-input"
+import { keepLines, oneLine } from "@/lib/one-line"
 import { INLINE_LOOKUP } from "@/lib/query-client"
 import { productUrlError } from "@/lib/store-link"
 import { ui } from "@/lib/ui"
@@ -78,13 +79,19 @@ export default function ProductAdd({ open, ...props }: ProductAddProps) {
   return <ProductAddDialog {...props} />
 }
 
+// Rp0 means never priced.
+function knownPrice(price: number | null | undefined): number | null {
+  return price !== undefined && price !== null && price > 0 ? price : null
+}
+
 // Form from the saved line.
 function formFrom(initialData: ProductAddInitialData): ProductAddFormData {
   return {
     requestedKodeImpa: initialData.requestedKodeImpa ?? initialData.kodeImpa ?? "",
-    requestedNama: initialData.requestedNama ?? initialData.nama ?? "",
+    // An input drops line breaks.
+    requestedNama: oneLine(initialData.requestedNama ?? initialData.nama ?? ""),
     kodeImpa: initialData.kodeImpa,
-    nama: initialData.nama,
+    nama: oneLine(initialData.nama),
     jumlahProduk: String(initialData.jumlah),
     satuan: initialData.satuan,
     namaVendor: initialData.vendor,
@@ -129,7 +136,7 @@ function ProductAddDialog({
   const [openDropdown, setOpenDropdown] = useState<DropdownKey | null>(null)
 
   const [initialPrices, setInitialPrices] = useState<{ beli: number | null; jual: number | null }>(
-    () => ({ beli: initialData?.hargaBeli ?? null, jual: initialData?.hargaJual ?? null }),
+    () => ({ beli: knownPrice(initialData?.hargaBeli), jual: knownPrice(initialData?.hargaJual) }),
   )
   const [showConfirm, setShowConfirm] = useState(false)
 
@@ -319,6 +326,11 @@ function ProductAddDialog({
     setOpenDropdown((d) => (d === key ? null : d))
   }
 
+  // The client's lines, unless edited.
+  function requestedText() {
+    return keepLines(form.requestedNama, initialData?.requestedNama)
+  }
+
   function handlePreSubmit() {
     if (!canSubmit) return
 
@@ -343,14 +355,21 @@ function ProductAddDialog({
       storeLinks && exactVendor && typed !== undefined && typed !== (exactVendor.storeUrl ?? "")
         ? typed
         : undefined
+    const typedForm = { ...form, requestedNama: requestedText() }
     const data = exactVendor
       ? {
-          ...form,
+          ...typedForm,
           vendorId: exactVendor.vendorId,
           vendorProductId: exactVendor.vendorProductId,
           productUrl,
         }
-      : { ...form, namaVendor: "", vendorId: undefined, vendorProductId: undefined, productUrl }
+      : {
+          ...typedForm,
+          namaVendor: "",
+          vendorId: undefined,
+          vendorProductId: undefined,
+          productUrl,
+        }
     onSuccess?.({ ...data, profit })
     setShowConfirm(false)
     onOpenChange(false)
@@ -475,7 +494,7 @@ function ProductAddDialog({
     setCopying(true)
     try {
       const res = await itemsApi.matchRows(
-        [copyRow(form.requestedKodeImpa, form.requestedNama, form.jumlahProduk, form.satuan)],
+        [copyRow(form.requestedKodeImpa, requestedText(), form.jumlahProduk, form.satuan)],
         // Same matcher as the Excel import.
         { autoCreate: true },
       )

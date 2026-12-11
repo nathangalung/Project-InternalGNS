@@ -145,6 +145,17 @@ describe("importSummary", () => {
     )
   })
 
+  it("counts repeated requests as one new product", () => {
+    const added = (i: number, itemId: number): MatchRowResult => ({
+      ...matched(i, itemId),
+      source: "CREATED",
+    })
+    const rows = [added(0, 21), added(1, 21), added(2, 22)]
+    expect(importSummary(importedLines(rows, [], 0), rows, 0)).toContain(
+      "3 ditambahkan ke katalog sebagai 2 produk baru, ",
+    )
+  })
+
   it("says when every line is filled", () => {
     const rows = [matched(0, 11)]
     expect(importSummary(importedLines(rows, [filled], 0), rows, 0)).toBe(

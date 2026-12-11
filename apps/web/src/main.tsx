@@ -5,6 +5,7 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
 import { MAIN_SCROLL_SELECTOR } from "@/lib/nav-trail"
+import { pasteOneLine } from "@/lib/one-line"
 import { queryClient } from "@/lib/query-client"
 import { startSession } from "@/lib/session"
 import { routeTree } from "./routeTree.gen"
@@ -17,6 +18,7 @@ import "./styles/tailwind.css"
 
 // Before the first route restores.
 startSession()
+document.addEventListener("paste", pasteOneLine, true)
 
 // The shell scrolls main, not window.
 const router = createRouter({
