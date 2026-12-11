@@ -273,8 +273,11 @@ function ProductAddDialog({
   const isSatuanFilled = isProductFilled && form.satuan.trim().length > 0
   // Purchase-only edit never waits on product.
   const isJumlahFilled = purchaseOnly || (isSatuanFilled && form.jumlahProduk.trim().length > 0)
+  // A vendor links only a catalog offer.
+  const hasOffer = purchaseOnly || form.itemId !== undefined
+  const canPickVendor = isJumlahFilled && hasOffer
   const exactVendor = vendorOptions.find((v) => v.nama === form.namaVendor)
-  const isVendorFilled = isJumlahFilled && exactVendor !== undefined
+  const isVendorFilled = canPickVendor && exactVendor !== undefined
   const isHargaJualValid = !pricing || toNum(form.hargaJual) > 0
   // Typed link, else the stored one.
   const linkUrl = form.productUrl ?? exactVendor?.storeUrl ?? ""
@@ -286,7 +289,9 @@ function ProductAddDialog({
     requestImpaError === null &&
     linkValid &&
     (allowIncomplete
-      ? isRequestFilled && isJumlahFilled && (!vendorTyped || exactVendor !== undefined)
+      ? isRequestFilled &&
+        isJumlahFilled &&
+        (!vendorTyped || (exactVendor !== undefined && hasOffer))
       : isRequestFilled && isVendorFilled && isHargaJualValid)
   const pricesUnlocked = allowIncomplete ? isJumlahFilled : isVendorFilled
 
@@ -583,6 +588,7 @@ function ProductAddDialog({
             setOpenDropdown={setOpenDropdown}
             closeIfMatch={closeIfMatch}
             isJumlahFilled={isJumlahFilled}
+            canPickVendor={canPickVendor}
             isVendorFilled={pricesUnlocked}
             profit={profit}
             profitPct={profitPct}
