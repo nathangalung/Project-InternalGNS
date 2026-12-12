@@ -21,7 +21,7 @@ func TestRepo_Update_KeepsMainContact(t *testing.T) {
 	}, seedUserID)
 	require.NoError(t, err)
 	_, err = repo.CreateContact(ctx, created.ID, clients.CreateContactRequest{
-		Name: "Budi", Email: ptr("budi@test.local"), Phone: ptr("081234567890"),
+		Name: "Budi", Email: new("budi@test.local"), Phone: new("081234567890"),
 	}, seedUserID)
 	require.NoError(t, err)
 

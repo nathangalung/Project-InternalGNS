@@ -78,7 +78,7 @@ func TestHandler_RecentQuotations_Faults(t *testing.T) {
 			res, err := srv.Client().Get(srv.URL + "/vendors/" + strconv.FormatInt(id, 10) + "/quotations")
 			require.NoError(t, err)
 			defer res.Body.Close()
-			assertInternalProblem(t, res)
+			testutil.AssertInternalProblem(t, res)
 		})
 	}
 }

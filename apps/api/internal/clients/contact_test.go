@@ -3,6 +3,7 @@ package clients_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -60,9 +61,7 @@ func TestHandler_UpdateContact_ClearsEmailAndTitle(t *testing.T) {
 			seeded := seedContact(t, clientID)
 			// Phone keeps the contact reachable.
 			body := map[string]any{"name": "Kontak Uji", "phone": "81234567890"}
-			for k, v := range c.patch {
-				body[k] = v
-			}
+			maps.Copy(body, c.patch)
 			res := doJSON(t, newSrv(t), http.MethodPatch, contactPath(clientID, seeded.ID), body)
 			defer res.Body.Close()
 			require.Equal(t, http.StatusOK, res.StatusCode)

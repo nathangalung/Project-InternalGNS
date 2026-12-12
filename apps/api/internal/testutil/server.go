@@ -55,93 +55,64 @@ func withRole(role string) func(http.Handler) http.Handler {
 	}
 }
 
-// QuotationServer wires routes for ATDD.
-func QuotationServer(t testing.TB, userID int64) *httptest.Server {
+// serve mounts routes for tests.
+func serve(t testing.TB, d deps.Deps, mount func(chi.Router, deps.Deps), mw ...func(http.Handler) http.Handler) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
 	r := chi.NewRouter()
-	r.Use(withUserID(userID), withRole(roles.Superadmin))
-	r.Mount("/quotations", quotations.Routes(deps.Deps{Pool: pool, Queries: store}))
-	r.Mount("/items", items.Routes(deps.Deps{Pool: pool, Queries: store}))
-
+	r.Use(mw...)
+	mount(r, d)
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// at mounts one route tree.
+func at(path string, routes func(deps.Deps) chi.Router) func(chi.Router, deps.Deps) {
+	return func(r chi.Router, d deps.Deps) { r.Mount(path, routes(d)) }
+}
+
+// dbDeps holds pool and queries.
+func dbDeps(t testing.TB) deps.Deps {
+	return deps.Deps{Pool: Pool(t), Queries: Store(t)}
+}
+
+// QuotationServer wires routes for ATDD.
+func QuotationServer(t testing.TB, userID int64) *httptest.Server {
+	t.Helper()
+	return serve(t, dbDeps(t), func(r chi.Router, d deps.Deps) {
+		r.Mount("/quotations", quotations.Routes(d))
+		r.Mount("/items", items.Routes(d))
+	}, withUserID(userID), withRole(roles.Superadmin))
 }
 
 // ClientsServer wires clients routes.
 func ClientsServer(t testing.TB, userID int64) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
-	r := chi.NewRouter()
-	r.Use(withUserID(userID), withRole(roles.Superadmin))
-	r.Mount("/clients", clients.Routes(deps.Deps{Pool: pool, Queries: store}))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	return serve(t, dbDeps(t), at("/clients", clients.Routes), withUserID(userID), withRole(roles.Superadmin))
 }
 
 // ItemsServer wires items routes.
 func ItemsServer(t testing.TB, userID int64) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
-	r := chi.NewRouter()
-	r.Use(withUserID(userID), withRole(roles.Superadmin))
-	r.Mount("/items", items.Routes(deps.Deps{Pool: pool, Queries: store}))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	return serve(t, dbDeps(t), at("/items", items.Routes), withUserID(userID), withRole(roles.Superadmin))
 }
 
 // VendorsServer wires vendors routes.
 func VendorsServer(t testing.TB, userID int64) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
-	r := chi.NewRouter()
-	r.Use(withUserID(userID), withRole(roles.Superadmin))
-	r.Mount("/vendors", vendors.Routes(deps.Deps{Pool: pool, Queries: store}))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	return serve(t, dbDeps(t), at("/vendors", vendors.Routes), withUserID(userID), withRole(roles.Superadmin))
 }
 
 // UnitsServer wires units routes.
 func UnitsServer(t testing.TB) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
-	r := chi.NewRouter()
-	r.Mount("/units", units.Routes(deps.Deps{Pool: pool, Queries: store}))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	return serve(t, dbDeps(t), at("/units", units.Routes))
 }
 
 // CountriesServer wires countries routes.
 func CountriesServer(t testing.TB) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
-	r := chi.NewRouter()
-	r.Mount("/countries", countries.Routes(deps.Deps{Pool: pool, Queries: store}))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	return serve(t, dbDeps(t), at("/countries", countries.Routes))
 }
 
 // DashboardServer wires dashboard routes.
@@ -152,16 +123,7 @@ func DashboardServer(t testing.TB) *httptest.Server {
 // DashboardServerAs wires dashboard as role.
 func DashboardServerAs(t testing.TB, role string) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
-	r := chi.NewRouter()
-	r.Use(withRole(role))
-	r.Mount("/dashboard", dashboard.Routes(deps.Deps{Pool: pool, Queries: store}))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	return serve(t, dbDeps(t), at("/dashboard", dashboard.Routes), withRole(role))
 }
 
 // StoredObjects finds every object.
@@ -175,46 +137,21 @@ func (StoredObjects) ObjectExists(context.Context, string, string) (bool, error)
 // PurchaseOrdersServer wires PO routes.
 func PurchaseOrdersServer(t testing.TB, userID int64) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
-	r := chi.NewRouter()
-	r.Use(withUserID(userID), withRole(roles.Superadmin))
-	r.Mount("/purchase-orders", purchaseorders.Routes(deps.Deps{Pool: pool, Queries: store, Objects: StoredObjects{}}))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	d := dbDeps(t)
+	d.Objects = StoredObjects{}
+	return serve(t, d, at("/purchase-orders", purchaseorders.Routes), withUserID(userID), withRole(roles.Superadmin))
 }
 
 // InvoicesServer wires invoice routes.
 func InvoicesServer(t testing.TB, userID int64) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
-	r := chi.NewRouter()
-	r.Use(withUserID(userID), withRole(roles.Superadmin))
-	r.Mount("/invoices", invoices.Routes(deps.Deps{Pool: pool, Queries: store}))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	return serve(t, dbDeps(t), at("/invoices", invoices.Routes), withUserID(userID), withRole(roles.Superadmin))
 }
 
 // UsersServer wires user routes.
 func UsersServer(t testing.TB, userID int64) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-
-	r := chi.NewRouter()
-	r.Use(withUserID(userID), withRole(roles.Superadmin))
-	r.Mount("/users", users.Routes(deps.Deps{Pool: pool, Queries: store}))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	return serve(t, dbDeps(t), at("/users", users.Routes), withUserID(userID), withRole(roles.Superadmin))
 }
 
 // FullServer wires the document routes.
@@ -225,37 +162,24 @@ func FullServer(t testing.TB, userID int64) *httptest.Server {
 // FullServerAs wires them as role.
 func FullServerAs(t testing.TB, userID int64, role string) *httptest.Server {
 	t.Helper()
-	pool := Pool(t)
-	store := Store(t)
-	d := deps.Deps{Pool: pool, Queries: store, Objects: StoredObjects{}}
-
-	r := chi.NewRouter()
-	r.Use(withUserID(userID), withRole(role))
-	r.Mount("/quotations", quotations.Routes(d))
-	r.Mount("/purchase-orders", purchaseorders.Routes(d))
-	r.Mount("/invoices", invoices.Routes(d))
-	r.Mount("/items", items.Routes(deps.Deps{Pool: pool, Queries: store}))
-	r.Mount("/vendors", vendors.Routes(d))
-	r.Mount("/clients", clients.Routes(d))
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	plain := dbDeps(t)
+	d := plain
+	d.Objects = StoredObjects{}
+	return serve(t, d, func(r chi.Router, d deps.Deps) {
+		r.Mount("/quotations", quotations.Routes(d))
+		r.Mount("/purchase-orders", purchaseorders.Routes(d))
+		r.Mount("/invoices", invoices.Routes(d))
+		r.Mount("/items", items.Routes(plain))
+		r.Mount("/vendors", vendors.Routes(d))
+		r.Mount("/clients", clients.Routes(d))
+	}, withUserID(userID), withRole(role))
 }
 
 // FaultyServer mounts routes against FakeExec.
 func FaultyServer(t testing.TB, userID int64, mount func(chi.Router, deps.Deps)) *httptest.Server {
 	t.Helper()
-	store := Store(t)
-	d := deps.Deps{Pool: FakeExec{}, Queries: store}
-
-	r := chi.NewRouter()
-	r.Use(withUserID(userID), withRole(roles.Superadmin))
-	mount(r, d)
-
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	return srv
+	d := deps.Deps{Pool: FakeExec{}, Queries: Store(t)}
+	return serve(t, d, mount, withUserID(userID), withRole(roles.Superadmin))
 }
 
 // ErrNotTestDatabase blocks a destructive reset.
@@ -275,38 +199,22 @@ func requireTestDatabase(ctx context.Context, exec quotations.Executor) error {
 
 // ResetQuotationDomain truncates quotation* rows.
 func ResetQuotationDomain(ctx context.Context, exec quotations.Executor) error {
-	if err := requireTestDatabase(ctx, exec); err != nil {
-		return err
-	}
-	stmts := []string{
-		`TRUNCATE TABLE quotation_status_history RESTART IDENTITY CASCADE`,
-		`TRUNCATE TABLE quotation_items RESTART IDENTITY CASCADE`,
-		`TRUNCATE TABLE quotations RESTART IDENTITY CASCADE`,
-	}
-	for _, s := range stmts {
-		if _, err := exec.Exec(ctx, s); err != nil {
-			return err
-		}
-	}
-	return nil
+	return truncate(ctx, exec, "quotation_status_history", "quotation_items", "quotations")
 }
 
 // ResetCommercialDomain truncates quotation/PO/invoice rows.
 func ResetCommercialDomain(ctx context.Context, exec quotations.Executor) error {
+	return truncate(ctx, exec, "invoice_items", "invoices", "purchase_order_items", "purchase_orders",
+		"quotation_status_history", "quotation_items", "quotations")
+}
+
+// truncate empties test database tables.
+func truncate(ctx context.Context, exec quotations.Executor, tables ...string) error {
 	if err := requireTestDatabase(ctx, exec); err != nil {
 		return err
 	}
-	stmts := []string{
-		`TRUNCATE TABLE invoice_items RESTART IDENTITY CASCADE`,
-		`TRUNCATE TABLE invoices RESTART IDENTITY CASCADE`,
-		`TRUNCATE TABLE purchase_order_items RESTART IDENTITY CASCADE`,
-		`TRUNCATE TABLE purchase_orders RESTART IDENTITY CASCADE`,
-		`TRUNCATE TABLE quotation_status_history RESTART IDENTITY CASCADE`,
-		`TRUNCATE TABLE quotation_items RESTART IDENTITY CASCADE`,
-		`TRUNCATE TABLE quotations RESTART IDENTITY CASCADE`,
-	}
-	for _, s := range stmts {
-		if _, err := exec.Exec(ctx, s); err != nil {
+	for _, table := range tables {
+		if _, err := exec.Exec(ctx, "TRUNCATE TABLE "+table+" RESTART IDENTITY CASCADE"); err != nil {
 			return err
 		}
 	}

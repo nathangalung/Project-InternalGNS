@@ -58,6 +58,18 @@ func TestHandler_ContactFields_FieldLevel422(t *testing.T) {
 		{"patch contact bad email", http.MethodPatch, patch,
 			map[string]any{"name": "Kontak", "email": "kontak@x"},
 			map[string]string{"email": validate.EmailMessage}},
+		{"create client blank name", http.MethodPost, "/clients/",
+			map[string]any{"name": "  "},
+			map[string]string{"name": "Nama klien wajib diisi."}},
+		{"update client blank name", http.MethodPut, clientPath,
+			map[string]any{"name": "", "isActive": true},
+			map[string]string{"name": "Nama klien wajib diisi."}},
+		{"create contact blank name", http.MethodPost, contacts,
+			map[string]any{"name": " ", "email": "kontak@x.id"},
+			map[string]string{"name": "Nama narahubung wajib diisi."}},
+		{"patch contact blank name", http.MethodPatch, patch,
+			map[string]any{"name": ""},
+			map[string]string{"name": "Nama narahubung wajib diisi."}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

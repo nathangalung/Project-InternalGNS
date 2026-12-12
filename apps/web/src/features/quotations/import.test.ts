@@ -65,6 +65,7 @@ describe("importedLines", () => {
       satuan: "SET",
       hargaBeli: 120000,
       hargaJual: 150000,
+      checked: false,
     } satisfies ProductItem)
   })
 
@@ -137,7 +138,7 @@ describe("importSummary", () => {
   it("puts every row in one group and says what still needs work", () => {
     const added: MatchRowResult = { ...matched(4, 14), source: "CREATED" }
     const rows = [history(0, 11), matched(1, 12), check(2, 13), row(3), added]
-    expect(importSummary(importedLines(rows, [filled], 0), rows, 0)).toBe(
+    expect(importSummary(importedLines(rows, [filled], 0), rows, 0, true, true)).toBe(
       "5 produk diimpor: 1 dari quotation sebelumnya, 1 cocok dengan katalog, 1 ditambahkan ke katalog, " +
         "1 perlu dicek, 1 belum dikenali. 1 terisi otomatis. 4 perlu dilengkapi sebelum dikirim. " +
         "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah. " +
@@ -151,14 +152,14 @@ describe("importSummary", () => {
       source: "CREATED",
     })
     const rows = [added(0, 21), added(1, 21), added(2, 22)]
-    expect(importSummary(importedLines(rows, [], 0), rows, 0)).toContain(
+    expect(importSummary(importedLines(rows, [], 0), rows, 0, true, true)).toContain(
       "3 ditambahkan ke katalog sebagai 2 produk baru, ",
     )
   })
 
   it("says when every line is filled", () => {
     const rows = [matched(0, 11)]
-    expect(importSummary(importedLines(rows, [filled], 0), rows, 0)).toBe(
+    expect(importSummary(importedLines(rows, [filled], 0), rows, 0, true, true)).toBe(
       "1 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 ditambahkan ke katalog, " +
         "0 perlu dicek, 0 belum dikenali. Semua terisi otomatis.",
     )
@@ -201,5 +202,37 @@ describe("importReview", () => {
         ],
       },
     ])
+  })
+})
+
+describe("quotation import", () => {
+  const unknown = (i: number): MatchRowResult => row(i, { newName: `Baru ${i}` })
+
+  it("starts every line unchecked and keeps the name to create", () => {
+    const lines = importedLines([matched(0, 11), unknown(1)], [], 0)
+    expect(lines.map((l) => l.checked)).toEqual([false, false])
+    expect(lines.map((l) => l.newName)).toEqual([undefined, "Baru 1"])
+  })
+
+  it("adds nothing to the catalog and asks for Sudah Dicek", () => {
+    const rows = [matched(0, 11), unknown(1)]
+    expect(importSummary(importedLines(rows, [], 0), rows, 0)).toBe(
+      "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, " +
+        "1 belum ada di katalog. 0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
+        "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
+        "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
+    )
+  })
+
+  it("says only the check when every row matched", () => {
+    const rows = [matched(0, 11)]
+    expect(
+      importSummary(
+        importedLines(rows, [{ itemId: 11, vendorId: 1, vendorName: "V", costPrice: "1" }], 0),
+        rows,
+        0,
+        false,
+      ),
+    ).toContain("0 belum ada di katalog. Semua terisi otomatis. Tandai setiap produk Sudah Dicek")
   })
 })

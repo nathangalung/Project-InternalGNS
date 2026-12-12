@@ -41,20 +41,7 @@ func newSrv(t *testing.T) *httptest.Server {
 
 func doJSON(t *testing.T, srv *httptest.Server, method, path string, body any) *http.Response {
 	t.Helper()
-	var rdr io.Reader
-	if body != nil {
-		raw, err := json.Marshal(body)
-		require.NoError(t, err)
-		rdr = bytes.NewReader(raw)
-	}
-	req, err := http.NewRequest(method, srv.URL+path, rdr)
-	require.NoError(t, err)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	res, err := srv.Client().Do(req)
-	require.NoError(t, err)
-	return res
+	return testutil.DoJSON(t, srv, method, path, body, nil)
 }
 
 func TestHandler_List_OK(t *testing.T) {

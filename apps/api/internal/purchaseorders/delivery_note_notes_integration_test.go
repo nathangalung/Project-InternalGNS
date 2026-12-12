@@ -54,7 +54,7 @@ func TestHandler_UpdateDeliveryNote_RoundTrip(t *testing.T) {
 	line := productLineIDs(t, tx, poID)[0]
 	before := currentVersion(t, tx, poID)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, notesPath(poID),
+	res := testutil.DoJSON(t, srv, http.MethodPatch, notesPath(poID),
 		purchaseorders.UpdateDeliveryNoteRequest{Notes: []purchaseorders.DeliveryNoteLineNote{
 			{LineID: line, Note: "  Serahkan ke mualim  "},
 		}}, map[string]string{"If-Match": before})
@@ -71,7 +71,7 @@ func TestHandler_UpdateDeliveryNote_RoundTrip(t *testing.T) {
 	require.NotNil(t, items[0].DnNote)
 	assert.Equal(t, "Serahkan ke mualim", *items[0].DnNote, "the note is stored trimmed")
 
-	res = doJSONWithHeaders(t, srv, http.MethodPatch, notesPath(poID),
+	res = testutil.DoJSON(t, srv, http.MethodPatch, notesPath(poID),
 		purchaseorders.UpdateDeliveryNoteRequest{Notes: []purchaseorders.DeliveryNoteLineNote{{LineID: line, Note: " "}}},
 		map[string]string{"If-Match": strconv.Itoa(int(saved.RowVersion))})
 	defer res.Body.Close()
@@ -109,7 +109,7 @@ func TestHandler_UpdateDeliveryNote_Refusals(t *testing.T) {
 		{name: "a stale version", status: purchaseorders.StatusOnProgress, ifMatch: "stale",
 			want: http.StatusConflict, detail: httperr.VersionConflict().Detail, code: httperr.VersionConflictCode},
 		{name: "no If-Match", status: purchaseorders.StatusOnProgress, ifMatch: "none",
-			want: http.StatusBadRequest, detail: "If-Match header required"},
+			want: http.StatusBadRequest, detail: "Versi data tidak terkirim. Muat ulang lalu coba lagi."},
 		{name: "a malformed If-Match", status: purchaseorders.StatusOnProgress, ifMatch: "abc",
 			want: http.StatusBadRequest, detail: "invalid If-Match header"},
 		{name: "another PO's line", status: purchaseorders.StatusOnProgress,
@@ -182,7 +182,7 @@ func TestHandler_UpdateDeliveryNote_Refusals(t *testing.T) {
 				headers[roleHeader] = tc.role
 			}
 
-			res := doJSONWithHeaders(t, srv, http.MethodPatch, notesPath(poID),
+			res := testutil.DoJSON(t, srv, http.MethodPatch, notesPath(poID),
 				purchaseorders.UpdateDeliveryNoteRequest{Notes: notes}, headers)
 			defer res.Body.Close()
 			require.Equal(t, tc.want, res.StatusCode)
@@ -214,7 +214,7 @@ func TestHandler_UpdateDeliveryNote_Unknown(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			res := doJSONWithHeaders(t, srv, http.MethodPatch, tc.path, tc.body, map[string]string{"If-Match": "1"})
+			res := testutil.DoJSON(t, srv, http.MethodPatch, tc.path, tc.body, map[string]string{"If-Match": "1"})
 			defer res.Body.Close()
 			assert.Equal(t, tc.want, res.StatusCode)
 		})
@@ -225,7 +225,7 @@ func TestHandler_UpdateDeliveryNote_Unknown(t *testing.T) {
 func TestHandler_UpdateDeliveryNote_DatabaseFault(t *testing.T) {
 	srv := execServer(t, testutil.FakeExec{}, "")
 	body := purchaseorders.UpdateDeliveryNoteRequest{Notes: []purchaseorders.DeliveryNoteLineNote{{LineID: 1, Note: "x"}}}
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, notesPath(1), body, map[string]string{"If-Match": "1"})
+	res := testutil.DoJSON(t, srv, http.MethodPatch, notesPath(1), body, map[string]string{"If-Match": "1"})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusInternalServerError, res.StatusCode)
 	assert.Equal(t, "internal server error", readProblem(t, res).Detail)
@@ -256,7 +256,7 @@ func TestRepo_UpdateItems_KeepsDeliveryNotes(t *testing.T) {
 	_, err := repo.UpdateDeliveryNotes(ctx, poID, []purchaseorders.DeliveryNoteLineNote{{LineID: line, Note: "Serahkan ke mualim"}}, seedUserID, nil)
 	require.NoError(t, err)
 
-	kept := itemsWith(sourced(purchaseorders.UpdateItemsLine{ID: &line, ShipDestination: strPtr("Kapal Uji")}, "500"))
+	kept := itemsWith(sourced(purchaseorders.UpdateItemsLine{ID: &line, ShipDestination: new("Kapal Uji")}, "500"))
 	added := kept.Items[0]
 	added.ID = nil
 	kept.Items = append(kept.Items, added)
@@ -279,7 +279,7 @@ func TestHandler_ListItems_NoteDefaults(t *testing.T) {
 		dests    []string
 		want     []string
 	}{
-		{"the shipping address is the Address", strPtr("Dermaga Koja Utara"),
+		{"the shipping address is the Address", new("Dermaga Koja Utara"),
 			[]string{"", "Gudang Cakung", "dermaga koja utara"},
 			[]string{"", "Kirim ke: Gudang Cakung", ""}},
 		{"two places fall back to the client", nil,
@@ -330,7 +330,7 @@ func poWithDestinations(t *testing.T, tx pgx.Tx, shipping *string, dests []strin
 	for i, d := range dests {
 		it := quotations.CreateItem{RequestedName: names[i], Qty: "2", UnitID: seedUnitID, SellingPrice: "1000"}
 		if d != "" {
-			it.ShipDestination = strPtr(d)
+			it.ShipDestination = new(d)
 		}
 		req.Items = append(req.Items, it)
 	}

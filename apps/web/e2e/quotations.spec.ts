@@ -4,7 +4,7 @@ import { wibDay } from "./support/finance"
 import {
   api,
   deactivate,
-  expectInCatalog,
+  expectNotInCatalog,
   idFrom,
   insertUnreachableContact,
   rupiah,
@@ -71,7 +71,6 @@ test.describe("quotation wizard", () => {
     await page.getByRole("button", { name: "Tambah Produk" }).click()
     const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
     await product.getByLabel("Nama Produk Request *").fill(item.name)
-    await page.getByRole("option", { name: item.name }).click()
     await product.getByLabel("Nama Produk Offer *").fill(item.name)
     await page.getByRole("option", { name: item.name }).click()
     await expect(product.getByRole("combobox", { name: "Satuan *" })).toHaveText(/PCS/)
@@ -200,7 +199,6 @@ test.describe("quotation wizard", () => {
 
     const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
     await product.getByLabel("Nama Produk Request *").fill(item.name)
-    await page.getByRole("option", { name: item.name }).click()
     await product.getByRole("button", { name: "Salin ke Offer" }).click()
     await expect(product.getByLabel("Nama Produk Offer *")).toHaveValue(item.name)
     await expect(product.getByLabel("Kode IMPA Offer")).toHaveValue(item.impaCode)
@@ -231,7 +229,6 @@ test.describe("quotation wizard", () => {
     await product.getByLabel("Kode IMPA Request").fill(`IMPA ${item.impaCode}`)
     const request = product.getByLabel("Nama Produk Request *")
     await request.fill("nama dari klien")
-    await request.press("Escape")
     await product.getByRole("button", { name: "Salin ke Offer" }).click()
     await expect(product.getByText("Memakai produk katalog yang sama.")).toBeVisible()
     await expect(product.getByLabel("Nama Produk Offer *")).toHaveValue(item.name)
@@ -241,7 +238,10 @@ test.describe("quotation wizard", () => {
     await expect(product.getByLabel("Harga Beli Satuan *")).toHaveValue("82.000")
   })
 
-  test("Salin ke Offer adds a product the catalog does not have", async ({ page, seed }) => {
+  test("Salin ke Offer creates a missing product only through Buat Produk Baru", async ({
+    page,
+    seed,
+  }) => {
     const client = await seed.client()
     const name = seed.name("Produk Baru Dari Request")
 
@@ -254,15 +254,21 @@ test.describe("quotation wizard", () => {
     const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
     const request = product.getByLabel("Nama Produk Request *")
     await request.fill(name)
-    await request.press("Escape")
     await product.getByRole("button", { name: "Salin ke Offer" }).click()
-    await expect(product.getByText("Produk baru ditambahkan ke katalog.")).toBeVisible()
+    await expect(
+      product.getByText("Produk request belum ada di katalog.", { exact: false }),
+    ).toBeVisible()
+    await expect(product.getByLabel("Nama Produk Offer *")).toHaveValue("")
+    await product.getByRole("button", { name: "Buat Produk Baru" }).click()
+    const create = page.getByRole("dialog", { name: "Tambah Produk Baru" })
+    await expect(create.getByLabel("Nama Produk *")).toHaveValue(name)
+    await create.getByRole("button", { name: "Tambahkan" }).click()
     await expect(product.getByLabel("Nama Produk Offer *")).toHaveValue(name)
     expect(await seed.adopt("item", name)).toBeGreaterThan(0)
   })
 
   test.describe("a code an imported product holds", () => {
-    // Salin ke Offer creates the code holder.
+    // Buat Produk Baru adds holder.
     async function refusedByHolder(page: Page, seed: SalesSeed) {
       const client = await seed.client()
       const impa = await uniqueImpa()
@@ -279,9 +285,12 @@ test.describe("quotation wizard", () => {
       const request = product.getByLabel("Nama Produk Request *")
       await product.getByLabel("Kode IMPA Request").fill(impa)
       await request.fill(wrong)
-      await request.press("Escape")
       await product.getByRole("button", { name: "Salin ke Offer" }).click()
-      await expect(product.getByText("Produk baru ditambahkan ke katalog.")).toBeVisible()
+      await product.getByRole("button", { name: "Buat Produk Baru" }).click()
+      const first = page.getByRole("dialog", { name: "Tambah Produk Baru" })
+      await expect(first.getByLabel("Kode IMPA")).toHaveValue(impa)
+      await first.getByRole("button", { name: "Tambahkan" }).click()
+      await expect(product.getByLabel("Nama Produk Offer *")).toHaveValue(wrong)
       const holder = await seed.adopt("item", wrong)
 
       const offer = product.getByLabel("Nama Produk Offer *")
@@ -386,7 +395,6 @@ test.describe("quotation wizard", () => {
     await page.getByRole("button", { name: "Tambah Produk" }).click()
     const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
     await product.getByLabel("Nama Produk Request *").fill(item.name)
-    await page.getByRole("option", { name: item.name }).click()
     await product.getByRole("button", { name: "Salin ke Offer" }).click()
     await product.getByLabel("Jumlah Produk *").fill("2")
     await product.getByRole("button", { name: "Simpan Data" }).click()
@@ -399,7 +407,7 @@ test.describe("quotation wizard", () => {
       route.fulfill({ status: 502, contentType: "application/problem+json", body: "{}" }),
     )
     await page.getByRole("button", { name: "Tambah Produk" }).click()
-    await product.getByLabel("Nama Produk Request *").fill(`${item.name} lain`)
+    await product.getByLabel("Nama Produk Offer *").fill(`${item.name} lain`)
     await expect(
       page.getByRole("alert").filter({ hasText: "Gagal memuat katalog produk." }),
     ).toBeVisible()
@@ -407,7 +415,7 @@ test.describe("quotation wizard", () => {
     await page.getByRole("button", { name: "Coba Lagi" }).click()
     await expect(page.getByText("Gagal memuat katalog produk.")).toHaveCount(0)
     // Escape closes suggestions, not the dialog.
-    await product.getByLabel("Nama Produk Request *").press("Escape")
+    await product.getByLabel("Nama Produk Offer *").press("Escape")
     await expect(product).toBeVisible()
     await product.getByRole("button", { name: "Batal" }).click()
 
@@ -428,7 +436,6 @@ test.describe("quotation wizard", () => {
     await page.getByRole("button", { name: "Tambah Produk" }).click()
     const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
     await product.getByLabel("Nama Produk Request *").fill(item.name)
-    await page.getByRole("option", { name: item.name }).click()
     await product.getByRole("button", { name: "Salin ke Offer" }).click()
     await product.getByLabel("Jumlah Produk *").fill("2")
     await product.getByRole("button", { name: "Simpan Data" }).click()
@@ -487,12 +494,13 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 1 ditambahkan ke katalog, 0 perlu dicek, " +
-          "0 belum dikenali. 0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
-          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
+        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, " +
+          "1 belum ada di katalog. 0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
+          "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
+          "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
     ).toBeVisible()
-    await expectInCatalog(fresh)
+    await expectNotInCatalog(fresh)
 
     const main = page.locator("main")
     // Offer shows code apart from name.
@@ -527,22 +535,23 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "3 produk diimpor: 0 dari quotation sebelumnya, 2 cocok dengan katalog, 1 ditambahkan ke katalog, " +
-          "0 perlu dicek, 0 belum dikenali. 0 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
-          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
+        "3 produk diimpor: 0 dari quotation sebelumnya, 2 cocok dengan katalog, 0 perlu dicek, " +
+          "1 belum ada di katalog. 0 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
+          "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
+          "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
     ).toBeVisible()
-    // An unknown code becomes a product.
+    // Unknown code adds nothing.
     const created = await api<{ impaCode?: string }[]>("GET", `/items?q=${newCode}`)
-    expect(created.map((c) => c.impaCode)).toEqual([newCode])
+    expect(created.map((c) => c.impaCode)).toEqual([])
 
     const main = page.locator("main")
     await expect(main.getByText(`IMPA ${item.impaCode}`, { exact: true })).toHaveCount(3)
-    // Request and new offer share it.
-    await expect(main.getByText(`IMPA ${newCode}`, { exact: true })).toHaveCount(2)
+    // Only the request has it.
+    await expect(main.getByText(`IMPA ${newCode}`, { exact: true })).toHaveCount(1)
     await expect(main.getByText("nama lain dari klien", { exact: true })).toBeVisible()
-    // Third request lacks a code.
-    await expect(main.getByText("IMPA -", { exact: true })).toHaveCount(1)
+    // Third request and empty offer.
+    await expect(main.getByText("IMPA -", { exact: true })).toHaveCount(2)
   })
 
   // API skips merged banner rows.
@@ -574,12 +583,13 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 1 ditambahkan ke katalog, 0 perlu dicek, " +
-          "0 belum dikenali. 0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
-          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
+        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, " +
+          "1 belum ada di katalog. 0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
+          "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
+          "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
     ).toBeVisible()
-    await expectInCatalog(fresh)
+    await expectNotInCatalog(fresh)
     const main = page.locator("main")
     // Offer shows code apart from name.
     await expect(main.getByText(`IMPA ${item.impaCode}`, { exact: true }).first()).toBeVisible()
@@ -637,19 +647,20 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor: 1 dari quotation sebelumnya, 0 cocok dengan katalog, 1 ditambahkan ke katalog, " +
-          "0 perlu dicek, 0 belum dikenali. 1 terisi otomatis. 1 perlu dilengkapi sebelum dikirim. " +
+        "2 produk diimpor: 1 dari quotation sebelumnya, 0 cocok dengan katalog, 0 perlu dicek, " +
+          "1 belum ada di katalog. 1 terisi otomatis. 1 perlu dilengkapi sebelum dikirim. " +
           "1 produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah. " +
-          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
+          "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
+          "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
     ).toBeVisible()
-    await expectInCatalog(fresh)
+    await expectNotInCatalog(fresh)
 
     const main = page.locator("main")
     await expect(main).toContainText(vendor.name)
     await expect(main).toContainText("Rp100.000")
     await expect(main).toContainText("Rp150.000")
-    await expect(main).toContainText("Belum lengkap: vendor, harga beli, harga jual")
+    await expect(main).toContainText("Belum lengkap: produk, vendor, harga beli, harga jual")
     await expect(
       page.getByRole("alert").filter({ hasText: 'Satuan "GLN" tidak dikenal.' }),
     ).toBeVisible()
@@ -657,6 +668,10 @@ test.describe("quotation wizard import and requests", () => {
     // A draft needs a known unit.
     await page.getByRole("button", { name: "Ubah produk 2" }).click()
     const product = page.getByRole("dialog", { name: "Ubah Produk Quotation" })
+    // Opening looks the request up.
+    await expect(
+      product.getByText("Produk request belum ada di katalog.", { exact: false }),
+    ).toBeVisible()
     await product.getByRole("combobox", { name: "Satuan *" }).click()
     await page.getByRole("option", { name: /^PCS/ }).click()
     await product.getByRole("button", { name: "Simpan Perubahan" }).click()
@@ -664,6 +679,12 @@ test.describe("quotation wizard import and requests", () => {
     await expect(page.getByText('Satuan "GLN" tidak dikenal.')).toHaveCount(0)
     await page.getByRole("button", { name: "Tidak Ditawarkan produk 2" }).click()
     await expect(main).toContainText("Tidak ditawarkan ke klien.")
+    // Each imported line needs checking.
+    await expect(main.getByText("Belum dicek", { exact: true })).toHaveCount(2)
+    for (const line of [1, 2]) {
+      await page.getByRole("checkbox", { name: `Sudah Dicek produk ${line}` }).check()
+    }
+    await expect(main.getByText("Belum dicek", { exact: true })).toHaveCount(0)
 
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByLabel("Waktu Pengiriman (Hari) *").fill("7")
@@ -741,13 +762,13 @@ test.describe("quotation wizard import and requests", () => {
     await page.getByRole("button", { name: new RegExp(client.name) }).click()
     await page.getByRole("button", { name: "Lanjut" }).click()
     await upload(rfq)
-    // Two rows ask one product.
+    // Nothing new reaches the catalog.
     await expect(
       page.getByText(
         "4 produk diimpor: 0 dari quotation sebelumnya, 0 cocok dengan katalog, " +
-          "3 ditambahkan ke katalog sebagai 2 produk baru, " +
-          "1 perlu dicek, 0 belum dikenali. 1 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
-          "Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah.",
+          "1 perlu dicek, 3 belum ada di katalog. 1 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
+          "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
+          "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
     ).toBeVisible()
     await expect(page.getByText("1 produk perlu dicek sebelum dikirim.")).toBeVisible()
@@ -757,19 +778,39 @@ test.describe("quotation wizard import and requests", () => {
         `ditawarkan ${stocked.name}. Kode C3 di request tidak ada di nama offer. Periksa lagi sebelum dikirim.`,
       ),
     ).toBeVisible()
-    for (const name of [named(part + 1), unknown]) {
-      await expectInCatalog(name)
-      await seed.adopt("item", name)
-    }
+    for (const name of [named(part + 1), unknown]) await expectNotInCatalog(name)
     const main = page.locator("main")
     await expect(main).toContainText(vendor.name)
     await expect(main).toContainText("Rp80.000")
     await expect(main).toContainText("Rp120.000")
 
-    // Price each new product.
-    for (const line of [2, 3, 4]) {
+    // Create, reuse, then price each.
+    for (const [line, name] of [
+      [2, named(part + 1)],
+      [3, named(part + 1)],
+      [4, unknown],
+    ] as const) {
       await page.getByRole("button", { name: `Ubah produk ${line}` }).click()
       const product = page.getByRole("dialog", { name: "Ubah Produk Quotation" })
+      const offer = product.getByLabel("Nama Produk Offer *")
+      if (line === 3) {
+        // Opening finds what line 2 made.
+        await expect(product.getByText(/^Memakai produk katalog/)).toBeVisible()
+        await expect(product.getByRole("button", { name: "Buat Produk Baru" })).toHaveCount(0)
+      } else {
+        // Opening looks the request up.
+        await expect(
+          product.getByText("Produk request belum ada di katalog.", { exact: false }),
+        ).toBeVisible()
+        await product.getByRole("button", { name: "Buat Produk Baru" }).click()
+        const create = page.getByRole("dialog", { name: "Tambah Produk Baru" })
+        // The import's name, header dropped.
+        await expect(create.getByLabel("Nama Produk *")).toHaveValue(name)
+        await create.getByRole("button", { name: "Tambahkan" }).click()
+        await expect(create).toBeHidden()
+        await seed.adopt("item", name)
+      }
+      await expect(offer).toHaveValue(name)
       await product.getByLabel("Nama Vendor *").click()
       await product.getByLabel("Nama Vendor *").fill(vendor.name)
       await page.getByRole("option", { name: new RegExp(vendor.name) }).click()
@@ -780,6 +821,10 @@ test.describe("quotation wizard import and requests", () => {
       await expect(product).toBeHidden()
     }
     await expect(main).not.toContainText("Belum lengkap")
+    for (const line of [1, 2, 3, 4]) {
+      await page.getByRole("checkbox", { name: `Sudah Dicek produk ${line}` }).check()
+    }
+    await expect(main.getByText("Belum dicek", { exact: true })).toHaveCount(0)
 
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByLabel("Waktu Pengiriman (Hari) *").fill("7")
@@ -833,8 +878,9 @@ test.describe("quotation wizard import and requests", () => {
     await upload([...rfq].reverse())
     await expect(
       page.getByText(
-        "4 produk diimpor: 4 dari quotation sebelumnya, 0 cocok dengan katalog, 0 ditambahkan ke katalog, " +
-          "0 perlu dicek, 0 belum dikenali. Semua terisi otomatis.",
+        "4 produk diimpor: 4 dari quotation sebelumnya, 0 cocok dengan katalog, 0 perlu dicek, " +
+          "0 belum ada di katalog. Semua terisi otomatis. " +
+          "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
     ).toBeVisible()
   })
@@ -889,7 +935,6 @@ test.describe("quotation wizard import and requests", () => {
     await page.getByRole("button", { name: "Tambah Produk" }).click()
     const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
     await product.getByLabel("Nama Produk Request *").fill(item.name)
-    await page.getByRole("option", { name: item.name }).click()
     await product.getByLabel("Nama Produk Offer *").fill(item.name)
     await page.getByRole("option", { name: item.name }).click()
     await expect(product.getByLabel("Nama Vendor *")).toHaveValue(vendor.name)
@@ -1035,7 +1080,6 @@ test.describe("quotation status", () => {
     await page.getByRole("button", { name: "Tambah Produk" }).click()
     const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
     await product.getByLabel("Nama Produk Request *").fill(item.name)
-    await page.getByRole("option", { name: item.name }).click()
     await product.getByRole("button", { name: "Salin ke Offer" }).click()
     await product.getByLabel("Jumlah Produk *").fill("1")
     await product.getByRole("button", { name: "Simpan Data" }).click()
@@ -1505,7 +1549,6 @@ test.describe("quotation product dialog", () => {
     await page.getByRole("button", { name: "Tambah Produk" }).click()
     const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
     await product.getByLabel("Nama Produk Request *").fill(name)
-    await page.getByRole("option", { name }).click()
     await product.getByLabel("Nama Produk Offer *").fill(name)
     await page.getByRole("option", { name }).click()
     await product.getByLabel("Jumlah Produk *").fill("2")

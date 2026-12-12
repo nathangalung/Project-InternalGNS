@@ -18,6 +18,7 @@ import (
 )
 
 type scenarioState struct {
+	t    *testing.T
 	srv  *httptest.Server
 	last *http.Response
 	rows []units.Unit
@@ -155,7 +156,8 @@ func TestUnitsFeatures(t *testing.T) {
 	testutil.RequireDB(t)
 	suite := godog.TestSuite{
 		ScenarioInitializer: func(sc *godog.ScenarioContext) {
-			s := &scenarioState{srv: testutil.UnitsServer(t)}
+			s := &scenarioState{t: t, srv: testutil.UnitsServer(t)}
+			registerGuardSteps(sc, s)
 			sc.Step(`^the user lists units$`, s.listUnits)
 			sc.Step(`^the response status is (\d+)$`, s.statusEquals)
 			sc.Step(`^the total count header equals the number of units$`, s.totalMatchesBody)

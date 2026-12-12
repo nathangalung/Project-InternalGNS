@@ -28,8 +28,8 @@ func TestDB_LineNumbersChecked(t *testing.T) {
 	}{
 		{"qty NaN", func(it *quotations.CreateItem) { it.Qty = "NaN" }},
 		{"selling NaN", func(it *quotations.CreateItem) { it.SellingPrice = "NaN" }},
-		{"cost NaN", func(it *quotations.CreateItem) { it.CostPrice = strPtr("NaN") }},
-		{"cost negative", func(it *quotations.CreateItem) { it.CostPrice = strPtr("-900000") }},
+		{"cost NaN", func(it *quotations.CreateItem) { it.CostPrice = new("NaN") }},
+		{"cost negative", func(it *quotations.CreateItem) { it.CostPrice = new("-900000") }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

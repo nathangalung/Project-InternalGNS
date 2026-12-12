@@ -123,11 +123,11 @@ func TestHandler_AddVendor_RequiresVendorID(t *testing.T) {
 
 // PUT rewrites every field.
 func TestHandler_Update_RewritesItem(t *testing.T) {
-	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("UBAH"), Description: ptrS("lama")})
+	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("UBAH"), Description: new("lama")})
 	impa := uniqueIMPA(t)
 	name := uniqueItemName("UBAH BARU")
 	res := doJSON(t, newSrv(t), http.MethodPut, "/items/"+itoa(it.ID), items.UpdateItemRequest{
-		Name: "  " + name + " ", IMPACode: ptrS(" " + impa + " "), DefaultUnitID: ptrI16(kgUnitID), IsActive: false,
+		Name: "  " + name + " ", IMPACode: new(" " + impa + " "), DefaultUnitID: new(kgUnitID), IsActive: false,
 	})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)

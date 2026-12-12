@@ -61,7 +61,7 @@ func TestHandler_LiveDatabaseFaults(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := doJSONWithHeaders(t, srv, c.method, c.path, c.body, c.headers)
+			res := testutil.DoJSON(t, srv, c.method, c.path, c.body, c.headers)
 			defer res.Body.Close()
 			require.Equal(t, http.StatusInternalServerError, res.StatusCode)
 			assert.Equal(t, "application/problem+json", res.Header.Get("Content-Type"))

@@ -34,13 +34,13 @@ func TestHandler_AcceptUnpricedIsItemsField(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 	path := "/quotations/" + strconv.FormatInt(id, 10)
-	res := doJSONWithHeaders(t, srv, http.MethodPost, path+"/send", nil, seen(t, srv, id))
+	res := testutil.DoJSON(t, srv, http.MethodPost, path+"/send", nil, seen(t, srv, id))
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 	_, err := testutil.Pool(t).Exec(context.Background(), unpriceSentLine, id)
 	require.NoError(t, err)
 
-	res = doJSONWithHeaders(t, srv, http.MethodPatch, path+"/status",
+	res = testutil.DoJSON(t, srv, http.MethodPatch, path+"/status",
 		quotations.ChangeStatusRequest{Status: quotations.StatusAccepted}, seen(t, srv, id))
 	e := problemOf(t, res)
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)

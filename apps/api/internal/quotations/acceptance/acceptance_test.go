@@ -47,7 +47,9 @@ type scenarioState struct {
 	// The other holding member and its narahubung.
 	sister, sisterContact int64
 	// RFQ workflow fixtures.
-	flow  rfqFlow
+	flow rfqFlow
+	// Edge hunt fixtures.
+	hunt  huntState
 	clean *testutil.Cleaner
 }
 
@@ -108,7 +110,7 @@ func offeredLine(name, qty, sell string) quotations.CreateItem {
 
 func (s *scenarioState) buildCreate(discount string, lines int) quotations.CreateRequest {
 	items := make([]quotations.CreateItem, 0, lines)
-	for i := 0; i < lines; i++ {
+	for i := range lines {
 		items = append(items, offeredLine(fmt.Sprintf("ITEM %d", i+1), "1", "10000"))
 	}
 	return quotations.CreateRequest{
@@ -313,7 +315,7 @@ func (s *scenarioState) walkWithReason(path string) error {
 }
 
 func (s *scenarioState) walk(path string, note *string) error {
-	for _, step := range strings.Split(path, ",") {
+	for step := range strings.SplitSeq(path, ",") {
 		step = strings.TrimSpace(step)
 		switch step {
 		case "none":
@@ -375,6 +377,7 @@ func initScenario(t *testing.T, clean *testutil.Cleaner) func(*godog.ScenarioCon
 			state.newID = 0
 			state.otherID, state.requestID, state.contactID = 0, 0, 0
 			state.sister, state.sisterContact = 0, 0
+			state.hunt = huntState{}
 			return ctx, nil
 		})
 		registerStatusSteps(sc, state)
@@ -383,6 +386,9 @@ func initScenario(t *testing.T, clean *testutil.Cleaner) func(*godog.ScenarioCon
 		registerRFQWorkflowSteps(sc, state)
 		registerOfferSnapshotSteps(sc, state)
 		registerChangeClientSteps(sc, state)
+		registerLineCheckSteps(sc, state)
+		registerLiveRulesSteps(sc, state)
+		registerCrossRulesSteps(sc, state)
 
 		sc.Step(`^an authenticated user with id (\d+)$`, func(id int64) error { return state.authenticatedUser(id) })
 		sc.Step(`^the quotation domain is empty$`, state.emptyDomain)

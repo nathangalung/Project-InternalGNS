@@ -127,7 +127,7 @@ func TestHandler_Gallery_Limit(t *testing.T) {
 	srv := mountedSrv(t, testutil.Pool(t))
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("GALLERY LIMIT")})
 	base := "/items/" + itoa(it.ID)
-	for i := 0; i < items.MaxItemImages; i++ {
+	for range items.MaxItemImages {
 		k := uploadKey(t, srv, base, "foto.webp")
 		require.Equal(t, http.StatusNoContent,
 			status(t, srv, http.MethodPost, base+"/images", assetproxy.KeyRequest{ObjectKey: k}))

@@ -32,13 +32,11 @@ func bearerFor(t *testing.T, userID int64, role users.Role) string {
 	claims := auth.Claims{
 		Role:           role,
 		SessionVersion: 1,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "internalgns-api",
-			Subject:   strconv.FormatInt(userID, 10),
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-		},
+		Issuer:         "internalgns-api",
+		Subject:        strconv.FormatInt(userID, 10),
+		IssuedAt:       jwt.NewNumericDate(now),
+		NotBefore:      jwt.NewNumericDate(now),
+		ExpiresAt:      jwt.NewNumericDate(now.Add(time.Hour)),
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(accessTestSecret))
 	require.NoError(t, err)

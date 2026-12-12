@@ -18,7 +18,6 @@ const CATALOG: CatalogItem[] = [
 ]
 
 type Spies = {
-  onPickRequest: (item: CatalogItem) => void
   onPickProduct: (item: CatalogItem) => void
   onAddNew: () => void
   onClose: () => void
@@ -28,10 +27,12 @@ function Harness({
   spies,
   matches,
   failure = null,
+  po = false,
 }: {
   spies: Spies
   matches: CatalogItem[]
   failure?: LookupFailure | null
+  po?: boolean
 }) {
   const [form, setForm] = useState<ProductAddFormData>(INITIAL_FORM)
   const [open, setOpen] = useState<DropdownKey | null>(null)
@@ -44,9 +45,7 @@ function Harness({
         onChange={change}
         productCatalog={matches}
         productMatches={matches}
-        requestMatches={matches}
         productOpen={open === "product"}
-        productRequestOpen={open === "productRequest"}
         satuanOptions={["PCS", "KG"]}
         setOpenDropdown={setOpen}
         closeIfMatch={(key) => setOpen((d) => (d === key ? null : d))}
@@ -57,18 +56,10 @@ function Harness({
           spies.onPickProduct(p)
           setForm((f) => ({ ...f, itemId: p.id, kodeImpa: p.kode, nama: p.nama }))
         }}
-        onPickRequestSuggestion={(p) => {
-          spies.onPickRequest(p)
-          setForm((f) => ({
-            ...f,
-            requestedItemId: p.id,
-            requestedKodeImpa: p.kode,
-            requestedNama: p.nama,
-          }))
-        }}
         requestImpaError={impaCodeError(form.requestedKodeImpa)}
-        requestFailure={failure}
         productFailure={failure}
+        offerCodeEditable={po}
+        offerCodeError={po ? impaCodeError(form.kodeImpa) : null}
       />
       <output>{JSON.stringify(form)}</output>
     </Modal>
@@ -76,7 +67,7 @@ function Harness({
 }
 
 function spies(): Spies {
-  return { onPickRequest: vi.fn(), onPickProduct: vi.fn(), onAddNew: vi.fn(), onClose: vi.fn() }
+  return { onPickProduct: vi.fn(), onAddNew: vi.fn(), onClose: vi.fn() }
 }
 
 function field(label: string): HTMLInputElement {
@@ -93,22 +84,6 @@ function form(): ProductAddFormData {
 afterEach(unmount)
 
 describe("IdentityCard pickers", () => {
-  it("offers catalog rows under a heading on focus and picks one from the keyboard", async () => {
-    const s = spies()
-    await mount(<Harness spies={s} matches={CATALOG} />)
-    const request = field("Nama Produk Request")
-    await type(request, "baut")
-    expect(document.body.textContent).toContain("Rekomendasi dari katalog")
-    // Code and name apart, missing code "-".
-    expect(byRole("option").map((o) => o.textContent)).toEqual(["330212Baut Baja", "-Mur Kuningan"])
-
-    await press("ArrowDown", request)
-    await press("Enter", request)
-    expect(s.onPickRequest).toHaveBeenCalledWith(CATALOG[0])
-    expect([form().requestedKodeImpa, form().requestedNama]).toEqual(["330212", "Baut Baja"])
-    expect(s.onClose).not.toHaveBeenCalled()
-  })
-
   it("keeps the request code in its own field and names a bad one", async () => {
     await mount(<Harness spies={spies()} matches={[]} />)
     const code = field("Kode IMPA Request")
@@ -121,32 +96,15 @@ describe("IdentityCard pickers", () => {
     expect(form().requestedNama).toBe("")
   })
 
-  it("keeps free text and says so when the catalog has no match", async () => {
-    await mount(<Harness spies={spies()} matches={[]} />)
-    const request = field("Nama Produk Request")
-    await type(request, "Permintaan khusus")
-    expect(document.body.textContent).toContain(
-      "Tidak ada yang cocok di katalog. Teks ini disimpan apa adanya.",
-    )
-    await press("Escape", request)
-    expect(form().requestedNama).toBe("Permintaan khusus")
-  })
-
   it("says a catalog lookup failed instead of claiming no match, and retries it", async () => {
     const failure = { onRetry: vi.fn(), retrying: false }
     await mount(<Harness spies={spies()} matches={[]} failure={failure} />)
-    const request = field("Nama Produk Request")
-    await type(request, "baut")
+    await type(field("Nama Produk Offer"), "mur")
     expect(byRole("alert").map((a) => a.textContent)).toEqual([
       "Gagal memuat katalog produk.Coba Lagi",
     ])
-    expect(document.body.textContent).not.toContain("Tidak ada rekomendasi")
     await click(button("Coba Lagi"))
     expect(failure.onRetry).toHaveBeenCalledTimes(1)
-    await press("Escape", request)
-    expect(form().requestedNama).toBe("baut")
-
-    await type(field("Nama Produk Offer"), "mur")
     expect(document.body.textContent).toContain("Gagal memuat katalog produk.")
     expect(document.body.textContent).not.toContain("Tidak ada hasil")
     // Off-catalog products can still be added.
@@ -183,5 +141,40 @@ describe("IdentityCard pickers", () => {
     await press("ArrowDown")
     await press("Enter")
     expect(form().satuan).toBe("KG")
+  })
+})
+
+describe("IdentityCard request", () => {
+  // A pick would overwrite the client's words.
+  it("keeps the typed request as plain text with no catalog list", async () => {
+    await mount(<Harness spies={spies()} matches={CATALOG} />)
+    const request = field("Nama Produk Request")
+    await type(request, "Lamp LED 13W E27")
+    expect(byRole("option")).toEqual([])
+    await press("ArrowDown", request)
+    await press("Enter", request)
+    expect(form().requestedNama).toBe("Lamp LED 13W E27")
+    expect(form().requestedItemId).toBeUndefined()
+  })
+
+  it("leaves the offer code read-only outside a PO", async () => {
+    await mount(<Harness spies={spies()} matches={CATALOG} />)
+    expect(field("Kode IMPA Offer").readOnly).toBe(true)
+    expect(document.body.textContent).not.toContain("dicetak di Surat Jalan")
+  })
+
+  it("lets a PO type its own offer code and names a bad one", async () => {
+    await mount(<Harness spies={spies()} matches={CATALOG} po />)
+    expect(document.body.textContent).toContain(
+      "Nama, kode dan jumlah ini yang dicetak di Surat Jalan dan Invoice.",
+    )
+    const code = field("Kode IMPA Offer")
+    expect(code.readOnly).toBe(false)
+    await type(code, "7902")
+    expect(code.getAttribute("aria-invalid")).toBe("true")
+    expect(document.body.textContent).toContain(IMPA_ERROR)
+    await type(code, "790269")
+    expect(code.hasAttribute("aria-invalid")).toBe(false)
+    expect(form().kodeImpa).toBe("790269")
   })
 })

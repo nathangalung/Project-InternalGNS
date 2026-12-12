@@ -16,17 +16,17 @@ func TestBuildCoretaxWorkbook_CellsCentred(t *testing.T) {
 	settings := deps.CoretaxSettings{SellerTIN: "0626381321011000", SellerIDTKU: "0626381321011000000000"}
 	invs := []Invoice{{
 		ID: 1, InvoiceNo: "INV-A/GNS/V/2026", CompanyClientID: 10,
-		CompanyName: "PT. Test Buyer", CompanyNpwp: sptr("0000000000000000"), CompanyAddress: sptr("Jakarta"),
+		CompanyName: "PT. Test Buyer", CompanyNpwp: new("0000000000000000"), CompanyAddress: new("Jakarta"),
 		InvoiceDate: time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC),
 	}}
 	itemsByID := map[int64][]InvoiceItem{1: {{
 		ItemName: "Life jacket", Qty: "4", UnitPrice: "1450000",
-		Dpp: sptr("5800000"), DppNilaiLain: sptr("5316666.67"),
-		PpnRate: sptr("12"), PpnAmount: sptr("638000"), UnitCoretaxCode: sptr("UM.0021"),
+		Dpp: new("5800000"), DppNilaiLain: new("5316666.67"),
+		PpnRate: new("12"), PpnAmount: new("638000"), UnitCoretaxCode: new("UM.0021"),
 	}}}
 	clientsByID := map[int64]clients.Client{10: {
-		Name: "PT. Test Buyer", NPWP: sptr("0000000000000000"),
-		Address: sptr("Jakarta"), CountryCode: "IDN",
+		Name: "PT. Test Buyer", NPWP: new("0000000000000000"),
+		Address: new("Jakarta"), CountryCode: "IDN",
 	}}
 
 	out, err := buildCoretaxWorkbook(settings, invs, itemsByID, clientsByID)

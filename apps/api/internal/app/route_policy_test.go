@@ -66,6 +66,7 @@ func TestRouter_RoutePolicy(t *testing.T) {
 		{"POST", "/quotations/999999999/revise", []string{s}},
 		{"POST", "/quotations/999999999/lines", []string{s, o, oi}},
 		{"PUT", "/quotations/999999999/lines/1", []string{s, o, oi}},
+		{"PATCH", "/quotations/999999999/lines/1/check", []string{s, o, oi}},
 		{"PUT", "/quotations/999999999/header", []string{s, o, oi}},
 		{"PATCH", "/quotations/999999999/client", []string{s, o, oi}},
 		{"POST", "/quotations/999999999/requests", []string{s, o, oi}},

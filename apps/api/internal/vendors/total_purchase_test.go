@@ -60,7 +60,7 @@ func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 		require.Len(t, list.Rows, 1)
 		assert.Equal(t, want, list.Rows[0].TotalPurchase, "vendors.list_base")
 
-		filtered, err := repo.List(ctx, vendors.ListFilter{Q: name, MinTotal: ptr("1"), Limit: 10})
+		filtered, err := repo.List(ctx, vendors.ListFilter{Q: name, MinTotal: new("1"), Limit: 10})
 		require.NoError(t, err)
 		assert.Len(t, filtered.Rows, minTotalRows, "minTotal filter")
 		assert.Equal(t, int64(minTotalRows), filtered.Total, "minTotal count")
@@ -153,7 +153,7 @@ func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 		}
 		assert.Equal(t, wantOrder, ids, "totalPurchase sort")
 
-		filtered, err := repo.List(ctx, vendors.ListFilter{Q: prefix, MinTotal: ptr("10000"), Limit: 10})
+		filtered, err := repo.List(ctx, vendors.ListFilter{Q: prefix, MinTotal: new("10000"), Limit: 10})
 		require.NoError(t, err)
 		assert.Len(t, filtered.Rows, minRows, "minTotal filter")
 	}

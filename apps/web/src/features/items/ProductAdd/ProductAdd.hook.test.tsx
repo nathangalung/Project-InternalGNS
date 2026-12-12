@@ -153,6 +153,7 @@ describe("ProductAdd saved line", () => {
 
   it("asks for a catalog offer before a vendor", async () => {
     items.listVendors.mockResolvedValue([])
+    items.matchRows.mockResolvedValue({ rows: [] })
     // An imported request nothing matched.
     const request: ProductAddInitialData = {
       kodeImpa: "",
@@ -371,5 +372,123 @@ describe("ProductAdd taken IMPA code", () => {
     await createTaken(holder, true)
     await type(exactField("Kode IMPA"), "330213")
     expect(hasButton("Pakai Produk Ini")).toBe(false)
+  })
+})
+
+describe("ProductAdd unoffered request", () => {
+  const request: ProductAddInitialData = {
+    kodeImpa: "",
+    nama: "",
+    requestedKodeImpa: "330299",
+    requestedNama: "BAUT BAJA\nM10",
+    jumlah: 3,
+    satuan: "PCS",
+    vendor: "",
+    hargaBeli: 0,
+    hargaJual: 0,
+  }
+  const unmatched = {
+    index: 0,
+    requested: { name: "BAUT BAJA\nM10", impaCode: "330299", qty: 3, unit: "PCS" },
+    confidence: 0,
+    source: "NONE",
+  }
+
+  async function openRequest(initialData: ProductAddInitialData = request) {
+    const onSuccess = vi.fn()
+    items.priceHistory.mockResolvedValue([])
+    await mount(
+      <QueryClientProvider client={throwingQueryClient()}>
+        <ProductAdd
+          open
+          onOpenChange={vi.fn()}
+          onSuccess={onSuccess}
+          initialData={initialData}
+          clientId={42}
+          allowIncomplete
+        />
+      </QueryClientProvider>,
+    )
+    await settle()
+    await settle()
+    return onSuccess
+  }
+
+  it("looks the request up on open and fills the recommended vendor", async () => {
+    items.matchRows.mockResolvedValue({
+      rows: [
+        {
+          ...unmatched,
+          matched: { itemId: 1, itemName: "Baut Baja", impaCode: "330212" },
+          source: "CATALOG_MATCH",
+          confidence: 0.9,
+        },
+      ],
+    })
+    items.listVendors.mockResolvedValue([
+      { vendorProductId: 7, vendorId: 4, vendorName: "PT Tali Jaya", costPrice: "1000.00" },
+    ])
+    items.recommend.mockResolvedValue([
+      {
+        itemId: 1,
+        vendorProductId: 7,
+        vendorId: 4,
+        vendorName: "PT Tali Jaya",
+        costPrice: "1000.00",
+        sellingPrice: "1500.00",
+      },
+    ])
+    const onSuccess = await openRequest()
+    await settle()
+    expect(items.matchRows).toHaveBeenCalledTimes(1)
+    expect(items.matchRows.mock.calls[0][1]).toEqual({ clientId: 42 })
+    expect(field("Nama Produk Offer").value).toBe("Baut Baja")
+    expect(field("Nama Vendor").value).toBe("PT Tali Jaya")
+    await click(button("Simpan Perubahan"))
+    expect(onSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ itemId: 1, vendorId: 4, vendorProductId: 7, hargaBeli: "1000" }),
+    )
+  })
+
+  it("offers Buat Produk Baru with the import's name when nothing matches", async () => {
+    items.matchRows.mockResolvedValue({ rows: [{ ...unmatched, newName: "BAUT BAJA M10" }] })
+    items.listVendors.mockResolvedValue([])
+    items.recommend.mockResolvedValue([])
+    items.create.mockResolvedValue({
+      id: 9,
+      name: "BAUT M10",
+      impaCode: "330299",
+      isActive: true,
+      ...STAMP,
+    })
+    await openRequest({ ...request, newName: "BAUT M10" })
+    expect(document.body.textContent).toContain("Produk request belum ada di katalog.")
+    expect(items.create).not.toHaveBeenCalled()
+    await click(button("Buat Produk Baru"))
+    expect(exactField("Nama Produk *").value).toBe("BAUT M10")
+    expect(exactField("Kode IMPA").value).toBe("330299")
+    await click(button("Tambahkan"))
+    await settle()
+    expect(items.create.mock.calls[0][0]).toMatchObject({ name: "BAUT M10", impaCode: "330299" })
+    expect(field("Nama Produk Offer").value).toBe("BAUT M10")
+    expect(items.recommend).toHaveBeenCalledWith([9], 42)
+    expect(document.body.textContent).not.toContain("Produk request belum ada di katalog.")
+  })
+
+  it("falls back to the match's name, then the request on one line", async () => {
+    items.matchRows.mockResolvedValue({ rows: [{ ...unmatched, newName: "BAUT BAJA M10 BARU" }] })
+    await openRequest()
+    await click(button("Buat Produk Baru"))
+    expect(exactField("Nama Produk *").value).toBe("BAUT BAJA M10 BARU")
+    await unmount()
+    items.matchRows.mockResolvedValue({ rows: [unmatched] })
+    await openRequest()
+    await click(button("Buat Produk Baru"))
+    expect(exactField("Nama Produk *").value).toBe("BAUT BAJA M10")
+  })
+
+  it("leaves a line with an offer alone", async () => {
+    await openRequest({ ...request, itemId: 1, nama: "Baut Baja" })
+    expect(items.matchRows).not.toHaveBeenCalled()
   })
 })

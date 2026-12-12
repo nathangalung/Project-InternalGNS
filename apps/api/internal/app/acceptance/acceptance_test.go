@@ -85,13 +85,11 @@ func bearer(userID int64, role string) (string, error) {
 	claims := auth.Claims{
 		Role:           users.Role(role),
 		SessionVersion: 1,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "internalgns-api",
-			Subject:   strconv.FormatInt(userID, 10),
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-		},
+		Issuer:         "internalgns-api",
+		Subject:        strconv.FormatInt(userID, 10),
+		IssuedAt:       jwt.NewNumericDate(now),
+		NotBefore:      jwt.NewNumericDate(now),
+		ExpiresAt:      jwt.NewNumericDate(now.Add(time.Hour)),
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(jwtSecret))
 	if err != nil {
@@ -107,6 +105,7 @@ type scenario struct {
 	last  *http.Response
 	body  []byte
 	email string
+	fig   figures
 }
 
 func (sc *scenario) signedInAs(role string) error {
@@ -124,6 +123,11 @@ func (sc *scenario) notSignedIn() error {
 }
 
 func (sc *scenario) send(method, path string, body []byte) error {
+	return sc.sendHeaders(method, path, body, nil)
+}
+
+// sendHeaders adds request headers.
+func (sc *scenario) sendHeaders(method, path string, body []byte, header map[string]string) error {
 	req, err := http.NewRequest(method, sc.srv.URL+path, bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -131,6 +135,9 @@ func (sc *scenario) send(method, path string, body []byte) error {
 	req.Header.Set("Content-Type", "application/json")
 	if sc.token != "" {
 		req.Header.Set("Authorization", sc.token)
+	}
+	for k, v := range header {
+		req.Header.Set(k, v)
 	}
 	res, err := sc.srv.Client().Do(req)
 	if err != nil {
@@ -251,6 +258,7 @@ func initScenario(s *suite) func(*godog.ScenarioContext) {
 		ctx.Step(`^a user with that email exists$`, sc.userExists)
 		ctx.Step(`^the response status is (\d+)$`, sc.statusIs)
 		ctx.Step(`^the problem detail is "([^"]*)"$`, sc.detailIs)
+		registerFigureSteps(ctx, sc)
 	}
 }
 

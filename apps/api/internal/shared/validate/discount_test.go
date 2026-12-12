@@ -57,6 +57,8 @@ func TestDiscount_Modes(t *testing.T) {
 	}{
 		{"absent keeps percent", "7.5", nil, "7.5", nil, ""},
 		{"percent out of range", "101", nil, "101", nil, "discountPct"},
+		{"percent three decimals", "5.555", nil, "5.555", nil, "discountPct"},
+		{"percent exponent", "1e1", nil, "1e1", nil, "discountPct"},
 		{"percent NaN", "NaN", nil, "NaN", nil, "discountPct"},
 		{"one pct step is percent", "0", []DiscountStep{{Kind: "pct", Value: " 2.5 "}}, "2.5", nil, ""},
 		{"one nominal step stays", "9", []DiscountStep{{Kind: "nominal", Value: "1000"}}, "0",

@@ -12,8 +12,6 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 )
 
-func boolPtr(b bool) *bool { return &b }
-
 // newVendor inserts an unlinked vendor.
 func newVendor(t *testing.T, ctx context.Context, tx pgx.Tx, active bool) int64 {
 	t.Helper()
@@ -28,14 +26,14 @@ func newVendor(t *testing.T, ctx context.Context, tx pgx.Tx, active bool) int64 
 // offered is one complete line.
 func offered() quotations.CreateItem {
 	return quotations.CreateItem{
-		RequestedItemID: int64Ptr(seedItemID),
+		RequestedItemID: new(seedItemID),
 		RequestedName:   "PUNCHING TOOL SET",
-		OfferedItemID:   int64Ptr(seedItemID),
-		VendorProductID: int64Ptr(seedVendorProd),
+		OfferedItemID:   new(seedItemID),
+		VendorProductID: new(seedVendorProd),
 		Qty:             "2",
 		UnitID:          seedUnitID,
 		SellingPrice:    "1500000",
-		CostPrice:       strPtr("1000000"),
+		CostPrice:       new("1000000"),
 	}
 }
 
@@ -43,12 +41,12 @@ func offered() quotations.CreateItem {
 func noOffer() quotations.CreateItem {
 	return quotations.CreateItem{
 		RequestedName:   "BARANG TIDAK ADA",
-		VendorProductID: int64Ptr(seedVendorProd),
+		VendorProductID: new(seedVendorProd),
 		Qty:             "1",
 		UnitID:          seedUnitID,
 		SellingPrice:    "250000",
-		CostPrice:       strPtr("200000"),
-		IsAvailable:     boolPtr(false),
+		CostPrice:       new("200000"),
+		IsAvailable:     new(false),
 	}
 }
 
@@ -131,9 +129,9 @@ func TestSave_ChecksQuotationBeforeLines(t *testing.T) {
 
 	t.Run("update of a sent quotation", func(t *testing.T) {
 		ctx, repo, tx := newRepo(t)
-		id := sentWithValidity(t, ctx, repo, intPtr(30))
+		id := sentWithValidity(t, ctx, repo, new(30))
 		req := quotations.UpdateRequest{
-			ValidityDays: intPtr(30), DiscountPct: "0",
+			ValidityDays: new(30), DiscountPct: "0",
 			Items: []quotations.CreateItem{vendorOnly(newVendor(t, ctx, tx, true))},
 		}
 		_, err := repo.Update(ctx, id, req, seedUserID, version(t, ctx, repo, id))
@@ -183,7 +181,7 @@ func TestChangeStatus_SendNeedsCompleteLines(t *testing.T) {
 	}{
 		{"no vendor", []quotations.CreateItem{missing(func(l *quotations.CreateItem) { l.VendorProductID = nil })},
 			"1 baris produk belum lengkap. Isi produk, satuan, vendor, harga beli, dan harga jual sebelum quotation dikirim."},
-		{"no harga beli", []quotations.CreateItem{missing(func(l *quotations.CreateItem) { l.CostPrice = strPtr("0") })},
+		{"no harga beli", []quotations.CreateItem{missing(func(l *quotations.CreateItem) { l.CostPrice = new("0") })},
 			"1 baris produk belum lengkap. Isi produk, satuan, vendor, harga beli, dan harga jual sebelum quotation dikirim."},
 		{"no offered product, twice", []quotations.CreateItem{
 			missing(func(l *quotations.CreateItem) { l.OfferedItemID = nil }),

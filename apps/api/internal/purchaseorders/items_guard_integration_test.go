@@ -50,7 +50,7 @@ func TestHandler_UpdateItems_RequiresPricedProduct(t *testing.T) {
 			po, err := purchaseorders.NewRepo(tx, testutil.Store(t)).GetByID(ctx, poID)
 			require.NoError(t, err)
 
-			res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+			res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 				tc.req, map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))})
 			defer res.Body.Close()
 			require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
@@ -117,7 +117,7 @@ func TestRepo_ChangeStatus_RequiresQuantity(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
 		_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
 		repo := purchaseorders.NewRepo(tx, testutil.Store(t))
-		req := itemsWith(sourced(purchaseorders.UpdateItemsLine{ShipDestination: strPtr("Kapal Uji")}, "500"))
+		req := itemsWith(sourced(purchaseorders.UpdateItemsLine{ShipDestination: new("Kapal Uji")}, "500"))
 		zero := req.Items[0]
 		zero.Qty = "0"
 		req.Items = append(req.Items, zero)

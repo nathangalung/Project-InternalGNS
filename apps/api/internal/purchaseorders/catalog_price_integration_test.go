@@ -38,7 +38,7 @@ func TestHandler_UpdateItems_SyncsCatalogPrice(t *testing.T) {
 	save := func(cost string) {
 		po, err := repo.GetByID(ctx, poID)
 		require.NoError(t, err)
-		res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+		res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 			purchaseorders.UpdateItemsRequest{
 				DiscountPct: po.DiscountPct,
 				Items: []purchaseorders.UpdateItemsLine{{

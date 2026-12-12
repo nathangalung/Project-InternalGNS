@@ -58,13 +58,11 @@ func mkToken(t *testing.T, subject string) string {
 	claims := auth.Claims{
 		Role:           users.RoleSuperadmin,
 		SessionVersion: 1,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "internalgns-api",
-			Subject:   subject,
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-		},
+		Issuer:         "internalgns-api",
+		Subject:        subject,
+		IssuedAt:       jwt.NewNumericDate(now),
+		NotBefore:      jwt.NewNumericDate(now),
+		ExpiresAt:      jwt.NewNumericDate(now.Add(time.Hour)),
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(middlewareSecret))
 	require.NoError(t, err)
@@ -126,13 +124,11 @@ func TestAuthMiddleware_BadSubject(t *testing.T) {
 	claims := auth.Claims{
 		Role:           users.RoleSuperadmin,
 		SessionVersion: 1,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "internalgns-api",
-			Subject:   "not-a-number",
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-		},
+		Issuer:         "internalgns-api",
+		Subject:        "not-a-number",
+		IssuedAt:       jwt.NewNumericDate(now),
+		NotBefore:      jwt.NewNumericDate(now),
+		ExpiresAt:      jwt.NewNumericDate(now.Add(time.Hour)),
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(middlewareSecret))
 	require.NoError(t, err)
@@ -257,13 +253,11 @@ func TestAuthMiddleware_ExpiredToken(t *testing.T) {
 	claims := auth.Claims{
 		Role:           users.RoleSuperadmin,
 		SessionVersion: 1,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "internalgns-api",
-			Subject:   "1",
-			IssuedAt:  jwt.NewNumericDate(past),
-			NotBefore: jwt.NewNumericDate(past),
-			ExpiresAt: jwt.NewNumericDate(past.Add(time.Hour)),
-		},
+		Issuer:         "internalgns-api",
+		Subject:        "1",
+		IssuedAt:       jwt.NewNumericDate(past),
+		NotBefore:      jwt.NewNumericDate(past),
+		ExpiresAt:      jwt.NewNumericDate(past.Add(time.Hour)),
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(middlewareSecret))
 	require.NoError(t, err)

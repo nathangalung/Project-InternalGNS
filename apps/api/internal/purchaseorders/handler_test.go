@@ -40,31 +40,7 @@ func TestHandler_Export_XLSX(t *testing.T) {
 
 func doJSON(t *testing.T, srv *httptest.Server, method, path string, body any) *http.Response {
 	t.Helper()
-	return doJSONWithHeaders(t, srv, method, path, body, nil)
-}
-
-func doJSONWithHeaders(
-	t *testing.T, srv *httptest.Server, method, path string,
-	body any, headers map[string]string,
-) *http.Response {
-	t.Helper()
-	var rdr io.Reader
-	if body != nil {
-		raw, err := json.Marshal(body)
-		require.NoError(t, err)
-		rdr = bytes.NewReader(raw)
-	}
-	req, err := http.NewRequest(method, srv.URL+path, rdr)
-	require.NoError(t, err)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := srv.Client().Do(req)
-	require.NoError(t, err)
-	return res
+	return testutil.DoJSON(t, srv, method, path, body, nil)
 }
 
 func TestHandler_List_OK(t *testing.T) {
@@ -207,7 +183,7 @@ func TestHandler_UpdateNotes_BadID(t *testing.T) {
 
 func TestHandler_UpdateNotes_NotFound(t *testing.T) {
 	srv := newSrv(t)
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, "/purchase-orders/99999999/notes",
+	res := testutil.DoJSON(t, srv, http.MethodPatch, "/purchase-orders/99999999/notes",
 		purchaseorders.UpdateNotesRequest{Notes: "x"}, map[string]string{"If-Match": "1"})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
@@ -305,7 +281,7 @@ func TestHandler_UpdateItems_MissingIfMatch(t *testing.T) {
 
 func TestHandler_UpdateItems_MissingDiscount(t *testing.T) {
 	srv := newSrv(t)
-	res := doJSONWithHeaders(t, srv, http.MethodPut, "/purchase-orders/1/items",
+	res := testutil.DoJSON(t, srv, http.MethodPut, "/purchase-orders/1/items",
 		purchaseorders.UpdateItemsRequest{Items: []purchaseorders.UpdateItemsLine{}},
 		map[string]string{"If-Match": "0"})
 	defer res.Body.Close()
@@ -314,7 +290,7 @@ func TestHandler_UpdateItems_MissingDiscount(t *testing.T) {
 
 func TestHandler_UpdateItems_NotFound(t *testing.T) {
 	srv := newSrv(t)
-	res := doJSONWithHeaders(t, srv, http.MethodPut, "/purchase-orders/99999999/items",
+	res := testutil.DoJSON(t, srv, http.MethodPut, "/purchase-orders/99999999/items",
 		purchaseorders.UpdateItemsRequest{DiscountPct: "0", Items: []purchaseorders.UpdateItemsLine{}},
 		map[string]string{"If-Match": "0"})
 	defer res.Body.Close()

@@ -12,19 +12,18 @@ import (
 // Indonesian buyers need an NPWP.
 func TestValidateBuyerIdentity(t *testing.T) {
 	t.Parallel()
-	ptr := func(s string) *string { return &s }
 	cases := []struct {
 		name    string
 		client  clients.Client
 		wantErr bool
 	}{
-		{name: "idn with npwp", client: clients.Client{CountryCode: "IDN", NPWP: ptr("0123456789012345")}},
-		{name: "idn with printed npwp", client: clients.Client{CountryCode: "IDN", NPWP: ptr("01.234.567.89.012.345")}},
+		{name: "idn with npwp", client: clients.Client{CountryCode: "IDN", NPWP: new("0123456789012345")}},
+		{name: "idn with printed npwp", client: clients.Client{CountryCode: "IDN", NPWP: new("01.234.567.89.012.345")}},
 		{name: "idn without npwp", client: clients.Client{CountryCode: "IDN"}, wantErr: true},
-		{name: "idn with short npwp", client: clients.Client{CountryCode: "IDN", NPWP: ptr("012345678901234")}, wantErr: true},
-		{name: "blank country defaults to idn", client: clients.Client{NPWP: ptr("")}, wantErr: true},
+		{name: "idn with short npwp", client: clients.Client{CountryCode: "IDN", NPWP: new("012345678901234")}, wantErr: true},
+		{name: "blank country defaults to idn", client: clients.Client{NPWP: new("")}, wantErr: true},
 		{name: "foreign without npwp", client: clients.Client{CountryCode: "SGP"}},
-		{name: "foreign with own tax id", client: clients.Client{CountryCode: "SGP", NPWP: ptr("SG-9988")}},
+		{name: "foreign with own tax id", client: clients.Client{CountryCode: "SGP", NPWP: new("SG-9988")}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

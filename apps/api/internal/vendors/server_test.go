@@ -2,7 +2,6 @@ package vendors_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,12 +9,10 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/db"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
-	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
@@ -42,15 +39,6 @@ func mountedSrv(t *testing.T, exec db.Executor) *httptest.Server {
 }
 
 // A 500 that leaks nothing.
-func assertInternalProblem(t *testing.T, res *http.Response) {
-	t.Helper()
-	assert.Equal(t, http.StatusInternalServerError, res.StatusCode)
-	assert.Equal(t, "application/problem+json", res.Header.Get("Content-Type"))
-	var p httperr.Error
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&p))
-	assert.Equal(t, "internal server error", p.Detail)
-}
-
 // Inserts one owned vendor row.
 func insertVendor(t *testing.T, name, location string, active bool) int64 {
 	t.Helper()

@@ -88,6 +88,16 @@ describe("Step4Summary line notices", () => {
     expect(go).toHaveBeenCalledTimes(1)
   })
 
+  it("says not ready to send while a line is unchecked", async () => {
+    const lines = [...unsent, { id: 7, position: 4, name: "Lampu", problems: ["belum dicek"] }]
+    await mount(<Step4Summary {...base} linesToComplete={lines} />)
+    expect(text()).toContain(
+      "3 produk belum siap dikirim. Quotation tetap tersimpan sebagai Draf, tetapi harus dilengkapi dan dicek sebelum dikirim.",
+    )
+    expect(text()).not.toContain("produk belum lengkap.")
+    expect(text()).toContain("Produk 4 (Lampu): belum dicek")
+  })
+
   it("names a few lines and counts the rest", async () => {
     const many = Array.from({ length: 7 }, (_, i) => ({
       id: i + 1,

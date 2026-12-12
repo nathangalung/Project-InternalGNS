@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api-client"
 import { problem } from "@/test/problem"
 import type { ProblemDetail } from "@/types/api"
 import {
+  anyUnchecked,
   belowCostLines,
   countInvalidQty,
   describeLine,
@@ -217,6 +218,7 @@ describe("storedLineGaps counts", () => {
     requestedName: "Tali Tambang",
     itemType: "product",
     isAvailable: true,
+    isChecked: true,
     offeredItemId: 1,
     unitId: 2,
     vendorProductId: 3,
@@ -252,6 +254,7 @@ describe("storedLineGaps", () => {
     requestedName: "Tali Tambang",
     itemType: "product",
     isAvailable: true,
+    isChecked: true,
     offeredItemId: 1,
     unitId: 2,
     vendorProductId: 3,
@@ -298,6 +301,7 @@ describe("belowCostLines", () => {
     requestedName: "Tali Tambang",
     itemType: "product",
     isAvailable: true,
+    isChecked: true,
     offeredItemId: 1,
     unitId: 2,
     vendorProductId: 3,
@@ -324,5 +328,77 @@ describe("belowCostLines", () => {
     { name: "no harga jual shown", hidden: { sellingPrice: undefined } },
   ])("skips a line with $name", ({ hidden }) => {
     expect(belowCostLines([{ ...line, sellingPrice: "10", ...hidden }])).toEqual([])
+  })
+})
+
+describe("Sudah Dicek in the send gaps", () => {
+  const base: ProductItem = {
+    id: 1,
+    itemId: 3,
+    vendorProductId: 7,
+    nama: "A",
+    kodeImpa: "",
+    requestedNama: "A",
+    requestedKodeImpa: "",
+    vendor: "V",
+    jumlah: 1,
+    satuan: "PCS",
+    hargaBeli: 10,
+    hargaJual: 20,
+  }
+
+  it("names a wizard line nobody checked, offered or not", () => {
+    const lines = [
+      { ...base, checked: false },
+      { ...base, id: 2, checked: false, noOffer: true },
+      { ...base, id: 3, checked: false, hargaBeli: 0 },
+      { ...base, id: 4, checked: true },
+    ]
+    expect(linesToComplete(lines)).toEqual([
+      { id: 1, position: 1, name: "A", problems: ["belum dicek"] },
+      { id: 2, position: 2, name: "A", problems: ["belum dicek"] },
+      { id: 3, position: 3, name: "A", problems: ["harga beli", "belum dicek"] },
+    ])
+  })
+
+  it("keeps the line badge to the data gaps", () => {
+    expect(lineGaps({ ...base, checked: false })).toEqual([])
+  })
+
+  it("names a stored line nobody checked, offered or not", () => {
+    const done: StoredLine = {
+      id: 1,
+      requestedName: "Tali",
+      itemType: "product",
+      isAvailable: true,
+      isChecked: false,
+      offeredItemId: 1,
+      unitId: 2,
+      vendorProductId: 3,
+      costPrice: "1000",
+      sellingPrice: "1500",
+    }
+    const items: StoredLine[] = [
+      done,
+      { ...done, id: 2, isAvailable: false, sellingPrice: "0" },
+      { ...done, id: 3, isChecked: true },
+      { ...done, id: 4, itemType: "shipping" },
+    ]
+    expect(storedLineGaps(items)).toEqual([
+      { id: 1, position: 1, name: "Tali", problems: ["belum dicek"] },
+      { id: 2, position: 2, name: "Tali", problems: ["belum dicek"] },
+    ])
+  })
+})
+
+describe("anyUnchecked notice wording", () => {
+  const line = (problems: string[]) => ({ id: 1, position: 1, name: "Tali", problems })
+  it.each([
+    { lines: [], want: false },
+    { lines: [line(["vendor"])], want: false },
+    { lines: [line(["vendor"]), line(["harga jual", "belum dicek"])], want: true },
+    { lines: [line(["belum dicek"])], want: true },
+  ])("$lines.length lines -> $want", ({ lines, want }) => {
+    expect(anyUnchecked(lines)).toBe(want)
   })
 })

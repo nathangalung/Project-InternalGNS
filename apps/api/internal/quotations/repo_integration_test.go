@@ -64,14 +64,14 @@ func sampleCreate() quotations.CreateRequest {
 		Notes:           &notes,
 		Items: []quotations.CreateItem{
 			{
-				RequestedItemID: int64Ptr(seedItemID),
+				RequestedItemID: new(seedItemID),
 				RequestedName:   "PUNCHING TOOL SET",
-				OfferedItemID:   int64Ptr(seedItemID),
-				VendorProductID: int64Ptr(seedVendorProd),
+				OfferedItemID:   new(seedItemID),
+				VendorProductID: new(seedVendorProd),
 				Qty:             "2",
 				UnitID:          seedUnitID,
 				SellingPrice:    "1500000",
-				CostPrice:       strPtr("1000000"),
+				CostPrice:       new("1000000"),
 			},
 		},
 	}
@@ -374,7 +374,7 @@ func TestRepo_List_CarriesClientID(t *testing.T) {
 
 func TestRepo_List_FiltersAndSort(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		_, err := repo.Create(ctx, sampleCreate(), seedUserID)
 		require.NoError(t, err)
 	}
@@ -616,8 +616,6 @@ func TestRepo_UpdateContact_NotFound(t *testing.T) {
 	assert.ErrorIs(t, err, quotations.ErrNotFound)
 }
 
-func int64Ptr(v int64) *int64 { return &v }
-
 // Count and data queries agree.
 func TestRepo_List_CountAgreesWithData(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
@@ -631,7 +629,7 @@ func TestRepo_List_CountAgreesWithData(t *testing.T) {
 	f := quotations.ListFilter{
 		Statuses: []string{"draft", "sent"},
 		DateFrom: &from,
-		MinTotal: ptrStr("0"),
+		MinTotal: new("0"),
 		Limit:    200,
 	}
 	res, err := repo.List(ctx, f)
@@ -667,8 +665,6 @@ func TestRepo_List_PagingIsStableOnTiedSortKey(t *testing.T) {
 	}
 	assert.Len(t, seen, len(all.Rows), "paging dropped rows")
 }
-
-func ptrStr(s string) *string { return &s }
 
 // List counts only product lines.
 func TestRepo_List_ProductCount(t *testing.T) {

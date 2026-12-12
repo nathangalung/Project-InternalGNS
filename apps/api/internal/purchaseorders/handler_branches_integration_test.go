@@ -11,6 +11,7 @@ import (
 
 	"github.com/nathangalung/internalgns/apps/api/internal/purchaseorders"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
@@ -22,7 +23,7 @@ func TestHandler_UpdateNotes_RoundTrip(t *testing.T) {
 	before, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/notes", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/notes", poID),
 		purchaseorders.UpdateNotesRequest{Notes: "Kirim sebelum kapal sandar"},
 		map[string]string{"If-Match": strconv.Itoa(int(before.RowVersion))})
 	defer res.Body.Close()
@@ -56,12 +57,12 @@ func TestHandler_IfMatchRefusals(t *testing.T) {
 		{"items stale", http.MethodPut, "/items", itemsAt("1000"),
 			"stale", http.StatusConflict, httperr.VersionConflict().Detail, httperr.VersionConflictCode},
 		{"notes missing", http.MethodPatch, "/notes", purchaseorders.UpdateNotesRequest{Notes: "x"},
-			"", http.StatusBadRequest, "If-Match header required", ""},
+			"", http.StatusBadRequest, "Versi data tidak terkirim. Muat ulang lalu coba lagi.", ""},
 		{"details missing", http.MethodPatch, "/details",
 			purchaseorders.UpdateDetailsRequest{PoNumber: "PO/KLIEN/1", PoDate: "2026-01-15"},
-			"", http.StatusBadRequest, "If-Match header required", ""},
+			"", http.StatusBadRequest, "Versi data tidak terkirim. Muat ulang lalu coba lagi.", ""},
 		{"items missing", http.MethodPut, "/items", itemsAt("1000"),
-			"", http.StatusBadRequest, "If-Match header required", ""},
+			"", http.StatusBadRequest, "Versi data tidak terkirim. Muat ulang lalu coba lagi.", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -73,7 +74,7 @@ func TestHandler_IfMatchRefusals(t *testing.T) {
 				require.NoError(t, err)
 				ifMatch = strconv.Itoa(int(po.RowVersion) + 3)
 			}
-			res := doJSONWithHeaders(t, srv, tc.method, fmt.Sprintf("/purchase-orders/%d%s", poID, tc.suffix),
+			res := testutil.DoJSON(t, srv, tc.method, fmt.Sprintf("/purchase-orders/%d%s", poID, tc.suffix),
 				tc.body, map[string]string{"If-Match": ifMatch})
 			defer res.Body.Close()
 			require.Equal(t, tc.want, res.StatusCode)
@@ -92,13 +93,19 @@ func TestHandler_UpdateItems_DiscountOutOfRange(t *testing.T) {
 	po, err := purchaseorders.NewRepo(tx, testutil.Store(t)).GetByID(ctx, poID)
 	require.NoError(t, err)
 
-	req := itemsAt("1000")
-	req.DiscountPct = "150"
-	res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
-		req, map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))})
-	defer res.Body.Close()
-	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
-	assert.Equal(t, "Diskon harus antara 0 dan 100.", readProblem(t, res).Detail)
+	for _, pct := range []string{"150", "-1", "abc", "", "   "} {
+		t.Run(pct, func(t *testing.T) {
+			req := itemsAt("1000")
+			req.DiscountPct = pct
+			res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+				req, map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))})
+			defer res.Body.Close()
+			require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
+			p := readProblem(t, res)
+			assert.Equal(t, validate.MsgDiscountPctOnly, p.Fields["discountPct"])
+			assert.Equal(t, validate.MsgDiscountPctOnly, p.Detail)
+		})
+	}
 }
 
 // Saved edit returns the version.
@@ -109,7 +116,7 @@ func TestHandler_UpdateItems_ReturnsNewVersion(t *testing.T) {
 	before, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 		itemsAt("125000"), map[string]string{"If-Match": strconv.Itoa(int(before.RowVersion))})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
@@ -220,7 +227,7 @@ func TestHandler_DatabaseFaults(t *testing.T) {
 	srv := execServer(t, testutil.FakeExec{}, "")
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			res := doJSONWithHeaders(t, srv, tc.method, tc.path, tc.body, map[string]string{"If-Match": "0"})
+			res := testutil.DoJSON(t, srv, tc.method, tc.path, tc.body, map[string]string{"If-Match": "0"})
 			defer res.Body.Close()
 			require.Equal(t, http.StatusInternalServerError, res.StatusCode)
 			assert.Equal(t, "internal server error", readProblem(t, res).Detail)
@@ -265,12 +272,12 @@ func TestHandler_UpdateItems_ShippingLineKept(t *testing.T) {
 		cost     *string
 		wantCost string // "" means no shipping line
 	}{
-		{"charge without address", nil, nil, strPtr("75000"), "75000.00"},
-		{"charge with blank address", strPtr("   "), nil, strPtr("75000"), "75000.00"},
-		{"days without address", nil, intPtr(7), nil, "0.00"},
+		{"charge without address", nil, nil, new("75000"), "75000.00"},
+		{"charge with blank address", new("   "), nil, new("75000"), "75000.00"},
+		{"days without address", nil, new(7), nil, "0.00"},
 		{"address alone", &addr, nil, nil, "0.00"},
-		{"charge with address", &addr, intPtr(7), strPtr("75000"), "75000.00"},
-		{"zero charge alone", nil, nil, strPtr("0"), ""},
+		{"charge with address", &addr, new(7), new("75000"), "75000.00"},
+		{"zero charge alone", nil, nil, new("0"), ""},
 		{"nothing", nil, nil, nil, ""},
 	}
 	for _, tc := range tests {
@@ -283,7 +290,7 @@ func TestHandler_UpdateItems_ShippingLineKept(t *testing.T) {
 
 			req := itemsAt("125000")
 			req.ShippingAddress, req.ShippingDays, req.ShippingCost = tc.address, tc.days, tc.cost
-			res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+			res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 				req, map[string]string{"If-Match": strconv.Itoa(int(before.RowVersion))})
 			defer res.Body.Close()
 			require.Equal(t, http.StatusOK, res.StatusCode)
@@ -306,5 +313,3 @@ func TestHandler_UpdateItems_ShippingLineKept(t *testing.T) {
 		})
 	}
 }
-
-func intPtr(v int) *int { return &v }

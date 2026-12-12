@@ -87,7 +87,7 @@ func itemsAt(price string) purchaseorders.UpdateItemsRequest {
 	return purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0",
 		Items: []purchaseorders.UpdateItemsLine{{
-			ItemName: "Barang Daftar", Qty: "2", UnitID: int16Ptr(seedUnitID), SellingPrice: price,
+			ItemName: "Barang Daftar", Qty: "2", UnitID: new(seedUnitID), SellingPrice: price,
 		}},
 	}
 }

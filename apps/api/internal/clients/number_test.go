@@ -102,14 +102,12 @@ func TestRepo_Create_ConcurrentAssignsDistinctNumbers(t *testing.T) {
 	got := make([]clients.Client, workers)
 	errs := make([]error, workers)
 	for i := range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			got[i], errs[i] = repo.Create(context.Background(), clients.CreateClientRequest{
 				Name: fmt.Sprintf("PT Concurrent %d %d", i, time.Now().UnixNano()),
 			}, seedUserID)
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()
@@ -197,7 +195,7 @@ func TestRepo_Update_MissingClientWithNumber(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
 	_, err := repo.Update(ctx, 999999999, clients.UpdateClientRequest{
-		Number: ptr("0001"), Name: "X", CountryCode: "IDN",
+		Number: new("0001"), Name: "X", CountryCode: "IDN",
 	}, seedUserID)
 	assert.ErrorIs(t, err, clients.ErrNotFound)
 }

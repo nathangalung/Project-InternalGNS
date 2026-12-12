@@ -56,6 +56,12 @@ type scenarioState struct {
 	bareAccept bool
 	// sister is the other holding member.
 	sister *sisterCompany
+	// version is a noted row version.
+	version string
+	// pair holds two POs in work.
+	pair [2]int64
+	// firstInvoice is the PO's first.
+	firstInvoice int64
 }
 
 func (s *scenarioState) reset() error {
@@ -370,7 +376,7 @@ func (s *scenarioState) walkPOPath(path string) error {
 		s.body = nil
 		return nil
 	}
-	for _, step := range strings.Split(path, ",") {
+	for step := range strings.SplitSeq(path, ",") {
 		if err := s.transitionPOTo(strings.TrimSpace(step)); err != nil {
 			return err
 		}
@@ -516,7 +522,7 @@ func (s *scenarioState) sendPOItems(discountPct, sellingPrice string, edit func(
 			VendorID:        &vendor,
 			CostPrice:       &cost,
 			Qty:             "1",
-			UnitID:          int16PtrAcc(defaultUnit),
+			UnitID:          new(defaultUnit),
 			SellingPrice:    sellingPrice,
 			ShipDestination: &testShipDestination,
 		}},
@@ -531,8 +537,6 @@ func (s *scenarioState) sendPOItems(discountPct, sellingPrice string, edit func(
 		map[string]string{"If-Match": strconv.FormatInt(int64(po.RowVersion), 10)},
 	)
 }
-
-func int16PtrAcc(v int16) *int16 { return &v }
 
 // 422 names the blocking record.
 func (s *scenarioState) errorNamesIncompleteClient() error {
@@ -661,6 +665,9 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 			state.dnNumber = ""
 			state.gate = nil
 			state.sister = nil
+			state.version = ""
+			state.pair = [2]int64{}
+			state.firstInvoice = 0
 			return ctx, nil
 		})
 		sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
@@ -671,6 +678,9 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		registerReadinessSteps(sc, state)
 		registerDeliveryNoteSteps(sc, state)
 		registerChangeClientSteps(sc, state)
+		registerEdgeSteps(sc, state)
+		registerMoreEdgeSteps(sc, state)
+		registerRaceSteps(sc, state)
 
 		sc.Step(`^an authenticated user with id (\d+)$`, func(id int64) error { return state.authenticatedUser(id) })
 		sc.Step(`^the commercial domain is empty$`, state.emptyDomain)

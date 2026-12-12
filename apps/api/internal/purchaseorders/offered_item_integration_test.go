@@ -26,7 +26,7 @@ func acceptedQuotationWithOffer(t *testing.T, tx pgx.Tx, requested string, offer
 		DiscountPct:     "0",
 		Items: testutil.OfferLines(t, ctx, tx, []quotations.CreateItem{{
 			RequestedName: requested,
-			RequestedImpa: strPtr("999999"),
+			RequestedImpa: new("999999"),
 			OfferedItemID: offered,
 			Qty:           "2",
 			UnitID:        seedUnitID,
@@ -122,7 +122,7 @@ func TestPurchaseOrder_EditedLineNameSurvives(t *testing.T) {
 			OfferedItemID: &offered,
 			ItemName:      "Nama hasil kesepakatan",
 			Qty:           "1",
-			UnitID:        int16Ptr(seedUnitID),
+			UnitID:        new(seedUnitID),
 			SellingPrice:  "100000",
 		}},
 	}, seedUserID, poVersion(t, ctx, repo, poID))
@@ -145,7 +145,7 @@ func TestPurchaseOrder_BlankLineNameRefused(t *testing.T) {
 				DiscountPct: "0",
 				Items: []purchaseorders.UpdateItemsLine{{
 					OfferedItemID: &offered, ItemName: name, Qty: "1",
-					UnitID: int16Ptr(seedUnitID), SellingPrice: "100000",
+					UnitID: new(seedUnitID), SellingPrice: "100000",
 				}},
 			}, seedUserID, poVersion(t, ctx, purchaseorders.NewRepo(tx, testutil.Store(t)), poID))
 			var pgErr *pgconn.PgError

@@ -48,7 +48,7 @@ func TestExport_PartyBreaksLongTokens(t *testing.T) {
 	_, tx := testutil.BeginTx(t)
 	name := "PT.GlobalMaritimeServicesIndonesia & Co"
 	addr := "Komplek Pergudangan Jl.RayaCakung-Cilincing/Km.3-BlokC7 #12, Jakarta Utara"
-	det := invoices.InvoiceDetail{Invoice: invoices.Invoice{CompanyName: name, CompanyAddress: &addr}}
+	det := invoices.InvoiceDetail{CompanyName: name, CompanyAddress: &addr}
 
 	got := newExportHandler(t, tx).PDFHeaderForTest(det, nil)
 

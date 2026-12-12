@@ -1,32 +1,43 @@
 package httpx
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 )
 
-func TestParseIfMatch(t *testing.T) {
-	t.Run("missing yields nil", func(t *testing.T) {
-		v, err := ParseIfMatch("")
-		require.NoError(t, err)
-		assert.Nil(t, v)
-	})
-	t.Run("plain integer", func(t *testing.T) {
-		v, err := ParseIfMatch("5")
-		require.NoError(t, err)
-		require.NotNil(t, v)
-		assert.Equal(t, int32(5), *v)
-	})
-	t.Run("RFC 7232 quoted", func(t *testing.T) {
-		v, err := ParseIfMatch(`"7"`)
-		require.NoError(t, err)
-		require.NotNil(t, v)
-		assert.Equal(t, int32(7), *v)
-	})
-	t.Run("unparseable rejected", func(t *testing.T) {
-		_, err := ParseIfMatch("abc")
-		assert.Error(t, err)
-	})
+func TestRequireIfMatch(t *testing.T) {
+	tests := []struct {
+		name, header string
+		want         int32
+		ok           bool
+		detail       string
+	}{
+		{"missing", "", 0, false, httperr.MsgIfMatchRequired},
+		{"blank", "  ", 0, false, httperr.MsgIfMatchRequired},
+		{"plain integer", "5", 5, true, ""},
+		{"RFC 7232 quoted", `"7"`, 7, true, ""},
+		{"empty quotes", `""`, 0, false, "invalid If-Match header"},
+		{"unparseable", "abc", 0, false, "invalid If-Match header"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPut, "/", nil)
+			if tt.header != "" {
+				r.Header.Set("If-Match", tt.header)
+			}
+			w := httptest.NewRecorder()
+			v, ok := RequireIfMatch(w, r)
+			assert.Equal(t, tt.want, v)
+			assert.Equal(t, tt.ok, ok)
+			if !tt.ok {
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				assert.Contains(t, w.Body.String(), tt.detail)
+			}
+		})
+	}
 }

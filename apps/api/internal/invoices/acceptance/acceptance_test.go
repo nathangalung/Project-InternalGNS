@@ -55,6 +55,14 @@ type scenarioState struct {
 	prefix  string
 	bearer  string
 	actedAs bool
+	// edge scenario state
+	firstInvoiceNo string
+	gapDN          string
+	clientID       int64
+	contacts       map[string]int64
+	exportedAt     string
+	rowBefore      int32
+	prevInvoiceID  int64
 }
 
 func (s *scenarioState) reset() error {
@@ -155,8 +163,8 @@ func (s *scenarioState) deliverLine(line quotations.CreateItem) error {
 	return s.deliverQuotation(create)
 }
 
-// deliverQuotation invoices a quotation, adding shipping addresses.
-func (s *scenarioState) deliverQuotation(create quotations.CreateRequest) error {
+// startPO accepts a quotation, PO numbered.
+func (s *scenarioState) startPO(create quotations.CreateRequest) error {
 	for i := range create.Items {
 		if create.Items[i].ShipDestination == nil {
 			ship := "Pelabuhan Tanjung Priok, Jakarta Utara"
@@ -214,15 +222,22 @@ func (s *scenarioState) deliverQuotation(create quotations.CreateRequest) error 
 		return err
 	}
 	testutil.EnterPONumber(s.t, context.Background(), testutil.Pool(s.t), s.poID)
-	for _, target := range []purchaseorders.Status{purchaseorders.StatusOnProgress, purchaseorders.StatusDelivered} {
-		if err := s.sendRequest(http.MethodPatch, "/purchase-orders/"+strconv.FormatInt(s.poID, 10)+"/status", purchaseorders.ChangeStatusRequest{Status: target}); err != nil {
-			return err
-		}
-		if s.last.StatusCode != http.StatusNoContent {
-			return fmt.Errorf("po -> %s want 204 got %d body=%s", target, s.last.StatusCode, s.body)
-		}
-	}
+	return nil
+}
 
+// deliverQuotation invoices a quotation, adding shipping addresses.
+func (s *scenarioState) deliverQuotation(create quotations.CreateRequest) error {
+	if err := s.startPO(create); err != nil {
+		return err
+	}
+	return s.deliverStartedPO(purchaseorders.StatusOnProgress, purchaseorders.StatusDelivered)
+}
+
+// deliverStartedPO moves the PO, reads its invoice.
+func (s *scenarioState) deliverStartedPO(targets ...purchaseorders.Status) error {
+	if err := s.movePO(targets...); err != nil {
+		return err
+	}
 	if err := s.readInvoiceByQuotation(); err != nil {
 		return err
 	}
@@ -234,6 +249,20 @@ func (s *scenarioState) deliverQuotation(create quotations.CreateRequest) error 
 		return err
 	}
 	s.invoiceID = inv.ID
+	s.firstInvoiceNo = inv.InvoiceNo
+	return nil
+}
+
+// movePO walks the PO through targets.
+func (s *scenarioState) movePO(targets ...purchaseorders.Status) error {
+	for _, target := range targets {
+		if err := s.sendRequest(http.MethodPatch, "/purchase-orders/"+strconv.FormatInt(s.poID, 10)+"/status", purchaseorders.ChangeStatusRequest{Status: target}); err != nil {
+			return err
+		}
+		if s.last.StatusCode != http.StatusNoContent {
+			return fmt.Errorf("po -> %s want 204 got %d body=%s", target, s.last.StatusCode, s.body)
+		}
+	}
 	return nil
 }
 
@@ -578,7 +607,7 @@ func (s *scenarioState) invoiceListAtLeast(min int) error {
 }
 
 func (s *scenarioState) walkInvoicePath(path string) error {
-	for _, step := range strings.Split(path, ",") {
+	for step := range strings.SplitSeq(path, ",") {
 		if err := s.transitionInvoiceTo(strings.TrimSpace(step)); err != nil {
 			return err
 		}
@@ -638,10 +667,10 @@ func (s *scenarioState) updateInvoiceDates(invoiceDate, dueDate string) error {
 	}
 	body := map[string]string{}
 	if invoiceDate != "" {
-		body["invoiceDate"] = invoiceDate + "T00:00:00+07:00"
+		body["invoiceDate"] = resolveDay(invoiceDate) + "T00:00:00+07:00"
 	}
 	if dueDate != "" {
-		body["dueDate"] = dueDate + "T00:00:00+07:00"
+		body["dueDate"] = resolveDay(dueDate) + "T00:00:00+07:00"
 	}
 	return s.sendRequestWithHeaders(
 		http.MethodPatch,
@@ -732,6 +761,7 @@ func (s *scenarioState) coretaxServer() *httptest.Server {
 		deps.CoretaxSettings{SellerTIN: "9999999999999999", SellerIDTKU: "9999999999999999000000"})
 	r := chi.NewRouter()
 	r.Get("/invoices/{id}/coretax.xml", h.Export)
+	r.Get("/invoices/coretax.xlsx", h.ExportBulkXLSX)
 	srv := httptest.NewServer(r)
 	s.t.Cleanup(srv.Close)
 	return srv
@@ -779,6 +809,9 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner, roles *roleUsers) fun
 			state.prefix = ""
 			state.bearer = ""
 			state.actedAs = false
+			state.firstInvoiceNo, state.gapDN, state.exportedAt = "", "", ""
+			state.clientID, state.contacts = 0, map[string]int64{}
+			state.rowBefore, state.prevInvoiceID = 0, 0
 			return ctx, nil
 		})
 		// Free rows for the cleaner.
@@ -831,9 +864,10 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner, roles *roleUsers) fun
 		sc.Step(`^the invoice history is "([^"]*)"$`, state.invoiceHistoryIs)
 		sc.Step(`^the last history entry carries the reason "([^"]+)"$`, state.invoiceHistoryEndsWithReason)
 		sc.Step(`^the invoice (offers|withholds) a replacement$`, state.invoiceReplaceable)
-		sc.Step(`^the user acts as (finance|operational|superadmin)$`, state.actAs)
+		sc.Step(`^the user acts as (finance_input|finance|operational|superadmin)$`, state.actAs)
 		state.registerFilingSteps(sc)
 		state.registerTermsSteps(sc)
+		state.registerEdgeSteps(sc)
 	}
 }
 
@@ -849,8 +883,9 @@ func TestInvoiceFeatures(t *testing.T) {
 	suite := godog.TestSuite{
 		ScenarioInitializer: initScenario(t, cleaner, newRoleUsers(t, cleaner)),
 		Options: &godog.Options{
-			Format:   "pretty",
-			Paths:    []string{"features"},
+			Format: "pretty",
+			Paths:  []string{"features"},
+			// Known bugs stay written, unrun.
 			TestingT: t,
 			Strict:   true,
 		},

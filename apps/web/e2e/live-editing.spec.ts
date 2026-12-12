@@ -1,7 +1,7 @@
 import type { Browser, Page } from "@playwright/test"
 import { savedTokens } from "./fixtures"
 import { e2eUsers } from "./support/env"
-import { api, expectInCatalog } from "./support/sales"
+import { api, expectNotInCatalog } from "./support/sales"
 import { expect, test } from "./support/seed"
 import { signedInContext } from "./support/session"
 import { xlsx } from "./support/xlsx"
@@ -226,7 +226,7 @@ test.describe("live quotation editing", () => {
       buffer: file,
     })
     await expect(page.getByText("Satuan belum diisi.")).toBeVisible()
-    await expectInCatalog(fresh)
+    await expectNotInCatalog(fresh)
 
     await page.getByRole("button", { name: "Ubah produk 2" }).click()
     const product = page.getByRole("dialog", { name: "Ubah Produk Quotation" })
@@ -235,6 +235,12 @@ test.describe("live quotation editing", () => {
     await product.getByRole("button", { name: "Simpan Perubahan" }).click()
     await expect(product).toBeHidden()
     await expect(page.getByText("Satuan belum diisi.")).toHaveCount(0)
+    // Imported lines start unchecked.
+    const checked = async () =>
+      (await seed.getQuotation(q.id)).items.find((it) => it.requestedName === fresh)?.isChecked
+    expect(await checked()).toBe(false)
+    await page.getByRole("checkbox", { name: "Sudah Dicek produk 2" }).check()
+    await expect.poll(checked).toBe(true)
     // Delete saves at once, so confirm.
     const ask = page.getByRole("dialog", { name: "Hapus Produk Ini dari Quotation?" })
     await page.getByRole("button", { name: "Hapus produk 1" }).click()

@@ -32,8 +32,8 @@ func TestDB_POLineNumbersChecked(t *testing.T) {
 	}{
 		{"qty NaN", func(l *purchaseorders.UpdateItemsLine) { l.Qty = "NaN" }},
 		{"selling NaN", func(l *purchaseorders.UpdateItemsLine) { l.SellingPrice = "NaN" }},
-		{"cost NaN", func(l *purchaseorders.UpdateItemsLine) { l.CostPrice = strPtr("NaN") }},
-		{"cost negative", func(l *purchaseorders.UpdateItemsLine) { l.CostPrice = strPtr("-900000") }},
+		{"cost NaN", func(l *purchaseorders.UpdateItemsLine) { l.CostPrice = new("NaN") }},
+		{"cost negative", func(l *purchaseorders.UpdateItemsLine) { l.CostPrice = new("-900000") }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -74,7 +74,7 @@ func putItems(t *testing.T, req purchaseorders.UpdateItemsRequest) *http.Respons
 	_, poID := acceptedQuotationWithPO(t, tx)
 	po, err := purchaseorders.NewRepo(tx, testutil.Store(t)).GetByID(ctx, poID)
 	require.NoError(t, err)
-	return doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+	return testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 		req, map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))})
 }
 
@@ -98,14 +98,14 @@ func TestHandler_UpdateItems_RefusesBadNumbers(t *testing.T) {
 			"items[0].sellingPrice", "Harga jual harus berupa angka lebih dari 0."},
 		{"selling negative", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].SellingPrice = "-1" },
 			"items[0].sellingPrice", "Harga jual harus berupa angka lebih dari 0."},
-		{"cost NaN", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].CostPrice = strPtr("NaN") },
+		{"cost NaN", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].CostPrice = new("NaN") },
 			"items[0].costPrice", "Harga beli harus berupa angka 0 atau lebih."},
-		{"cost negative", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].CostPrice = strPtr("-900000") },
+		{"cost negative", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].CostPrice = new("-900000") },
 			"items[0].costPrice", "Harga beli harus berupa angka 0 atau lebih."},
-		{"product link script", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].ProductURL = strPtr("ftp://toko.example") },
+		{"product link script", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].ProductURL = new("ftp://toko.example") },
 			"items[0].productUrl", "Link produk harus diawali http:// atau https://."},
 		{"shipping cost NaN", func(r *purchaseorders.UpdateItemsRequest) {
-			r.ShippingAddress, r.ShippingCost = &addr, strPtr("NaN")
+			r.ShippingAddress, r.ShippingCost = &addr, new("NaN")
 		}, "shippingCost", "Biaya pengiriman harus berupa angka 0 atau lebih."},
 		{"shipping days zero", func(r *purchaseorders.UpdateItemsRequest) {
 			r.ShippingAddress, r.ShippingDays = &addr, days(0)

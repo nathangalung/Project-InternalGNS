@@ -206,7 +206,7 @@ func TestLatexExports_LongPaymentTermsWraps(t *testing.T) {
 			if !ok {
 				t.Fatal("signature date line not found on page 1")
 			}
-			for _, tw := range strings.Fields(c.terms) {
+			for tw := range strings.FieldsSeq(c.terms) {
 				w, ok := lowest(words, tw)
 				if !ok {
 					t.Errorf("terms word %q not found whole", tw)

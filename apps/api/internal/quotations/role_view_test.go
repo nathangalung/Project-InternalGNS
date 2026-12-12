@@ -28,7 +28,7 @@ func asRole(role string) map[string]string {
 // getMap decodes by key to see absence.
 func getMap(t *testing.T, srv *httptest.Server, path, role string) map[string]any {
 	t.Helper()
-	res := doJSONWithHeaders(t, srv, http.MethodGet, path, nil, asRole(role))
+	res := testutil.DoJSON(t, srv, http.MethodGet, path, nil, asRole(role))
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	var m map[string]any
@@ -76,7 +76,7 @@ func TestHandler_ListByRole(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	liveDraftOver(t, srv)
 
-	res := doJSONWithHeaders(t, srv, http.MethodGet, "/quotations/", nil, asRole(roles.OperationalInput))
+	res := testutil.DoJSON(t, srv, http.MethodGet, "/quotations/", nil, asRole(roles.OperationalInput))
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	var rows []map[string]any
@@ -90,13 +90,13 @@ func TestHandler_ListByRole(t *testing.T) {
 	}
 
 	for _, q := range []string{"?minTotal=1", "?maxTotal=1", "?sortBy=grandTotal", "?sortBy=total"} {
-		res := doJSONWithHeaders(t, srv, http.MethodGet, "/quotations/"+q, nil, asRole(roles.OperationalInput))
+		res := testutil.DoJSON(t, srv, http.MethodGet, "/quotations/"+q, nil, asRole(roles.OperationalInput))
 		p := problemOf(t, res)
 		res.Body.Close()
 		assert.Equal(t, http.StatusForbidden, p.Status, q)
 		assert.Equal(t, rolegate.RefusedDetail, p.Detail, q)
 	}
-	res = doJSONWithHeaders(t, srv, http.MethodGet, "/quotations/?sortBy=createdAt", nil, asRole(roles.OperationalInput))
+	res = testutil.DoJSON(t, srv, http.MethodGet, "/quotations/?sortBy=createdAt", nil, asRole(roles.OperationalInput))
 	res.Body.Close()
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 }
@@ -108,26 +108,26 @@ func TestHandler_InputKeepsPrices(t *testing.T) {
 	base := "/quotations/" + strconv.FormatInt(id, 10)
 	in := asRole(roles.OperationalInput)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: quotations.LinePart(lines[0])}, in)
+	res := testutil.DoJSON(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: quotations.LinePart(lines[0])}, in)
 	res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	edited := offered()
-	edited.Qty, edited.SellingPrice, edited.CostPrice = "5", "1", strPtr("900000")
-	res = doJSONWithHeaders(t, srv, http.MethodPut, base+"/lines/"+strconv.FormatInt(lines[0], 10), edited, in)
+	edited.Qty, edited.SellingPrice, edited.CostPrice = "5", "1", new("900000")
+	res = testutil.DoJSON(t, srv, http.MethodPut, base+"/lines/"+strconv.FormatInt(lines[0], 10), edited, in)
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 
-	res = doJSONWithHeaders(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: quotations.HeaderPart}, in)
+	res = testutil.DoJSON(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: quotations.HeaderPart}, in)
 	res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	addr, days, cost := "Tanjung Priok", 4, "1"
 	off := false
-	res = doJSONWithHeaders(t, srv, http.MethodPut, base+"/header",
+	res = testutil.DoJSON(t, srv, http.MethodPut, base+"/header",
 		quotations.HeaderRequest{DiscountPct: "50", ShippingAddress: &addr, ShippingDays: &days, ShippingCost: &cost, PPNEnabled: &off, ShippingPPN: &off}, in)
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 
-	res = doJSONWithHeaders(t, srv, http.MethodPost, base+"/lines", quotations.AddLinesRequest{Items: []quotations.CreateItem{offered()}}, in)
+	res = testutil.DoJSON(t, srv, http.MethodPost, base+"/lines", quotations.AddLinesRequest{Items: []quotations.CreateItem{offered()}}, in)
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	var added quotations.AddLinesResponse
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&added))
@@ -159,7 +159,7 @@ func TestHandler_InputKeepsPrices(t *testing.T) {
 	req.Items = []quotations.CreateItem{offered()}
 	req.PPNEnabled = &off
 	req.ShippingPPN = &off
-	res = doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/", req, in)
+	res = testutil.DoJSON(t, srv, http.MethodPost, "/quotations/", req, in)
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	var created map[string]int64
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&created))

@@ -36,14 +36,17 @@ Feature: RFQ upload
   Scenario: A client's RFQ runs from upload to purchase order and back
     Given the client's last deal sold a stocked bearing
     When the user uploads the client's RFQ asking for that bearing its own way, another part number twice and a product nothing resembles
-    And the user matches the rows for that client, adding what nothing matches
+    And the user matches the rows for that client
     Then the bearing takes the stocked product, flagged for the clearance it lacks and not for the group header
-    And the other part number becomes one new product on one line without the group header, and the unknown request another
+    And the other part number and the unknown request match nothing, each named for a new product on one line without the group header
     When the user drafts the quotation from the matched rows as the wizard does
     Then the response status is 201
-    And the bearing line starts from the client's last deal and the new products start unpriced
+    And every line waits for a check, the bearing line starts from the client's last deal and the unmatched lines start without a product
     And sending is refused for 3 incomplete lines
-    When the user gives each new product a vendor and prices
+    When the user opens each unmatched line, creating the product the match names when none matches, and gives it a vendor and prices
+    Then the part number's two lines share one new product and the unknown request has another
+    And sending is refused for 4 unchecked lines
+    When the user checks every line
     And the user sends the quotation
     Then the response status is 204
     When the user accepts the quotation

@@ -73,13 +73,13 @@ func matchRows(t *testing.T, req items.MatchRowsRequest) items.MatchRowsResponse
 // IMPA codes are normalized (MD-03).
 func TestHandler_IMPA_NormalisedOnWrite(t *testing.T) {
 	code := uniqueIMPA(t)
-	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: ptrS("  " + code + " ")})
+	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: new("  " + code + " ")})
 	require.NotNil(t, it.IMPACode)
 	assert.Equal(t, strings.ToUpper(code), *it.IMPACode)
 
 	other := uniqueIMPA(t)
 	res := doJSON(t, newSrv(t), http.MethodPut, "/items/"+itoa(it.ID), items.UpdateItemRequest{
-		Name: it.Name, IMPACode: ptrS(other), IsActive: true,
+		Name: it.Name, IMPACode: new(other), IsActive: true,
 	})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
@@ -88,14 +88,14 @@ func TestHandler_IMPA_NormalisedOnWrite(t *testing.T) {
 	require.NotNil(t, upd.IMPACode)
 	assert.Equal(t, strings.ToUpper(other), *upd.IMPACode)
 
-	blank := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: ptrS("   ")})
+	blank := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: new("   ")})
 	assert.Nil(t, blank.IMPACode, "a blank code is no code")
 }
 
 // Import matches IMPA ignoring case (MD-03).
 func TestHandler_MatchRows_IMPAIgnoresCase(t *testing.T) {
 	code := uniqueIMPA(t)
-	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: ptrS(code)})
+	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: new(code)})
 
 	// Pre-normalisation rows must still match.
 	legacyCode := uniqueIMPA(t)
@@ -140,11 +140,11 @@ func requireIMPATaken(t *testing.T, res *http.Response, msg string) {
 // One active item per IMPA (MD-04).
 func TestHandler_IMPA_DuplicateActiveIsConflict(t *testing.T) {
 	code := uniqueIMPA(t)
-	createItem(t, items.CreateItemRequest{Name: uniqueItemName("OWNER"), IMPACode: ptrS(code)})
+	createItem(t, items.CreateItemRequest{Name: uniqueItemName("OWNER"), IMPACode: new(code)})
 	other := createItem(t, items.CreateItemRequest{Name: uniqueItemName("OTHER")})
 
 	create := doJSON(t, newSrv(t), http.MethodPost, "/items/",
-		items.CreateItemRequest{Name: uniqueItemName("DUP"), IMPACode: ptrS(strings.ToUpper(code))})
+		items.CreateItemRequest{Name: uniqueItemName("DUP"), IMPACode: new(strings.ToUpper(code))})
 	defer create.Body.Close()
 	if create.StatusCode == http.StatusCreated {
 		var leaked items.Item
@@ -154,13 +154,13 @@ func TestHandler_IMPA_DuplicateActiveIsConflict(t *testing.T) {
 	requireIMPATaken(t, create, "create with a taken code")
 
 	upd := doJSON(t, newSrv(t), http.MethodPut, "/items/"+itoa(other.ID),
-		items.UpdateItemRequest{Name: other.Name, IMPACode: ptrS(code), IsActive: true})
+		items.UpdateItemRequest{Name: other.Name, IMPACode: new(code), IsActive: true})
 	defer upd.Body.Close()
 	requireIMPATaken(t, upd, "update onto a taken code")
 
 	inactive := false
 	retired := createItem(t, items.CreateItemRequest{
-		Name: uniqueItemName("RETIRED"), IMPACode: ptrS(code), IsActive: &inactive,
+		Name: uniqueItemName("RETIRED"), IMPACode: new(code), IsActive: &inactive,
 	})
 	assert.False(t, retired.IsActive, "an inactive item may keep a code an active one owns")
 }
@@ -168,7 +168,7 @@ func TestHandler_IMPA_DuplicateActiveIsConflict(t *testing.T) {
 // Deactivated vendor prices never attach (MD-01).
 func TestHandler_MatchRows_SkipsDeactivatedVendorPrice(t *testing.T) {
 	code := uniqueIMPA(t)
-	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("PRICED"), IMPACode: ptrS(code)})
+	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("PRICED"), IMPACode: new(code)})
 	cheap := createVendor(t, true)
 	dear := createVendor(t, true)
 	for _, link := range []struct {

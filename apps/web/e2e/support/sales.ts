@@ -34,6 +34,8 @@ export type SeedLine = ({ item: SeedItem; requested?: string } | { freeText: str
   cost?: number
   // Unpriced and left out of the PO.
   noOffer?: boolean
+  // Starts Belum dicek, like an import.
+  unchecked?: boolean
   // Defaults to the shipping address.
   dest?: string
 }
@@ -68,10 +70,10 @@ export async function uniqueImpa(): Promise<string> {
   throw new Error("no free IMPA code in the test block")
 }
 
-// Import creates no catalog product.
-export async function expectInCatalog(name: string): Promise<void> {
+// Quotation import adds nothing.
+export async function expectNotInCatalog(name: string): Promise<void> {
   const rows = await api<{ name: string }[]>("GET", `/items?q=${encodeURIComponent(name)}`)
-  if (!rows.some((r) => r.name === name)) throw new Error(`item ${name} was not created`)
+  if (rows.some((r) => r.name === name)) throw new Error(`item ${name} was created`)
 }
 
 export async function api<T>(
@@ -159,6 +161,7 @@ async function quotationBody(
       ),
       shipDestination: l.dest ?? "Jl. Pelabuhan Raya No. 12, Tanjung Priok, Jakarta Utara",
       isAvailable: l.noOffer ? false : undefined,
+      isChecked: l.unchecked ? false : undefined,
     })),
   }
 }

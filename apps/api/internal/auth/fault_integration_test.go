@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"testing"
 	"time"
@@ -41,12 +42,8 @@ const noLockRow = `SELECT 0 AS failed_login_attempts, NULL::timestamptz AS locke
 func storeWith(t *testing.T, overrides map[string]string) queries.Store {
 	t.Helper()
 	store := queries.Store{}
-	for k, v := range testutil.Store(t) {
-		store[k] = v
-	}
-	for k, v := range overrides {
-		store[k] = v
-	}
+	maps.Copy(store, testutil.Store(t))
+	maps.Copy(store, overrides)
 	return store
 }
 

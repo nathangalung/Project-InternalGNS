@@ -24,6 +24,7 @@ function item(over: Partial<QuotationItemRow>): QuotationItemRow {
     discountAmount: "0",
     subtotal: "200",
     isAvailable: true,
+    isChecked: true,
     ...over,
   }
 }
@@ -527,5 +528,27 @@ describe("toQuotationData discount steps", () => {
   it("keeps the percent rule without steps", () => {
     const d = { ...detail([item({ subtotal: "180" })]), discountPct: "10" }
     expect(toQuotationData(d, () => "").products[0]?.profitSatuan).toBe(30)
+  })
+})
+
+describe("Sudah Dicek", () => {
+  it("carries the stored check into the editor and back", () => {
+    const p = toWizardProduct(item({ isChecked: false }), 1, "PCS")
+    expect(p.checked).toBe(false)
+    expect(toItemInput(p, 3).isChecked).toBe(false)
+    expect(toItemInput({ ...p, noOffer: true }, 3).isChecked).toBe(false)
+  })
+
+  it("leaves the check out for a line the wizard added", () => {
+    const p = { ...toWizardProduct(item({}), 1, "PCS"), checked: undefined }
+    expect(toItemInput(p, 3)).not.toHaveProperty("isChecked", false)
+    expect(toItemInput(p, 3).isChecked).toBeUndefined()
+  })
+
+  it("flags an unchecked line only while the quotation is a draft", () => {
+    const d = detail([item({ id: 1 }), item({ id: 2, isChecked: false })])
+    expect(toQuotationData(d, () => "").products.map((r) => r.unchecked)).toEqual([false, true])
+    const sent = { ...d, status: "sent" as const }
+    expect(toQuotationData(sent, () => "").products.map((r) => r.unchecked)).toEqual([false, false])
   })
 })

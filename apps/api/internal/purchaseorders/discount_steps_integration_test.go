@@ -29,9 +29,9 @@ func stepsPO(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
 		ValidityDays: testutil.Validity(), CompanyClientID: seedCompanyID,
 		DiscountPct: "0", DiscountSteps: tenThenNominal(),
 		Items: testutil.OfferLines(t, ctx, tx, []quotations.CreateItem{
-			{RequestedName: "TALI TAMBAT", Qty: "1.5", UnitID: seedUnitID, SellingPrice: "3333.33", ShipDestination: strPtr("Kapal Uji")},
+			{RequestedName: "TALI TAMBAT", Qty: "1.5", UnitID: seedUnitID, SellingPrice: "3333.33", ShipDestination: new("Kapal Uji")},
 			{RequestedName: "BAUT M12", Qty: "1", UnitID: seedUnitID, SellingPrice: "9999", IsAvailable: &off},
-			{RequestedName: "SEGEL KARET", Qty: "2", UnitID: seedUnitID, SellingPrice: "2500", ShipDestination: strPtr("Kapal Uji")},
+			{RequestedName: "SEGEL KARET", Qty: "2", UnitID: seedUnitID, SellingPrice: "2500", ShipDestination: new("Kapal Uji")},
 		}),
 	}, seedUserID)
 	require.NoError(t, err)
@@ -139,7 +139,7 @@ func TestHandler_POInputKeepsSteps(t *testing.T) {
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 	h := map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion)), roleHeader: roles.OperationalInput}
-	res := doJSONWithHeaders(t, srv, http.MethodPut, path+"/items", purchaseorders.UpdateItemsRequest{
+	res := testutil.DoJSON(t, srv, http.MethodPut, path+"/items", purchaseorders.UpdateItemsRequest{
 		DiscountPct: "50", Items: editLines(t, ctx, repo, poID),
 	}, h)
 	res.Body.Close()
@@ -151,7 +151,7 @@ func TestHandler_POInputKeepsSteps(t *testing.T) {
 
 	// Negative step is field error.
 	h = map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))}
-	res = doJSONWithHeaders(t, srv, http.MethodPut, path+"/items", purchaseorders.UpdateItemsRequest{
+	res = testutil.DoJSON(t, srv, http.MethodPut, path+"/items", purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0", DiscountSteps: []validate.DiscountStep{{Kind: "pct", Value: "5"}, {Kind: "nominal", Value: "-5"}}, Items: editLines(t, ctx, repo, poID),
 	}, h)
 	p := readProblem(t, res)
@@ -173,7 +173,7 @@ func TestHandler_POSinglePctStepIsPercent(t *testing.T) {
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 	h := map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))}
-	res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 		purchaseorders.UpdateItemsRequest{
 			DiscountPct: "0", DiscountSteps: []validate.DiscountStep{{Kind: "pct", Value: "7.5"}},
 			Items: editLines(t, ctx, repo, poID),

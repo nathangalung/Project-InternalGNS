@@ -137,3 +137,33 @@ describe("Step2Product cost rows", () => {
     ])
   })
 })
+
+describe("Step2Product Sudah Dicek", () => {
+  const box = (n: number) =>
+    document.querySelector(`input[aria-label="Sudah Dicek produk ${n}"]`) as HTMLInputElement | null
+
+  it("shows the switch and its badge on a quotation line", async () => {
+    const toggleChecked = vi.fn()
+    await mount(
+      <Step2Product
+        {...base}
+        products={[
+          { ...line(1), checked: false },
+          { ...line(1), id: 2 },
+        ]}
+        toggleChecked={toggleChecked}
+      />,
+    )
+    expect(box(1)?.checked).toBe(false)
+    expect(box(2)?.checked).toBe(true)
+    expect(document.body.textContent).toContain("Belum dicek")
+    await click(box(1) as HTMLInputElement)
+    expect(toggleChecked).toHaveBeenCalledWith(1)
+  })
+
+  it("leaves it off a PO line", async () => {
+    await mount(<Step2Product {...base} products={[{ ...line(1), checked: false }]} />)
+    expect(box(1)).toBeNull()
+    expect(document.body.textContent).not.toContain("Belum dicek")
+  })
+})

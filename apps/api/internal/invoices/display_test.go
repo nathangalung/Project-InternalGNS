@@ -5,7 +5,6 @@ import "testing"
 // Coretax files the snapshot name, never IMPA.
 func TestBuildGoodService_PrintsSnapshot(t *testing.T) {
 	t.Parallel()
-	ptr := func(s string) *string { return &s }
 	cases := []struct {
 		name     string
 		item     InvoiceItem
@@ -14,7 +13,7 @@ func TestBuildGoodService_PrintsSnapshot(t *testing.T) {
 	}{
 		{
 			name:     "snapshot name and code",
-			item:     InvoiceItem{ItemName: "BALL VALVE 2IN SS316", ItemCode: ptr("751201")},
+			item:     InvoiceItem{ItemName: "BALL VALVE 2IN SS316", ItemCode: new("751201")},
 			wantName: "BALL VALVE 2IN SS316",
 			wantCode: "000000",
 		},

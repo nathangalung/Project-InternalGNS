@@ -456,6 +456,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the user sends GET "([^"]+)"$`, state.sendGet)
 		registerRuleSteps(sc, state)
 		registerIMPASteps(sc, state)
+		registerMatchSteps(sc, state)
 	}
 }
 

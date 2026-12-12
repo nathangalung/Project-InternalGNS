@@ -128,13 +128,11 @@ func bearer(userID int64, role string) (string, error) {
 	claims := auth.Claims{
 		Role:           users.Role(role),
 		SessionVersion: 1,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "internalgns-api",
-			Subject:   strconv.FormatInt(userID, 10),
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-		},
+		Issuer:         "internalgns-api",
+		Subject:        strconv.FormatInt(userID, 10),
+		IssuedAt:       jwt.NewNumericDate(now),
+		NotBefore:      jwt.NewNumericDate(now),
+		ExpiresAt:      jwt.NewNumericDate(now.Add(time.Hour)),
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(jwtSecret))
 	if err != nil {

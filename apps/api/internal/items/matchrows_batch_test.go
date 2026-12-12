@@ -162,7 +162,8 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 	echo := append([]items.MatchRowInput(nil), rows...)
 	echo[0].IMPACode = codeA
 	for _, i := range []int{2, 5, 7, 8, 9} {
-		assert.Equal(t, items.MatchRowResult{Index: i, Requested: echo[i], Source: "NONE"}, out[i], "row %d", i)
+		// An unmatched row names its product.
+		assert.Equal(t, items.MatchRowResult{Index: i, Requested: echo[i], Source: "NONE", NewName: echo[i].Name}, out[i], "row %d", i)
 	}
 	for i, r := range out {
 		assert.Equal(t, i, r.Index)

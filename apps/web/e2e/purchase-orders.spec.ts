@@ -174,6 +174,57 @@ test.describe("purchase order detail", () => {
     await expect(page.locator("main")).not.toContainText(vendor.name)
   })
 
+  test("Ubah PO rewrites the request apart from the offer it bills", async ({ page, seed }) => {
+    const { q, po, item } = await acceptedPo(seed)
+    const request = `${seed.prefix} kawat las 2,6mm sesuai PO klien`
+    const offer = `${seed.prefix} KAWAT LAS STAINLESS 2.6MM NSN 308L`
+
+    await page.goto(`/purchase-orders/${q.id}/edit`)
+    await page.getByRole("button", { name: "Ubah produk 1" }).click()
+    const modal = page.getByRole("dialog", { name: "Ubah Produk PO" })
+    // The quotation's request, raw.
+    await expect(modal.getByLabel("Nama Produk Request *")).toHaveValue(item.name)
+    await modal.getByLabel("Nama Produk Request *").fill(request)
+    // No catalog list under the request.
+    await expect(page.getByRole("option")).toHaveCount(0)
+    await modal.getByLabel("Nama Produk Offer *").fill(offer)
+    await modal.getByLabel("Nama Produk Offer *").press("Escape")
+    await modal.getByLabel("Kode IMPA Offer").fill("790269")
+    await modal.getByLabel("Jumlah Produk *").fill("5")
+    await expect(modal).toContainText("dicetak di Surat Jalan dan Invoice")
+    await modal.getByRole("button", { name: "Simpan Perubahan" }).click()
+    await expect(modal).toBeHidden()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByRole("button", { name: "Simpan", exact: true }).click()
+
+    await expect(page).toHaveURL(new RegExp(`/purchase-orders/${q.id}$`))
+    await expect
+      .poll(async () => {
+        const items = await api<PurchaseOrderItemRow[]>("GET", `/purchase-orders/${po.id}/items`)
+        const l = items.find((it) => it.itemType === "product")
+        return [
+          l?.requestedName,
+          l?.itemName,
+          l?.itemCode,
+          l?.qty,
+          l?.quotationItemId !== undefined,
+        ]
+      })
+      .toEqual([request, offer, "790269", "5.00", true])
+    // Request and offer side by side.
+    const main = page.locator("main")
+    await expect(main.getByRole("columnheader", { name: "Permintaan Klien" })).toBeVisible()
+    await expect(main).toContainText(request)
+    await expect(main).toContainText(offer)
+
+    await page.goto(`/purchase-orders/${q.id}/edit`)
+    await page.getByRole("button", { name: "Ubah produk 1" }).click()
+    await expect(modal.getByLabel("Nama Produk Request *")).toHaveValue(request)
+    await expect(modal.getByLabel("Nama Produk Offer *")).toHaveValue(offer)
+    await expect(modal.getByLabel("Kode IMPA Offer")).toHaveValue("790269")
+  })
+
   test("a line kept at qty 0 in the PO editor is saved at 0", async ({ page, seed }) => {
     const { q, po } = await acceptedPo(seed)
 
@@ -784,7 +835,6 @@ async function addresslessQuotation(page: Page, seed: SalesSeed): Promise<number
   await page.getByRole("button", { name: "Tambah Produk" }).click()
   const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
   await product.getByLabel("Nama Produk Request *").fill(item.name)
-  await page.getByRole("option", { name: item.name }).click()
   await product.getByLabel("Nama Produk Offer *").fill(item.name)
   await page.getByRole("option", { name: item.name }).click()
   await product.getByLabel("Jumlah Produk *").fill("2")

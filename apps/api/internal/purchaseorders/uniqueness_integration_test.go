@@ -35,7 +35,7 @@ func acceptedQuotationForCompany(t *testing.T, tx pgx.Tx, companyID int64) int64
 			Qty:             "2",
 			UnitID:          seedUnitID,
 			SellingPrice:    "100000",
-			ShipDestination: strPtr("Kapal Uji"),
+			ShipDestination: new("Kapal Uji"),
 		}}),
 	}, seedUserID)
 	require.NoError(t, err)

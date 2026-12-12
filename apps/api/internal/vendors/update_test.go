@@ -19,10 +19,10 @@ func TestHandler_Update_ReplacesContact(t *testing.T) {
 		req                  vendors.UpdateVendorRequest
 		wantPhone, wantEmail *string
 	}{
-		{"phone only drops email", vendors.UpdateVendorRequest{Phone: "0822222222", Location: ptr("Surabaya")},
-			ptr("0822222222"), nil},
+		{"phone only drops email", vendors.UpdateVendorRequest{Phone: "0822222222", Location: new("Surabaya")},
+			new("0822222222"), nil},
 		{"email only drops phone", vendors.UpdateVendorRequest{Email: "baru@vendor.local"},
-			nil, ptr("baru@vendor.local")},
+			nil, new("baru@vendor.local")},
 		{"link only clears both", vendors.UpdateVendorRequest{StoreURL: storeLink}, nil, nil},
 	}
 	srv := newSrv(t)
@@ -50,7 +50,7 @@ func TestHandler_Update_Deactivates(t *testing.T) {
 
 	res := doJSON(t, srv, http.MethodPut, vendorPath(id, ""), vendors.UpdateVendorRequest{
 		StoreURL: storeLink,
-		Name:     "  CV Tutup Buku  ", Location: ptr("Medan"), IsActive: false,
+		Name:     "  CV Tutup Buku  ", Location: new("Medan"), IsActive: false,
 	})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)

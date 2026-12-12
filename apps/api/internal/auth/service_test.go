@@ -125,14 +125,12 @@ func TestService_Verify_ExpiredToken(t *testing.T) {
 
 	now := time.Now().Add(-2 * time.Hour)
 	claims := auth.Claims{
-		Role: users.RoleFinance,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "internalgns-api",
-			Subject:   "1",
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-		},
+		Role:      users.RoleFinance,
+		Issuer:    "internalgns-api",
+		Subject:   "1",
+		IssuedAt:  jwt.NewNumericDate(now),
+		NotBefore: jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
 	}
 	expired, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(testSecret))
 	require.NoError(t, err)
@@ -148,14 +146,12 @@ func TestService_Verify_WrongSecret(t *testing.T) {
 	_ = other
 	now := time.Now()
 	claims := auth.Claims{
-		Role: users.RoleSuperadmin,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "internalgns-api",
-			Subject:   "1",
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-		},
+		Role:      users.RoleSuperadmin,
+		Issuer:    "internalgns-api",
+		Subject:   "1",
+		IssuedAt:  jwt.NewNumericDate(now),
+		NotBefore: jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
 	}
 	bad, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte("different-secret"))
 	require.NoError(t, err)
@@ -178,13 +174,13 @@ func TestClaims_UserID_Empty(t *testing.T) {
 }
 
 func TestClaims_UserID_NonNumeric(t *testing.T) {
-	c := auth.Claims{RegisteredClaims: jwt.RegisteredClaims{Subject: "abc"}}
+	c := auth.Claims{Subject: "abc"}
 	_, err := c.UserID()
 	assert.ErrorIs(t, err, auth.ErrInvalidToken)
 }
 
 func TestClaims_UserID_Numeric(t *testing.T) {
-	c := auth.Claims{RegisteredClaims: jwt.RegisteredClaims{Subject: "42"}}
+	c := auth.Claims{Subject: "42"}
 	id, err := c.UserID()
 	require.NoError(t, err)
 	assert.Equal(t, int64(42), id)

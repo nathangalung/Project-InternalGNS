@@ -148,7 +148,7 @@ func contactWith(field, value string) (phone, email string) {
 
 func (s *scenarioState) createVendorWithContact(field, value string) error {
 	phone, email := contactWith(field, value)
-	return s.sendRequest(http.MethodPost, "/vendors/", vendors.CreateVendorRequest{
+	return s.postVendor(vendors.CreateVendorRequest{
 		StoreURL: storeLink,
 		Name:     s.uniqueName("ATDD KONTAK"), Phone: phone, Email: email,
 	})

@@ -37,19 +37,19 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 		Items: []quotations.CreateItem{
 			{
 				RequestedName: "PUNCHING TOOL SET DIES & TABLE",
-				OfferedItemID: int64Ptr(seedItemID),
-				Qty:           "3", UnitID: seedUnitID, SellingPrice: "1234.56", CostPrice: strPtr("1000"),
+				OfferedItemID: new(seedItemID),
+				Qty:           "3", UnitID: seedUnitID, SellingPrice: "1234.56", CostPrice: new("1000"),
 			},
 			{
 				// Matched but unpriced: prints as No Offer.
 				RequestedName: "FIRE HOSE COUPLING",
-				OfferedItemID: int64Ptr(seedItemID),
+				OfferedItemID: new(seedItemID),
 				Qty:           "1", UnitID: seedUnitID, SellingPrice: "0",
 			},
 			{
 				// Priced but unmatched: still quoted.
 				RequestedName: "KABEL NYM 3x2.5",
-				Qty:           "2", UnitID: seedUnitID, SellingPrice: "99.99", CostPrice: strPtr("80"),
+				Qty:           "2", UnitID: seedUnitID, SellingPrice: "99.99", CostPrice: new("80"),
 			},
 		},
 	}

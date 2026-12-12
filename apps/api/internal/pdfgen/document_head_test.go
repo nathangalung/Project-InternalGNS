@@ -37,7 +37,7 @@ func requireA4(t *testing.T, pdf string) int {
 		t.Fatalf("pdfinfo: %v", err)
 	}
 	pages := 0
-	for _, ln := range strings.Split(string(out), "\n") {
+	for ln := range strings.SplitSeq(string(out), "\n") {
 		if !strings.HasPrefix(ln, "Page ") || !strings.Contains(ln, " size:") {
 			continue
 		}
@@ -84,7 +84,7 @@ func TestLatexExports_DocumentHead(t *testing.T) {
 			}
 			if over, under, warn := badBoxes(log); over != 0 || under != 0 || warn != 0 {
 				t.Errorf("overfull=%d underfull=%d warnings=%d, want all 0", over, under, warn)
-				for _, ln := range strings.Split(log, "\n") {
+				for ln := range strings.SplitSeq(log, "\n") {
 					if strings.Contains(ln, "full \\") {
 						t.Log(ln)
 					}

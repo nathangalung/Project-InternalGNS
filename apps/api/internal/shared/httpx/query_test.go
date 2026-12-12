@@ -3,6 +3,8 @@ package httpx
 import (
 	"net/url"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestBadQueryParam(t *testing.T) {
@@ -22,5 +24,21 @@ func TestBadQueryParam(t *testing.T) {
 				t.Errorf("BadQueryParam = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestListParam(t *testing.T) {
+	tests := []struct {
+		raw  string
+		want []string
+	}{
+		{"", nil},
+		{" , ,", nil},
+		{"sent", []string{"sent"}},
+		{" sent , paid ,,", []string{"sent", "paid"}},
+	}
+	for _, tt := range tests {
+		q := url.Values{"status": {tt.raw}}
+		assert.Equal(t, tt.want, ListParam(q, "status"), tt.raw)
 	}
 }

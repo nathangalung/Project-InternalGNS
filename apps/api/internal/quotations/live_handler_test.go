@@ -119,7 +119,7 @@ func TestHandler_LiveLineFlow(t *testing.T) {
 	assert.Equal(t, line0, lock.Part)
 	assert.WithinDuration(t, time.Now().Add(quotations.EditLockTTL), lock.ExpiresAt, 5*time.Second)
 
-	res = doJSONWithHeaders(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: line0}, as(budi))
+	res = testutil.DoJSON(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: line0}, as(budi))
 	require.Equal(t, http.StatusConflict, res.StatusCode)
 	p := problemOf(t, res)
 	assert.Equal(t, httperr.EditLockedCode, p.Code)
@@ -136,7 +136,7 @@ func TestHandler_LiveLineFlow(t *testing.T) {
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 
-	res = doJSONWithHeaders(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: line0}, as(budi))
+	res = testutil.DoJSON(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: line0}, as(budi))
 	res.Body.Close()
 	assert.Equal(t, http.StatusOK, res.StatusCode, "free again after unlock")
 
@@ -149,6 +149,11 @@ func TestHandler_LiveLineFlow(t *testing.T) {
 
 	res = doJSON(t, srv, http.MethodPatch, base+"/lines/"+strconv.FormatInt(added.IDs[0], 10)+"/offer",
 		quotations.LineOfferRequest{IsAvailable: false})
+	res.Body.Close()
+	assert.Equal(t, http.StatusNoContent, res.StatusCode)
+
+	res = doJSON(t, srv, http.MethodPatch, base+"/lines/"+strconv.FormatInt(added.IDs[0], 10)+"/check",
+		quotations.LineCheckRequest{IsChecked: false})
 	res.Body.Close()
 	assert.Equal(t, http.StatusNoContent, res.StatusCode)
 
@@ -204,6 +209,9 @@ func TestHandler_LiveRefusals(t *testing.T) {
 		{"offer bad json", http.MethodPatch, line + "/offer", nil, "{", 400},
 		{"offer bad line", http.MethodPatch, base + "/lines/x/offer", quotations.LineOfferRequest{}, "", 400},
 		{"offer unknown line", http.MethodPatch, base + "/lines/999999999/offer", quotations.LineOfferRequest{}, "", 404},
+		{"check bad json", http.MethodPatch, line + "/check", nil, "{", 400},
+		{"check bad line", http.MethodPatch, base + "/lines/x/check", quotations.LineCheckRequest{}, "", 400},
+		{"check unknown line", http.MethodPatch, base + "/lines/999999999/check", quotations.LineCheckRequest{}, "", 404},
 		{"delete bad line", http.MethodDelete, base + "/lines/x", nil, "", 400},
 		{"delete unknown line", http.MethodDelete, base + "/lines/999999999", nil, "", 404},
 		{"header bad json", http.MethodPut, base + "/header", nil, "{", 400},
@@ -377,7 +385,7 @@ func TestHandler_EventsStream_ItemRequests(t *testing.T) {
 	}
 
 	rid := strconv.FormatInt(created.ID, 10)
-	r := doJSONWithHeaders(t, srv, http.MethodPut, base+"/requests/"+rid, quotations.ItemRequestUpdate{
+	r := testutil.DoJSON(t, srv, http.MethodPut, base+"/requests/"+rid, quotations.ItemRequestUpdate{
 		LineNo: created.LineNo, RequestText: "LAMP LED 18W", MatchStatus: "pending", SourceType: "manual",
 	}, map[string]string{"If-Match": "0"})
 	r.Body.Close()
@@ -467,7 +475,7 @@ func TestHandler_ContactChangeIsLive(t *testing.T) {
 	base := "/quotations/" + strconv.FormatInt(id, 10)
 	body := `{"contactId":` + strconv.FormatInt(alt, 10) + `}`
 
-	res := doJSONWithHeaders(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: "header"}, as(budi))
+	res := testutil.DoJSON(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: "header"}, as(budi))
 	res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	res = doRaw(t, http.MethodPatch, srv.URL+base+"/contact", body, nil)
@@ -475,7 +483,7 @@ func TestHandler_ContactChangeIsLive(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, res.StatusCode)
 	assert.Equal(t, httperr.EditLockedCode, e.Code)
 	assert.Equal(t, "Sedang diubah oleh Budi.", e.Detail)
-	res = doJSONWithHeaders(t, srv, http.MethodDelete, base+"/locks/header", nil, as(budi))
+	res = testutil.DoJSON(t, srv, http.MethodDelete, base+"/locks/header", nil, as(budi))
 	res.Body.Close()
 
 	// LISTEN starts asynchronously, probe until delivered.

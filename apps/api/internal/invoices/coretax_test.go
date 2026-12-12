@@ -91,15 +91,15 @@ func TestBuildGoodService_UnitByLineType(t *testing.T) {
 		unit *string
 		want string
 	}{
-		{"service with Unit files Kegiatan", "J", sptr("UM.0018"), "UM.0030"},
-		{"service with Set files Kegiatan", "J", sptr("UM.0019"), "UM.0030"},
-		{"service with Piece files Kegiatan", "J", sptr("UM.0021"), "UM.0030"},
+		{"service with Unit files Kegiatan", "J", new("UM.0018"), "UM.0030"},
+		{"service with Set files Kegiatan", "J", new("UM.0019"), "UM.0030"},
+		{"service with Piece files Kegiatan", "J", new("UM.0021"), "UM.0030"},
 		{"service without unit files Kegiatan", "J", nil, "UM.0030"},
-		{"service with blank unit files Kegiatan", "J", sptr(""), "UM.0030"},
-		{"service keeps a time unit", "J", sptr("UM.0026"), "UM.0026"},
-		{"service keeps Kegiatan", "J", sptr("UM.0030"), "UM.0030"},
-		{"service with Lainnya files Kegiatan", "J", sptr("UM.0033"), "UM.0030"},
-		{"goods keeps Unit", "B", sptr("UM.0018"), "UM.0018"},
+		{"service with blank unit files Kegiatan", "J", new(""), "UM.0030"},
+		{"service keeps a time unit", "J", new("UM.0026"), "UM.0026"},
+		{"service keeps Kegiatan", "J", new("UM.0030"), "UM.0030"},
+		{"service with Lainnya files Kegiatan", "J", new("UM.0033"), "UM.0030"},
+		{"goods keeps Unit", "B", new("UM.0018"), "UM.0018"},
 		{"goods without unit files Lainnya", "B", nil, "UM.0033"},
 	}
 	for _, tt := range tests {

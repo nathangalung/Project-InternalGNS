@@ -387,21 +387,21 @@ func TestHandler_DiscountStepsByRole(t *testing.T) {
 
 	// Header save keeps stored steps.
 	input := asRole(roles.OperationalInput)
-	res = doJSONWithHeaders(t, srv, http.MethodPost, path+"/locks", quotations.LockRequest{Part: "header"}, input)
+	res = testutil.DoJSON(t, srv, http.MethodPost, path+"/locks", quotations.LockRequest{Part: "header"}, input)
 	require.Less(t, res.StatusCode, 300)
 	res.Body.Close()
-	res = doJSONWithHeaders(t, srv, http.MethodPut, path+"/header",
+	res = testutil.DoJSON(t, srv, http.MethodPut, path+"/header",
 		quotations.HeaderRequest{DiscountPct: "50"}, input)
 	res.Body.Close()
 	require.Less(t, res.StatusCode, 300)
 	head := getMap(t, srv, path, roles.Superadmin)
 	assert.Equal(t, wantSteps, head["discountSteps"])
 	assert.Equal(t, "300900.00", head["totalDiscount"])
-	res = doJSONWithHeaders(t, srv, http.MethodDelete, path+"/locks/header", nil, input)
+	res = testutil.DoJSON(t, srv, http.MethodDelete, path+"/locks/header", nil, input)
 	res.Body.Close()
 
 	// Its create stores no discount.
-	res = doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/", req, input)
+	res = testutil.DoJSON(t, srv, http.MethodPost, "/quotations/", req, input)
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	var mine quotations.CreatedResponse
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&mine))
@@ -409,7 +409,7 @@ func TestHandler_DiscountStepsByRole(t *testing.T) {
 	assert.NotContains(t, getMap(t, srv, "/quotations/"+itoa(mine.ID), roles.Superadmin), "discountSteps")
 
 	// Bad steps are field errors.
-	res = doJSONWithHeaders(t, srv, http.MethodPost, path+"/locks", quotations.LockRequest{Part: "header"}, nil)
+	res = testutil.DoJSON(t, srv, http.MethodPost, path+"/locks", quotations.LockRequest{Part: "header"}, nil)
 	res.Body.Close()
 	for _, bad := range []struct {
 		steps []validate.DiscountStep

@@ -29,6 +29,9 @@ import (
 // spaOrigin is the listed origin.
 const spaOrigin = "http://spa.test"
 
+// serverSecret signs access tokens.
+const serverSecret = "auth-acceptance-secret"
+
 const (
 	rightPassword = "Benar-pw1!"
 	wrongPassword = "Salah-pw9!"
@@ -59,12 +62,15 @@ type scenarioState struct {
 	firstRefresh string
 
 	adminToken string
+
+	other  device
+	office string
 }
 
 // newServer builds the production router.
 func (s *scenarioState) newServer() {
 	cfg := app.Config{
-		JWTSecret:          "auth-acceptance-secret",
+		JWTSecret:          serverSecret,
 		JWTExpiry:          time.Hour,
 		RefreshTokenExpiry: 24 * time.Hour,
 		Env:                "test",
@@ -613,6 +619,8 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the response status is (\d+)$`, state.statusEquals)
 		sc.Step(`^the problem detail is "([^"]+)"$`, state.problemDetail)
 		sc.Step(`^the response is problem\+json$`, state.isProblemJSON)
+		registerDeviceSteps(sc, state)
+		registerTokenSteps(sc, state)
 	}
 }
 

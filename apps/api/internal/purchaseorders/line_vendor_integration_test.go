@@ -123,7 +123,7 @@ func TestRepo_UpdateItems_StoresLineVendor(t *testing.T) {
 			qiID, _ := firstProductLine(t, tx, poID)
 			offered := seedItemID
 			req := itemsWith(purchaseorders.UpdateItemsLine{
-				QuotationItemID: qiID, OfferedItemID: &offered, CostPrice: strPtr("40000"),
+				QuotationItemID: qiID, OfferedItemID: &offered, CostPrice: new("40000"),
 			})
 			want := tc.line(t, tx, &req.Items[0])
 			repo := purchaseorders.NewRepo(tx, testutil.Store(t))
@@ -174,7 +174,7 @@ func TestRepo_UpdateItems_RevivesPickedLink(t *testing.T) {
 			require.NoError(t, err)
 			offered := seedItemID
 			req := itemsWith(purchaseorders.UpdateItemsLine{
-				QuotationItemID: qiID, OfferedItemID: &offered, CostPrice: strPtr("40000"),
+				QuotationItemID: qiID, OfferedItemID: &offered, CostPrice: new("40000"),
 			})
 			tc.pick(&req.Items[0], vendor, link)
 
@@ -226,7 +226,7 @@ func TestRepo_Completeness_AddedLineVendor(t *testing.T) {
 	require.NotEmpty(t, items)
 	kept := purchaseorders.UpdateItemsLine{
 		QuotationItemID: items[0].QuotationItemID, OfferedItemID: items[0].OfferedItemID,
-		VendorProductID: items[0].VendorProductID, ShipDestination: strPtr("Kapal Uji"),
+		VendorProductID: items[0].VendorProductID, ShipDestination: new("Kapal Uji"),
 	}
 	req := itemsWith(kept)
 	// Linkless, so the gate names it.
@@ -322,7 +322,7 @@ func TestHandler_UpdateItems_RefusesForeignLinks(t *testing.T) {
 			req := itemsWith(purchaseorders.UpdateItemsLine{OfferedItemID: &offered})
 			tc.line(t, tx, &req.Items[0])
 
-			res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+			res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 				req, map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))})
 			defer res.Body.Close()
 			require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)

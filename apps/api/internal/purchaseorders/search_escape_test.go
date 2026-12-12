@@ -20,7 +20,7 @@ func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 	_, poID := createQuotation(t, tx, quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
 		CompanyClientID: clientID, DiscountPct: "0",
-		Items: []quotations.CreateItem{quoteLine(strPtr("Kapal Uji"))},
+		Items: []quotations.CreateItem{quoteLine(new("Kapal Uji"))},
 	})
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 

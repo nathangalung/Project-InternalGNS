@@ -271,3 +271,19 @@ func TestHandler_MalformedRequests(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, raw(http.MethodDelete, "/cash-entries/x", "", nil))
 	assert.Equal(t, http.StatusUnprocessableEntity, raw(http.MethodPut, "/cash-entries/1", "{}", version))
 }
+
+// Largest column amount is kept.
+func TestHandler_AmountCeiling(t *testing.T) {
+	srv, _ := server(t, roles.Finance)
+	in := valid()
+	in.Amount = "9999999999999999.99"
+	assert.Equal(t, "9999999999999999.99", create(t, srv, in).Amount)
+	for _, amount := range []string{"9999999999999999.995", "10000000000000000", "1e300"} {
+		in.Amount = amount
+		code, raw, _ := call(t, srv, http.MethodPost, "/cash-entries/", in, nil)
+		require.Equal(t, http.StatusUnprocessableEntity, code, amount)
+		var p httperr.Error
+		require.NoError(t, json.Unmarshal(raw, &p))
+		assert.Equal(t, "Jumlah terlalu besar.", p.Fields["amount"], amount)
+	}
+}

@@ -46,8 +46,8 @@ func acceptedQuotationWithVendor(t *testing.T, tx pgx.Tx, companyID int64) int64
 			Qty:             "2",
 			UnitID:          seedUnitID,
 			SellingPrice:    "100000",
-			ShipDestination: strPtr("Kapal Uji"),
-			CostPrice:       strPtr("50000"),
+			ShipDestination: new("Kapal Uji"),
+			CostPrice:       new("50000"),
 		}},
 	}, seedUserID)
 	require.NoError(t, err)
@@ -183,8 +183,8 @@ func TestRepo_Completeness_ChosenContact(t *testing.T) {
 		want       []purchaseorders.GapCode
 	}{
 		{"chosen contact without a channel", nil, false, []purchaseorders.GapCode{purchaseorders.GapContactReach}},
-		{"chosen contact complete", strPtr("pilihan@gns.test"), false, nil},
-		{"chosen contact deactivated", strPtr("pilihan@gns.test"), true, []purchaseorders.GapCode{purchaseorders.GapContactInactive}},
+		{"chosen contact complete", new("pilihan@gns.test"), false, nil},
+		{"chosen contact deactivated", new("pilihan@gns.test"), true, []purchaseorders.GapCode{purchaseorders.GapContactInactive}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -193,7 +193,7 @@ func TestRepo_Completeness_ChosenContact(t *testing.T) {
 			_, poID := createQuotation(t, tx, quotations.CreateRequest{
 				ValidityDays:    testutil.Validity(),
 				CompanyClientID: seedCompanyID, ContactID: &contactID, DiscountPct: "0",
-				Items: []quotations.CreateItem{quoteLine(strPtr("Kapal Uji"))},
+				Items: []quotations.CreateItem{quoteLine(new("Kapal Uji"))},
 			})
 			if tc.deactivate {
 				_, err := tx.Exec(ctx, `UPDATE company_contacts SET is_active = FALSE WHERE id = $1`, contactID)
@@ -224,14 +224,14 @@ func TestRepo_Completeness_ShipDestination(t *testing.T) {
 		gap     bool
 	}{
 		{"products addressed, no shipping line", nil, nil,
-			[]quotations.CreateItem{quoteLine(strPtr("Kapal Uji")), quoteLine(strPtr("Kapal Dua"))}, false},
+			[]quotations.CreateItem{quoteLine(new("Kapal Uji")), quoteLine(new("Kapal Dua"))}, false},
 		{"blank product, no shipping line", nil, nil,
-			[]quotations.CreateItem{quoteLine(strPtr("Kapal Uji")), quoteLine(strPtr("  "))}, true},
-		{"blank product, shipping line without address", nil, strPtr("75000"),
+			[]quotations.CreateItem{quoteLine(new("Kapal Uji")), quoteLine(new("  "))}, true},
+		{"blank product, shipping line without address", nil, new("75000"),
 			[]quotations.CreateItem{quoteLine(nil)}, true},
-		{"blank product, addressed shipping line", strPtr("Jl. Pelabuhan No. 1, Jakarta Utara"), strPtr("75000"),
+		{"blank product, addressed shipping line", new("Jl. Pelabuhan No. 1, Jakarta Utara"), new("75000"),
 			[]quotations.CreateItem{quoteLine(nil)}, false},
-		{"blank product, addressed shipping line without cost", strPtr("Jl. Pelabuhan No. 1, Jakarta Utara"), nil,
+		{"blank product, addressed shipping line without cost", new("Jl. Pelabuhan No. 1, Jakarta Utara"), nil,
 			[]quotations.CreateItem{quoteLine(nil)}, false},
 	}
 	for _, tc := range tests {
@@ -272,7 +272,7 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 	clientID, _ := probeClient(t, tx, "PT Tanpa Alamat")
 	_, err := tx.Exec(ctx, `UPDATE company_client SET npwp = '0612345678901000' WHERE id = $1`, clientID)
 	require.NoError(t, err)
-	contactID := insertContact(t, tx, clientID, "Bp. Tanpa Alamat", strPtr("tanpa.alamat@gns.test"))
+	contactID := insertContact(t, tx, clientID, "Bp. Tanpa Alamat", new("tanpa.alamat@gns.test"))
 
 	// No address or contact, only no link.
 	var vendorID, vendorProductID int64
@@ -289,10 +289,10 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 	_, poID := createQuotation(t, tx, quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
 		CompanyClientID: clientID, ContactID: &contactID, DiscountPct: "0",
-		ShippingDays: &days, ShippingCost: strPtr("75000"),
+		ShippingDays: &days, ShippingCost: new("75000"),
 		Items: []quotations.CreateItem{{
 			RequestedName: "Test Product", OfferedItemID: &offered, VendorProductID: &vendorProductID,
-			Qty: "2", UnitID: seedUnitID, SellingPrice: "100000", CostPrice: strPtr("50000"),
+			Qty: "2", UnitID: seedUnitID, SellingPrice: "100000", CostPrice: new("50000"),
 		}},
 	})
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
@@ -349,9 +349,9 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 	line := items[0]
 	edit := purchaseorders.UpdateItemsRequest{
 		DiscountPct:     "0",
-		ShippingAddress: strPtr("Kapal Uji, Dermaga 3, Tanjung Priok"),
+		ShippingAddress: new("Kapal Uji, Dermaga 3, Tanjung Priok"),
 		ShippingDays:    &days,
-		ShippingCost:    strPtr("75000"),
+		ShippingCost:    new("75000"),
 		Items: []purchaseorders.UpdateItemsLine{{
 			QuotationItemID: line.QuotationItemID, OfferedItemID: line.OfferedItemID,
 			ItemName: line.ItemName, Qty: line.Qty, UnitID: line.UnitID,
@@ -359,7 +359,7 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 			VendorProductID: line.VendorProductID,
 		}},
 	}
-	res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 		edit, map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))})
 	res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)

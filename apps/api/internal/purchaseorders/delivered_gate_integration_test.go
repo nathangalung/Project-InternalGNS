@@ -24,11 +24,11 @@ func completePOInProgress(t *testing.T, tx pgx.Tx) int64 {
 	_, err := tx.Exec(ctx, `UPDATE company_client
 		SET npwp = '0612345678901000', address = 'Jl. Pelabuhan No. 1, Jakarta Utara' WHERE id = $1`, clientID)
 	require.NoError(t, err)
-	contactID := insertContact(t, tx, clientID, "Bp. Lengkap", strPtr("lengkap@gns.test"))
+	contactID := insertContact(t, tx, clientID, "Bp. Lengkap", new("lengkap@gns.test"))
 	_, poID := createQuotation(t, tx, quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
 		CompanyClientID: clientID, ContactID: &contactID, DiscountPct: "0",
-		Items: []quotations.CreateItem{quoteLine(strPtr("Kapal Uji"))},
+		Items: []quotations.CreateItem{quoteLine(new("Kapal Uji"))},
 	})
 	reachStatus(t, tx, poID, purchaseorders.StatusOnProgress)
 	issues, err := purchaseorders.NewRepo(tx, testutil.Store(t)).Completeness(ctx, poID)
