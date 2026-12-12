@@ -58,7 +58,8 @@ JOIN company_client cc ON cc.id = po.company_client_id
 LEFT JOIN v_po_totals t ON t.po_id = po.id
 WHERE 1=1;
 
--- name: purchase_orders.get_by_id
+-- name: purchase_orders.get
+-- By id ($1) or quotation id ($2).
 SELECT po.id,
        po.po_number,
        po.delivery_note_number,
@@ -106,59 +107,9 @@ JOIN quotations q ON q.id = po.quotation_id
 JOIN company_client cc ON cc.id = po.company_client_id
 -- PO's own narahubung, even when deactivated.
 LEFT JOIN company_contacts ct ON ct.id = po.contact_id
-LEFT JOIN v_po_totals t ON t.po_id = po.id
-WHERE po.id = $1;
-
--- name: purchase_orders.get_by_quotation
-SELECT po.id,
-       po.po_number,
-       po.delivery_note_number,
-       po.legacy_dn_no,
-       po.delivery_note_date,
-       (SELECT i.invoice_no FROM invoices i WHERE i.po_id = po.id
-         ORDER BY i.status = 'cancelled', i.id DESC LIMIT 1) AS invoice_no,
-       fn_po_lines_locked(po.id, po.status) AS lines_locked,
-       po.quotation_id,
-       q.quotation_no,
-       po.company_client_id,
-       cc.name AS company_name,
-       po.po_date,
-       po.status,
-       po.file_name,
-       po.file_size,
-       po.uploaded_at,
-       po.notes,
-       po.file_url,
-       po.discount_pct::text AS discount_pct,
-       CASE WHEN po.discount_steps IS NOT NULL THEN fn_po_discount_steps(po.id) END AS discount_steps,
-       po.ppn_enabled,
-       po.shipping_ppn,
-       po.payment_terms,
-       po.client_ref_no,
-       q.grand_total::text AS quotation_total,
-       q.subtotal::text     AS quotation_subtotal,
-       COALESCE(t.po_subtotal::text, '0')         AS po_subtotal,
-       COALESCE(t.po_total_produk::text, '0')     AS po_total_produk,
-       COALESCE(t.po_total_profit::text, '0')     AS po_total_profit,
-       COALESCE(t.po_dpp_nilai_lain::text, '0')   AS po_dpp_nilai_lain,
-       COALESCE(t.po_ppn_amount::text, '0')       AS po_ppn_amount,
-       COALESCE(t.po_grand_total::text, '0')      AS po_grand_total,
-       COALESCE(t.po_total_discount::text, '0')   AS po_total_discount,
-       po.row_version,
-       po.created_at,
-       po.updated_at,
-       po.contact_id,
-       ct.name  AS contact_name,
-       ct.email AS contact_email,
-       ct.phone AS contact_phone,
-       (SELECT dial_code FROM countries WHERE code = ct.country_code) AS contact_dial_code
-FROM purchase_orders po
-JOIN quotations q ON q.id = po.quotation_id
-JOIN company_client cc ON cc.id = po.company_client_id
--- PO's own narahubung, even when deactivated.
-LEFT JOIN company_contacts ct ON ct.id = po.contact_id
-LEFT JOIN v_po_totals t ON t.po_id = po.id
-WHERE po.quotation_id = $1;
+-- OFFSET 0 stops the planner flattening this.
+LEFT JOIN LATERAL (SELECT * FROM v_po_totals v WHERE v.po_id = po.id OFFSET 0) t ON TRUE
+WHERE po.id = $1 OR po.quotation_id = $2;
 
 -- name: purchase_orders.list_items
 -- Line snapshot names, never the live catalog.
@@ -186,7 +137,9 @@ SELECT poi.id,
        v.name AS vendor_name,
        vp.product_url,
        poi.dn_note,
-       v.store_url AS vendor_store_url
+       v.store_url AS vendor_store_url,
+       poi.requested_name,
+       poi.requested_impa
 FROM purchase_order_items poi
 LEFT JOIN units u ON u.id = poi.unit_id
 LEFT JOIN vendor_products vp ON vp.id = poi.vendor_product_id

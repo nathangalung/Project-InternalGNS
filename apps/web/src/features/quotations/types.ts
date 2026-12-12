@@ -36,6 +36,8 @@ export type ProductRow = {
   vendorStoreUrl?: string
   // Requested but not offered
   noOffer?: boolean
+  // Draft line nobody checked yet
+  unchecked?: boolean
 }
 
 export type ShippingRow = {

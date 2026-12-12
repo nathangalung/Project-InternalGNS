@@ -9,7 +9,7 @@ import { entityLink, ui } from "@/lib/ui"
 import { isValidAddress, optionalAddressError } from "@/lib/validation"
 import type { DiscountLine } from "./discount"
 import LineProblemList from "./LineProblemList"
-import { type LineProblem, requestDiffers, requestedCode } from "./lines"
+import { anyUnchecked, type LineProblem, requestDiffers, requestedCode } from "./lines"
 import RequestOffer from "./RequestOffer"
 import type { Client } from "./Step1Client"
 import type { ProductItem } from "./wizard"
@@ -339,7 +339,11 @@ export default function Step4Summary({
           {linesToComplete.length > 0 && (
             <div role="status" className={`${noticeBox} mt-2.5`}>
               <NoticeHead
-                text={`${linesToComplete.length} produk belum lengkap. Quotation tetap tersimpan sebagai Draf, tetapi harus dilengkapi sebelum dikirim.`}
+                text={
+                  anyUnchecked(linesToComplete)
+                    ? `${linesToComplete.length} produk belum siap dikirim. Quotation tetap tersimpan sebagai Draf, tetapi harus dilengkapi dan dicek sebelum dikirim.`
+                    : `${linesToComplete.length} produk belum lengkap. Quotation tetap tersimpan sebagai Draf, tetapi harus dilengkapi sebelum dikirim.`
+                }
                 go={onGoToProducts}
               />
               <LineProblemList lines={linesToComplete} />

@@ -95,7 +95,7 @@ func (r *Renderer) Render(ctx context.Context, name string, data any) ([]byte, e
 		return nil, ctx.Err()
 	}
 
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if err := r.runLatex(ctx, dir, texPath); err != nil {
 			return nil, err
 		}

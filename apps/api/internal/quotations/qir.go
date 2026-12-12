@@ -121,8 +121,7 @@ func (r *Repo) DeleteItemRequest(ctx context.Context, quotationID, id, userID in
 
 // requestErr maps request refusals.
 func requestErr(err error) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.Code {
 		case dbpkg.SQLStateVersionMismatch:
 			return ErrVersionMismatch
@@ -177,13 +176,8 @@ func (h *Handler) UpdateItemRequest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest(err.Error()))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	var req ItemRequestUpdate
@@ -195,7 +189,7 @@ func (h *Handler) UpdateItemRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := deps.CurrentUserID(r.Context())
-	out, err := h.repo.UpdateItemRequest(r.Context(), qid, rid, *ifMatch, req, userID)
+	out, err := h.repo.UpdateItemRequest(r.Context(), qid, rid, ifMatch, req, userID)
 	if errors.Is(err, ErrNotFound) {
 		httperr.Render(w, httperr.NotFound("request not found"))
 		return
@@ -221,16 +215,17 @@ func (h *Handler) DeleteItemRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := h.repo.DeleteItemRequest(r.Context(), qid, rid, deps.CurrentUserID(r.Context()))
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("request not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "request not found") {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// Messages for a client request row.
+const (
+	msgLineNoPositive      = "Nomor baris harus lebih dari 0."
+	msgRequestTextRequired = "Deskripsi permintaan wajib diisi."
+)
 
 // validateCreateQIR checks a new request.
 func validateCreateQIR(req *ItemRequestCreate) map[string]string {
@@ -239,10 +234,10 @@ func validateCreateQIR(req *ItemRequestCreate) map[string]string {
 		errs["requestImpa"] = msg
 	}
 	if req.LineNo <= 0 {
-		errs["lineNo"] = "must be > 0"
+		errs["lineNo"] = msgLineNoPositive
 	}
 	if req.RequestText == "" {
-		errs["requestText"] = "required"
+		errs["requestText"] = msgRequestTextRequired
 	}
 	return errs
 }
@@ -254,16 +249,16 @@ func validateUpdateQIR(req *ItemRequestUpdate) map[string]string {
 		errs["requestImpa"] = msg
 	}
 	if req.LineNo <= 0 {
-		errs["lineNo"] = "must be > 0"
+		errs["lineNo"] = msgLineNoPositive
 	}
 	if req.RequestText == "" {
-		errs["requestText"] = "required"
+		errs["requestText"] = msgRequestTextRequired
 	}
 	if req.MatchStatus == "" {
-		errs["matchStatus"] = "required"
+		errs["matchStatus"] = "Pilih status kecocokan."
 	}
 	if req.SourceType == "" {
-		errs["sourceType"] = "required"
+		errs["sourceType"] = "Pilih sumber permintaan."
 	}
 	return errs
 }

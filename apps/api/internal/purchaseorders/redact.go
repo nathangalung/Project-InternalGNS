@@ -112,6 +112,7 @@ func (r *Repo) keepStoredSale(ctx context.Context, id int64, req *UpdateItemsReq
 		it.QuotationItemID, it.OfferedItemID = s.QuotationItemID, s.OfferedItemID
 		it.ItemName, it.ItemCode, it.Qty, it.UnitID = s.ItemName, s.ItemCode, s.Qty, s.UnitID
 		it.SellingPrice, it.IsAvailable, it.ShipDestination = s.SellingPrice, &available, s.ShipDestination
+		it.RequestedName, it.RequestedImpa = s.RequestedName, s.RequestedImpa
 		delete(stored, *it.ID)
 	}
 	return nil

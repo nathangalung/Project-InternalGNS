@@ -1,4 +1,4 @@
--- Canonical current body of fn_update_quotation (deployed by migration 00134).
+-- Canonical current body of fn_update_quotation (deployed by migration 00137).
 CREATE OR REPLACE FUNCTION public.fn_update_quotation(p_id bigint, p_client_ref_no text, p_vessel_name text, p_payment_terms text, p_validity_days integer, p_discount_pct numeric, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_user_id bigint, p_notes text DEFAULT NULL::text, p_ppn_enabled boolean DEFAULT NULL::boolean, p_shipping_ppn boolean DEFAULT NULL::boolean, p_discount_steps jsonb DEFAULT NULL::jsonb)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -148,7 +148,7 @@ BEGIN
       requested_item_id, requested_impa, requested_name,
       offered_item_id, vendor_product_id,
       qty, unit_id, selling_price, cost_price,
-      is_available, ship_destination, due_date,
+      is_available, is_checked, ship_destination, due_date,
       update_vendor_price, created_by, updated_by
     ) VALUES (
       p_id,
@@ -164,6 +164,7 @@ BEGIN
       (v_item->>'selling_price')::NUMERIC(15,2),
       NULLIF((v_item->>'cost_price'),'')::NUMERIC(15,2),
       COALESCE((v_item->>'is_available')::BOOLEAN, TRUE),
+      COALESCE((v_item->>'is_checked')::BOOLEAN, TRUE),
       v_item->>'ship_destination',
       NULLIF((v_item->>'due_date'),'')::DATE,
       COALESCE((v_item->>'update_vendor_price')::BOOLEAN, FALSE),

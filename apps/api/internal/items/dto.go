@@ -161,6 +161,8 @@ type MatchRowResult struct {
 	Source     string                 `json:"source"` // HISTORY, IMPA_EXACT, LEARNED_*, CATALOG_*, CREATED, NONE
 	// Review explains a doubtful pick.
 	Review string `json:"review,omitempty"`
+	// NewName is the name to create.
+	NewName string `json:"newName,omitempty"`
 }
 
 type MatchRowsRequest struct {

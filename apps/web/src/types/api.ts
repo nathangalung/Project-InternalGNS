@@ -91,6 +91,7 @@ export type {
   QuotationHeaderInput,
   QuotationItemInput,
   QuotationItemRow,
+  QuotationLineCheckInput,
   QuotationLineOfferInput,
   QuotationLinesAdded,
   QuotationListRow,

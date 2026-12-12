@@ -75,39 +75,26 @@ func validateRole(r Role) string {
 	return "Peran tidak valid."
 }
 
-// put records non-empty messages.
-func put(errs map[string]string, field, msg string) {
-	if msg != "" {
-		errs[field] = msg
-	}
-}
-
 // validateCreate enforces the create payload.
 func validateCreate(req CreateUserRequest) map[string]string {
-	errs := map[string]string{}
-	put(errs, "email", validateEmail(req.Email))
-	put(errs, "name", validateName(req.Name))
-	put(errs, "password", ValidatePassword(req.Password))
-	put(errs, "role", validateRole(req.Role))
-	if len(errs) == 0 {
-		return nil
-	}
-	return errs
+	errs := validate.Fields{}
+	errs.Add("email", validateEmail(req.Email))
+	errs.Add("name", validateName(req.Name))
+	errs.Add("password", ValidatePassword(req.Password))
+	errs.Add("role", validateRole(req.Role))
+	return errs.Result()
 }
 
 // validateUpdate keeps an unchanged legacy address valid.
 func validateUpdate(req UpdateUserRequest, stored func() (string, error)) map[string]string {
-	errs := map[string]string{}
-	put(errs, "email", validateEmail(req.Email))
+	errs := validate.Fields{}
+	errs.Add("email", validateEmail(req.Email))
 	if errs["email"] == validate.EmailMessage {
-		if prior, err := stored(); err == nil && normalizeEmail(prior) == normalizeEmail(req.Email) {
+		if prior, err := stored(); err == nil && NormalizeEmail(prior) == NormalizeEmail(req.Email) {
 			delete(errs, "email")
 		}
 	}
-	put(errs, "name", validateName(req.Name))
-	put(errs, "role", validateRole(req.Role))
-	if len(errs) == 0 {
-		return nil
-	}
-	return errs
+	errs.Add("name", validateName(req.Name))
+	errs.Add("role", validateRole(req.Role))
+	return errs.Result()
 }

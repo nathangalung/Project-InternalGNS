@@ -41,13 +41,7 @@ func parseListFilter(r *http.Request) ListFilter {
 		SortBy:  q.Get("sortBy"),
 		SortDir: q.Get("sortDir"),
 	}
-	if s := strings.TrimSpace(q.Get("status")); s != "" {
-		for _, raw := range strings.Split(s, ",") {
-			if v := strings.TrimSpace(raw); v != "" {
-				f.Statuses = append(f.Statuses, v)
-			}
-		}
-	}
+	f.Statuses = httpx.ListParam(q, "status")
 	f.DateFrom = httpx.ParseDateParam(q.Get("dateFrom"))
 	f.DateTo = httpx.ParseDateParam(q.Get("dateTo"))
 	if s := strings.TrimSpace(q.Get("minTotal")); s != "" {
@@ -76,8 +70,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for i := range res.Rows {
 		res.Rows[i].redact(role)
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(res.Total, 10))
-	httpx.WriteJSON(w, http.StatusOK, res.Rows)
+	httpx.WriteList(w, res.Total, res.Rows)
 }
 
 // Export streams the filtered list as XLSX.
@@ -128,12 +121,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	po, err := h.repo.GetByID(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("purchase order not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
 		return
 	}
 	po.redact(deps.CurrentUserRole(r.Context()))
@@ -146,12 +134,7 @@ func (h *Handler) GetByQuotation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	po, err := h.repo.GetByQuotation(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("purchase order not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
 		return
 	}
 	po.redact(deps.CurrentUserRole(r.Context()))
@@ -190,13 +173,8 @@ func (h *Handler) UpdateDeliveryNote(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest(err.Error()))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	var req UpdateDeliveryNoteRequest
@@ -208,7 +186,7 @@ func (h *Handler) UpdateDeliveryNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := deps.CurrentUserID(r.Context())
-	v, err := h.repo.UpdateDeliveryNotes(r.Context(), id, req.Notes, actor, ifMatch)
+	v, err := h.repo.UpdateDeliveryNotes(r.Context(), id, req.Notes, actor, &ifMatch)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
@@ -269,12 +247,7 @@ func (h *Handler) UpdateFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Owner first, so missing reads as 404.
-	if _, err := h.repo.GetByID(r.Context(), id); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			httperr.Render(w, httperr.NotFound("purchase order not found"))
-			return
-		}
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if _, err := h.repo.GetByID(r.Context(), id); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
 		return
 	}
 	// The key must address this PO's upload.
@@ -328,13 +301,8 @@ func (h *Handler) UpdateNotes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest(err.Error()))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	var req UpdateNotesRequest
@@ -342,7 +310,7 @@ func (h *Handler) UpdateNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := deps.CurrentUserID(r.Context())
-	if err := h.repo.UpdateNotes(r.Context(), id, req.Notes, actor, ifMatch); err != nil {
+	if err := h.repo.UpdateNotes(r.Context(), id, req.Notes, actor, &ifMatch); err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
 			httperr.Render(w, httperr.NotFound("purchase order not found"))
@@ -361,13 +329,8 @@ func (h *Handler) UpdateDetails(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest(err.Error()))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	var req UpdateDetailsRequest
@@ -381,7 +344,7 @@ func (h *Handler) UpdateDetails(w http.ResponseWriter, r *http.Request) {
 	}
 	actor := deps.CurrentUserID(r.Context())
 	// Blank means none, refused once work started.
-	if err := h.repo.UpdateDetails(r.Context(), id, strings.TrimSpace(req.PoNumber), poDate, actor, ifMatch); err != nil {
+	if err := h.repo.UpdateDetails(r.Context(), id, strings.TrimSpace(req.PoNumber), poDate, actor, &ifMatch); err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
 			httperr.Render(w, httperr.NotFound("purchase order not found"))
@@ -412,13 +375,8 @@ func (h *Handler) ChangeClient(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest(err.Error()))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	var req ChangeClientRequest
@@ -430,7 +388,7 @@ func (h *Handler) ChangeClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := deps.CurrentUserID(r.Context())
-	v, err := h.repo.ChangeClient(r.Context(), id, req.ClientID, req.ContactID, actor, ifMatch)
+	v, err := h.repo.ChangeClient(r.Context(), id, req.ClientID, req.ContactID, actor, &ifMatch)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
@@ -501,13 +459,8 @@ func (h *Handler) UpdateItems(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest(err.Error()))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	var req UpdateItemsRequest
@@ -527,25 +480,19 @@ func (h *Handler) UpdateItems(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if strings.TrimSpace(req.DiscountPct) == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"discountPct": "required"}))
+	// One rule with the quotation saves.
+	pct, steps, fields := validate.Discount(req.DiscountPct, req.DiscountSteps)
+	if fields != nil {
+		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
-	// Database bounds a plain percent.
-	if req.DiscountSteps != nil {
-		pct, steps, fields := validate.Discount(req.DiscountPct, req.DiscountSteps)
-		if fields != nil {
-			httperr.Render(w, httperr.Unprocessable(fields))
-			return
-		}
-		req.DiscountPct, req.DiscountSteps = pct, steps
-	}
+	req.DiscountPct, req.DiscountSteps = pct, steps
 	if fields := validateItemNumbers(req); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
 	actor := deps.CurrentUserID(r.Context())
-	newVersion, err := h.repo.UpdateItems(r.Context(), id, req, actor, *ifMatch)
+	newVersion, err := h.repo.UpdateItems(r.Context(), id, req, actor, ifMatch)
 	if err != nil {
 		switch {
 		// 409 by contract, not RFC 7232 412.
@@ -570,12 +517,7 @@ func (h *Handler) Readiness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	issues, err := h.repo.Readiness(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("purchase order not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, ReadinessResponse{Issues: issues})
@@ -634,12 +576,7 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.repo.History(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("purchase order not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, rows)
@@ -680,6 +617,7 @@ func validateItemNumbers(req UpdateItemsRequest) map[string]string {
 	for i, it := range req.Items {
 		key := "items[" + strconv.Itoa(i) + "]."
 		f.Add(key+"itemCode", validate.OptionalIMPA(&req.Items[i].ItemCode))
+		f.Add(key+"requestedImpa", validate.OptionalIMPA(&req.Items[i].RequestedImpa))
 		f.Add(key+"productUrl", validate.OptionalProductURL(&req.Items[i].ProductURL))
 		if given(it.Qty) {
 			f.Add(key+"qty", validate.NonNegative("Jumlah", it.Qty))

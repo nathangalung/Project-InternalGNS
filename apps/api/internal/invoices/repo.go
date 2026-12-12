@@ -146,46 +146,31 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 }
 
 func (r *Repo) GetByID(ctx context.Context, id int64) (Invoice, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("invoices.get_by_id"), id)
-	if err != nil {
-		return Invoice{}, err
-	}
-	inv, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[Invoice])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Invoice{}, ErrNotFound
-	}
-	return inv, err
+	return db.One[Invoice](ctx, r.db, ErrNotFound, r.store.Get("invoices.get_by_id"), id)
 }
 
 // GetDetail returns an invoice with its header.
 func (r *Repo) GetDetail(ctx context.Context, id int64) (InvoiceDetail, error) {
-	return r.detail(ctx, "invoices.get_detail_by_id", id)
+	return r.detail(ctx, id, nil)
 }
 
 // GetDetailByQuotation finds GetDetail by quotation id.
 func (r *Repo) GetDetailByQuotation(ctx context.Context, quotationID int64) (InvoiceDetail, error) {
-	return r.detail(ctx, "invoices.get_detail_by_quotation", quotationID)
+	return r.detail(ctx, nil, quotationID)
 }
 
 // documentHeader skips moves and timeline for printing.
 func (r *Repo) documentHeader(ctx context.Context, id int64) (InvoiceDetail, error) {
-	return r.detailRow(ctx, "invoices.get_detail_by_id", id)
+	return r.detailRow(ctx, id, nil)
 }
 
-func (r *Repo) detailRow(ctx context.Context, query string, id int64) (InvoiceDetail, error) {
-	rows, err := r.db.Query(ctx, r.store.Get(query), id)
-	if err != nil {
-		return InvoiceDetail{}, err
-	}
-	det, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[InvoiceDetail])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return InvoiceDetail{}, ErrNotFound
-	}
-	return det, err
+// detailRow reads one invoice, nil matches nothing.
+func (r *Repo) detailRow(ctx context.Context, id, quotationID any) (InvoiceDetail, error) {
+	return db.One[InvoiceDetail](ctx, r.db, ErrNotFound, r.store.Get("invoices.get_detail"), id, quotationID)
 }
 
-func (r *Repo) detail(ctx context.Context, query string, id int64) (InvoiceDetail, error) {
-	det, err := r.detailRow(ctx, query, id)
+func (r *Repo) detail(ctx context.Context, id, quotationID any) (InvoiceDetail, error) {
+	det, err := r.detailRow(ctx, id, quotationID)
 	if err != nil {
 		return InvoiceDetail{}, err
 	}
@@ -212,11 +197,7 @@ func (r *Repo) History(ctx context.Context, invoiceID int64) ([]StatusHistoryEnt
 }
 
 func (r *Repo) ListItems(ctx context.Context, invoiceID int64) ([]InvoiceItem, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("invoices.list_items"), invoiceID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[InvoiceItem])
+	return db.All[InvoiceItem](ctx, r.db, r.store.Get("invoices.list_items_bulk"), []int64{invoiceID})
 }
 
 // ListItemsBulk reads all lines, lineless invoices absent.

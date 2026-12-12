@@ -23,7 +23,6 @@ const EXACT_SOURCES = new Set(["IMPA_EXACT", "LEARNED_EXACT"])
 
 // Look-alike matches ask the user to check.
 export function copyNote(source: string): string {
-  if (source === "CREATED") return "Produk baru ditambahkan ke katalog."
   if (EXACT_SOURCES.has(source)) return "Memakai produk katalog yang sama."
   return "Memakai produk katalog yang paling mirip. Periksa sebelum disimpan."
 }

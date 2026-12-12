@@ -28,7 +28,7 @@ func (r *Repo) MatchRows(ctx context.Context, req MatchRowsRequest, minScore flo
 	var out []MatchRowResult
 	err := db.WithTx(ctx, b, func(tx pgx.Tx) error {
 		m := &rowMatcher{repo: r.WithExec(tx), req: req, minScore: minScore, userID: userID,
-			created: map[string]int64{}}
+			created: map[string]int64{}, made: map[int64]bool{}}
 		var err error
 		out, err = m.run(ctx)
 		return err
@@ -44,6 +44,8 @@ type rowMatcher struct {
 	userID   int64
 	// created dedups auto-creates across chunks.
 	created map[string]int64
+	// made marks this import's products.
+	made map[int64]bool
 	// catalog loads once per import.
 	catalog *similarIndex
 	// heads count shared first lines.
@@ -60,7 +62,8 @@ func (m *rowMatcher) byName(ctx context.Context, texts []string, textRow []int, 
 		if err != nil {
 			return err
 		}
-		m.catalog = newSimilarIndex(cat)
+		// Added rows never match.
+		m.catalog = newSimilarIndex(slices.DeleteFunc(cat, func(c catalogItem) bool { return m.made[c.id] }))
 	}
 	var rest []string
 	var restRow []int
@@ -82,7 +85,7 @@ func (m *rowMatcher) byName(ctx context.Context, texts []string, textRow []int, 
 	for t, list := range byText {
 		var kept []candidate
 		for _, c := range list {
-			if !conflicts(rest[t], c.ItemName) {
+			if !m.made[c.ItemID] && !conflicts(rest[t], c.ItemName) {
 				kept = append(kept, c)
 			}
 		}
@@ -147,7 +150,11 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 		return nil, fmt.Errorf("match rows %d-%d by IMPA: %w", start, last, err)
 	}
 	for _, h := range hits {
-		picks[codeRow[h.Idx-1]] = pick{itemID: h.ItemID, confidence: 1, source: "IMPA_EXACT"}
+		source := "IMPA_EXACT"
+		if m.made[h.ItemID] {
+			source = "CREATED"
+		}
+		picks[codeRow[h.Idx-1]] = pick{itemID: h.ItemID, confidence: 1, source: source}
 	}
 
 	var texts []string
@@ -198,6 +205,8 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 		// An inactive item has no price row.
 		if matched, ok := priced[p.itemID]; ok {
 			res.Matched, res.Confidence, res.Source, res.Review = &matched, p.confidence, p.source, p.review
+		} else {
+			res.NewName = clipName(requestName(row.Name, m.heads))
 		}
 		out[i] = res
 	}
@@ -206,7 +215,8 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 
 // autoCreate adds one item per key.
 func (m *rowMatcher) autoCreate(ctx context.Context, row MatchRowInput) (int64, error) {
-	name := requestName(row.Name, m.heads)
+	// Key on the stored name.
+	name := clipName(requestName(row.Name, m.heads))
 	if name == "" {
 		return 0, nil
 	}
@@ -223,7 +233,11 @@ func (m *rowMatcher) autoCreate(ctx context.Context, row MatchRowInput) (int64, 
 	if err != nil {
 		return 0, err
 	}
-	m.created[key] = it.ID
+	m.created[key], m.made[it.ID] = it.ID, true
+	// Its text names it too.
+	if k := autoCreateKey("", name); impa != "" && m.created[k] == 0 {
+		m.created[k] = it.ID
+	}
 	return it.ID, nil
 }
 
@@ -238,11 +252,7 @@ func (r *Repo) findByIMPABatch(ctx context.Context, codes []string) ([]impaHit, 
 	if len(codes) == 0 {
 		return nil, nil
 	}
-	rows, err := r.db.Query(ctx, r.store.Get("items.find_by_impa_bulk"), codes)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[impaHit])
+	return db.All[impaHit](ctx, r.db, r.store.Get("items.find_by_impa_bulk"), codes)
 }
 
 // matchWithVendorBatch prices active items by id.
@@ -331,11 +341,7 @@ func (r *Repo) matchCandidatesBatch(ctx context.Context, texts []string) ([]cand
 		n := numbers(t)
 		nums[i], leads[i] = strings.Join(n, " "), leadNumber(n)
 	}
-	rows, err := r.db.Query(ctx, r.store.Get("items.match_candidates"), texts, nums, leads)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[candidate])
+	return db.All[candidate](ctx, r.db, r.store.Get("items.match_candidates"), texts, nums, leads)
 }
 
 // splitRow is one stored form.

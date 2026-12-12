@@ -34,6 +34,10 @@ export type ProductItem = {
   noOffer?: boolean
   // Absent keeps the stored link.
   productUrl?: string
+  // False until someone checks
+  checked?: boolean
+  // Import's name to create
+  newName?: string
 }
 
 export const WIZARD_STEPS = [
@@ -153,7 +157,9 @@ export function nextLineId(products: { id: number }[]): number {
 }
 
 // Qty kept as typed for validation.
-export function productFields(data: ProductAddFormData): Omit<ProductItem, "id" | "noOffer"> {
+export function productFields(
+  data: ProductAddFormData,
+): Omit<ProductItem, "id" | "noOffer" | "checked" | "newName"> {
   const nama = data.nama.trim()
   return {
     itemId: data.itemId,

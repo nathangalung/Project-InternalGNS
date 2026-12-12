@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -38,12 +39,7 @@ func NewHandler(c *Client) *Handler {
 }
 
 func allowedBucket(b string) bool {
-	for _, x := range AllBuckets {
-		if x == b {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(AllBuckets, b)
 }
 
 // safeKey rejects empty, absolute or traversal keys.
@@ -51,7 +47,7 @@ func safeKey(k string) bool {
 	if k == "" || strings.HasPrefix(k, "/") {
 		return false
 	}
-	for _, seg := range strings.Split(k, "/") {
+	for seg := range strings.SplitSeq(k, "/") {
 		if seg == "." || seg == ".." {
 			return false
 		}

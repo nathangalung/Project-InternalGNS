@@ -572,39 +572,7 @@ directive`. To stop enforcing in an emergency, rename the header to
 `systemctl reload internalgns-caddy.service`, and make the same change on
 `main`.
 
-## 12. Moving From the Old Dokploy VPS
-
-1. On the old host, stop the api and web in Dokploy so nothing writes, then
-   take a fresh backup with the scripts installed there
-   (`systemctl start internalgns-backup.service`, or `make backup` from a
-   checkout of the tag it runs). The current scripts call `podman` and do not
-   run on that host.
-2. Copy the snapshot directory to the new host, for example with
-   `rsync -a` into `/var/backups/internalgns/migrate/`.
-3. On the new host, do sections 2 and 3 and install the backup scripts
-   (`backup_restore.md`). Then start only the data services:
-
-   ```bash
-   systemctl daemon-reload
-   systemctl start gns-postgres.service gns-minio.service
-   ```
-
-4. Drop the empty database Postgres created on first start, and restore into
-   the name from `postgres.env`:
-
-   ```bash
-   podman exec gns-postgres sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
-   /opt/internalgns-ops/restore.sh /var/backups/internalgns/migrate/<snapshot> \
-     "$(podman exec gns-postgres printenv POSTGRES_DB)"
-   ```
-
-5. Move the DNS records to the new host, then
-   `systemctl start internalgns-caddy.service`.
-6. From your machine, `scripts/deploy.sh <tag>` with the tag the old host ran,
-   or a newer one. Never an older one.
-7. Run the smoke checklist.
-
-## 13. Troubleshooting
+## 12. Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|

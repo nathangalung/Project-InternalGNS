@@ -86,12 +86,20 @@ export function isLineComplete(p: ProductItem, pricing = true): boolean {
   return lineGaps(p, pricing).length === 0
 }
 
+// Send refuses an unchecked line.
+export const UNCHECKED = "belum dicek"
+
 // A line short of data
 export type LineProblem = {
   id: number
   position: number
   name: string
   problems: string[]
+}
+
+// Any line still awaiting Sudah Dicek.
+export function anyUnchecked(lines: LineProblem[]): boolean {
+  return lines.some((l) => l.problems.includes(UNCHECKED))
 }
 
 // A wizard line's shown name.
@@ -103,6 +111,8 @@ function wizardName(p: ProductItem): string {
 export function linesToComplete(products: ProductItem[], pricing = true): LineProblem[] {
   return products.flatMap((p, i) => {
     const problems = lineGaps(p, pricing)
+    // Unoffered lines need checking too.
+    if (p.checked === false) problems.push(UNCHECKED)
     return problems.length > 0 ? [{ id: p.id, position: i + 1, name: wizardName(p), problems }] : []
   })
 }
@@ -113,6 +123,7 @@ export type StoredLine = Pick<
   | "id"
   | "itemType"
   | "isAvailable"
+  | "isChecked"
   | "offeredItemId"
   | "unitId"
   | "vendorProductId"
@@ -129,15 +140,17 @@ export function storedLineGaps(items: StoredLine[]): LineProblem[] {
   for (const it of items) {
     if (it.itemType !== "product") continue
     position += 1
-    if (!it.isAvailable) continue
     const problems: string[] = []
-    if (it.offeredItemId === undefined) problems.push("produk")
-    if (it.unitId === undefined) problems.push("satuan")
-    if (it.vendorProductId === undefined) problems.push("vendor")
-    if (!(Number(it.costPrice ?? 0) > 0)) problems.push("harga beli")
-    if (it.sellingPrice !== undefined && !(Number(it.sellingPrice) > 0)) {
-      problems.push("harga jual")
+    if (it.isAvailable) {
+      if (it.offeredItemId === undefined) problems.push("produk")
+      if (it.unitId === undefined) problems.push("satuan")
+      if (it.vendorProductId === undefined) problems.push("vendor")
+      if (!(Number(it.costPrice ?? 0) > 0)) problems.push("harga beli")
+      if (it.sellingPrice !== undefined && !(Number(it.sellingPrice) > 0)) {
+        problems.push("harga jual")
+      }
     }
+    if (!it.isChecked) problems.push(UNCHECKED)
     if (problems.length > 0) {
       out.push({ id: it.id, position, name: it.offeredName || it.requestedName, problems })
     }

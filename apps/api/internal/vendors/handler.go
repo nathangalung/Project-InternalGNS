@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
@@ -67,8 +66,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for i := range res.Rows {
 		res.Rows[i].redact(role)
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(res.Total, 10))
-	httpx.WriteJSON(w, http.StatusOK, res.Rows)
+	httpx.WriteList(w, res.Total, res.Rows)
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -77,12 +75,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.repo.GetByID(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("vendor not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "vendor not found") {
 		return
 	}
 	v.redact(deps.CurrentUserRole(r.Context()))
@@ -96,7 +89,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": MsgNameRequired}))
 		return
 	}
 	if fields := requestFields(req.contact(), req.IsActive == nil || *req.IsActive); fields != nil {
@@ -125,7 +118,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": MsgNameRequired}))
 		return
 	}
 	if fields := requestFields(req.contact(), req.IsActive); fields != nil {
@@ -135,12 +128,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	userID := deps.CurrentUserID(r.Context())
 	v, err := h.repo.Update(r.Context(), id, req, userID)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("vendor not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "vendor not found") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, v)
@@ -193,8 +181,7 @@ func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
 	for i := range res.Rows {
 		res.Rows[i].redact(deps.CurrentUserRole(r.Context()))
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(res.Total, 10))
-	httpx.WriteJSON(w, http.StatusOK, res.Rows)
+	httpx.WriteList(w, res.Total, res.Rows)
 }
 
 // RecentQuotations serves GET /vendors/{id}/quotations.

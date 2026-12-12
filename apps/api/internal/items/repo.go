@@ -93,15 +93,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 }
 
 func (r *Repo) GetByID(ctx context.Context, id int64) (Item, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("items.get_by_id"), id)
-	if err != nil {
-		return Item{}, err
-	}
-	c, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[Item])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Item{}, ErrNotFound
-	}
-	return c, err
+	return db.One[Item](ctx, r.db, ErrNotFound, r.store.Get("items.get_by_id"), id)
 }
 
 func (r *Repo) Create(ctx context.Context, req CreateItemRequest, userID int64) (Item, error) {
@@ -242,11 +234,7 @@ func (r *Repo) vendorLinkErr(ctx context.Context, vendorID int64) error {
 
 // SearchCatalog runs the name layer.
 func (r *Repo) SearchCatalog(ctx context.Context, q string, minScore float32, limit int, isActive *bool) ([]SearchResult, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("items.search_catalog"), q, minScore, limit, isActive)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[SearchResult])
+	return db.All[SearchResult](ctx, r.db, r.store.Get("items.search_catalog"), q, minScore, limit, isActive)
 }
 
 // ItemMeta is an item's catalog identity.
@@ -282,38 +270,22 @@ func (r *Repo) ItemMetaByIDs(ctx context.Context, ids []int64) (map[int64]ItemMe
 
 // ListVendorsForItem joins vendor_products and vendors.
 func (r *Repo) ListVendorsForItem(ctx context.Context, itemID int64) ([]VendorForItem, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("items.list_vendors_for_item"), itemID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[VendorForItem])
+	return db.All[VendorForItem](ctx, r.db, r.store.Get("items.list_vendors_for_item"), itemID)
 }
 
 // SuggestSellingPrices powers price-history view.
 func (r *Repo) SuggestSellingPrices(ctx context.Context, itemID int64, limit int) ([]PriceHistory, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("items.suggest_selling_prices"), itemID, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[PriceHistory])
+	return db.All[PriceHistory](ctx, r.db, r.store.Get("items.suggest_selling_prices"), itemID, limit)
 }
 
 // SearchVendorOffers queries VENDOR_OFFER tier.
 func (r *Repo) SearchVendorOffers(ctx context.Context, q string, limit int, isActive *bool) ([]VendorOfferHit, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("items.search_vendor_offers"), q, limit, isActive)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[VendorOfferHit])
+	return db.All[VendorOfferHit](ctx, r.db, r.store.Get("items.search_vendor_offers"), q, limit, isActive)
 }
 
 // SearchRequestHistory queries REQUEST_HISTORY tier.
 func (r *Repo) SearchRequestHistory(ctx context.Context, q string, limit int, isActive *bool) ([]RequestHistoryHit, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("items.search_request_history"), q, limit, isActive)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[RequestHistoryHit])
+	return db.All[RequestHistoryHit](ctx, r.db, r.store.Get("items.search_request_history"), q, limit, isActive)
 }
 
 // RecentQuotations lists quotations that reached clients.

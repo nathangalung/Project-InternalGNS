@@ -308,7 +308,6 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
           products={products}
           showProfit={profitShown}
           showPrices={sellingShown}
-          showRequest={false}
           showVendor
           onEditStoreLink={editsLines ? setLinkRow : undefined}
         />

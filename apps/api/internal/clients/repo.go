@@ -113,15 +113,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 
 // GetByID returns one client.
 func (r *Repo) GetByID(ctx context.Context, id int64) (Client, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("clients.get_by_id"), id)
-	if err != nil {
-		return Client{}, err
-	}
-	c, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[Client])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Client{}, ErrNotFound
-	}
-	return c, err
+	return db.One[Client](ctx, r.db, ErrNotFound, r.store.Get("clients.get_by_ids"), []int64{id})
 }
 
 // GetByIDs maps ids to clients, missing absent.
@@ -205,8 +197,7 @@ func (r *Repo) Update(ctx context.Context, id int64, req UpdateClientRequest, us
 
 // numberErr maps number refusals.
 func numberErr(err error) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.ConstraintName {
 		case "uq_company_client_number", "company_client_number_format_check":
 			return fmt.Errorf("%w: %s", ErrNumberInvalid, pgErr.ConstraintName)
@@ -229,33 +220,17 @@ func (r *Repo) UpdateLogo(ctx context.Context, id int64, objectKey string, userI
 
 // Search calls fn_search_clients fuzzy match.
 func (r *Repo) Search(ctx context.Context, q string, minScore float32, limit int) ([]SearchResult, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("clients.search"), q, minScore, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[SearchResult])
+	return db.All[SearchResult](ctx, r.db, r.store.Get("clients.search"), q, minScore, limit)
 }
 
 // ListContacts returns company contacts.
 func (r *Repo) ListContacts(ctx context.Context, companyID int64) ([]Contact, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("clients.list_contacts"), companyID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[Contact])
+	return db.All[Contact](ctx, r.db, r.store.Get("clients.list_contacts"), companyID)
 }
 
 // GetContact reads a contact, deactivated included.
 func (r *Repo) GetContact(ctx context.Context, companyID, contactID int64) (Contact, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("clients.get_contact"), companyID, contactID)
-	if err != nil {
-		return Contact{}, err
-	}
-	c, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[Contact])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Contact{}, ErrNotFound
-	}
-	return c, err
+	return db.One[Contact](ctx, r.db, ErrNotFound, r.store.Get("clients.get_contact"), companyID, contactID)
 }
 
 // Summary aggregates KPIs.

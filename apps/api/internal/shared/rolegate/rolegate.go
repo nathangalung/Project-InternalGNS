@@ -2,6 +2,7 @@ package rolegate
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
@@ -20,11 +21,9 @@ func Deny(denied ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			role := deps.CurrentUserRole(r.Context())
-			for _, d := range denied {
-				if role == d {
-					Refused(w)
-					return
-				}
+			if slices.Contains(denied, role) {
+				Refused(w)
+				return
 			}
 			next.ServeHTTP(w, r)
 		})

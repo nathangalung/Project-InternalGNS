@@ -10,6 +10,9 @@ import (
 // MsgVendorReach sits on all four fields.
 const MsgVendorReach = "Isi nomor telepon, email, Link Toko atau alamat."
 
+// MsgNameRequired asks for the vendor name.
+const MsgNameRequired = "Nama vendor wajib diisi."
+
 // MsgContactNameLong caps the narahubung name.
 const MsgContactNameLong = "Nama narahubung maksimal 255 karakter."
 
@@ -34,24 +37,18 @@ func requestFields(c contactFields, active bool) map[string]string {
 	}
 	location := blankToNil(*c.location)
 	*c.location = location
-	errs := map[string]string{}
+	errs := validate.Fields{}
 	if utf8.RuneCountInString(*c.contactName) > 255 {
 		errs["contactName"] = MsgContactNameLong
 	}
 	if *c.phone != "" {
-		if msg := validate.Phone(*c.phone); msg != "" {
-			errs["phone"] = msg
-		}
+		errs.Add("phone", validate.Phone(*c.phone))
 	}
 	if *c.email != "" {
-		if msg := validate.Email(*c.email); msg != "" {
-			errs["email"] = msg
-		}
+		errs.Add("email", validate.Email(*c.email))
 	}
 	if *c.storeURL != "" {
-		if msg := validate.StoreURL(*c.storeURL); msg != "" {
-			errs["storeUrl"] = msg
-		}
+		errs.Add("storeUrl", validate.StoreURL(*c.storeURL))
 	}
 	// Only an active vendor needs reach.
 	if active && *c.phone == "" && *c.email == "" && *c.storeURL == "" && location == nil {
@@ -59,10 +56,7 @@ func requestFields(c contactFields, active bool) map[string]string {
 			errs[k] = MsgVendorReach
 		}
 	}
-	if len(errs) == 0 {
-		return nil
-	}
-	return errs
+	return errs.Result()
 }
 
 // blankToNil trims, blank becomes nil.

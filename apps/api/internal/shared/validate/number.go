@@ -9,8 +9,12 @@ import (
 // MaxDays caps validity and shipping days.
 const MaxDays = 365
 
-// finite parses a decimal, refusing NaN/Inf.
+// finite parses a plain decimal only.
 func finite(s string) (float64, bool) {
+	// Go hex floats Postgres refuses.
+	if strings.ContainsAny(s, "xXpP_") {
+		return 0, false
+	}
 	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
 	return v, err == nil && !math.IsNaN(v) && !math.IsInf(v, 0)
 }

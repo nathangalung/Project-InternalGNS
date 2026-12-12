@@ -62,6 +62,12 @@ func (r *Repo) SetLineOffer(ctx context.Context, id, lineID int64, available boo
 	return err
 }
 
+// SetLineCheck marks a line checked.
+func (r *Repo) SetLineCheck(ctx context.Context, id, lineID int64, checked bool, userID int64) error {
+	_, err := r.db.Exec(ctx, r.store.Get("quotations.set_line_check"), id, lineID, checked, userID)
+	return err
+}
+
 // DeleteLine removes one line.
 func (r *Repo) DeleteLine(ctx context.Context, id, lineID, userID int64) error {
 	_, err := r.db.Exec(ctx, r.store.Get("quotations.delete_line"), id, lineID, userID)

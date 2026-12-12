@@ -64,8 +64,6 @@ func logoAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetpr
 			}
 			return assetproxy.Asset{Key: key}, nil
 		},
-		SetKey: func(ctx context.Context, id int64, key string, actor int64) error {
-			return repo.UpdateLogo(ctx, id, key, actor)
-		},
+		SetKey: repo.UpdateLogo,
 	}
 }

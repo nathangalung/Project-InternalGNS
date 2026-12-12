@@ -15,25 +15,21 @@ func trimText(p *string) {
 
 // contactFields checks phone and email, nil passes.
 func contactFields(phone, email *string) map[string]string {
-	errs := map[string]string{}
+	errs := validate.Fields{}
 	if phone != nil {
-		put(errs, "phone", validate.Phone(*phone))
+		errs.Add("phone", validate.Phone(*phone))
 	}
 	if email != nil && *email != "" {
-		put(errs, "email", validate.Email(*email))
+		errs.Add("email", validate.Email(*email))
 	}
-	if len(errs) == 0 {
-		return nil
-	}
-	return errs
+	return errs.Result()
 }
 
-// put records non-empty messages.
-func put(errs map[string]string, field, msg string) {
-	if msg != "" {
-		errs[field] = msg
-	}
-}
+// MsgClientNameRequired asks for the client name.
+const MsgClientNameRequired = "Nama klien wajib diisi."
+
+// MsgContactNameRequired asks for the narahubung name.
+const MsgContactNameRequired = "Nama narahubung wajib diisi."
 
 // MsgContactReach asks for email or phone.
 const MsgContactReach = "Isi email atau nomor HP."
@@ -46,4 +42,18 @@ func reachable(email, phone *string) bool {
 // needReach builds the 422 fields.
 func needReach() map[string]string {
 	return map[string]string{"email": MsgContactReach, "phone": MsgContactReach}
+}
+
+// trimOrNil trims, blank becomes nil.
+func trimOrNil(p *string) *string {
+	if p == nil || strings.TrimSpace(*p) == "" {
+		return nil
+	}
+	v := strings.TrimSpace(*p)
+	return &v
+}
+
+// countryCode matches the countries table.
+func countryCode(s string) string {
+	return strings.ToUpper(strings.TrimSpace(s))
 }

@@ -1,4 +1,4 @@
--- Canonical current body of fn_revise_quotation (deployed by migration 00134).
+-- Canonical current body of fn_revise_quotation (deployed by migration 00137).
 CREATE OR REPLACE FUNCTION public.fn_revise_quotation(p_quotation_id bigint, p_user_id bigint, p_note text DEFAULT NULL::text)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -84,14 +84,14 @@ BEGIN
     requested_item_id, requested_impa, requested_name,
     offered_item_id, vendor_product_id,
     qty, unit_id, selling_price, cost_price, discount_pct, discount_share,
-    is_available, ship_destination, due_date, shipping_days,
+    is_available, is_checked, ship_destination, due_date, shipping_days,
     update_vendor_price, request_id, created_by, updated_by
   )
   SELECT v_new_id, qi.line_number, qi.item_type,
          qi.requested_item_id, qi.requested_impa, qi.requested_name,
          qi.offered_item_id, qi.vendor_product_id,
          qi.qty, u.id, qi.selling_price, qi.cost_price, qi.discount_pct, qi.discount_share,
-         qi.is_available, qi.ship_destination, qi.due_date, qi.shipping_days,
+         qi.is_available, qi.is_checked, qi.ship_destination, qi.due_date, qi.shipping_days,
          FALSE, nr.id, p_user_id, p_user_id
   FROM quotation_items qi
   LEFT JOIN units u ON u.id = qi.unit_id AND u.is_active

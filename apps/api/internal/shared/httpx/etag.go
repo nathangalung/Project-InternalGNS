@@ -1,22 +1,24 @@
 package httpx
 
 import (
-	"errors"
+	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 )
 
-// ParseIfMatch reads an optionally quoted integer version.
-func ParseIfMatch(raw string) (*int32, error) {
-	raw = strings.TrimSpace(raw)
+// RequireIfMatch parses If-Match, else 400.
+func RequireIfMatch(w http.ResponseWriter, r *http.Request) (int32, bool) {
+	raw := strings.TrimSpace(r.Header.Get("If-Match"))
 	if raw == "" {
-		return nil, nil
+		httperr.Render(w, httperr.BadRequest(httperr.MsgIfMatchRequired))
+		return 0, false
 	}
-	raw = strings.Trim(raw, `"`)
-	v, err := strconv.ParseInt(raw, 10, 32)
+	v, err := strconv.ParseInt(strings.Trim(raw, `"`), 10, 32)
 	if err != nil {
-		return nil, errors.New("invalid If-Match header")
+		httperr.Render(w, httperr.BadRequest("invalid If-Match header"))
+		return 0, false
 	}
-	r32 := int32(v)
-	return &r32, nil
+	return int32(v), true
 }

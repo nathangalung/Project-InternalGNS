@@ -1,4 +1,4 @@
--- Canonical current body of fn_invoice_default_recipient (deployed by migration 00129).
+-- Canonical current body of fn_invoice_default_recipient (deployed by migration 00138).
 CREATE OR REPLACE FUNCTION public.fn_invoice_default_recipient()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -17,7 +17,8 @@ BEGIN
     FROM invoices r
     WHERE r.id = NEW.replaces_invoice_id
       AND r.company_client_id = NEW.company_client_id;
-    IF v_contact IS NOT NULL OR v_company THEN
+    -- An emptied choice stays empty.
+    IF FOUND THEN
       NEW.contact_id := v_contact;
       NEW.bill_to_company := v_company;
       RETURN NEW;

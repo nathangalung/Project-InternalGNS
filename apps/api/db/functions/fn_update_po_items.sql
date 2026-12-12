@@ -1,4 +1,4 @@
--- Canonical current body of fn_update_po_items (deployed by migration 00134).
+-- Canonical current body of fn_update_po_items (deployed by migration 00140).
 CREATE OR REPLACE FUNCTION public.fn_update_po_items(p_po_id bigint, p_user_id bigint, p_discount_pct numeric, p_notes text, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_shipping_ppn boolean DEFAULT NULL::boolean, p_ppn_enabled boolean DEFAULT NULL::boolean, p_payment_terms text DEFAULT NULL::text, p_client_ref_no text DEFAULT NULL::text, p_discount_steps jsonb DEFAULT NULL::jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -15,6 +15,7 @@ DECLARE
   v_old_costs   JSONB;
   v_old_notes   JSONB;
   v_old_units   JSONB;
+  v_old_reqs    JSONB;
   v_cost        NUMERIC;
   it            JSONB;
   v_pct         NUMERIC(5,2);
@@ -120,6 +121,13 @@ BEGIN
   FROM purchase_order_items
   WHERE po_id = p_po_id AND dn_note IS NOT NULL;
 
+  -- Requests kept by line id when unsent.
+  SELECT COALESCE(jsonb_object_agg(id::TEXT,
+           jsonb_build_object('name', requested_name, 'impa', requested_impa)), '{}')
+    INTO v_old_reqs
+  FROM purchase_order_items
+  WHERE po_id = p_po_id AND item_type = 'product';
+
   -- Units, kept by line id: a line may keep a retired one.
   SELECT COALESCE(jsonb_object_agg(id::TEXT, unit_id), '{}') INTO v_old_units
   FROM purchase_order_items
@@ -173,6 +181,7 @@ BEGIN
       offered_item_id, vendor_product_id, item_name, item_code,
       qty, unit_id, selling_price, cost_price,
       discount_pct, is_available, ship_destination, dn_note,
+      requested_name, requested_impa,
       created_by, updated_by
     ) VALUES (
       p_po_id,
@@ -191,6 +200,10 @@ BEGIN
       COALESCE((it->>'isAvailable')::BOOLEAN, TRUE),
       NULLIF(it->>'shipDestination',''),
       v_old_notes->>(it->>'id'),
+      CASE WHEN it ? 'requestedName' THEN NULLIF(BTRIM(it->>'requestedName'), '')
+           ELSE v_old_reqs->(it->>'id')->>'name' END,
+      CASE WHEN it ? 'requestedName' THEN NULLIF(it->>'requestedImpa', '')
+           ELSE v_old_reqs->(it->>'id')->>'impa' END,
       p_user_id,
       p_user_id
     );

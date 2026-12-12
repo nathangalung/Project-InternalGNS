@@ -236,8 +236,7 @@ func (r *Repo) Update(
 		itemsJSON, userID, req.Notes, req.PPNEnabled, req.ShippingPPN, req.DiscountSteps,
 	).Scan(&newVersion)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 			switch pgErr.Code {
 			case dbpkg.SQLStateVersionMismatch:
 				return 0, ErrVersionMismatch
@@ -293,11 +292,7 @@ func (r *Repo) UpdateClient(ctx context.Context, id, clientID int64, contactID *
 
 // ListRevisions returns the version chain.
 func (r *Repo) ListRevisions(ctx context.Context, id int64) ([]RevisionRow, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("quotations.list_revisions"), id)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[RevisionRow])
+	return dbpkg.All[RevisionRow](ctx, r.db, r.store.Get("quotations.list_revisions"), id)
 }
 
 // Revise clones a sent quotation as draft.

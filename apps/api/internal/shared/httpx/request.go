@@ -43,8 +43,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any, optional bool) 
 	if err == nil || optional && errors.Is(err, io.EOF) {
 		return true
 	}
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		httperr.Render(w, httperr.PayloadTooLarge(BodyTooLargeDetail))
 		return false
 	}

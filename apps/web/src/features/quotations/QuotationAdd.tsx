@@ -62,6 +62,7 @@ export default function QuotationAdd() {
     setProducts,
     deleteProduct,
     toggleNoOffer,
+    toggleChecked,
     fixLines,
     unsentLines,
     saveProduct,
@@ -273,6 +274,7 @@ export default function QuotationAdd() {
             clientId={numericClientId > 0 ? numericClientId : undefined}
             deleteProduct={deleteProduct}
             toggleNoOffer={toggleNoOffer}
+            toggleChecked={toggleChecked}
             setEditingProduct={setEditingProduct}
             setShowProductAdd={setShowProductAdd}
             prodPageSize={prodPageSize}

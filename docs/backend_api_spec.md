@@ -52,7 +52,7 @@ list.
 |---|---|---|---|
 | GET | `/clients/search` | `Search` | `fn_search_clients` |
 | GET | `/clients` | `List` | `clients.list_base` + `list_count_base` |
-| GET | `/clients/{id}` | `Get` | `clients.get_by_id` |
+| GET | `/clients/{id}` | `Get` | `clients.get_by_ids` |
 | POST | `/clients` | `Create` | `clients.create` |
 | PUT | `/clients/{id}` | `Update` | `clients.update` |
 | GET | `/clients/{id}/contacts` | `ListContacts` | `clients.list_contacts` |

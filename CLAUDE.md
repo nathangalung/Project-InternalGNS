@@ -369,6 +369,19 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   leaves it out of the PO, and accepting needs at least one offered line.
   Putting it back on offer restores no price, so operational input marks
   only an unpriced line (see Roles), and the web toasts the refusal.
+  Sudah Dicek (`quotation_items.is_checked`, 00137, TRUE on every line
+  before it and on the shipping line) is a person's confirmation of a
+  product line. The RFQ import starts every line it makes unchecked
+  (`checked` false on the wizard's line), and sending refuses while any
+  product line, Tidak Ditawarkan included, is unchecked ("N produk belum
+  dicek.", after the incomplete lines refusal). A line write takes
+  `isChecked`: absent is TRUE on insert and keeps the stored flag on a
+  line save, and Buat Revisi copies it. `PATCH
+  /quotations/{id}/lines/{lineId}/check` (`{isChecked}`,
+  `fn_quotation_set_line_check`) is the toggle, for every draft writer,
+  with the offer toggle's rules: draft only, the line part free, the row
+  version bumped. The wizard and the draft editor show the switch on each
+  line, the detail shows Belum dicek, and the send rule mirrors name it.
   The same function links a vendor a line names by `vendorId` when the item
   has no link to it yet, and refuses a `vendorProductId` that names another
   product (P0014), and a vendor on a line with no offered product. The
@@ -382,14 +395,22 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   on this client's newest sent or accepted deal for the item at its current
   harga beli, else the cheapest active vendor, and the harga jual of this
   client's newest deal, else any client's; an item never sold starts at 0.
-  Salin ke Offer makes the request the offer as a real catalog item: a
-  picked catalog request is that item, and typed text goes through
-  `POST /items/match-rows` with `autoCreate`, the Excel import's own
+  The request (Nama Produk Request) is plain text, the client's own
+  words as imported or typed: it offers no catalog list, so a pick never
+  overwrites it, and only the offer side searches the catalog.
+  Salin ke Offer makes the request the offer as a real catalog item: the
+  request text goes through
+  `POST /items/match-rows` without `autoCreate`, the Excel import's own
   matcher and threshold (see IMPA codes below): a request with a code
   reuses only the product holding that exact code, one without a code the
-  closest name (a look-alike asks the user to check it), and anything else
-  is added to the catalog, and the pick then applies the line recommendation as an
-  import does. Its `minScore` defaults to 0.5, and one outside (0, 1] is a
+  closest name (a look-alike asks the user to check it), and the pick then
+  applies the line recommendation as an import does. The product dialog
+  runs it by itself when it opens a line with a request and no offer. A
+  request nothing matches stays unmatched and the dialog offers Buat Produk
+  Baru, prefilled with the row's `newName` (the request text without the
+  lines the others already say, clipped to the name column) and the
+  request code, and picks what it creates. The catalog only grows by a
+  person's hand: a second line asking the same then matches it. Its `minScore` defaults to 0.5, and one outside (0, 1] is a
   422 on the field, since above 1 nothing matches and `autoCreate` would
   add every row again. Every product line shows the
   request and the offer side by side at one size (`RequestOffer`, in the
@@ -565,7 +586,20 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   quotation's frozen offer, and the PO detail, delivery note and invoice
   read only those, never the catalog (00112 filled the blank ones with what
   they printed). Ubah PO saves the name and code each line sends and
-  refuses a product line without a name (422, `fn_update_po_items`). Each PO
+  refuses a product line without a name (422, `fn_update_po_items`). In
+  Ubah PO the offer code is typed too, and a typed offer name keeps it,
+  since the PO prints its own name, code and qty on the delivery note and
+  invoice. Each PO line also keeps the client's request
+  (`requested_name`, `requested_impa`, 00140), copied from its quotation
+  line on acceptance (00140 backfilled every PO) and edited in Ubah PO as
+  the client's PO words it, apart from the offer, so request and offer
+  stay side by side for a later matcher. A line sent without
+  `requestedName` keeps the stored request, a blank one clears it, a code
+  marked in the text moves to `requested_impa`, a bad code is a 422 on
+  `items[i].requestedImpa`, the input role keeps it (`keepStoredSale`),
+  and the quotation keeps its own. The PO detail shows Permintaan Klien
+  beside Penawaran like the quotation, and a line keeps its
+  `quotation_item_id` when its product changes. Each PO
   line stores its own supplier (`vendor_product_id`), copied from the quotation line only when
   that link is for the line's product, and the items list and the gate
   read it from the PO line. The line edit takes `vendorProductId` (a link
@@ -602,7 +636,9 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   downloads directly.
   A PO carries its own client and narahubung (`company_client_id`,
   `contact_id`), copied from the quotation on acceptance. The gate reads
-  the PO's contact, and a new invoice copies it as its recipient (the
+  the PO's contact (a PO with no narahubung, such as one from a
+  quotation without one, is judged by its client's first active
+  contact), and a new invoice copies it as its recipient (the
   quotation's only for an invoice without a PO); 00116 first copied the
   quotation's contact onto every PO still on the quotation's client, so
   nothing shown changed. An accepted quotation's Ganti Narahubung (00126,
@@ -712,7 +748,7 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   company itself (`bill_to_company`, its live email), never both. A new
   invoice takes the PO's contact (the quotation's without a PO), a
   Pengganti keeps the choice of the invoice it replaces while the client
-  is the same, and with no contact a client with an email is billed as
+  is the same, an emptied one included (00138), and with no contact a client with an email is billed as
   the company (`fn_invoice_default_recipient`, a BEFORE INSERT trigger,
   so `fn_create_invoice` and the import need no change). 00129 backfilled
   every invoice by the same rule, keeping `row_version`. The detail and
@@ -1046,16 +1082,23 @@ is kept but flagged, and a `CATALOG_NUMBER` hit on a number of four
 digits or more passes from 0.25, since that is a part number. A name
 holding every number wins, then a priced item scoring 0.8 or more, then
 the score. A pick that is not sure carries `review`, the Indonesian
-reason to check it. The RFQ import sends `clientId` and `autoCreate`, so
-it does what Salin ke Offer does for every row: past offer, code, name,
-and only a row nothing matches is added to the catalog under its request
-text (and code), one product per text or code within the import. Added
-rows never match each other by similarity, so two new sizes stay two
-products. Its banner counts each group (from an earlier quotation,
-catalog, added to the catalog with how many products those rows made, to
-check, not yet known), says that a new
-product has no vendor or price yet, and lists the lines to check with
-Periksa (`importReview`). A
+reason to check it. The quotation RFQ import sends `clientId` and no
+`autoCreate`, so it does what Salin ke Offer does for every row: past
+offer, code, name, and a row nothing matches keeps its request with no
+offer and carries `newName`, which the line keeps for Buat Produk Baru. Every imported line
+starts unchecked (see Sudah Dicek). Ubah PO's import still sends
+`autoCreate`, since a PO line needs a name: only a row nothing matches is
+added to the catalog under its `newName` (and code), one product per text
+or code within the import, and added rows never match each other by
+similarity, so two new sizes stay two products, even 100 rows apart in
+another chunk. A product added under a code also claims its text, and
+the dedup key is the clipped name (`clipName`, 500 characters, cut
+between words), so neither twin makes a second product. An RFQ name
+cell holds up to 4000 characters (`rfqMaxName`), a code or unit cell
+500. The banner counts each
+group (from an earlier quotation, catalog, not in the catalog or added to
+it, to check), and lists the lines to check with Periksa
+(`importReview`). A
 search whose query is a code (`fn_search_items`, search-advanced) returns
 only its holder, and no search compares codes by trigram similarity; a
 partly typed code still finds codes containing it.
@@ -1111,7 +1154,8 @@ way a unit is written is an alias in `unit_aliases` (migrations 00109,
 PC, PIECES and EA for PCS, CANS for CAN, TINS for TIN, SHEET and LEMBAR
 for LBR, PACK for PKT. An alias is stored normalised by `fn_unit_text` (upper case, one
 space between words, no trailing dot), and triggers refuse an alias equal
-to a code and a code equal to an alias, so one text names one unit; an
+to a code, a code equal to an alias and a code equal to another code
+whatever its case (00139), so one text names one unit; an
 ambiguous text (MT is Metrik Ton, LB is also the pound, KALENG is a can or
 a tin) stays out.
 `GET /units` lists each unit's `aliases`, and the web resolves typed and
@@ -1559,7 +1603,7 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
    `TestBuildExportData_SameForEveryStatus`). A Pengganti prints
    `Pengganti dari <no>` at the top of its right-hand block, which the
    same test keeps on one clean sheet with five products and shipping.
-   The export reads the one detail row (`invoices.get_detail_by_id`), so
+   The export reads the one detail row (`invoices.get_detail`), so
    a failed read is a 5xx, never a PDF with a blank party.
 9. Invoice tax figures are rounded per line, then summed to the header (matching
    DJP e-faktur), and `ppn_amount` is computed from the already-rounded DPP

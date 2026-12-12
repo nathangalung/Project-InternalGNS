@@ -413,6 +413,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
                 setWithPPN={pricing ? setPpnEnabled : undefined}
                 onImportProducts={(newProds) => setProducts((prev) => [...prev, ...newProds])}
                 allowZeroQty
+                autoCreate
               />
             )}
             {step === 2 && (

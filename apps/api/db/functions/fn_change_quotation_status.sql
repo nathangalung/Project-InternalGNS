@@ -1,4 +1,4 @@
--- Canonical current body of fn_change_quotation_status (deployed by migration 00126).
+-- Canonical current body of fn_change_quotation_status (deployed by migration 00137).
 -- Validates the transition under a FOR UPDATE lock, blocks finalizing a
 -- quotation with unpriced products (ERRCODE P0100), records history,
 -- freezes the offered names when the quotation leaves draft, and creates
@@ -12,6 +12,7 @@ DECLARE
   v_old_status VARCHAR(20);
   v_valid      BOOLEAN;
   v_incomplete INTEGER;
+  v_unchecked  INTEGER;
   v_validity   SMALLINT;
 BEGIN
   SELECT status, validity_days, parent_id INTO v_old_status, v_validity, v_parent
@@ -77,6 +78,19 @@ BEGIN
            OR selling_price IS NULL OR selling_price <= 0);
     IF v_incomplete > 0 THEN
       RAISE EXCEPTION '% baris produk belum lengkap. Isi produk, satuan, vendor, harga beli, dan harga jual sebelum quotation dikirim.', v_incomplete
+        USING ERRCODE = 'P0014';
+    END IF;
+  END IF;
+
+  -- Every product line needs a person's check.
+  IF p_new_status = 'sent' THEN
+    SELECT count(*) INTO v_unchecked
+    FROM quotation_items
+    WHERE quotation_id = p_quotation_id
+      AND item_type = 'product'
+      AND NOT is_checked;
+    IF v_unchecked > 0 THEN
+      RAISE EXCEPTION '% produk belum dicek. Tandai Sudah Dicek di setiap produk sebelum quotation dikirim.', v_unchecked
         USING ERRCODE = 'P0014';
     END IF;
   END IF;

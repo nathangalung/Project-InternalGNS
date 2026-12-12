@@ -65,8 +65,10 @@ const (
 // One pct step: percent mode.
 func Discount(pct string, steps []DiscountStep) (string, []DiscountStep, map[string]string) {
 	if steps == nil {
-		v, err := strconv.ParseFloat(strings.TrimSpace(pct), 64)
-		if err != nil || !(v >= 0 && v <= 100) {
+		trimmed := strings.TrimSpace(pct)
+		v, err := strconv.ParseFloat(trimmed, 64)
+		// Two decimals at most, like steps.
+		if err != nil || !stepValue.MatchString(trimmed) || !(v >= 0 && v <= 100) {
 			return pct, nil, map[string]string{"discountPct": MsgDiscountPctOnly}
 		}
 		return pct, nil, nil
