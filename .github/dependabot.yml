@@ -41,14 +41,17 @@ updates:
       tanstack:
         patterns:
           - "@tanstack/*"
-    # Majors (@types/node 26) need a planned migration.
+    # Majors need a planned migration.
     ignore:
       - dependency-name: "*"
         update-types:
           - version-update:semver-major
 
   - package-ecosystem: github-actions
-    directory: /
+    # Composite actions pin actions too.
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday

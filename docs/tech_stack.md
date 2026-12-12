@@ -10,7 +10,7 @@ Quadlet yang sesuai.
 
 | Nama | Versi | Kegunaan | Dipin Di |
 |---|---|---|---|
-| Go | 1.27.4 | Backend REST API | `apps/api/go.mod`, `apps/api/Containerfile` |
+| Go | 1.27.5 | Backend REST API | `apps/api/go.mod`, `apps/api/Containerfile` |
 | Bun | 1.4.5 | Package manager dan runtime web | `apps/web/package.json` `packageManager`, `apps/web/Containerfile` |
 | React | 19.3.1 | SPA | `apps/web/package.json`, `bun.lock` |
 | PostgreSQL | 18.7-alpine | Database | `compose.dev.yml`, `deploy/quadlet/gns-postgres.container`, `.github/actions/services/action.yml` |
@@ -29,9 +29,9 @@ Quadlet yang sesuai.
 
 | Nama | Versi | Kegunaan | Dipin Di |
 |---|---|---|---|
-| Go | 1.27.4 | Compiler dan `go test` | `go.mod` (`go 1.27.4`), CI `setup-go` membaca `go-version-file` |
-| `golang` image | 1.27.4-alpine | Stage build image API | `apps/api/Containerfile` |
-| golangci-lint | v2.15 | Linter di CI dan pre-commit | `.github/workflows/ci.yml`, `.golangci.yml` (`version: "2"`) |
+| Go | 1.27.5 | Compiler dan `go test` | `go.mod` (`go 1.27.5`), CI `setup-go` membaca `go-version-file` |
+| `golang` image | 1.27.5-alpine | Stage build image API | `apps/api/Containerfile` |
+| golangci-lint | v2.16.0 | Linter di CI dan pre-commit | `.github/workflows/ci.yml`, `.golangci.yml` (`version: "2"`) |
 | govulncheck | lewat `golang/govulncheck-action` v1.1.0 | Cek kerentanan modul | `.github/workflows/ci.yml` |
 | gofmt | ikut Go | Format (`gofmt -s`) | `Makefile`, `.pre-commit-config.yaml` |
 | go vet | ikut Go | Analisis statis | `Makefile` (`make lint`) |
@@ -55,11 +55,11 @@ unparam, unused.
 | `github.com/jackc/pgx/v5` | v5.13.0 | Driver dan pool Postgres (`pgxpool`, `pgconn`, `pgtype`, `stdlib`) | `internal/shared/db`, semua repo |
 | `github.com/pressly/goose/v3` | v3.30.2 | Migrasi embedded dan lock (`goose/v3/lock`) | `internal/shared/db` |
 | `github.com/golang-jwt/jwt/v5` | v5.4.0 | Access token JWT | `internal/auth` |
-| `golang.org/x/crypto` | v0.60.0 | bcrypt password | `internal/auth`, `internal/users` |
+| `golang.org/x/crypto` | v0.61.0 | bcrypt password | `internal/auth`, `internal/users` |
 | `github.com/minio/minio-go/v7` | v7.4.1 | Client object storage | `internal/storage` |
 | `github.com/xuri/excelize/v2` | v2.11.1 | Export XLSX dan baca RFQ | `internal/shared/sheet`, `internal/quotations`, `internal/invoices`, `internal/dashboard`, `scripts/rfqfixtures` |
 | `github.com/xuri/nfp` | v0.0.2-0.20250530014748-2ddeb826f9a9 | Parser format angka Excel | `internal/quotations` |
-| `golang.org/x/net` | v0.63.0 | `html/charset` untuk decode RFQ | `internal/quotations` |
+| `golang.org/x/net` | v0.65.0 | `html/charset` untuk decode RFQ | `internal/quotations` |
 | `github.com/shopspring/decimal` | v1.6.0 | Angka uang presisi | `internal/dashboard`, `internal/invoices` |
 | `golang.org/x/sync` | v0.25.0 | `errgroup` | `internal/items` |
 | `github.com/caarlos0/env/v11` | v11.4.2 | Parse config dari env | `internal/app` |
@@ -78,12 +78,12 @@ Semua bertanda `// indirect` di `go.mod`. Kolom Dibawa Oleh dari `go mod why -m`
 | `github.com/cespare/xxhash/v2` | v2.3.0 | minio-go |
 | `github.com/cucumber/gherkin/go/v42` | v42.0.1 | godog |
 | `github.com/cucumber/messages/go/v34` | v34.2.1 | godog |
-| `github.com/dlclark/regexp2` | v1.12.0 | goja |
-| `github.com/dop251/goja` | v0.0.0-20241024094426-79f3a7efcdbd | guts (`bindings`) |
+| `github.com/dlclark/regexp2/v2` | v2.14.0 | goja |
+| `github.com/dop251/goja` | v0.0.0-20261209120348-82c6299a797a | guts (`bindings`) |
 | `github.com/dustin/go-humanize` | v1.1.0 | minio-go |
 | `github.com/fatih/structtag` | v1.2.0 | guts |
-| `github.com/go-sourcemap/sourcemap` | v2.1.3+incompatible | goja |
-| `github.com/google/pprof` | v0.0.0-20230207041349-798e818bf904 | goja |
+| `github.com/go-sourcemap/sourcemap` | v2.1.4+incompatible | goja |
+| `github.com/google/pprof` | v0.0.0-20261207092506-5fc685c84086 | goja |
 | `github.com/google/uuid` | v1.6.0 | minio-go |
 | `github.com/hashicorp/go-immutable-radix` | v1.3.1 | go-memdb |
 | `github.com/hashicorp/go-memdb` | v1.3.5 | godog |
@@ -108,9 +108,9 @@ Semua bertanda `// indirect` di `go.mod`. Kolom Dibawa Oleh dari `go mod why -m`
 | `github.com/zeebo/xxh3` | v1.2.0 | httprate |
 | `go.uber.org/multierr` | v1.11.0 | goose |
 | `go.yaml.in/yaml/v3` | v3.0.6 | minio-go |
-| `golang.org/x/mod` | v0.43.0 | x/tools |
+| `golang.org/x/mod` | v0.44.0 | x/tools |
 | `golang.org/x/sys` | v0.51.0 | xxh3 |
-| `golang.org/x/text` | v0.44.0 | excelize |
+| `golang.org/x/text` | v0.45.0 | excelize |
 | `golang.org/x/xerrors` | v0.0.0-20240903120638-7835f813f4da | guts |
 | `gopkg.in/ini.v1` | v1.68.0 | minio-go (`credentials`) |
 
@@ -251,11 +251,11 @@ multi-arch.
 
 | Image | Tag | Digest | Dipakai Di |
 |---|---|---|---|
-| `docker.io/library/golang` | 1.27.4-alpine | `sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280` | `apps/api/Containerfile` stage `build` |
+| `docker.io/library/golang` | 1.27.5-alpine | `sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d` | `apps/api/Containerfile` stage `build` |
 | `docker.io/library/debian` | trixie-slim | `sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0` | `apps/api/Containerfile` stage `runtime` |
 | `docker.io/oven/bun` | 1.4.5-alpine | `sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b` | `apps/web/Containerfile` stage `build` |
 | `docker.io/library/nginx` | 1.30.8-alpine | `sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3` | `apps/web/Containerfile` stage `runtime` |
-| `docker.io/library/postgres` | 18.7-alpine | `sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` | `compose.dev.yml`, `gns-postgres.container`, services action |
+| `docker.io/library/postgres` | 18.7-alpine | `sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411` | `compose.dev.yml`, `gns-postgres.container`, services action |
 | `docker.io/pgsty/silo` | `RELEASE.2026-12-07T07-00-00Z` | `sha256:03a0c8c46c8d171499b7a7765aaea4e868b1efa6c2706b792f863ceffcf3a293` | `compose.dev.yml`, `gns-minio.container`, services action |
 | `docker.io/library/caddy` | 2.11.9-alpine | `sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` | `internalgns-caddy.container` |
 | `docker.io/sosedoff/pgweb` | 0.17.0 | `sha256:a5256d416e2e8b92d69a4459058e3eca33a9f075d8325491644411d0bc3bd70b` | `compose.dev.yml` (dev saja) |
@@ -346,14 +346,14 @@ komentar.
 | `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | Checkout |
 | `actions/setup-go` | v7.1.0 | `d8cbb8045d7f43706b9177cceb36c1f91a6644d5` | Go dari `go.mod` |
 | `oven-sh/setup-bun` | v2.2.0 | `0c5077e51419868618aeaa5fe8019c62421857d6` | Bun dari `package.json` |
-| `golangci/golangci-lint-action` | v9.3.0 | `ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a` | golangci-lint v2.15 |
+| `golangci/golangci-lint-action` | v9.3.0 | `ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a` | golangci-lint v2.16.0 |
 | `golang/govulncheck-action` | v1.1.0 | `032d45514ae346b1db93c04b0c90b841c370344f` | Cek kerentanan Go |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | Coverage, laporan Playwright dan LHCI |
 | `actions/download-artifact` | v8.0.2 | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | Ambil coverage Go |
 | `browser-actions/setup-chrome` | v2.2.0 | `48ad923757ca74d66703209fe939badbdf80f2f4` | Chrome stable untuk Lighthouse |
 | `aquasecurity/trivy-action` | v0.36.0 (Trivy v0.77.0) | `ed142fd0673e97e23eac54620cfb913e5ce36c25` | Scan fs, scan image dan SBOM |
 | `actions/attest` | v4.2.2 | `1e69f48acb82d1966a394da916b4c1698aa569d6` | Attestation provenance dan SBOM |
-| `./.github/actions/services` | lokal | composite | Postgres dan Silo lewat `podman run` |
+| `./.github/actions/services` | lokal | composite | Postgres dan Silo lewat `podman run`, `setup-go` serta API untuk e2e dan Lighthouse |
 
 Job di `ci.yml`: `backend`, `pdf` (lualatex di image API), `frontend`,
 `coverage-api`, `coverage-web`, `e2e` (Chromium dari
@@ -367,7 +367,7 @@ kosong), `images` (build image web). `release.yml` membangun image dengan
 |---|---|---|---|
 | `gomod` | `/apps/api` | Mingguan, Senin 06:00 WIB | Grup minor dan patch |
 | `bun` | `/apps/web` | Mingguan | Grup minor dan patch, grup `@tanstack/*`, major diabaikan |
-| `github-actions` | `/` | Mingguan | Satu grup |
+| `github-actions` | `/`, `/.github/actions/*` | Mingguan | Satu grup |
 | `docker` | `/apps/api`, `/apps/web` | Bulanan | nginx tetap di cabang stable |
 | `docker-compose` | `/` | Bulanan | Major Postgres diabaikan |
 
@@ -419,7 +419,7 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | `react` | ^19.3.1 | 19.3.1 | UI |
 | `react-dom` | ^19.3.1 | 19.3.1 | Render DOM (`react-dom/client`) |
 | `@tanstack/react-router` | ^1.171.0 | 1.171.0 | Routing berbasis file |
-| `@tanstack/react-query` | ^5.108.6 | 5.108.6 | Server state |
+| `@tanstack/react-query` | ^5.108.7 | 5.108.7 | Server state |
 | `@base-ui/react` | ^1.9.0 | 1.9.0 | Primitive UI: `combobox`, `menu`, `dialog`, `select`, `autocomplete`, `csp-provider` |
 | `tailwind-variants` | ^4.1.0 | 4.1.0 | `createTV`, `cnMerge` di `src/lib/utils.ts` |
 | `clsx` | ^2.1.1 | 2.1.1 | Gabung class |
@@ -430,14 +430,14 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | Paket | Range | Terkunci | Kegunaan |
 |---|---|---|---|
 | `typescript` | ^7.0.2 | 7.0.2 | Typecheck (`tsc -b`, `tsc --noEmit`) |
-| `vite` | ^8.4.1 | 8.4.1 | Dev server :5174 dan build |
+| `vite` | ^8.4.2 | 8.4.2 | Dev server :5174 dan build |
 | `@vitejs/plugin-react` | ^6.3.1 | 6.3.1 | Plugin React Vite |
 | `tailwindcss` | ^4.3.5 | 4.3.5 | Styling |
 | `@tailwindcss/vite` | ^4.3.5 | 4.3.5 | Plugin Tailwind Vite |
 | `@tanstack/router-plugin` | ^1.170.1 | 1.170.1 | Generator route tree di Vite, `autoCodeSplitting` |
 | `@tanstack/router-cli` | ^1.168.2 | 1.168.2 | `tsr generate` |
 | `@tanstack/react-router-devtools` | ^1.167.5 | 1.167.5 | Devtools router |
-| `@tanstack/react-query-devtools` | ^5.108.6 | 5.108.6 | Devtools query |
+| `@tanstack/react-query-devtools` | ^5.108.7 | 5.108.7 | Devtools query |
 | `vitest` | ^5.1.2 | 5.1.2 | Unit dan hook test |
 | `@vitest/coverage-v8` | ^5.1.2 | 5.1.2 | Coverage gate |
 | `happy-dom` | ^21.0.4 | 21.0.4 | DOM untuk hook test |
@@ -446,7 +446,7 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | `@biomejs/biome` | ^2.6.10 | 2.6.10 | Lint dan format |
 | `rollup-plugin-visualizer` | ^7.3.0 | 7.3.0 | Analisis bundle (`bun run analyze`) |
 | `@types/bun` | ^1.4.5 | 1.4.5 | Tipe Bun |
-| `@types/node` | ^24.19.4 | 24.19.4 | Tipe `node:*` |
+| `@types/node` | ^26.6.11 | 26.6.11 | Tipe `node:*` |
 | `@types/react` | ^19.3.3 | 19.3.3 | Tipe React |
 | `@types/react-dom` | ^19.3.0 | 19.3.0 | Tipe React DOM |
 
@@ -455,11 +455,11 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | Paket | Nilai | Catatan |
 |---|---|---|
 | `brace-expansion` | override ^1.1.22, terkunci 1.1.22 | Perbaikan keamanan transitif |
-| `rolldown` | 1.3.4 | Bundler Vite 8 (`rolldownOptions`) |
+| `rolldown` | 1.4.0 | Bundler Vite 8 (`rolldownOptions`) |
 | `lightningcss` | 1.33.0 | CSS Tailwind 4 |
 | `@tanstack/router-generator` | 1.169.1 | Dibawa router plugin dan CLI |
 | `@tanstack/router-core` | 1.172.0 | Inti router |
-| `@tanstack/query-core` | 5.108.6 | Inti query |
+| `@tanstack/query-core` | 5.108.7 | Inti query |
 | `@babel/core` | 7.29.17 | Dibawa plugin React |
 | `playwright`, `playwright-core` | 1.65.2 | Browser driver |
 | `lighthouse` | 13.6.0 | Dibawa `@lhci/cli` |

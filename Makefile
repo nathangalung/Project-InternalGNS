@@ -3,9 +3,7 @@
         stack-up stack-down stack-logs ps reset \
         migrate migrate-up migrate-status migrate-down migrate-new \
         seed seed-build seed-sql seed-dev reimport-dev check-reconcile db-erd db-functions-dump \
-        api web dev \
-        tidy \
-        build build-api build-web \
+        api web dev build \
         test test-db-reset test-api test-api-ci test-web \
         cover cover-api cover-web e2e e2e-csp examples \
         lint lint-fix fmt types gen-types rfq-fixtures \
@@ -22,6 +20,10 @@ COMPOSE_DEV  := podman compose -f compose.dev.yml
 # Tests never read the dev volume.
 CI_TEST_DB   := gns_citest
 CI_TEST_DSN  := postgres://gns_app:gns_app@localhost:5432/$(CI_TEST_DB)?sslmode=disable
+# Recursive, keeps the shell default.
+GO_TEST      = TEST_DATABASE_URL=$(CI_TEST_DSN) DATABASE_URL=$(CI_TEST_DSN) \
+  MINIO_ENDPOINT=$${MINIO_ENDPOINT:-localhost:9000} \
+  go test ./... -race -count=1 -p=1
 
 API_DIR      := apps/api
 WEB_DIR      := apps/web
@@ -172,17 +174,9 @@ dev: deps-up ## Run api and web together
 	$(MAKE) web & \
 	wait
 
-# Dependency tidy.
-tidy: ## go mod tidy
-	cd $(API_DIR) && go mod tidy
-
 # Build artifacts.
-build: build-api build-web ## Build api binary and web bundle
-
-build-api: ## Build API binary to apps/api/bin/api
+build: ## Build api binary and web bundle
 	cd $(API_DIR) && go build -o bin/api ./cmd/api
-
-build-web: ## Build FE bundle
 	cd $(WEB_DIR) && bun run build
 
 # Tests and checks.
@@ -197,9 +191,7 @@ test-db-reset: db-up ## Recreate the throwaway test database
 
 # Storage suites need MinIO too.
 test-api: deps-up test-db-reset ## Run Go tests against a throwaway DB
-	cd $(API_DIR) && TEST_DATABASE_URL=$(CI_TEST_DSN) DATABASE_URL=$(CI_TEST_DSN) \
-	  MINIO_ENDPOINT=$${MINIO_ENDPOINT:-localhost:9000} \
-	  go test ./... -race -count=1 -p=1
+	cd $(API_DIR) && $(GO_TEST)
 
 test-api-ci: test-api ## Run Go tests the way CI does
 
@@ -212,9 +204,7 @@ cover: ## Run both coverage gates, report every failure
 
 cover-api: deps-up test-db-reset ## Go coverage with the per-package gate
 	@mkdir -p $(API_DIR)/bin
-	cd $(API_DIR) && TEST_DATABASE_URL=$(CI_TEST_DSN) DATABASE_URL=$(CI_TEST_DSN) \
-	  MINIO_ENDPOINT=$${MINIO_ENDPOINT:-localhost:9000} \
-	  go test ./... -race -count=1 -p=1 -covermode=atomic -coverpkg=./... -coverprofile=bin/coverage.out
+	cd $(API_DIR) && $(GO_TEST) -covermode=atomic -coverpkg=./... -coverprofile=bin/coverage.out
 	cd $(API_DIR) && go run ./scripts/covercheck -profile bin/coverage.out
 
 cover-web: ## Vitest with per-tier coverage thresholds
