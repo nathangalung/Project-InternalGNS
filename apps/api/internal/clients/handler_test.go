@@ -3,7 +3,6 @@ package clients_test
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -25,20 +24,7 @@ func newSrv(t *testing.T) *httptest.Server {
 
 func doJSON(t *testing.T, srv *httptest.Server, method, path string, body any) *http.Response {
 	t.Helper()
-	var rdr io.Reader
-	if body != nil {
-		raw, err := json.Marshal(body)
-		require.NoError(t, err)
-		rdr = bytes.NewReader(raw)
-	}
-	req, err := http.NewRequest(method, srv.URL+path, rdr)
-	require.NoError(t, err)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	res, err := srv.Client().Do(req)
-	require.NoError(t, err)
-	return res
+	return testutil.DoJSON(t, srv, method, path, body, nil)
 }
 
 func TestHandler_List(t *testing.T) {
@@ -181,7 +167,7 @@ func TestHandler_CreateContact(t *testing.T) {
 	clientID := strconv.FormatInt(newClient(t), 10)
 	body := clients.CreateContactRequest{
 		Name:        "API Contact",
-		Phone:       ptr("081111222333"),
+		Phone:       new("081111222333"),
 		CountryCode: "IDN",
 	}
 	res := doJSON(t, srv, http.MethodPost, "/clients/"+clientID+"/contacts", body)
@@ -216,7 +202,7 @@ func TestHandler_UpdateContact(t *testing.T) {
 	srv := newSrv(t)
 	clientID := strconv.FormatInt(newClient(t), 10)
 	res := doJSON(t, srv, http.MethodPost, "/clients/"+clientID+"/contacts", clients.CreateContactRequest{
-		Name: "Edit Me", Phone: ptr("081000000000"), CountryCode: "IDN",
+		Name: "Edit Me", Phone: new("081000000000"), CountryCode: "IDN",
 	})
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	var created clients.Contact
@@ -225,7 +211,7 @@ func TestHandler_UpdateContact(t *testing.T) {
 
 	upd := doJSON(t, srv, http.MethodPatch,
 		"/clients/"+clientID+"/contacts/"+strconv.FormatInt(created.ID, 10),
-		clients.CreateContactRequest{Name: "Edit Me", Phone: ptr("089999888777"), CountryCode: "IDN"})
+		clients.CreateContactRequest{Name: "Edit Me", Phone: new("089999888777"), CountryCode: "IDN"})
 	defer upd.Body.Close()
 	require.Equal(t, http.StatusOK, upd.StatusCode)
 	var got clients.Contact
@@ -270,7 +256,7 @@ func TestHandler_CreateContact_PhoneCheckViolation(t *testing.T) {
 	srv := newSrv(t)
 	body := clients.CreateContactRequest{
 		Name:        "Bad Phone",
-		Phone:       ptr("123"),
+		Phone:       new("123"),
 		CountryCode: "IDN",
 	}
 	res := doJSON(t, srv, http.MethodPost, "/clients/1/contacts", body)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -145,12 +146,7 @@ func isCommittedDevSecret(v string) bool {
 	if s == "" {
 		return false
 	}
-	for _, known := range committedDevSecrets {
-		if s == known {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(committedDevSecrets, s)
 }
 
 // Markers only template values carry.

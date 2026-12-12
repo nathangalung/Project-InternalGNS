@@ -2,6 +2,7 @@ package pdfgen
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,7 +46,7 @@ func compileDir(t *testing.T, name string, data any) (string, string) {
 		t.Fatal(err)
 	}
 	// Two passes resolve page refs.
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		cmd := exec.Command("lualatex", "-interaction=nonstopmode", "doc.tex")
 		cmd.Dir = dir
 		_ = cmd.Run()
@@ -53,7 +54,7 @@ func compileDir(t *testing.T, name string, data any) (string, string) {
 	logBytes, _ := os.ReadFile(filepath.Join(dir, "doc.log"))
 	log := string(logBytes)
 	// Fail on real LaTeX errors.
-	for _, ln := range strings.Split(log, "\n") {
+	for ln := range strings.SplitSeq(log, "\n") {
 		if strings.HasPrefix(ln, "! ") {
 			t.Fatalf("%s latex error: %s", name, ln)
 		}
@@ -68,7 +69,7 @@ func producedOutput(log string) bool {
 
 // Count overfull, underfull, and warnings.
 func badBoxes(log string) (over, under, warn int) {
-	for _, ln := range strings.Split(log, "\n") {
+	for ln := range strings.SplitSeq(log, "\n") {
 		switch {
 		case strings.HasPrefix(ln, "Overfull \\hbox"), strings.HasPrefix(ln, "Overfull \\vbox"):
 			over++
@@ -127,11 +128,9 @@ func sampleItems(n int) []map[string]any {
 		{"Qty": "2", "Unit": "SET", "Request": "Fire hose coupling", "HasOffer": false, "Offer": "", "UnitPrice": "Rp1.500.000", "Amount": "Rp3.000.000", "Name": "Fire Hose Coupling", "Description": "Aluminum, 2.5 inch", "Note": "MV Global Star"},
 	}
 	out := make([]map[string]any, 0, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		it := map[string]any{}
-		for k, v := range base[i%len(base)] {
-			it[k] = v
-		}
+		maps.Copy(it, base[i%len(base)])
 		it["No"] = i + 1
 		out = append(out, it)
 	}
@@ -149,9 +148,7 @@ func widestMoney(items []map[string]any) []map[string]any {
 	out := make([]map[string]any, 0, len(items))
 	for _, it := range items {
 		c := map[string]any{}
-		for k, v := range it {
-			c[k] = v
-		}
+		maps.Copy(c, it)
 		c["UnitPrice"], c["Amount"] = "Rp999.999.999", "Rp9.999.999.999"
 		out = append(out, c)
 	}

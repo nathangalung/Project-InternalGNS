@@ -1,11 +1,9 @@
 package items_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,20 +29,7 @@ func newSrv(t *testing.T) *httptest.Server {
 
 func doJSON(t *testing.T, srv *httptest.Server, method, path string, body any) *http.Response {
 	t.Helper()
-	var rdr io.Reader
-	if body != nil {
-		raw, err := json.Marshal(body)
-		require.NoError(t, err)
-		rdr = bytes.NewReader(raw)
-	}
-	req, err := http.NewRequest(method, srv.URL+path, rdr)
-	require.NoError(t, err)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	res, err := srv.Client().Do(req)
-	require.NoError(t, err)
-	return res
+	return testutil.DoJSON(t, srv, method, path, body, nil)
 }
 
 func TestHandler_List(t *testing.T) {
@@ -583,6 +569,55 @@ func TestHandler_MatchRows_AutoCreate_DedupsSameName(t *testing.T) {
 		"same normalized name should map to one product")
 }
 
+// A long request names its product clipped.
+func TestHandler_MatchRows_AutoCreate_ClipsLongName(t *testing.T) {
+	srv := newSrv(t)
+	head := fmt.Sprintf("Pilot Ladder Spec %d ", time.Now().UnixNano())
+	text := head + strings.Repeat("rung shall be hardwood ", 40)
+	body := items.MatchRowsRequest{
+		AutoCreate: true,
+		MinScore:   new(float32(0.99)),
+		Rows:       []items.MatchRowInput{{Name: text, Qty: 1, Unit: "PCS"}},
+	}
+	res := doJSON(t, srv, http.MethodPost, "/items/match-rows", body)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	var out items.MatchRowsResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&out))
+	require.Len(t, out.Rows, 1)
+	require.NotNil(t, out.Rows[0].Matched)
+	testutil.NewCleaner(t).Item(out.Rows[0].Matched.ItemID)
+	assert.Equal(t, "CREATED", out.Rows[0].Source)
+	assert.Equal(t, text, out.Rows[0].Requested.Name, "request keeps its text")
+	got := out.Rows[0].Matched.ItemName
+	assert.LessOrEqual(t, utf8.RuneCountInString(got), 500)
+	assert.True(t, strings.HasPrefix(got, strings.TrimSpace(head)))
+	assert.True(t, strings.HasSuffix(got, "hardwood"), "cut between words")
+}
+
+// Without autoCreate it names the product.
+func TestHandler_MatchRows_NoAutoCreate_NamesNewProduct(t *testing.T) {
+	srv := newSrv(t)
+	head := fmt.Sprintf("Pilot Ladder Spec %d ", time.Now().UnixNano())
+	text := head + strings.Repeat("rung shall be hardwood ", 40)
+	body := items.MatchRowsRequest{
+		MinScore: new(float32(0.99)),
+		Rows:     []items.MatchRowInput{{Name: text, Qty: 1, Unit: "PCS"}},
+	}
+	res := doJSON(t, srv, http.MethodPost, "/items/match-rows", body)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	var out items.MatchRowsResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&out))
+	require.Len(t, out.Rows, 1)
+	assert.Nil(t, out.Rows[0].Matched, "nothing is created")
+	assert.Equal(t, "NONE", out.Rows[0].Source)
+	got := out.Rows[0].NewName
+	assert.LessOrEqual(t, utf8.RuneCountInString(got), 500)
+	assert.True(t, strings.HasPrefix(got, strings.TrimSpace(head)))
+	assert.True(t, strings.HasSuffix(got, "hardwood"), "the name autoCreate would use")
+}
+
 func TestHandler_MatchRows_NoAutoCreate_LeavesNil(t *testing.T) {
 	srv := newSrv(t)
 	body := items.MatchRowsRequest{
@@ -623,16 +658,17 @@ func TestHandler_MatchRows_FailedBatchRollsBack(t *testing.T) {
 	failing := items.MatchRowsRequest{
 		AutoCreate: true,
 		MinScore:   new(float32(0.99)), // isolate the no-match -> create path
-		Rows: []items.MatchRowInput{
+		Rows: append(append([]items.MatchRowInput{
 			{Name: first, Qty: 1, Unit: "PCS"},
 			{Name: second, Qty: 1, Unit: "PCS"},
-			{Name: strings.Repeat("X", 600), Qty: 1, Unit: "PCS"},
-		},
+		}, make([]items.MatchRowInput, 98)...),
+			// NUL fails the second chunk.
+			items.MatchRowInput{Name: "BAD\x00ROW", Qty: 1, Unit: "PCS"}),
 	}
 
 	res := doJSON(t, srv, http.MethodPost, "/items/match-rows", failing)
 	res.Body.Close()
-	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, "oversized row must fail the batch")
+	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, "a broken row must fail the batch")
 	require.Equal(t, 0, countCreated(), "a failed batch must not leave earlier rows behind")
 
 	// Retrying the broken batch stays at zero.

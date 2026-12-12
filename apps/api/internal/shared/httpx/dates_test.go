@@ -14,6 +14,9 @@ func TestParseDateParam(t *testing.T) {
 		{"2026-08-01", true, "2026-08-01"},
 		{"  2026-08-01  ", true, "2026-08-01"},
 		{"2026-08-01T09:30:00Z", true, "2026-08-01"},
+		// 00:30 WIB is the next day.
+		{"2026-12-31T17:30:00Z", true, "2027-01-01"},
+		{"2026-10-31T16:59:59Z", true, "2026-10-31"},
 	}
 	for _, c := range cases {
 		got := ParseDateParam(c.in)

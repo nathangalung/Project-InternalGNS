@@ -21,11 +21,11 @@ import (
 func saveLineAs(t *testing.T, srv *httptest.Server, role string, id, lineID int64, item quotations.CreateItem) *http.Response {
 	t.Helper()
 	base := idPath(id, "")
-	res := doJSONWithHeaders(t, srv, http.MethodPost, base+"/locks",
+	res := testutil.DoJSON(t, srv, http.MethodPost, base+"/locks",
 		quotations.LockRequest{Part: quotations.LinePart(lineID)}, asRole(role))
 	res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
-	return doJSONWithHeaders(t, srv, http.MethodPut, base+"/lines/"+strconv.FormatInt(lineID, 10), item, asRole(role))
+	return testutil.DoJSON(t, srv, http.MethodPut, base+"/lines/"+strconv.FormatInt(lineID, 10), item, asRole(role))
 }
 
 // otherItem adds a catalog item.
@@ -58,19 +58,19 @@ func TestHandler_InputLineSaveKeepsHeadPrice(t *testing.T) {
 		wantPrice string
 	}{
 		{"input changes the product", roles.OperationalInput, func(t *testing.T, it *quotations.CreateItem) {
-			it.OfferedItemID, it.VendorProductID = int64Ptr(otherItem(t)), nil
+			it.OfferedItemID, it.VendorProductID = new(otherItem(t)), nil
 		}, "0.00"},
 		{"input clears the product", roles.OperationalInput, func(t *testing.T, it *quotations.CreateItem) {
 			it.OfferedItemID, it.VendorProductID = nil, nil
 		}, "0.00"},
 		{"input changes harga beli", roles.OperationalInput, func(t *testing.T, it *quotations.CreateItem) {
-			it.CostPrice = strPtr("900000")
+			it.CostPrice = new("900000")
 		}, "1500000.00"},
 		{"input changes the vendor", roles.OperationalInput, func(t *testing.T, it *quotations.CreateItem) {
-			it.VendorProductID, it.VendorID = nil, int64Ptr(otherVendor(t))
+			it.VendorProductID, it.VendorID = nil, new(otherVendor(t))
 		}, "1500000.00"},
 		{"operational changes the product", roles.Operational, func(t *testing.T, it *quotations.CreateItem) {
-			it.OfferedItemID, it.VendorProductID = int64Ptr(otherItem(t)), nil
+			it.OfferedItemID, it.VendorProductID = new(otherItem(t)), nil
 		}, "1500000.00"},
 	}
 	for _, c := range cases {
@@ -108,7 +108,7 @@ func TestHandler_InputDeleteGuard(t *testing.T) {
 			if c.priced {
 				line = priced
 			}
-			res := doJSONWithHeaders(t, srv, http.MethodDelete,
+			res := testutil.DoJSON(t, srv, http.MethodDelete,
 				idPath(id, "/lines/"+strconv.FormatInt(line, 10)), nil, asRole(c.role))
 			if c.wantStatus == http.StatusForbidden {
 				p := problemOf(t, res)
@@ -131,10 +131,10 @@ func TestHandler_InputDeleteGuard(t *testing.T) {
 func acceptedQuotation(t *testing.T, srv *httptest.Server) int64 {
 	t.Helper()
 	id := mustCreate(t, srv)
-	res := doJSONWithHeaders(t, srv, http.MethodPost, idPath(id, "/send"), nil, seen(t, srv, id))
+	res := testutil.DoJSON(t, srv, http.MethodPost, idPath(id, "/send"), nil, seen(t, srv, id))
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
-	res = doJSONWithHeaders(t, srv, http.MethodPatch, idPath(id, "/status"),
+	res = testutil.DoJSON(t, srv, http.MethodPatch, idPath(id, "/status"),
 		quotations.ChangeStatusRequest{Status: quotations.StatusAccepted}, seen(t, srv, id))
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
@@ -172,7 +172,7 @@ func TestHandler_AcceptedContactChange(t *testing.T) {
 			}
 			before := readDetail(t, srv, id).ContactID
 			other := insertContact(t, seedCompanyID, "Narahubung Lain "+c.role)
-			res := doJSONWithHeaders(t, srv, http.MethodPatch, idPath(id, "/contact"),
+			res := testutil.DoJSON(t, srv, http.MethodPatch, idPath(id, "/contact"),
 				quotations.ChangeContactRequest{ContactID: other}, asRole(c.role))
 			if c.wantStatus == http.StatusForbidden {
 				p := problemOf(t, res)
@@ -214,11 +214,11 @@ func TestHandler_MovesNeedTheSeenVersion(t *testing.T) {
 			defer res.Body.Close()
 			p := problemOf(t, res)
 			assert.Equal(t, http.StatusBadRequest, p.Status)
-			assert.Equal(t, "If-Match header required", p.Detail)
+			assert.Equal(t, "Versi data tidak terkirim. Muat ulang lalu coba lagi.", p.Detail)
 		})
 		t.Run(c.name+" with a malformed If-Match", func(t *testing.T) {
 			id := mustCreate(t, srv)
-			res := doJSONWithHeaders(t, srv, c.method, idPath(id, c.suffix), c.body,
+			res := testutil.DoJSON(t, srv, c.method, idPath(id, c.suffix), c.body,
 				map[string]string{"If-Match": `"v1"`})
 			defer res.Body.Close()
 			p := problemOf(t, res)
@@ -228,7 +228,7 @@ func TestHandler_MovesNeedTheSeenVersion(t *testing.T) {
 		t.Run(c.name+" with a stale version", func(t *testing.T) {
 			id := mustCreate(t, srv)
 			if c.sent {
-				res := doJSONWithHeaders(t, srv, http.MethodPost, idPath(id, "/send"), nil, seen(t, srv, id))
+				res := testutil.DoJSON(t, srv, http.MethodPost, idPath(id, "/send"), nil, seen(t, srv, id))
 				res.Body.Close()
 				require.Equal(t, http.StatusNoContent, res.StatusCode)
 			}
@@ -239,7 +239,7 @@ func TestHandler_MovesNeedTheSeenVersion(t *testing.T) {
 			require.NoError(t, err)
 			want := readDetail(t, srv, id).Status
 
-			res := doJSONWithHeaders(t, srv, c.method, idPath(id, c.suffix), c.body, stale)
+			res := testutil.DoJSON(t, srv, c.method, idPath(id, c.suffix), c.body, stale)
 			defer res.Body.Close()
 			p := problemOf(t, res)
 			assert.Equal(t, http.StatusConflict, p.Status)

@@ -21,6 +21,7 @@ import type {
   QuotationItemRequestCreateInput,
   QuotationItemRequestRow,
   QuotationItemRequestUpdateInput,
+  QuotationLineCheckInput,
   QuotationLineOfferInput,
   QuotationLinesAdded,
   QuotationListParams,
@@ -132,6 +133,18 @@ export async function setLineOffer(
     path: `/quotations/${id}/lines/${lineId}/offer`,
     method: "PATCH",
     body: { isAvailable } satisfies QuotationLineOfferInput,
+  })
+}
+
+export async function setLineChecked(
+  id: number,
+  lineId: number,
+  isChecked: boolean,
+): Promise<void> {
+  await apiRequest<void>({
+    path: `/quotations/${id}/lines/${lineId}/check`,
+    method: "PATCH",
+    body: { isChecked } satisfies QuotationLineCheckInput,
   })
 }
 

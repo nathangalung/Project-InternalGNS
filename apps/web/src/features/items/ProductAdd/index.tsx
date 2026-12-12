@@ -79,6 +79,8 @@ export default function ProductAdd({ open, ...props }: ProductAddProps) {
   return <ProductAddDialog {...props} />
 }
 
+type NewProductSeed = { nama: string; kode: string }
+
 // Rp0 means never priced.
 function knownPrice(price: number | null | undefined): number | null {
   return price !== undefined && price !== null && price > 0 ? price : null
@@ -145,10 +147,11 @@ function ProductAddDialog({
   const [autofillFor, setAutofillFor] = useState<number | null>(null)
   // Vendor and prices at the pick
   const autofillBase = useRef<AutofillBase>({ namaVendor: "", hargaBeli: "", hargaJual: "" })
-  // Catalog item picked as the request
-  const [requestedItem, setRequestedItem] = useState<CatalogItem | null>(null)
   const [extraVendors, setExtraVendors] = useState<VendorOption[]>(() => savedVendors(initialData))
-  const [showProductNew, setShowProductNew] = useState(false)
+  // Create form and its start
+  const [productNew, setProductNew] = useState<NewProductSeed | null>(null)
+  // Request missing from catalog
+  const [missing, setMissing] = useState<NewProductSeed | null>(null)
   const [showVendorNew, setShowVendorNew] = useState(false)
   const [newVendorForm, setNewVendorForm] = useState<NewVendorForm>(EMPTY_VENDOR_FORM)
   const [newVendorError, setNewVendorError] = useState<string | null>(null)
@@ -162,23 +165,15 @@ function ProductAddDialog({
 
   // One box searches name or code.
   const productQueryRaw = form.nama.trim()
-  const requestQueryRaw = form.requestedNama.trim() || normalizeImpa(form.requestedKodeImpa)
   const productQueryDebounced = useDebouncedValue(productQueryRaw, 250)
-  const requestQueryDebounced = useDebouncedValue(requestQueryRaw, 250)
   // Never offer a deactivated product.
   const productSearch = useItemSearchAdvanced(
     productQueryDebounced,
     { limit: 10, isActive: true },
     INLINE_LOOKUP,
   )
-  const requestSearch = useItemSearchAdvanced(
-    requestQueryDebounced,
-    { limit: 10, isActive: true },
-    INLINE_LOOKUP,
-  )
   const itemsAllQuery = useItems({ limit: 50, isActive: true }, INLINE_LOOKUP)
   const searchResp = productSearch.data
-  const requestSearchResp = requestSearch.data
   const itemsAll = itemsAllQuery.data
   const productCatalog: CatalogItem[] = useMemo(() => {
     if (productQueryDebounced.length > 0) {
@@ -196,23 +191,6 @@ function ProductAddDialog({
       defaultUnitId: r.defaultUnitId,
     }))
   }, [productQueryDebounced, searchResp, itemsAll])
-
-  const requestCatalog: CatalogItem[] = useMemo(() => {
-    if (requestQueryDebounced.length > 0) {
-      return (requestSearchResp?.hits ?? []).map((h) => ({
-        id: h.id,
-        kode: h.impaCode ?? "",
-        nama: h.name,
-        defaultUnitId: h.defaultUnitId,
-      }))
-    }
-    return (itemsAll?.rows ?? []).map((r) => ({
-      id: r.id,
-      kode: r.impaCode ?? "",
-      nama: r.name,
-      defaultUnitId: r.defaultUnitId,
-    }))
-  }, [requestQueryDebounced, requestSearchResp, itemsAll])
 
   const itemVendors = useItemVendors(pickedItemId ?? undefined)
   const vendorRows = itemVendors.data
@@ -266,15 +244,18 @@ function ProductAddDialog({
   const createVendor = useCreateVendor()
 
   const productOpen = openDropdown === "product"
-  const productRequestOpen = openDropdown === "productRequest"
   const vendorOpen = openDropdown === "vendor"
 
   const hargaBeliVal = toNum(form.hargaBeli)
   const profit = toNum(form.hargaJual) - hargaBeliVal
   const profitPct = formatPercent(hargaBeliVal > 0 ? (profit / hargaBeliVal) * 100 : 0)
 
+  const po = docKind === "po"
   const isRequestFilled = form.requestedNama.trim().length > 0
+  // A PO line is named by its offer.
+  const isNamed = po ? form.nama.trim().length > 0 : isRequestFilled
   const requestImpaError = impaCodeError(form.requestedKodeImpa)
+  const offerCodeError = po ? impaCodeError(form.kodeImpa) : null
   // Drafts open unit and qty on request.
   const isProductFilled = form.nama.trim().length > 0 || (allowIncomplete && isRequestFilled)
   const isSatuanFilled = isProductFilled && form.satuan.trim().length > 0
@@ -294,12 +275,11 @@ function ProductAddDialog({
   const isLineIncomplete = !exactVendor || !isHargaJualValid
   const canSubmit =
     requestImpaError === null &&
+    offerCodeError === null &&
     linkValid &&
     (allowIncomplete
-      ? isRequestFilled &&
-        isJumlahFilled &&
-        (!vendorTyped || (exactVendor !== undefined && hasOffer))
-      : isRequestFilled && isVendorFilled && isHargaJualValid)
+      ? isNamed && isJumlahFilled && (!vendorTyped || (exactVendor !== undefined && hasOffer))
+      : isNamed && isVendorFilled && isHargaJualValid)
   const pricesUnlocked = allowIncomplete ? isJumlahFilled : isVendorFilled
 
   function handleChange(field: keyof ProductAddFormData, value: string) {
@@ -307,11 +287,13 @@ function ProductAddDialog({
     if (field === "requestedNama" || field === "requestedKodeImpa") {
       setForm((prev) => ({ ...prev, [field]: value, requestedItemId: undefined }))
       setCopyMessage(null)
+      setMissing(null)
       return
     }
     // Typed offer drops the picked code.
+    // A PO line keeps its own code.
     if (field === "nama") {
-      setForm((prev) => ({ ...prev, nama: value, kodeImpa: "" }))
+      setForm((prev) => ({ ...prev, nama: value, kodeImpa: po ? prev.kodeImpa : "" }))
       return
     }
     // A typed link belongs to one vendor.
@@ -382,7 +364,6 @@ function ProductAddDialog({
   }
 
   const productMatches = productCatalog.slice(0, 3)
-  const requestMatches = requestCatalog.slice(0, 5)
 
   const vendorQuery = form.namaVendor.trim().toLowerCase()
   const vendorMatches = vendorQuery
@@ -397,9 +378,6 @@ function ProductAddDialog({
   // The list each dropdown shows.
   const productFailure = lookupFailure(
     productQueryDebounced.length > 0 ? productSearch : itemsAllQuery,
-  )
-  const requestFailure = lookupFailure(
-    requestQueryDebounced.length > 0 ? requestSearch : itemsAllQuery,
   )
   const vendorFailure = lookupFailure(itemVendors, vendorSearchQuery)
   const historyFailure = lookupFailure(priceHistory)
@@ -465,6 +443,8 @@ function ProductAddDialog({
 
   // A pick fills offer code and name.
   function pickProduct(item: CatalogItem) {
+    setMissing(null)
+    setCopyMessage(null)
     setPickedItemId(item.id ?? null)
     setAutofillFor(item.id ?? null)
     // Pick clears the vendor, prices stay.
@@ -487,21 +467,25 @@ function ProductAddDialog({
   // Request as offer, matched like Excel rows.
   async function copyRequestToOffer() {
     setCopyMessage(null)
-    if (requestedItem && requestedItem.id === form.requestedItemId) {
-      pickProduct(requestedItem)
-      return
-    }
+    setMissing(null)
     setCopying(true)
     try {
+      const request = requestedText()
+      // Same matcher as the Excel import.
       const res = await itemsApi.matchRows(
-        [copyRow(form.requestedKodeImpa, requestedText(), form.jumlahProduk, form.satuan)],
-        // Same matcher as the Excel import.
-        { autoCreate: true },
+        [copyRow(form.requestedKodeImpa, request, form.jumlahProduk, form.satuan)],
+        { clientId },
       )
       const row = res.rows[0]
       if (!row?.matched) {
+        // Import saw sibling rows.
+        const imported = request === initialData?.requestedNama ? initialData.newName : undefined
+        setMissing({
+          nama: imported || row?.newName || oneLine(request),
+          kode: normalizeImpa(form.requestedKodeImpa),
+        })
         setCopyMessage({
-          text: "Produk request tidak bisa disalin. Pilih offer dari katalog.",
+          text: "Produk request belum ada di katalog. Cari di Nama Produk Offer atau buat produk baru.",
           ok: false,
         })
         return
@@ -515,9 +499,18 @@ function ProductAddDialog({
     }
   }
 
+  // Unoffered request matches once.
+  const autoCopied = useRef(false)
+  useEffect(() => {
+    if (autoCopied.current) return
+    autoCopied.current = true
+    const unoffered = initialData && initialData.itemId === undefined && !po
+    if (unoffered && isRequestFilled && requestImpaError === null) void copyRequestToOffer()
+  })
+
   return (
     <>
-      <div className={showProductNew || showVendorNew ? "hidden" : ""}>
+      <div className={productNew || showVendorNew ? "hidden" : ""}>
         <Modal
           title={DIALOG_TITLE[docKind][initialData ? "edit" : "add"]}
           onClose={handleCancel}
@@ -563,9 +556,7 @@ function ProductAddDialog({
               onChange={handleChange}
               productCatalog={productCatalog}
               productMatches={productMatches}
-              requestMatches={requestMatches}
               productOpen={productOpen}
-              productRequestOpen={productRequestOpen}
               satuanOptions={satuanOptions}
               setOpenDropdown={setOpenDropdown}
               closeIfMatch={closeIfMatch}
@@ -574,24 +565,17 @@ function ProductAddDialog({
               minQty={docKind === "po" ? 0 : 1}
               onAddProductNew={() => {
                 setOpenDropdown(null)
-                setShowProductNew(true)
+                setProductNew({ nama: "", kode: "" })
               }}
               onPickProduct={pickProduct}
-              requestFailure={requestFailure}
               productFailure={productFailure}
-              onPickRequestSuggestion={(item) => {
-                setRequestedItem(item)
-                setForm((prev) => ({
-                  ...prev,
-                  requestedKodeImpa: item.kode,
-                  requestedNama: item.nama,
-                  requestedItemId: item.id,
-                }))
-              }}
               onCopyRequestToOffer={() => void copyRequestToOffer()}
               copying={copying}
               copyMessage={copyMessage}
+              onCreateFromRequest={missing ? () => setProductNew(missing) : undefined}
               requestImpaError={requestImpaError}
+              offerCodeEditable={po}
+              offerCodeError={offerCodeError}
             />
           </fieldset>
 
@@ -629,22 +613,28 @@ function ProductAddDialog({
         </Modal>
       </div>
 
-      <ProductCreateModal
-        open={showProductNew}
-        onOpenChange={setShowProductNew}
-        onSuccess={(data) => {
-          // Offer the created item itself.
-          pickProduct({ id: data.id, kode: data.kode, nama: data.nama })
-          if (data.satuan) handleChange("satuan", data.satuan)
-          setShowProductNew(false)
-        }}
-        onPickExisting={(item) => {
-          // Typed code's holder, as a pick.
-          pickProduct(item)
-          setShowProductNew(false)
-        }}
-        renames={storeLinks}
-      />
+      {/* Mounted per open, fresh. */}
+      {productNew && (
+        <ProductCreateModal
+          open
+          initial={productNew}
+          onOpenChange={(o) => {
+            if (!o) setProductNew(null)
+          }}
+          onSuccess={(data) => {
+            // Offer the created item itself.
+            pickProduct({ id: data.id, kode: data.kode, nama: data.nama })
+            if (data.satuan) handleChange("satuan", data.satuan)
+            setProductNew(null)
+          }}
+          onPickExisting={(item) => {
+            // Typed code's holder, as a pick.
+            pickProduct(item)
+            setProductNew(null)
+          }}
+          renames={storeLinks}
+        />
+      )}
 
       <VendorAddModal
         open={showVendorNew}

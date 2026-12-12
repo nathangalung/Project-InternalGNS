@@ -46,10 +46,10 @@ func parseListFilter(r *http.Request) ListFilter {
 	if s := q.Get("dateTo"); s != "" {
 		f.DateTo = &s
 	}
-	if s := q.Get("minTotal"); s != "" {
+	if s := strings.TrimSpace(q.Get("minTotal")); s != "" {
 		f.MinTotal = &s
 	}
-	if s := q.Get("maxTotal"); s != "" {
+	if s := strings.TrimSpace(q.Get("maxTotal")); s != "" {
 		f.MaxTotal = &s
 	}
 	return f
@@ -72,8 +72,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for i := range res.Rows {
 		res.Rows[i].redact(role)
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(res.Total, 10))
-	httpx.WriteJSON(w, http.StatusOK, res.Rows)
+	httpx.WriteList(w, res.Total, res.Rows)
 }
 
 // Export streams the filtered list as XLSX.
@@ -139,12 +138,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d, err := h.repo.GetDetail(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("quotation not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "quotation not found") {
 		return
 	}
 	d.redact(deps.CurrentUserRole(r.Context()))
@@ -231,7 +225,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	// DB function does rest.
 	if req.CompanyClientID == 0 {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"companyClientId": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"companyClientId": "Pilih klien."}))
 		return
 	}
 	if len(req.Items) == 0 {
@@ -270,7 +264,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ifMatch, ok := requireIfMatch(w, r)
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
 	if !ok {
 		return
 	}
@@ -320,7 +314,7 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ifMatch, ok := requireIfMatch(w, r)
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
 	if !ok {
 		return
 	}
@@ -357,20 +351,6 @@ func validateChangeStatus(req ChangeStatusRequest) map[string]string {
 	return nil
 }
 
-// requireIfMatch reads the version the user saw.
-func requireIfMatch(w http.ResponseWriter, r *http.Request) (int32, bool) {
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest(err.Error()))
-		return 0, false
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
-		return 0, false
-	}
-	return *ifMatch, true
-}
-
 // renderStatusErr maps the move guards.
 func renderStatusErr(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
@@ -396,7 +376,7 @@ func (h *Handler) Revise(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ifMatch, ok := requireIfMatch(w, r)
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
 	if !ok {
 		return
 	}
@@ -487,7 +467,7 @@ func (h *Handler) Send(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ifMatch, ok := requireIfMatch(w, r)
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
 	if !ok {
 		return
 	}

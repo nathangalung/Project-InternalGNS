@@ -2,8 +2,7 @@
 
 See also: the schema reference in [`erd/`](./erd/) (regenerate with
 `make db-erd`), ADRs in [`decisions/`](./decisions/), and `CLAUDE.md` for the
-conventions and the status model. `relational_model.html` is a legacy design
-draft; `erd/` is current.
+conventions and the status model.
 
 ## Context
 

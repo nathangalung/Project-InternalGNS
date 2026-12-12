@@ -117,28 +117,19 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 }
 
 func (r *Repo) GetByID(ctx context.Context, id int64) (PurchaseOrder, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("purchase_orders.get_by_id"), id)
-	if err != nil {
-		return PurchaseOrder{}, err
-	}
-	po, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[PurchaseOrder])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return PurchaseOrder{}, ErrNotFound
-	}
-	po.withTransitions()
-	return po, err
+	return r.get(ctx, id, nil)
 }
 
 func (r *Repo) GetByQuotation(ctx context.Context, quotationID int64) (PurchaseOrder, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("purchase_orders.get_by_quotation"), quotationID)
-	if err != nil {
-		return PurchaseOrder{}, err
+	return r.get(ctx, nil, quotationID)
+}
+
+// get reads one PO, nil matches nothing.
+func (r *Repo) get(ctx context.Context, id, quotationID any) (PurchaseOrder, error) {
+	po, err := db.One[PurchaseOrder](ctx, r.db, ErrNotFound, r.store.Get("purchase_orders.get"), id, quotationID)
+	if err == nil {
+		po.withTransitions()
 	}
-	po, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[PurchaseOrder])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return PurchaseOrder{}, ErrNotFound
-	}
-	po.withTransitions()
 	return po, err
 }
 
@@ -185,8 +176,7 @@ func (r *Repo) UpdateDetails(
 	_, err := r.db.Exec(ctx, r.store.Get("purchase_orders.update_details"),
 		id, ifMatch, poNumber, poDate, actorID)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 			switch pgErr.Code {
 			case db.SQLStateUniqueViolation:
 				return ErrDuplicatePoNumber
@@ -246,11 +236,7 @@ func (r *Repo) ClientAddress(ctx context.Context, poID int64) (string, error) {
 }
 
 func (r *Repo) ListItems(ctx context.Context, poID int64) ([]PurchaseOrderItem, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("purchase_orders.list_items"), poID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[PurchaseOrderItem])
+	return db.All[PurchaseOrderItem](ctx, r.db, r.store.Get("purchase_orders.list_items"), poID)
 }
 
 // Completeness lists blockers, share-locking the client.

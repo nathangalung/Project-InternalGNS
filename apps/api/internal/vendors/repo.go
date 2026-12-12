@@ -108,15 +108,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 }
 
 func (r *Repo) GetByID(ctx context.Context, id int64) (Vendor, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("vendors.get_by_id"), id)
-	if err != nil {
-		return Vendor{}, err
-	}
-	v, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[Vendor])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Vendor{}, ErrNotFound
-	}
-	return v, err
+	return db.One[Vendor](ctx, r.db, ErrNotFound, r.store.Get("vendors.get_by_id"), id)
 }
 
 func (r *Repo) Create(ctx context.Context, req CreateVendorRequest, userID int64) (Vendor, error) {
@@ -132,18 +124,10 @@ func (r *Repo) Create(ctx context.Context, req CreateVendorRequest, userID int64
 
 // Update edits a vendor row.
 func (r *Repo) Update(ctx context.Context, id int64, req UpdateVendorRequest, userID int64) (Vendor, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("vendors.update"),
+	return db.One[Vendor](ctx, r.db, ErrNotFound, r.store.Get("vendors.update"),
 		id, req.Name, req.Location, req.IsActive, userID,
 		req.StoreURL, req.ContactName, req.Phone, req.Email,
 	)
-	if err != nil {
-		return Vendor{}, err
-	}
-	v, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[Vendor])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Vendor{}, ErrNotFound
-	}
-	return v, err
 }
 
 // UpdateLogo stores the logo key.

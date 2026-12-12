@@ -78,7 +78,8 @@ FROM invoices inv
 JOIN quotations q ON q.id = inv.quotation_id
 WHERE inv.id = $1;
 
--- name: invoices.get_detail_by_id
+-- name: invoices.get_detail
+-- By id ($1) or newest of quotation ($2).
 -- Finance never needs quotation or PO endpoints.
 SELECT inv.id,
        inv.invoice_no,
@@ -150,80 +151,7 @@ LEFT JOIN LATERAL (
     WHERE ii.invoice_id = inv.id AND ii.line_type = 'product'
     HAVING COUNT(*) = COUNT(ii.gross_unit_price) AND COALESCE(inv.total_discount, 0) <> 0
 ) dp ON TRUE
-WHERE inv.id = $1;
-
--- name: invoices.get_detail_by_quotation
-SELECT inv.id,
-       inv.invoice_no,
-       inv.legacy_no,
-       inv.quotation_id,
-       q.quotation_no,
-       q.vessel_name,
-       inv.client_ref_no,
-       inv.po_id,
-       po.po_number,
-       po.po_date,
-       inv.company_client_id,
-       inv.buyer_name AS company_name,
-       inv.buyer_npwp AS company_npwp,
-       inv.buyer_address AS company_address,
-       cc.email AS company_email,
-       cc.country_code AS company_country_code,
-       cc.tku_id AS company_tku_id,
-       inv.contact_id,
-       inv.bill_to_company,
-       ct.name AS contact_name,
-       CASE WHEN inv.bill_to_company THEN cc.email ELSE ct.email END AS contact_email,
-       ct.phone AS contact_phone,
-       (SELECT dial_code FROM countries WHERE code = ct.country_code) AS contact_dial_code,
-       inv.invoice_date,
-       inv.due_date,
-       inv.subtotal,
-       inv.total_discount,
-       CASE WHEN inv.discount_steps IS NULL THEN dp.pct END::text AS discount_pct,
-       inv.discount_steps,
-       inv.dpp,
-       inv.dpp_nilai_lain,
-       inv.ppn_amount,
-       inv.total,
-       inv.status,
-       fn_invoice_effective_status(inv.status, inv.due_date) AS effective_status,
-       inv.tax_transaction_code,
-       inv.faktur_type,
-       inv.row_version,
-       inv.created_at,
-       inv.updated_at,
-       inv.attachment_object_key,
-       inv.paid_at,
-       inv.payment_proof_key,
-       inv.ppn_enabled,
-       inv.shipping_ppn,
-       inv.coretax_exported_at,
-       inv.payment_terms,
-       inv.replaces_invoice_id,
-       rp.invoice_no AS replaces_invoice_no,
-       rb.id AS replaced_by_invoice_id,
-       rp.coretax_exported_at AS replaces_coretax_exported_at,
-       COALESCE(fn_terms_days(inv.payment_terms) IS NULL
-                AND inv.due_date = inv.invoice_date + 30, FALSE) AS due_date_defaulted
-FROM invoices inv
-JOIN quotations q ON q.id = inv.quotation_id
-JOIN company_client cc ON cc.id = inv.company_client_id
-LEFT JOIN purchase_orders po ON po.id = inv.po_id
-LEFT JOIN invoices rp ON rp.id = inv.replaces_invoice_id
-LEFT JOIN invoices rb ON rb.replaces_invoice_id = inv.id
--- Stored recipient by id, even deactivated.
-LEFT JOIN company_contacts ct ON ct.id = inv.contact_id
--- Discount percent from the gross snapshot only.
--- Steps print no single percent.
-LEFT JOIN LATERAL (
-    SELECT ROUND(inv.total_discount * 100
-                 / NULLIF(SUM(ROUND(ii.qty * ii.gross_unit_price, 2)), 0), 2) AS pct
-    FROM invoice_items ii
-    WHERE ii.invoice_id = inv.id AND ii.line_type = 'product'
-    HAVING COUNT(*) = COUNT(ii.gross_unit_price) AND COALESCE(inv.total_discount, 0) <> 0
-) dp ON TRUE
-WHERE inv.quotation_id = $1
+WHERE inv.id = $1 OR inv.quotation_id = $2
 ORDER BY inv.id DESC
 LIMIT 1;
 
@@ -282,36 +210,8 @@ UPDATE invoices
  WHERE id = ANY($1::bigint[])
    AND coretax_exported_at IS NULL;
 
--- name: invoices.list_items
--- Snapshot names, so renames never restate invoices.
-SELECT ii.id,
-       ii.invoice_id,
-       ii.line_number,
-       ii.line_type,
-       ii.item_code,
-       ii.item_name,
-       ii.offered_item_id,
-       ii.unit_id,
-       COALESCE(ii.unit_code, u.code) AS unit_code,
-       u.coretax_code                 AS unit_coretax_code,
-       ii.qty::text                AS qty,
-       ii.unit_price::text         AS unit_price,
-       ii.gross_unit_price::text   AS gross_unit_price,
-       ii.cost_price::text         AS cost_price,
-       ii.dpp::text             AS dpp,
-       ii.dpp_nilai_lain::text  AS dpp_nilai_lain,
-       ii.ppn_rate::text        AS ppn_rate,
-       ii.ppn_amount::text      AS ppn_amount,
-       ii.ship_destination,
-       ii.description,
-       ii.goods_or_service
-FROM invoice_items ii
-LEFT JOIN units u ON u.id = ii.unit_id
-WHERE ii.invoice_id = $1
-ORDER BY COALESCE(ii.line_number, 0), ii.id;
-
 -- name: invoices.list_items_bulk
--- invoices.list_items for many invoices at once.
+-- Snapshot names, so renames never restate invoices.
 SELECT ii.id,
        ii.invoice_id,
        ii.line_number,

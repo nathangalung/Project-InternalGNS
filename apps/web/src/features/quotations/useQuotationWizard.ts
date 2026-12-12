@@ -80,6 +80,13 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
     setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, noOffer: !p.noOffer } : p)))
   }
 
+  // Absent counts as checked.
+  function toggleChecked(id: number) {
+    setProducts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, checked: p.checked === false } : p)),
+    )
+  }
+
   function saveProduct(data: ProductAddFormData) {
     setProducts((prev) => upsertProduct(prev, editingProduct, data))
     setEditingProduct(null)
@@ -166,6 +173,7 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
     setProducts,
     deleteProduct,
     toggleNoOffer,
+    toggleChecked,
     saveProduct,
     prodPageSize,
     setProdPageSize,

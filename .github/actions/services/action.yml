@@ -1,11 +1,17 @@
 name: services
-description: Start Postgres and MinIO with podman
+description: Start Postgres and MinIO with podman, set up Go, optionally start the API
 inputs:
   db:
     description: Database to create
     required: true
   minio:
     description: Also start MinIO
+    default: "false"
+  api:
+    description: Build, bootstrap and start the API on the job env
+    default: "false"
+  master-data:
+    description: Load the master seed before the API starts
     default: "false"
 runs:
   using: composite
@@ -19,7 +25,7 @@ runs:
       run: |
         podman run -d --name postgres -p 5432:5432 \
           -e POSTGRES_DB="$DB" -e POSTGRES_USER -e POSTGRES_HOST_AUTH_METHOD=trust -e TZ=Asia/Jakarta \
-          docker.io/library/postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+          docker.io/library/postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
         for _ in $(seq 1 60); do
           podman exec postgres pg_isready -q -h 127.0.0.1 -U gns_app -d "$DB" && exit 0
           sleep 1
@@ -39,4 +45,41 @@ runs:
           sleep 1
         done
         podman logs minio
+        exit 1
+
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: apps/api/go.mod
+        cache-dependency-path: apps/api/go.sum
+
+    - name: build and bootstrap api
+      if: inputs.api == 'true'
+      shell: bash
+      working-directory: apps/api
+      env:
+        MASTER_DATA: ${{ inputs.master-data }}
+      run: |
+        go build -o bin/api ./cmd/api
+        ./bin/api -bootstrap
+        if [ "$MASTER_DATA" = true ]; then
+          PGCLIENTENCODING=UTF8 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 < db/seeds/01_master.sql
+        fi
+
+    # Also the boot smoke.
+    - name: start api
+      if: inputs.api == 'true'
+      shell: bash
+      working-directory: apps/api
+      run: |
+        ./bin/api > /tmp/api.log 2>&1 &
+        echo "API_PID=$!" >> "$GITHUB_ENV"
+        for _ in $(seq 1 30); do
+          if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then
+            echo "api ready"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "api never became ready"
+        cat /tmp/api.log
         exit 1

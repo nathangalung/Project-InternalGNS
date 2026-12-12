@@ -33,7 +33,7 @@ func TestHandler_InputCostSaveWithWideProfit(t *testing.T) {
 			srv := liveServer(t, live.NewHub())
 			req := sampleCreate()
 			line := offered()
-			line.Qty, line.SellingPrice, line.CostPrice = "4", tc.selling, strPtr("385000")
+			line.Qty, line.SellingPrice, line.CostPrice = "4", tc.selling, new("385000")
 			req.Items = []quotations.CreateItem{line}
 			res := doJSON(t, srv, http.MethodPost, "/quotations/", req)
 			require.Equal(t, http.StatusCreated, res.StatusCode)
@@ -47,7 +47,7 @@ func TestHandler_InputCostSaveWithWideProfit(t *testing.T) {
 				created.ID).Scan(&lineID))
 			base := "/quotations/" + strconv.FormatInt(created.ID, 10)
 			in := asRole(roles.OperationalInput)
-			res = doJSONWithHeaders(t, srv, http.MethodPost, base+"/locks",
+			res = testutil.DoJSON(t, srv, http.MethodPost, base+"/locks",
 				quotations.LockRequest{Part: quotations.LinePart(lineID)}, in)
 			res.Body.Close()
 			require.Equal(t, http.StatusOK, res.StatusCode)
@@ -56,7 +56,7 @@ func TestHandler_InputCostSaveWithWideProfit(t *testing.T) {
 				`"requestedName":"PUNCHING TOOL SET","offeredItemId":%d,"qty":"4","unitId":%d,`+
 				`"vendorProductId":%d,"costPrice":%q}`,
 				seedItemID, seedItemID, seedUnitID, seedVendorProd, tc.cost))
-			res = doJSONWithHeaders(t, srv, http.MethodPut, base+"/lines/"+strconv.FormatInt(lineID, 10), body, in)
+			res = testutil.DoJSON(t, srv, http.MethodPut, base+"/lines/"+strconv.FormatInt(lineID, 10), body, in)
 			if res.StatusCode != http.StatusNoContent {
 				p := problemOf(t, res)
 				t.Fatalf("line save: %d %s", p.Status, p.Detail)

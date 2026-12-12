@@ -91,3 +91,15 @@ describe("ProductTable product link action", () => {
     expect(actions()).toEqual([])
   })
 })
+
+describe("ProductTable Belum dicek", () => {
+  it("marks only the unchecked line", async () => {
+    await mount(
+      <ProductTable products={[row({ lineId: 1 }), row({ lineId: 2, unchecked: true })]} />,
+    )
+    const rows = [...document.querySelectorAll("tbody tr")].map((r) =>
+      (r.textContent ?? "").includes("Belum dicek"),
+    )
+    expect(rows).toEqual([false, true])
+  })
+})

@@ -1,4 +1,4 @@
--- Canonical current body of fn_create_purchase_order (deployed by migration 00134).
+-- Canonical current body of fn_create_purchase_order (deployed by migration 00140).
 CREATE OR REPLACE FUNCTION public.fn_create_purchase_order(p_quotation_id bigint, p_user_id bigint)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -43,7 +43,7 @@ BEGIN
     po_id, quotation_item_id, line_number, item_type,
     offered_item_id, vendor_product_id, qty, unit_id, selling_price, cost_price,
     item_name, item_code, ship_destination, shipping_days,
-    is_available, created_by, updated_by
+    is_available, requested_name, requested_impa, created_by, updated_by
   )
   SELECT
     v_po_id, qi.id, qi.line_number, qi.item_type,
@@ -54,7 +54,11 @@ BEGIN
          WHEN oi.id IS NOT NULL THEN NULLIF(oi.impa_code, '')
          ELSE qi.requested_impa END,
     qi.ship_destination, qi.shipping_days,
-    qi.is_available, p_user_id, p_user_id
+    qi.is_available,
+    -- The client's request travels with the line.
+    CASE WHEN qi.item_type = 'product' THEN qi.requested_name END,
+    CASE WHEN qi.item_type = 'product' THEN qi.requested_impa END,
+    p_user_id, p_user_id
   FROM quotation_items qi
   LEFT JOIN items oi ON oi.id = qi.offered_item_id
   -- Only a link for the offered product is the line's supplier.

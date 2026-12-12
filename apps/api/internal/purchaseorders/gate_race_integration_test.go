@@ -138,7 +138,7 @@ func TestHandler_Deliver_GateSeesLockedStatus(t *testing.T) {
 		_, poID := createQuotation(t, tx, quotations.CreateRequest{
 			ValidityDays:    testutil.Validity(),
 			CompanyClientID: clientID, DiscountPct: "0",
-			Items: []quotations.CreateItem{quoteLine(strPtr("Kapal Uji"))},
+			Items: []quotations.CreateItem{quoteLine(new("Kapal Uji"))},
 		})
 		reachStatus(t, tx, poID, purchaseorders.StatusUploaded)
 		return poID

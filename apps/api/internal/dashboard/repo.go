@@ -97,9 +97,5 @@ func (r *Repo) Timeseries(ctx context.Context, metric string, from, to time.Time
 	if interval != "day" {
 		interval = "month"
 	}
-	rows, err := r.db.Query(ctx, r.store.Get(key), from, to, interval)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[TimeseriesPoint])
+	return db.All[TimeseriesPoint](ctx, r.db, r.store.Get(key), from, to, interval)
 }

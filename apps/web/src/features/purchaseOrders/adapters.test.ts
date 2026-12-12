@@ -142,6 +142,8 @@ describe("edit wizard round trip", () => {
     vendorProductId: 700,
     vendorId: 7,
     vendorName: "PT Laut",
+    requestedName: "Tali tambat 20mm",
+    requestedImpa: "211001",
     // costPrice absent: unknown cost
   })
   const unitCode = () => ""
@@ -186,6 +188,8 @@ describe("edit wizard round trip", () => {
       offeredItemId: 42,
       itemName: "Rope",
       itemCode: "123456",
+      requestedName: "Tali tambat 20mm",
+      requestedImpa: "211001",
       qty: "5",
       unitId: 2,
       sellingPrice: "100",
@@ -238,10 +242,10 @@ describe("edit wizard round trip", () => {
     })
   })
 
-  it("drops the quotation line once the product is swapped", () => {
+  it("keeps the quotation line once the product is swapped", () => {
     const edited: PoEditLine = { ...hydrated, itemId: 43, touched: true }
     expect(lineToInput(edited, units)).toMatchObject({
-      quotationItemId: undefined,
+      quotationItemId: 70,
       offeredItemId: 43,
     })
   })
@@ -287,6 +291,8 @@ describe("edit wizard round trip", () => {
       offeredItemId: 5,
       itemName: "Shackle",
       itemCode: undefined,
+      requestedName: "Shackle",
+      requestedImpa: undefined,
       qty: "1",
       unitId: 1,
       sellingPrice: "50",
@@ -324,6 +330,18 @@ describe("upsertPoLine", () => {
     const [edited] = upsertPoLine([stored], stored, form)
     expect(edited).toMatchObject({ id: 7, jumlah: 0, touched: true, source: stored.source })
     expect(lineToInput(edited, units).qty).toBe("0")
+  })
+
+  it("keeps a blank request blank, never the offer name", () => {
+    const [edited] = upsertPoLine([stored], stored, form)
+    expect(lineToInput(edited, units)).toMatchObject({ itemName: "Rope", requestedName: "" })
+    const [added] = upsertPoLine([], null, form)
+    expect(lineToInput(added, units).requestedName).toBe("")
+  })
+
+  it("trims a typed request", () => {
+    const [edited] = upsertPoLine([stored], stored, { ...form, requestedNama: "  Tali " })
+    expect(lineToInput(edited, units).requestedName).toBe("Tali")
   })
 
   it("keeps a negative qty so the editor can flag it", () => {
@@ -570,7 +588,7 @@ describe("snapshot edges", () => {
 })
 
 describe("wizard lines without an offered name", () => {
-  const [base] = poLinesToEdit([line({ id: 3, itemName: "Tali" })], () => "")
+  const [base] = poLinesToEdit([line({ id: 3, itemName: "Tali", requestedName: "Tali" })], () => "")
   const nameless: PoEditLine = { ...base, nama: "", touched: true, satuan: "BOX" }
 
   it("saves the requested name", () => {
@@ -606,5 +624,32 @@ describe("poCrumbLabel", () => {
   it("names a numberless PO by its quotation", () => {
     expect(poCrumbLabel(undefined, "Q-00001/GNS/IX/2026")).toBe("PO dari Q-00001/GNS/IX/2026")
     expect(poCrumbLabel("  ", "Q-00001/GNS/IX/2026")).toBe("PO dari Q-00001/GNS/IX/2026")
+  })
+})
+
+describe("PO line request", () => {
+  it("hydrates the client's request apart from the offer", () => {
+    const [l] = poLinesToEdit(
+      [line({ itemName: "Rope", requestedName: "Tali", requestedImpa: "211001" })],
+      () => "",
+    )
+    expect([l.nama, l.requestedNama, l.requestedKodeImpa]).toEqual(["Rope", "Tali", "211001"])
+  })
+
+  it("hydrates no request as blank", () => {
+    const [l] = poLinesToEdit([line({ itemName: "Rope" })], () => "")
+    expect([l.requestedNama, l.requestedKodeImpa]).toEqual(["", ""])
+  })
+
+  it("resends no request for an untouched line", () => {
+    const [l] = poLinesToEdit([line({ requestedName: "Tali" })], () => "")
+    expect(lineToInput(l, units)).not.toHaveProperty("requestedName")
+  })
+
+  it("shows the request beside the offer on the detail", () => {
+    const [row] = poItemsToProducts([
+      line({ itemName: "Rope", requestedName: "Tali", requestedImpa: "211001" }),
+    ])
+    expect([row.nama, row.requestedNama, row.requestedKode]).toEqual(["Rope", "Tali", "211001"])
   })
 })

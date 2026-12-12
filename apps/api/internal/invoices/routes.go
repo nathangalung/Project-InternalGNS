@@ -114,9 +114,7 @@ func attachmentAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) a
 			}
 			return assetproxy.Asset{Key: key}, nil
 		},
-		SetKey: func(ctx context.Context, id int64, key string, actor int64) error {
-			return repo.UpdateAttachment(ctx, id, key, actor)
-		},
+		SetKey: repo.UpdateAttachment,
 	}
 }
 

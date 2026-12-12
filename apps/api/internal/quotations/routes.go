@@ -42,6 +42,7 @@ func Routes(d deps.Deps) chi.Router {
 	r.Post("/{id}/lines", h.AddLines)
 	r.Put("/{id}/lines/{lineId}", h.UpdateLine)
 	r.Patch("/{id}/lines/{lineId}/offer", h.SetLineOffer)
+	r.Patch("/{id}/lines/{lineId}/check", h.SetLineCheck)
 	r.Delete("/{id}/lines/{lineId}", h.DeleteLine)
 	r.Put("/{id}/header", h.UpdateHeader)
 

@@ -521,6 +521,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the user reads an unknown staff account$`, func() error { return state.readRaw("999999999999") })
 		sc.Step(`^the user reads the staff account "([^"]+)"$`, state.readRaw)
 		sc.Step(`^the user creates a staff account with a (\d+)-character name$`, state.createWithNameLength)
+		registerEdgeSteps(sc, state)
 	}
 }
 

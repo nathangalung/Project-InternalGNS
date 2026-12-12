@@ -31,8 +31,8 @@ func TestHandler_UpdateItems_ItemCode(t *testing.T) {
 			repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 			before, err := repo.GetByID(ctx, poID)
 			require.NoError(t, err)
-			res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
-				itemsWith(purchaseorders.UpdateItemsLine{ItemCode: strPtr(tc.code)}),
+			res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+				itemsWith(purchaseorders.UpdateItemsLine{ItemCode: new(tc.code)}),
 				map[string]string{"If-Match": strconv.Itoa(int(before.RowVersion))})
 			defer res.Body.Close()
 			if tc.refused {
@@ -75,14 +75,14 @@ func TestHandler_OverLengthInputIsUnprocessable(t *testing.T) {
 		{
 			name: "ship destination over 255", method: http.MethodPut, suffix: "/items",
 			body: func(int64) any {
-				return itemsWith(purchaseorders.UpdateItemsLine{ShipDestination: strPtr(strings.Repeat("d", 256))})
+				return itemsWith(purchaseorders.UpdateItemsLine{ShipDestination: new(strings.Repeat("d", 256))})
 			},
 		},
 		{
 			name: "shipping address over 255", method: http.MethodPut, suffix: "/items",
 			body: func(int64) any {
 				req := itemsWith(purchaseorders.UpdateItemsLine{})
-				req.ShippingAddress = strPtr(strings.Repeat("d", 256))
+				req.ShippingAddress = new(strings.Repeat("d", 256))
 				return req
 			},
 		},
@@ -95,7 +95,7 @@ func TestHandler_OverLengthInputIsUnprocessable(t *testing.T) {
 			before, err := repo.GetByID(ctx, poID)
 			require.NoError(t, err)
 
-			res := doJSONWithHeaders(t, srv, tc.method, fmt.Sprintf("/purchase-orders/%d%s", poID, tc.suffix),
+			res := testutil.DoJSON(t, srv, tc.method, fmt.Sprintf("/purchase-orders/%d%s", poID, tc.suffix),
 				tc.body(poID), map[string]string{"If-Match": strconv.Itoa(int(before.RowVersion))})
 			defer res.Body.Close()
 			require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
@@ -109,6 +109,6 @@ func itemsWith(line purchaseorders.UpdateItemsLine) purchaseorders.UpdateItemsRe
 	line.ItemName = "Barang"
 	line.Qty = "1"
 	line.SellingPrice = "1000"
-	line.UnitID = int16Ptr(seedUnitID)
+	line.UnitID = new(seedUnitID)
 	return purchaseorders.UpdateItemsRequest{DiscountPct: "0", Items: []purchaseorders.UpdateItemsLine{line}}
 }

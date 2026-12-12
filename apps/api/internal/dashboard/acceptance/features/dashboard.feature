@@ -66,6 +66,8 @@ Feature: Dashboard financial figures
       | superadmin  | shown    |
       | finance     | shown    |
       | operational | stripped |
+      | operational_input | stripped |
+      | finance_input     | stripped |
 
   Scenario Outline: Financial series are gated by role
     When <role> reads the "<metric>" series
@@ -93,6 +95,8 @@ Feature: Dashboard financial figures
       | operational | 403    |
       | finance     | 200    |
       | superadmin  | 200    |
+      | operational_input | 403 |
+      | finance_input     | 403 |
 
   Scenario: The export for a year reconciles with its months and the tables
     Given an invoice for 2 units at 100000 costing 40000 each
@@ -146,3 +150,92 @@ Feature: Dashboard financial figures
     Then the response status is 200
     And the dashboard counts 0 overdue and 1 due soon invoices
     And the overdue and due soon counts match the tables
+
+  Scenario Outline: More series gated by role, before the range is read
+    When <role> reads the "<metric>" series
+    Then the response status is <status>
+
+    Examples:
+      | role              | metric    | status |
+      | operational       | expenses  | 403    |
+      | operational_input | revenue   | 403    |
+      | operational_input | invoice   | 403    |
+      | finance_input     | profit    | 403    |
+      | finance_input     | expenses  | 403    |
+      | finance_input     | quotation | 200    |
+      | superadmin        | expenses  | 200    |
+      | finance           | margin    | 400    |
+
+  Scenario: A refused series answers 403 even with a broken range
+    When operational reads the "profit" series by month from "2031-05-01" to "2031-03-01"
+    Then the response status is 403
+
+  Scenario Outline: The Menunggu Pengganti count is a financial figure
+    Given an invoice for 2 units at 100000 costing 40000 each
+    And the invoice is cancelled
+    When <role> reads the dashboard summary
+    Then the response status is 200
+    And the dashboard counts <n> invoices awaiting replacement
+
+    Examples:
+      | role              | n |
+      | finance           | 1 |
+      | superadmin        | 1 |
+      | operational       | 0 |
+      | finance_input     | 0 |
+
+  Scenario Outline: Laba Bersih leaves shipping out while Pendapatan keeps it
+    Given an invoice for 2 units at 100000 costing 40000 each with shipping 50000 <tax>
+    And the invoice is paid
+    When finance reads the dashboard summary
+    Then the response status is 200
+    And revenue is 250000.00 and equals the paid DPP sum
+    And expenses are 80000.00 and equal the paid cost sum
+    And net profit is 120000.00
+    And PPN is <ppn> and equals the paid PPN sum
+    And revenue minus expenses exceeds net profit by the paid shipping DPP
+
+    Examples:
+      | tax                    | ppn      |
+      | with PPN               | 27500.00 |
+      | with untaxed shipping  | 22000.00 |
+      | without PPN            | 0        |
+
+  Scenario: The monthly series agree with the summary when shipping is billed
+    Given an invoice for 2 units at 100000 costing 40000 each with shipping 50000 with PPN
+    And the invoice is paid
+    When finance reads the dashboard summary
+    Then the response status is 200
+    And this month's "revenue" series reads 250000
+    And this month's "expenses" series reads 80000
+    And this month's "profit" series reads 120000
+
+  Scenario: The export's Laba Bersih leaves shipping out too
+    Given an invoice for 2 units at 100000 costing 40000 each with shipping 50000 with PPN
+    And the invoice is paid
+    When finance exports the dashboard for the current year
+    Then the response status is 200
+    And the export total "Total Laba Bersih" is 120000
+    And the export total "Total Pendapatan" is 250000
+    And each summary total equals the sum of its monthly column
+
+  Scenario: Kas Lain never moves the dashboard figures
+    Given an invoice for 2 units at 100000 costing 40000 each
+    And the invoice is paid
+    And finance has read the dashboard summary
+    When finance records Kas Lain of 5000000 in and 1250000 out today
+    And finance reads the dashboard summary
+    Then the financial figures are unchanged
+    And this month's "profit" series reads 120000
+    And this month's "revenue" series reads 200000
+
+  Scenario: A paid Pengganti books once and the cancelled invoice books nothing
+    Given an invoice for 2 units at 100000 costing 40000 each
+    And the invoice is cancelled and its Pengganti is paid
+    When finance reads the dashboard summary
+    Then the response status is 200
+    And revenue is 200000.00 and equals the paid DPP sum
+    And expenses are 80000.00 and equal the paid cost sum
+    And net profit is 120000.00
+    And the dashboard counts 1 invoice
+    And the dashboard counts 0 invoices awaiting replacement

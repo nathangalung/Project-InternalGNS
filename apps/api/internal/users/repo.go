@@ -36,8 +36,8 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == db.SQLStateUniqueViolation
 }
 
-// normalizeEmail matches the users_email_lower_idx unique index.
-func normalizeEmail(email string) string {
+// NormalizeEmail matches the unique index.
+func NormalizeEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
 
@@ -51,15 +51,7 @@ func NewRepo(exec db.Executor, store queries.Store) *Repo {
 }
 
 func (r *Repo) GetByEmail(ctx context.Context, email string) (User, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("users.get_by_email"), email)
-	if err != nil {
-		return User{}, err
-	}
-	u, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[User])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, ErrNotFound
-	}
-	return u, err
+	return db.One[User](ctx, r.db, ErrNotFound, r.store.Get("users.get_by_email"), email)
 }
 
 // LockStatus is login throttle state.
@@ -70,15 +62,7 @@ type LockStatus struct {
 
 // LockStatus reads throttle state.
 func (r *Repo) LockStatus(ctx context.Context, email string) (LockStatus, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("users.lock_status"), email)
-	if err != nil {
-		return LockStatus{}, err
-	}
-	s, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[LockStatus])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return LockStatus{}, ErrNotFound
-	}
-	return s, err
+	return db.One[LockStatus](ctx, r.db, ErrNotFound, r.store.Get("users.lock_status"), email)
 }
 
 // RecordFailedLogin counts a miss, never locks.
@@ -109,46 +93,24 @@ type AuthContext struct {
 
 // AuthContext reads auth state per request.
 func (r *Repo) AuthContext(ctx context.Context, id int64) (AuthContext, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("users.auth_context"), id)
-	if err != nil {
+	a, err := db.One[AuthContext](ctx, r.db, ErrNotFound, r.store.Get("users.auth_context"), id)
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return AuthContext{}, fmt.Errorf("read auth context: %w", err)
 	}
-	a, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[AuthContext])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return AuthContext{}, ErrNotFound
-	}
-	if err != nil {
-		return AuthContext{}, fmt.Errorf("read auth context: %w", err)
-	}
-	return a, nil
+	return a, err
 }
 
 // GetByIDAdmin reads any account, active or not.
 func (r *Repo) GetByIDAdmin(ctx context.Context, id int64) (User, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("users.get_by_id_admin"), id)
-	if err != nil {
+	u, err := db.One[User](ctx, r.db, ErrNotFound, r.store.Get("users.get_by_id_admin"), id)
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return User{}, fmt.Errorf("read user: %w", err)
 	}
-	u, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[User])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, ErrNotFound
-	}
-	if err != nil {
-		return User{}, fmt.Errorf("read user: %w", err)
-	}
-	return u, nil
+	return u, err
 }
 
 func (r *Repo) GetByID(ctx context.Context, id int64) (User, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("users.get_by_id"), id)
-	if err != nil {
-		return User{}, err
-	}
-	u, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[User])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, ErrNotFound
-	}
-	return u, err
+	return db.One[User](ctx, r.db, ErrNotFound, r.store.Get("users.get_by_id"), id)
 }
 
 func (r *Repo) Create(ctx context.Context, req CreateUserRequest, actorID int64) (User, error) {
@@ -158,7 +120,7 @@ func (r *Repo) Create(ctx context.Context, req CreateUserRequest, actorID int64)
 	}
 
 	rows, err := r.db.Query(ctx, r.store.Get("users.create"),
-		normalizeEmail(req.Email), strings.TrimSpace(req.Name), string(hash), req.Role, req.IsActive, actorID,
+		NormalizeEmail(req.Email), strings.TrimSpace(req.Name), string(hash), req.Role, req.IsActive, actorID,
 	)
 	if err != nil {
 		return User{}, err
@@ -277,7 +239,7 @@ func (r *Repo) update(ctx context.Context, id int64, req UpdateUserRequest, acto
 		return User{}, fmt.Errorf("take superadmin guard: %w", err)
 	}
 
-	email := normalizeEmail(req.Email)
+	email := NormalizeEmail(req.Email)
 	var count int64
 	if err := r.db.QueryRow(ctx, r.store.Get("users.exists_email_other"), email, id).Scan(&count); err != nil {
 		return User{}, fmt.Errorf("check email: %w", err)
@@ -329,18 +291,11 @@ func (r *Repo) update(ctx context.Context, id int64, req UpdateUserRequest, acto
 
 // precheck skips is_active so reactivation works.
 func (r *Repo) precheck(ctx context.Context, id int64) (updatePrecheck, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("users.update_precheck"), id)
-	if err != nil {
+	p, err := db.One[updatePrecheck](ctx, r.db, ErrNotFound, r.store.Get("users.update_precheck"), id)
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return updatePrecheck{}, fmt.Errorf("read user precheck: %w", err)
 	}
-	p, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[updatePrecheck])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return updatePrecheck{}, ErrNotFound
-	}
-	if err != nil {
-		return updatePrecheck{}, fmt.Errorf("read user precheck: %w", err)
-	}
-	return p, nil
+	return p, err
 }
 
 // bumpSessionVersion refuses every existing token.

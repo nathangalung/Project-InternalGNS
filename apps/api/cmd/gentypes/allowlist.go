@@ -116,6 +116,7 @@ var allowlist = []pkg{
 		{Go: "AddLinesRequest", TS: "QuotationAddLinesInput", Input: true},
 		{Go: "AddLinesResponse", TS: "QuotationLinesAdded"},
 		{Go: "LineOfferRequest", TS: "QuotationLineOfferInput", Input: true},
+		{Go: "LineCheckRequest", TS: "QuotationLineCheckInput", Input: true},
 		{Go: "HeaderRequest", TS: "QuotationHeaderInput", Input: true},
 	}},
 	{"internal/purchaseorders", []entry{

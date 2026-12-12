@@ -35,6 +35,9 @@ type scenarioState struct {
 	number   string
 	summary  clients.Summary
 	email    string
+	second   clients.Contact
+	otherID  int64
+	app      *roleRouter
 }
 
 func (s *scenarioState) sendRequest(method, path string, body any) error {
@@ -404,6 +407,8 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 			state.contact = clients.Contact{}
 			state.number = ""
 			state.summary = clients.Summary{}
+			state.second = clients.Contact{}
+			state.otherID = 0
 			return ctx, nil
 		})
 
@@ -445,6 +450,10 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the client carries the new number$`, state.numberIsChanged)
 		registerRuleSteps(sc, state)
 		registerDeleteSteps(sc, state)
+		registerEdgeSteps(sc, state)
+		registerUsageSteps(sc, state)
+		registerRoleSteps(sc, state)
+		registerRecentSteps(sc, state)
 	}
 }
 

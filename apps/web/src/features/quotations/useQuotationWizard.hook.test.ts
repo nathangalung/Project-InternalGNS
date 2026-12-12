@@ -302,3 +302,16 @@ describe("no-offer lines", () => {
     expect(result.current.summary.total).toBe(200)
   })
 })
+
+describe("Sudah Dicek", () => {
+  it("unchecks a line, names it as not ready, and checks it again", () => {
+    const { result } = wizard()
+    act(() => result.current.saveProduct(FORM))
+    const id = result.current.products[0].id
+    act(() => result.current.toggleChecked(id))
+    expect(result.current.products[0].checked).toBe(false)
+    expect(result.current.unsentLines[0].problems).toContain("belum dicek")
+    act(() => result.current.toggleChecked(id))
+    expect(result.current.products[0].checked).toBe(true)
+  })
+})

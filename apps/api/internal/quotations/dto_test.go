@@ -21,8 +21,8 @@ func TestItemsToJSONB(t *testing.T) {
 			Qty:             "2",
 			UnitID:          37,
 			SellingPrice:    "55000",
-			VendorProductID: int64Ptr(7),
-			ShipDestination: stringPtr("Tanjung Priok"),
+			VendorProductID: new(int64(7)),
+			ShipDestination: new("Tanjung Priok"),
 		},
 	}
 	raw, err := itemsToJSONB(items)
@@ -43,9 +43,6 @@ func TestItemsToJSONB_Empty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "[]", string(raw))
 }
-
-func int64Ptr(v int64) *int64    { return &v }
-func stringPtr(v string) *string { return &v }
 
 // Named responses keep map bytes.
 func TestWriteResponses_MatchLegacyMaps(t *testing.T) {

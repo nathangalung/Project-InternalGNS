@@ -15,8 +15,6 @@ const (
 	seedVendorID int64 = 9000001
 )
 
-func ptr[T any](v T) *T { return &v }
-
 func TestRepo_List(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := vendors.NewRepo(tx, testutil.Store(t))
@@ -50,7 +48,7 @@ func TestRepo_Create(t *testing.T) {
 	req := vendors.CreateVendorRequest{
 		StoreURL: storeLink,
 		Name:     "PT Test Vendor",
-		Location: ptr("Bali"),
+		Location: new("Bali"),
 		Email:    "test@vendor.local",
 	}
 	v, err := repo.Create(ctx, req, seedUserID)

@@ -31,7 +31,7 @@ func decodeIMPATaken(t *testing.T, res *http.Response) items.IMPATakenProblem {
 func TestHandler_IMPATaken_NamesHolder(t *testing.T) {
 	code := uniqueIMPA(t)
 	unit := defaultUnitID
-	holder := createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: ptrS(code), DefaultUnitID: &unit})
+	holder := createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: new(code), DefaultUnitID: &unit})
 	other := createItem(t, items.CreateItemRequest{Name: uniqueItemName("LAIN")})
 
 	cases := []struct {
@@ -40,8 +40,8 @@ func TestHandler_IMPATaken_NamesHolder(t *testing.T) {
 		path   string
 		body   any
 	}{
-		{"create", http.MethodPost, "/items/", items.CreateItemRequest{Name: uniqueItemName("BARU"), IMPACode: ptrS(" " + code)}},
-		{"update", http.MethodPut, "/items/" + itoa(other.ID), items.UpdateItemRequest{Name: other.Name, IMPACode: ptrS(strings.ToUpper(code)), IsActive: true}},
+		{"create", http.MethodPost, "/items/", items.CreateItemRequest{Name: uniqueItemName("BARU"), IMPACode: new(" " + code)}},
+		{"update", http.MethodPut, "/items/" + itoa(other.ID), items.UpdateItemRequest{Name: other.Name, IMPACode: new(strings.ToUpper(code)), IsActive: true}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -60,9 +60,9 @@ func TestHandler_IMPATaken_NamesHolder(t *testing.T) {
 // The holder saves its own code.
 func TestHandler_IMPATaken_HolderItselfSaves(t *testing.T) {
 	code := uniqueIMPA(t)
-	holder := createItem(t, items.CreateItemRequest{Name: uniqueItemName("SENDIRI"), IMPACode: ptrS(code)})
+	holder := createItem(t, items.CreateItemRequest{Name: uniqueItemName("SENDIRI"), IMPACode: new(code)})
 	res := doJSON(t, newSrv(t), http.MethodPut, "/items/"+itoa(holder.ID),
-		items.UpdateItemRequest{Name: holder.Name + " BARU", IMPACode: ptrS(code), IsActive: true})
+		items.UpdateItemRequest{Name: holder.Name + " BARU", IMPACode: new(code), IsActive: true})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 }
@@ -70,9 +70,9 @@ func TestHandler_IMPATaken_HolderItselfSaves(t *testing.T) {
 // A failed holder read stays 422.
 func TestHandler_IMPATaken_HolderReadFails(t *testing.T) {
 	code := uniqueIMPA(t)
-	createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: ptrS(code)})
+	createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: new(code)})
 	srv := mountedSrv(t, &testutil.CountingExec{Inner: testutil.Pool(t), FailAfter: 1})
-	res := doJSON(t, srv, http.MethodPost, "/items/", items.CreateItemRequest{Name: uniqueItemName("BARU"), IMPACode: ptrS(code)})
+	res := doJSON(t, srv, http.MethodPost, "/items/", items.CreateItemRequest{Name: uniqueItemName("BARU"), IMPACode: new(code)})
 	defer res.Body.Close()
 	p := decodeIMPATaken(t, res)
 	assert.Nil(t, p.IMPAHolder)
@@ -86,7 +86,7 @@ func TestRepo_IMPAHolder(t *testing.T) {
 	holder, err := repo.Create(ctx, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: &code}, seedUserID)
 	require.NoError(t, err)
 	inactive := false
-	_, err = repo.Create(ctx, items.CreateItemRequest{Name: uniqueItemName("PENSIUN"), IMPACode: ptrS(uniqueIMPA(t)), IsActive: &inactive}, seedUserID)
+	_, err = repo.Create(ctx, items.CreateItemRequest{Name: uniqueItemName("PENSIUN"), IMPACode: new(uniqueIMPA(t)), IsActive: &inactive}, seedUserID)
 	require.NoError(t, err)
 
 	cases := []struct {
@@ -246,13 +246,13 @@ func TestHandler_Rename_Fault(t *testing.T) {
 	srv := mountedSrv(t, &testutil.CountingExec{Inner: tx, FailAfter: 0})
 	res := doJSON(t, srv, http.MethodPost, "/items/"+itoa(d.Item)+"/rename", items.RenameItemRequest{Name: "A"})
 	defer res.Body.Close()
-	assertInternalProblem(t, res)
+	testutil.AssertInternalProblem(t, res)
 }
 
 // An import reuses the IMPA holder.
 func TestHandler_MatchRows_HeldIMPAReusesHolder(t *testing.T) {
 	code := uniqueIMPA(t)
-	holder := createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: ptrS(code)})
+	holder := createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: new(code)})
 	count := func() int {
 		var n int
 		require.NoError(t, testutil.Pool(t).QueryRow(context.Background(),

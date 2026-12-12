@@ -461,3 +461,25 @@ func TestFromDBErr_LockNotAvailable(t *testing.T) {
 	assert.Equal(t, "Data ini sedang dipakai pengguna lain. Coba lagi sebentar lagi.", got.Detail)
 	assert.Equal(t, "55P03", db.SQLStateLockNotAvailable)
 }
+
+func TestRenderLookup(t *testing.T) {
+	missing := errors.New("missing")
+	tests := []struct {
+		name     string
+		err      error
+		rendered bool
+		status   int
+	}{
+		{"no error", nil, false, http.StatusOK},
+		{"not found", fmt.Errorf("read: %w", missing), true, http.StatusNotFound},
+		{"other", errors.New("boom"), true, http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			got := RenderLookup(context.Background(), w, tt.err, missing, "item not found")
+			assert.Equal(t, tt.rendered, got)
+			assert.Equal(t, tt.status, w.Code)
+		})
+	}
+}

@@ -17,8 +17,7 @@ import (
 
 // sqlState returns the pg code, else "".
 func sqlState(err error) string {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return pgErr.Code
 	}
 	return ""
@@ -78,7 +77,7 @@ func TestChangeStatus_UnknownQuotation(t *testing.T) {
 // Expired is no status.
 func TestChangeStatus_RefusesExpired(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
-	id := sentWithValidity(t, ctx, repo, intPtr(7))
+	id := sentWithValidity(t, ctx, repo, new(7))
 	err := repo.ChangeStatus(ctx, id, "expired", nil, seedUserID)
 	require.Error(t, err)
 	assert.Equal(t, "P0012", sqlState(err))
@@ -290,7 +289,7 @@ func TestRevise_DoesNotRelearnMatches(t *testing.T) {
 	_, err = repo.Update(ctx, child, quotations.UpdateRequest{
 		DiscountPct: "0",
 		Items: []quotations.CreateItem{{
-			RequestedItemID: int64Ptr(remapped), RequestedName: text,
+			RequestedItemID: new(remapped), RequestedName: text,
 			Qty: "1", UnitID: seedUnitID, SellingPrice: "1000",
 		}},
 	}, seedUserID, d.RowVersion)

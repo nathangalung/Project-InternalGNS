@@ -64,7 +64,7 @@ func TestRepo_UpdateItems_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 
 			req := itemsWith(sourced(purchaseorders.UpdateItemsLine{}, "500"))
 			req.Items[0].Qty = "3"
-			req.ShippingAddress = strPtr("Jl. Pelabuhan 1, Jakarta")
+			req.ShippingAddress = new("Jl. Pelabuhan 1, Jakarta")
 			_, err = repo.UpdateItems(ctx, poID, req, seedUserID, before.RowVersion)
 			if tc.wantMsg != "" {
 				require.ErrorIs(t, err, purchaseorders.ErrLocked)

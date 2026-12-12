@@ -1,7 +1,6 @@
 package invoices
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -68,12 +67,7 @@ func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	det, err := h.repo.documentHeader(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("invoice not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "invoice not found") {
 		return
 	}
 

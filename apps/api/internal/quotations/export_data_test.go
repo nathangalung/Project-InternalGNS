@@ -10,12 +10,6 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-func qStr(s string) *string { return &s }
-
-func qInt16(v int16) *int16 { return &v }
-
-func qInt64(v int64) *int64 { return &v }
-
 // productLine builds a priced, linked product line.
 func productLine(n int16, name, qty, price, total string) QuotationItem {
 	return QuotationItem{
@@ -23,11 +17,11 @@ func productLine(n int16, name, qty, price, total string) QuotationItem {
 		ItemType:      "product",
 		RequestedName: name,
 		Qty:           qty,
-		UnitID:        qInt16(19),
+		UnitID:        new(int16(19)),
 		SellingPrice:  price,
 		TotalSelling:  total,
 		IsAvailable:   true,
-		OfferedItemID: qInt64(1),
+		OfferedItemID: new(int64(1)),
 	}
 }
 
@@ -38,7 +32,7 @@ func shippingLine(n int16, cost string) QuotationItem {
 		ItemType:      "shipping",
 		RequestedName: "SHIPPING — Tanjung Priok",
 		Qty:           "1.00",
-		UnitID:        qInt16(18),
+		UnitID:        new(int16(18)),
 		SellingPrice:  cost,
 		TotalSelling:  cost,
 		IsAvailable:   true,
@@ -179,9 +173,9 @@ func TestBuildExportData_NoOfferIsUnpriced(t *testing.T) {
 // Offer column names the supplied item.
 func TestBuildExportData_OfferShowsOfferedItem(t *testing.T) {
 	offered := productLine(1, "LAMPU LED 12W", "1.00", "1000.00", "1000.00")
-	offered.RequestedImpa = qStr("790268")
-	offered.OfferedName = qStr("LAMP LED 12W (100W) 220V E-27, COOL WHITE")
-	offered.OfferedImpa = qStr("790269")
+	offered.RequestedImpa = new("790268")
+	offered.OfferedName = new("LAMP LED 12W (100W) 220V E-27, COOL WHITE")
+	offered.OfferedImpa = new("790269")
 
 	fallback := productLine(2, "KABEL NYM 3x2.5", "1.00", "500.00", "500.00")
 
@@ -231,7 +225,7 @@ func TestBuildExportData_FooterTerms(t *testing.T) {
 	}{
 		{
 			name:   "every term set",
-			vessel: qStr("MV Global Star & Co"), payment: qStr("30 hari"), validity: &three,
+			vessel: new("MV Global Star & Co"), payment: new("30 hari"), validity: &three,
 			items:     []QuotationItem{product, withDays(&three)},
 			wantPlace: `MV~Global~Star~\&~Co`, wantTime: "3 days", wantPayment: "30 hari", wantValidity: "3 days",
 		},
@@ -284,11 +278,11 @@ func TestBuildExportData_DeliveryPlace(t *testing.T) {
 		items  []QuotationItem
 		want   string
 	}{
-		{"destination wins over vessel", qStr("MV CONTOH"), withDest(qStr("Franco Surabaya")), "Franco~Surabaya"},
-		{"destination without vessel", nil, withDest(qStr("Cilegon Port")), "Cilegon~Port"},
-		{"blank destination falls back", qStr("MV CONTOH"), withDest(qStr("   ")), "MV~CONTOH"},
-		{"no destination falls back", qStr("MV CONTOH"), withDest(nil), "MV~CONTOH"},
-		{"no shipping line falls back", qStr("MV CONTOH"), nil, "MV~CONTOH"},
+		{"destination wins over vessel", new("MV CONTOH"), withDest(new("Franco Surabaya")), "Franco~Surabaya"},
+		{"destination without vessel", nil, withDest(new("Cilegon Port")), "Cilegon~Port"},
+		{"blank destination falls back", new("MV CONTOH"), withDest(new("   ")), "MV~CONTOH"},
+		{"no destination falls back", new("MV CONTOH"), withDest(nil), "MV~CONTOH"},
+		{"no shipping line falls back", new("MV CONTOH"), nil, "MV~CONTOH"},
 		{"neither prints nothing", nil, nil, ""},
 	}
 	for _, tc := range cases {
@@ -326,7 +320,7 @@ func TestBuildExportData_CompanyNameBreaksLongTokens(t *testing.T) {
 func TestBuildExportData_DatedAtLastSend(t *testing.T) {
 	created := time.Date(2026, 9, 1, 2, 0, 0, 0, time.UTC)
 	now := time.Date(2026, 10, 3, 18, 30, 0, 0, time.UTC) // 4 Oct in WIB
-	draft, sentStatus := StatusDraft, StatusSent
+	draft, sentStatus, revision := StatusDraft, StatusSent, StatusRevision
 	sent := func(at time.Time) StatusHistoryEntry {
 		return StatusHistoryEntry{FromStatus: &draft, ToStatus: StatusSent, ChangedAt: at}
 	}
@@ -350,6 +344,11 @@ func TestBuildExportData_DatedAtLastSend(t *testing.T) {
 		{"a client change on the draft is no send", StatusSent, []StatusHistoryEntry{
 			sent(time.Date(2026, 9, 20, 3, 0, 0, 0, time.UTC)),
 			{FromStatus: &draft, ToStatus: StatusDraft, ChangedAt: time.Date(2026, 9, 27, 3, 0, 0, 0, time.UTC)},
+		}, "Jakarta, 20 September 2026"},
+		{"a cancelled revision's return is no send", StatusSent, []StatusHistoryEntry{
+			sent(time.Date(2026, 9, 20, 3, 0, 0, 0, time.UTC)),
+			{FromStatus: &sentStatus, ToStatus: StatusRevision, ChangedAt: time.Date(2026, 9, 26, 3, 0, 0, 0, time.UTC)},
+			{FromStatus: &revision, ToStatus: StatusSent, ChangedAt: time.Date(2026, 9, 28, 3, 0, 0, 0, time.UTC)},
 		}, "Jakarta, 20 September 2026"},
 		{"imported row ignores its creation log", StatusAccepted, []StatusHistoryEntry{
 			{ToStatus: StatusSent, ChangedAt: time.Date(2026, 9, 24, 3, 0, 0, 0, time.UTC)},

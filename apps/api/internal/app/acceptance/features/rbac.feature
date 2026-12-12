@@ -140,3 +140,100 @@ Feature: Role gates at the router mounts
       | /api/v1/purchase-orders/ |
       | /api/v1/invoices/        |
       | /api/v1/users/           |
+
+  Scenario Outline: A role probing a figure it cannot see is refused, not answered
+    Given I am signed in as "<role>"
+    When I send "GET" to "<path>"
+    Then the response status is 403
+    And the problem detail is "Peran Anda tidak memiliki akses ke fitur ini."
+
+    Examples: operational input never filters or sorts by a selling total
+      | role              | path                                                |
+      | operational_input | /api/v1/quotations/?minTotal=1                      |
+      | operational_input | /api/v1/quotations/?maxTotal=999999999              |
+      | operational_input | /api/v1/quotations/?sortBy=total                    |
+      | operational_input | /api/v1/quotations/?sortBy=grandTotal&sortDir=asc   |
+      | operational_input | /api/v1/quotations/?sortBy=grand_total              |
+      | operational_input | /api/v1/quotations/?minTotal=abc                    |
+      | operational_input | /api/v1/purchase-orders/?minTotal=1                 |
+      | operational_input | /api/v1/purchase-orders/?maxTotal=1                 |
+      | operational_input | /api/v1/purchase-orders/?sortBy=total&sortDir=asc   |
+      | operational_input | /api/v1/clients/?minTotal=1                         |
+      | operational_input | /api/v1/clients/?sortBy=totalPurchase               |
+
+    Examples: finance input never filters or sorts by harga beli
+      | role          | path                                   |
+      | finance_input | /api/v1/vendors/?minTotal=1            |
+      | finance_input | /api/v1/vendors/?sortBy=total_purchase |
+
+    Examples: harga jual history and line defaults stay with the roles that see them
+      | role              | path                                   |
+      | operational_input | /api/v1/items/999999/price-history     |
+      | finance_input     | /api/v1/items/999999/price-history     |
+      | finance_input     | /api/v1/items/recommendations?itemIds=1 |
+
+  Scenario Outline: A role that sees the figure may filter and sort by it
+    Given I am signed in as "<role>"
+    When I send "GET" to "<path>"
+    Then the response status is 200
+
+    Examples:
+      | role              | path                                                    |
+      | superadmin        | /api/v1/quotations/?minTotal=1&sortBy=total             |
+      | finance           | /api/v1/quotations/?maxTotal=1&sortBy=grandTotal        |
+      | operational       | /api/v1/purchase-orders/?minTotal=0&sortBy=total        |
+      | finance_input     | /api/v1/purchase-orders/?minTotal=0&maxTotal=1&sortBy=total |
+      | finance_input     | /api/v1/invoices/?minTotal=0&sortBy=total               |
+      | operational_input | /api/v1/vendors/?minTotal=0&sortBy=totalPurchase        |
+      | finance_input     | /api/v1/clients/?minTotal=0&sortBy=totalPurchase        |
+
+  Scenario Outline: Operational input still lists by what it can see
+    Given I am signed in as "operational_input"
+    When I send "GET" to "<path>"
+    Then the response status is 200
+
+    Examples:
+      | path                                         |
+      | /api/v1/quotations/?sortBy=quotationNo       |
+      | /api/v1/quotations/?minTotal=                |
+      | /api/v1/purchase-orders/?sortBy=poDate       |
+
+  Scenario Outline: A hidden figure is left out of a quotation, never zeroed
+    Given a priced quotation accepted into a PO
+    And I am signed in as "<role>"
+    When I read the quotation
+    Then the response status is 200
+    And the document omits "<omits>" and keeps "<keeps>"
+    And every line omits "<lineOmits>" and keeps "<lineKeeps>"
+
+    Examples:
+      | role              | omits                                                           | keeps                  | lineOmits                                   | lineKeeps              |
+      | operational_input | grandTotal,total,subtotal,totalProduk,ppnAmount,dppNilaiLain    | id,status              | sellingPrice,totalSelling,subtotal          | costPrice,qty          |
+      | finance           | -                                                               | grandTotal,subtotal    | -                                           | sellingPrice,costPrice |
+
+  Scenario Outline: A hidden figure is left out of the quotation list row
+    Given a priced quotation accepted into a PO
+    And I am signed in as "<role>"
+    When I find the quotation in the list
+    Then the document omits "<omits>" and keeps "<keeps>"
+
+    Examples:
+      | role              | omits                 | keeps                     |
+      | operational_input | grandTotal,subtotal   | totalHargaBeli            |
+      | operational       | -                     | grandTotal,totalHargaBeli |
+
+  Scenario Outline: A hidden figure is left out of a purchase order and its lines
+    Given a priced quotation accepted into a PO
+    And I am signed in as "<role>"
+    When I read the PO
+    Then the response status is 200
+    And the document omits "<omits>" and keeps "<keeps>"
+    When I read the PO lines
+    Then the response status is 200
+    And every line omits "<lineOmits>" and keeps "<lineKeeps>"
+
+    Examples:
+      | role              | omits                                                   | keeps                      | lineOmits                         | lineKeeps                            |
+      | operational_input | poGrandTotal,poSubtotal,poTotalProfit,quotationTotal    | id,status                  | sellingPrice,subtotal,profitAmount | costPrice                           |
+      | finance_input     | poTotalProfit                                           | poGrandTotal,poSubtotal    | costPrice,profitAmount            | sellingPrice,subtotal                |
+      | finance           | -                                                       | poGrandTotal,poTotalProfit | -                                 | sellingPrice,costPrice,profitAmount  |

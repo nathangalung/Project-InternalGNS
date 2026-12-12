@@ -55,7 +55,7 @@ func TestHandler_LateReadFaults(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			res := doJSON(t, mountedSrv(t, c.exec), http.MethodGet, c.path, nil)
 			defer res.Body.Close()
-			assertInternalProblem(t, res)
+			testutil.AssertInternalProblem(t, res)
 		})
 	}
 }

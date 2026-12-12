@@ -2,7 +2,6 @@ package items
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
@@ -27,12 +26,7 @@ func (g galleryHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := g.repo.GetByID(r.Context(), id); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			httperr.Render(w, httperr.NotFound("item not found"))
-			return
-		}
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if _, err := g.repo.GetByID(r.Context(), id); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "item not found") {
 		return
 	}
 	images, err := g.repo.Images(r.Context(), id)

@@ -13,45 +13,43 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 )
 
-func sptr(s string) *string { return &s }
-
 func TestBuildCoretaxWorkbook_Fills(t *testing.T) {
 	settings := deps.CoretaxSettings{SellerTIN: "0626381321011000", SellerIDTKU: "0626381321011000000000"}
 
 	invs := []Invoice{
 		{
 			ID: 1, InvoiceNo: "INV-A/GNS/V/2026", CompanyClientID: 10,
-			CompanyName: "PT. Test Buyer", CompanyNpwp: sptr("0000000000000000"), CompanyAddress: sptr("Jakarta"),
+			CompanyName: "PT. Test Buyer", CompanyNpwp: new("0000000000000000"), CompanyAddress: new("Jakarta"),
 			InvoiceDate: time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC),
 		},
 		{
 			ID: 2, InvoiceNo: "INV-B/GNS/V/2026", CompanyClientID: 10,
 			// Issued before the client was renamed.
-			CompanyName: "PT. Nama Lama", CompanyNpwp: sptr("0000000000000000"), CompanyAddress: sptr("Bekasi"),
+			CompanyName: "PT. Nama Lama", CompanyNpwp: new("0000000000000000"), CompanyAddress: new("Bekasi"),
 			InvoiceDate: time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC),
 		},
 	}
 	itemsByID := map[int64][]InvoiceItem{
 		1: {
 			{ItemName: "Life jacket", Qty: "4", UnitPrice: "1450000",
-				Dpp: sptr("5510000"), DppNilaiLain: sptr("5050833.33"),
-				PpnRate: sptr("12"), PpnAmount: sptr("606100"),
-				UnitCoretaxCode: sptr("UM.0021")},
+				Dpp: new("5510000"), DppNilaiLain: new("5050833.33"),
+				PpnRate: new("12"), PpnAmount: new("606100"),
+				UnitCoretaxCode: new("UM.0021")},
 			{ItemName: "Beacon", Qty: "1", UnitPrice: "2000000",
-				Dpp: sptr("2000000"), DppNilaiLain: sptr("1833333.33"),
-				PpnRate: sptr("12"), PpnAmount: sptr("220000"),
-				UnitCoretaxCode: sptr("UM.0021")},
+				Dpp: new("2000000"), DppNilaiLain: new("1833333.33"),
+				PpnRate: new("12"), PpnAmount: new("220000"),
+				UnitCoretaxCode: new("UM.0021")},
 		},
 		2: {
 			{ItemName: "Manual", Qty: "1", UnitPrice: "16400000",
-				Dpp: sptr("15580000"), DppNilaiLain: sptr("14281666.67"),
-				PpnRate: sptr("12"), PpnAmount: sptr("1713800"),
-				UnitCoretaxCode: sptr("UM.0021")},
+				Dpp: new("15580000"), DppNilaiLain: new("14281666.67"),
+				PpnRate: new("12"), PpnAmount: new("1713800"),
+				UnitCoretaxCode: new("UM.0021")},
 		},
 	}
 	clientsByID := map[int64]clients.Client{
-		10: {Name: "PT. Test Buyer", NPWP: sptr("0000000000000000"),
-			Address: sptr("Jakarta"), CountryCode: "IDN"},
+		10: {Name: "PT. Test Buyer", NPWP: new("0000000000000000"),
+			Address: new("Jakarta"), CountryCode: "IDN"},
 	}
 
 	out, err := buildCoretaxWorkbook(settings, invs, itemsByID, clientsByID)

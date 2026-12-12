@@ -568,6 +568,7 @@ export type MatchRowResult = {
     confidence: number;
     source: string;
     review?: string;
+    newName?: string;
 };
 
 // From items/dto.go
@@ -681,6 +682,8 @@ export type PoItemInput = {
     offeredItemId?: number;
     itemName: string;
     itemCode?: string;
+    requestedName?: string;
+    requestedImpa?: string;
     qty: string;
     unitId?: number;
     sellingPrice?: string;
@@ -803,6 +806,8 @@ export type PurchaseOrderItemRow = {
     dnNote?: string;
     dnNoteDefault?: string;
     vendorStoreUrl?: string;
+    requestedName?: string;
+    requestedImpa?: string;
 };
 
 // From purchaseorders/dto.go
@@ -977,6 +982,7 @@ export type QuotationItemInput = {
     dueDate?: string;
     isAvailable?: boolean;
     productUrl?: string;
+    isChecked?: boolean;
 };
 
 // From quotations/qir.go
@@ -1056,8 +1062,14 @@ export type QuotationItemRow = {
     discountAmount?: string;
     subtotal?: string;
     isAvailable: boolean;
+    isChecked: boolean;
     shipDestination?: string;
     shippingDays?: number;
+};
+
+// From quotations/dto.go
+export type QuotationLineCheckInput = {
+    isChecked: boolean;
 };
 
 // From quotations/dto.go

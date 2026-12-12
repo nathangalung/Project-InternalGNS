@@ -182,25 +182,25 @@ to 00101 on its first start):
    with a rehearsal bucket as in `docs/backup_restore.md`), run step 4
    against that database with its output saved, and drop it afterwards.
 3. Stop the api and web so nothing writes during the replacement:
-   `docker stop <project>-api-1 <project>-frontend-1`.
+   `systemctl stop internalgns-api.service internalgns-web.service`.
 4. Copy the three files into the Postgres container, keeping the layout
    the script includes the seed by, load the master data first (it adds
    any unit the seed needs, such as LGH, and changes nothing else), run
    the script there keeping its carry-over report, and remove every copy:
 
    ```bash
-   PG=<project>-gns-postgres-1
-   docker exec "$PG" mkdir -p /tmp/reimport/import /tmp/reimport/seeds
-   docker cp /tmp/reimport/replace_business_data.sql "$PG":/tmp/reimport/import/
-   docker cp /tmp/reimport/01_master.sql "$PG":/tmp/reimport/seeds/
-   docker cp /tmp/reimport/03_historical.sql "$PG":/tmp/reimport/seeds/
-   docker exec -e PGCLIENTENCODING=UTF8 "$PG" sh -c \
+   PG=gns-postgres
+   podman exec "$PG" mkdir -p /tmp/reimport/import /tmp/reimport/seeds
+   podman cp /tmp/reimport/replace_business_data.sql "$PG":/tmp/reimport/import/
+   podman cp /tmp/reimport/01_master.sql "$PG":/tmp/reimport/seeds/
+   podman cp /tmp/reimport/03_historical.sql "$PG":/tmp/reimport/seeds/
+   podman exec -e PGCLIENTENCODING=UTF8 "$PG" sh -c \
      'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
         -f /tmp/reimport/seeds/01_master.sql'
-   docker exec -e PGCLIENTENCODING=UTF8 "$PG" sh -c \
+   podman exec -e PGCLIENTENCODING=UTF8 "$PG" sh -c \
      'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
         -f /tmp/reimport/import/replace_business_data.sql' | tee reimport-report.txt
-   docker exec "$PG" rm -rf /tmp/reimport
+   podman exec "$PG" rm -rf /tmp/reimport
    rm -rf /tmp/reimport
    ```
 
@@ -209,7 +209,8 @@ to 00101 on its first start):
 5. Verify from the operator's machine (it needs `out/`) through an ssh
    tunnel: `cd apps/api/db/import && uv run verify_seed.py "<prod DSN>"`;
    every check must print PASS.
-6. Start the api and web (`docker start`, or Dokploy **Deploy**), check
+6. Start the api and web (`systemctl start internalgns-api.service
+   internalgns-web.service`), check
    `/readyz`, log in, open a quotation, a delivery note and an invoice PDF,
    and search the quotation list for a month (`10/2025`).
 
@@ -230,11 +231,11 @@ after, and changes nothing on a second run. After a backup:
 # dev
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f apps/api/db/import/fix_imported_invoices_paid.sql
 # prod, from a checkout of the deployed commit on the VPS
-PG=<project>-gns-postgres-1
-docker cp apps/api/db/import/fix_imported_invoices_paid.sql "$PG":/tmp/
-docker exec "$PG" sh -c \
+PG=gns-postgres
+podman cp apps/api/db/import/fix_imported_invoices_paid.sql "$PG":/tmp/
+podman exec "$PG" sh -c \
   'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/fix_imported_invoices_paid.sql'
-docker exec "$PG" rm /tmp/fix_imported_invoices_paid.sql
+podman exec "$PG" rm /tmp/fix_imported_invoices_paid.sql
 ```
 
 `verify_seed.py` then passes as it does on a fresh load.

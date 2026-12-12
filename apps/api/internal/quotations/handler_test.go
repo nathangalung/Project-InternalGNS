@@ -33,34 +33,7 @@ func resetServer(t *testing.T) (*httptest.Server, context.Context) {
 
 func doJSON(t *testing.T, srv *httptest.Server, method, path string, body any) *http.Response {
 	t.Helper()
-	return doJSONWithHeaders(t, srv, method, path, body, nil)
-}
-
-func doJSONWithHeaders(
-	t *testing.T,
-	srv *httptest.Server,
-	method, path string,
-	body any,
-	headers map[string]string,
-) *http.Response {
-	t.Helper()
-	var rdr io.Reader
-	if body != nil {
-		raw, err := json.Marshal(body)
-		require.NoError(t, err)
-		rdr = bytes.NewReader(raw)
-	}
-	req, err := http.NewRequest(method, srv.URL+path, rdr)
-	require.NoError(t, err)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := srv.Client().Do(req)
-	require.NoError(t, err)
-	return res
+	return testutil.DoJSON(t, srv, method, path, body, nil)
 }
 
 func getRowVersion(t *testing.T, srv *httptest.Server, id int64) int32 {
@@ -210,7 +183,7 @@ func TestHandler_Update(t *testing.T) {
 			SellingPrice:  "1000",
 		}},
 	}
-	res := doJSONWithHeaders(t, srv, http.MethodPut,
+	res := testutil.DoJSON(t, srv, http.MethodPut,
 		"/quotations/"+strconv.FormatInt(id, 10), upd,
 		map[string]string{"If-Match": strconv.FormatInt(int64(rv), 10)})
 	defer res.Body.Close()
@@ -245,7 +218,7 @@ func TestHandler_Update_VersionMismatch(t *testing.T) {
 			RequestedName: "X", Qty: "1", UnitID: seedUnitID, SellingPrice: "1",
 		}},
 	}
-	res := doJSONWithHeaders(t, srv, http.MethodPut,
+	res := testutil.DoJSON(t, srv, http.MethodPut,
 		"/quotations/"+strconv.FormatInt(id, 10), upd,
 		map[string]string{"If-Match": "999"})
 	var e httperr.Error
@@ -280,7 +253,7 @@ func TestHandler_Update_EmptyItems(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 	rv := getRowVersion(t, srv, id)
-	res := doJSONWithHeaders(t, srv, http.MethodPut,
+	res := testutil.DoJSON(t, srv, http.MethodPut,
 		"/quotations/"+strconv.FormatInt(id, 10),
 		quotations.UpdateRequest{DiscountPct: "0"},
 		map[string]string{"If-Match": strconv.FormatInt(int64(rv), 10)})
@@ -292,14 +265,14 @@ func TestHandler_Update_DBRejects(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 	send := quotations.ChangeStatusRequest{Status: "sent"}
-	sres := doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", send, seen(t, srv, id))
+	sres := testutil.DoJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", send, seen(t, srv, id))
 	sres.Body.Close()
 	rv := getRowVersion(t, srv, id)
 
 	upd := quotations.UpdateRequest{DiscountPct: "5", Items: []quotations.CreateItem{{
 		RequestedName: "NO", Qty: "1", UnitID: seedUnitID, SellingPrice: "1",
 	}}}
-	res := doJSONWithHeaders(t, srv, http.MethodPut,
+	res := testutil.DoJSON(t, srv, http.MethodPut,
 		"/quotations/"+strconv.FormatInt(id, 10), upd,
 		map[string]string{"If-Match": strconv.FormatInt(int64(rv), 10)})
 	var e httperr.Error
@@ -313,7 +286,7 @@ func TestHandler_ChangeStatus(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "sent"}, seen(t, srv, id))
+	res := testutil.DoJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "sent"}, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNoContent, res.StatusCode)
 }
@@ -323,14 +296,14 @@ func TestHandler_Export_XLSX(t *testing.T) {
 	srv, _ := resetServer(t)
 	withPPN := mustCreate(t, srv)
 	req := sampleCreate()
-	req.PPNEnabled = boolPtr(false)
+	req.PPNEnabled = new(false)
 	res := doJSON(t, srv, http.MethodPost, "/quotations/", req)
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	var created quotations.CreatedResponse
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&created))
 	res.Body.Close()
 	req = sampleCreate()
-	req.ShippingPPN = boolPtr(false)
+	req.ShippingPPN = new(false)
 	res = doJSON(t, srv, http.MethodPost, "/quotations/", req)
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	var untaxed quotations.CreatedResponse
@@ -408,7 +381,7 @@ func TestHandler_ChangeStatus_RejectsUnpricedOnSend(t *testing.T) {
 	srv, _ := resetServer(t)
 	req := sampleCreate()
 	req.Items = []quotations.CreateItem{{
-		RequestedItemID: int64Ptr(seedItemID),
+		RequestedItemID: new(seedItemID),
 		RequestedName:   "Unpriced Imported Item",
 		Qty:             "1",
 		UnitID:          seedUnitID,
@@ -421,7 +394,7 @@ func TestHandler_ChangeStatus_RejectsUnpricedOnSend(t *testing.T) {
 	cres.Body.Close()
 	id := got["id"]
 
-	sres := doJSONWithHeaders(t, srv, http.MethodPatch,
+	sres := testutil.DoJSON(t, srv, http.MethodPatch,
 		"/quotations/"+strconv.FormatInt(id, 10)+"/status",
 		quotations.ChangeStatusRequest{Status: "sent"}, seen(t, srv, id))
 	defer sres.Body.Close()
@@ -450,7 +423,7 @@ func TestHandler_ChangeStatus_BadJSON(t *testing.T) {
 func TestHandler_ChangeStatus_EmptyStatus(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{}, seen(t, srv, id))
+	res := testutil.DoJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{}, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -458,7 +431,7 @@ func TestHandler_ChangeStatus_EmptyStatus(t *testing.T) {
 func TestHandler_ChangeStatus_InvalidTransition(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"}, seen(t, srv, id))
+	res := testutil.DoJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"}, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -466,7 +439,7 @@ func TestHandler_ChangeStatus_InvalidTransition(t *testing.T) {
 func TestHandler_Send(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
-	res := doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id))
+	res := testutil.DoJSON(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNoContent, res.StatusCode)
 }
@@ -481,10 +454,10 @@ func TestHandler_Send_BadID(t *testing.T) {
 func TestHandler_Send_FailsWhenAlreadyAccepted(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
-	doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id)).Body.Close()
-	doJSONWithHeaders(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"}, seen(t, srv, id)).Body.Close()
+	testutil.DoJSON(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id)).Body.Close()
+	testutil.DoJSON(t, srv, http.MethodPatch, "/quotations/"+strconv.FormatInt(id, 10)+"/status", quotations.ChangeStatusRequest{Status: "accepted"}, seen(t, srv, id)).Body.Close()
 
-	res := doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id))
+	res := testutil.DoJSON(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id))
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
@@ -511,7 +484,7 @@ func TestHandler_QIR_LockedParentConflicts(t *testing.T) {
 	var created quotations.ItemRequestRow
 	decodeBody(t, cres, &created)
 
-	sres := doJSONWithHeaders(t, srv, http.MethodPatch,
+	sres := testutil.DoJSON(t, srv, http.MethodPatch,
 		"/quotations/"+strconv.FormatInt(id, 10)+"/status",
 		quotations.ChangeStatusRequest{Status: "sent"}, seen(t, srv, id))
 	sres.Body.Close()
@@ -532,7 +505,7 @@ func TestHandler_QIR_LockedParentConflicts(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			res := doJSONWithHeaders(t, srv, tc.method, tc.path, tc.body, map[string]string{"If-Match": "0"})
+			res := testutil.DoJSON(t, srv, tc.method, tc.path, tc.body, map[string]string{"If-Match": "0"})
 			var e httperr.Error
 			decodeBody(t, res, &e)
 			assert.Equal(t, http.StatusConflict, res.StatusCode)

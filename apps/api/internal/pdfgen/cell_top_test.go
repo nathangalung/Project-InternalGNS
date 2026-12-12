@@ -51,7 +51,7 @@ func TestLatexExports_TableCellsTop(t *testing.T) {
 
 			// The wrapped block, below the header.
 			inLong := map[string]bool{}
-			for _, w := range strings.Fields(d.long) {
+			for w := range strings.FieldsSeq(d.long) {
 				inLong[w] = true
 			}
 			top, bottom := math.Inf(1), math.Inf(-1)

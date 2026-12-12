@@ -247,7 +247,7 @@ func TestHandler_ClientChangeIsLive(t *testing.T) {
 	base := "/quotations/" + strconv.FormatInt(id, 10)
 	body := `{"clientId":` + strconv.FormatInt(sister, 10) + `}`
 
-	res := doJSONWithHeaders(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: "header"}, as(budi))
+	res := testutil.DoJSON(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: "header"}, as(budi))
 	res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	res = doRaw(t, http.MethodPatch, srv.URL+base+"/client", body, nil)
@@ -255,7 +255,7 @@ func TestHandler_ClientChangeIsLive(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, res.StatusCode)
 	assert.Equal(t, httperr.EditLockedCode, e.Code)
 	assert.Equal(t, "Sedang diubah oleh Budi.", e.Detail)
-	res = doJSONWithHeaders(t, srv, http.MethodDelete, base+"/locks/header", nil, as(budi))
+	res = testutil.DoJSON(t, srv, http.MethodDelete, base+"/locks/header", nil, as(budi))
 	res.Body.Close()
 	res = doJSON(t, srv, http.MethodPost, base+"/locks", quotations.LockRequest{Part: "header"})
 	res.Body.Close()

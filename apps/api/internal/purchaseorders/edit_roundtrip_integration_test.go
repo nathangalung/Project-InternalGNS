@@ -22,15 +22,15 @@ func TestHandler_UpdateItems_RoundTrip(t *testing.T) {
 		t.Helper()
 		po, err := repo.GetByID(ctx, poID)
 		require.NoError(t, err)
-		res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+		res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 			req, map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion))})
 		defer res.Body.Close()
 		require.Equal(t, http.StatusOK, res.StatusCode)
 	}
 
-	req := itemsWith(purchaseorders.UpdateItemsLine{ShipDestination: strPtr("Kapal A"), IsAvailable: new(bool)})
+	req := itemsWith(purchaseorders.UpdateItemsLine{ShipDestination: new("Kapal A"), IsAvailable: new(bool)})
 	req.DiscountPct = "12.5"
-	req.Notes = strPtr("Kirim lewat dermaga 3")
+	req.Notes = new("Kirim lewat dermaga 3")
 	put(req)
 
 	po, err := repo.GetByID(ctx, poID)

@@ -22,17 +22,17 @@ var djpSettings = deps.CoretaxSettings{SellerTIN: "0626381321011000", SellerIDTK
 func djpFixture() ([]Invoice, map[int64][]InvoiceItem, map[int64]clients.Client) {
 	line := func(name, impa string) InvoiceItem {
 		return InvoiceItem{
-			ItemName: name, ItemCode: sptr(impa), Qty: "1", UnitPrice: "100000",
-			Dpp: sptr("100000"), DppNilaiLain: sptr("91666.67"),
-			PpnRate: sptr("12"), PpnAmount: sptr("11000"), UnitCoretaxCode: sptr("UM.0021"),
+			ItemName: name, ItemCode: new(impa), Qty: "1", UnitPrice: "100000",
+			Dpp: new("100000"), DppNilaiLain: new("91666.67"),
+			PpnRate: new("12"), PpnAmount: new("11000"), UnitCoretaxCode: new("UM.0021"),
 		}
 	}
 	invs := []Invoice{
 		{ID: 1, InvoiceNo: "INV-00001/GNS/XI/2026", CompanyClientID: 10, CompanyName: "PT Satu",
-			CompanyNpwp: sptr("0123456789012345"), CompanyAddress: sptr("Jakarta"),
+			CompanyNpwp: new("0123456789012345"), CompanyAddress: new("Jakarta"),
 			InvoiceDate: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)},
 		{ID: 2, InvoiceNo: "INV-00002/GNS/XI/2026", CompanyClientID: 10, CompanyName: "PT Satu",
-			CompanyNpwp: sptr("0123456789012345"), CompanyAddress: sptr("Jakarta"),
+			CompanyNpwp: new("0123456789012345"), CompanyAddress: new("Jakarta"),
 			InvoiceDate: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)},
 	}
 	items := map[int64][]InvoiceItem{
@@ -161,7 +161,7 @@ func TestCoretax_FilesNormalForPengganti(t *testing.T) {
 	t.Parallel()
 	invs, items, buyers := djpFixture()
 	for i := range invs {
-		invs[i].FakturType = sptr("Pengganti")
+		invs[i].FakturType = new("Pengganti")
 	}
 
 	h := &CoretaxHandler{settings: djpSettings}

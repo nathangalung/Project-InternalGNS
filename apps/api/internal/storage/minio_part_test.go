@@ -1,5 +1,7 @@
 package storage
 
+import "maps"
+
 import "testing"
 
 // Part size stays above minio-go's 5 MiB.
@@ -9,9 +11,7 @@ func TestPutPartSize(t *testing.T) {
 		t.Fatalf("putPartSize = %d, below minio-go's %d floor", putPartSize, minioMinPart)
 	}
 	caps := map[string]int64{"default": maxUploadBytes}
-	for bucket, limit := range bucketMaxBytes {
-		caps[bucket] = limit
-	}
+	maps.Copy(caps, bucketMaxBytes)
 	for name, limit := range caps {
 		t.Run(name, func(t *testing.T) {
 			if parts := (limit + putPartSize - 1) / putPartSize; parts > 2 {

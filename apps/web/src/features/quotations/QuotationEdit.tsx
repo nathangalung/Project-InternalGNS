@@ -111,6 +111,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     unsentLines,
     seed,
     syncFromServer,
+    setProducts,
   } = useQuotationWizard(unitsData, pricing)
 
   const numericQuotationId = Number(quotationId)
@@ -374,10 +375,29 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     })
   }
 
+  // Shown at once, put back if refused.
+  function flipLine(p: ProductItem, next: Partial<ProductItem>, run: () => Promise<unknown>) {
+    const prev = { noOffer: p.noOffer, checked: p.checked }
+    const set = (v: Partial<ProductItem>) =>
+      setProducts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...v } : x)))
+    set(next)
+    live.mutateAsync(run).catch(() => set(prev))
+  }
+
   function toggleLine(id: number) {
     const p = products.find((x) => x.id === id)
     if (!p || qid === undefined) return
-    void change(() => quotationsApi.setLineOffer(qid, id, Boolean(p.noOffer)))
+    flipLine(p, { noOffer: !p.noOffer }, () =>
+      quotationsApi.setLineOffer(qid, id, Boolean(p.noOffer)),
+    )
+  }
+
+  function checkLine(id: number) {
+    const p = products.find((x) => x.id === id)
+    if (!p || qid === undefined) return
+    flipLine(p, { checked: p.checked === false }, () =>
+      quotationsApi.setLineChecked(qid, id, p.checked === false),
+    )
   }
 
   // A dialog, since confirm() blocks heartbeat.
@@ -568,6 +588,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             clientId={detail?.companyClientId}
             deleteProduct={deleteLine}
             toggleNoOffer={toggleLine}
+            toggleChecked={checkLine}
             editProduct={(p) => void openLine(p)}
             lockedBy={owners.lines}
             setEditingProduct={setEditingProduct}

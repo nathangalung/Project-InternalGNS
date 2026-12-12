@@ -48,13 +48,6 @@ func txQuotation(t *testing.T, ctx context.Context, tx pgx.Tx, clientID int64, c
 }
 
 // problemOf decodes a problem body.
-func problemOf(t *testing.T, res *http.Response) httperr.Error {
-	t.Helper()
-	var p httperr.Error
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&p))
-	return p
-}
-
 // captureLog swaps the default logger.
 func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
@@ -141,7 +134,7 @@ func TestHandler_Delete_InUse(t *testing.T) {
 			res := doJSON(t, srv, http.MethodDelete, "/clients/"+itoa(id), nil)
 			defer res.Body.Close()
 			require.Equal(t, http.StatusConflict, res.StatusCode)
-			p := problemOf(t, res)
+			p := testutil.ProblemOf(t, res)
 			assert.Equal(t, httperr.InUseCode, p.Code)
 			assert.Equal(t, tc.want, p.Detail)
 
@@ -176,7 +169,7 @@ func TestHandler_Delete_RacesASave(t *testing.T) {
 	res := doJSON(t, srv, http.MethodDelete, "/clients/"+itoa(id), nil)
 	defer res.Body.Close()
 	require.Equal(t, http.StatusConflict, res.StatusCode)
-	assert.Equal(t, "Data ini sedang dipakai pengguna lain. Coba lagi sebentar lagi.", problemOf(t, res).Detail)
+	assert.Equal(t, "Data ini sedang dipakai pengguna lain. Coba lagi sebentar lagi.", testutil.ProblemOf(t, res).Detail)
 
 	require.NoError(t, tx.Rollback(ctx))
 	res = doJSON(t, srv, http.MethodDelete, "/clients/"+itoa(id), nil)
@@ -196,7 +189,7 @@ func TestHandler_Delete_Faults(t *testing.T) {
 		res, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
 		defer res.Body.Close()
-		assertInternalProblem(t, res)
+		testutil.AssertInternalProblem(t, res)
 	}
 	t.Run("no transaction", func(t *testing.T) {
 		assertDeleteFails(t, mountedSrv(t, testutil.FakeExec{}).URL)

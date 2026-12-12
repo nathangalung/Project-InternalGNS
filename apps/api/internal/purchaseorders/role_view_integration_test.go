@@ -22,7 +22,7 @@ func asRole(role string) map[string]string { return map[string]string{roleHeader
 // decodeMap tells absent keys from empty.
 func decodeMap[T any](t *testing.T, srv *httptest.Server, path, role string) T {
 	t.Helper()
-	res := doJSONWithHeaders(t, srv, http.MethodGet, path, nil, asRole(role))
+	res := testutil.DoJSON(t, srv, http.MethodGet, path, nil, asRole(role))
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	var v T
@@ -88,13 +88,13 @@ func TestHandler_POInputRefusals(t *testing.T) {
 	_, poID := acceptedQuotationWithPO(t, tx)
 	in := asRole(roles.OperationalInput)
 	for _, q := range []string{"?minTotal=1", "?maxTotal=1", "?sortBy=total"} {
-		res := doJSONWithHeaders(t, srv, http.MethodGet, "/purchase-orders/"+q, nil, in)
+		res := testutil.DoJSON(t, srv, http.MethodGet, "/purchase-orders/"+q, nil, in)
 		p := readProblem(t, res)
 		res.Body.Close()
 		assert.Equal(t, http.StatusForbidden, res.StatusCode, q)
 		assert.Equal(t, rolegate.RefusedDetail, p.Detail, q)
 	}
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/status", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/status", poID),
 		purchaseorders.ChangeStatusRequest{Status: purchaseorders.StatusCancelled, Note: "batal"}, in)
 	res.Body.Close()
 	assert.Equal(t, http.StatusForbidden, res.StatusCode)
@@ -129,15 +129,15 @@ func TestHandler_POInputKeepsPrices(t *testing.T) {
 		po, err := repo.GetByID(ctx, poID)
 		require.NoError(t, err)
 		h := map[string]string{"If-Match": strconv.Itoa(int(po.RowVersion)), roleHeader: roles.OperationalInput}
-		return doJSONWithHeaders(t, srv, http.MethodPut, path, purchaseorders.UpdateItemsRequest{
-			DiscountPct: "50", ShippingCost: strPtr("1"), ShippingAddress: strPtr("Jl. Pelabuhan Raya No. 12"), Items: lines,
-			ShippingPPN: boolPtr(false), PPNEnabled: boolPtr(false),
-			PaymentTerms: strPtr("Net 90"), ClientRefNo: strPtr("PO-INPUT"),
+		return testutil.DoJSON(t, srv, http.MethodPut, path, purchaseorders.UpdateItemsRequest{
+			DiscountPct: "50", ShippingCost: new("1"), ShippingAddress: new("Jl. Pelabuhan Raya No. 12"), Items: lines,
+			ShippingPPN: new(false), PPNEnabled: new(false),
+			PaymentTerms: new("Net 90"), ClientRefNo: new("PO-INPUT"),
 		}, h)
 	}
 	mine := purchaseorders.UpdateItemsLine{
 		ID: &line.ID, QuotationItemID: line.QuotationItemID, OfferedItemID: line.OfferedItemID,
-		ItemName: line.ItemName, Qty: "7", UnitID: line.UnitID, SellingPrice: "1", CostPrice: strPtr("55000"),
+		ItemName: line.ItemName, Qty: "7", UnitID: line.UnitID, SellingPrice: "1", CostPrice: new("55000"),
 		VendorProductID: line.VendorProductID,
 	}
 

@@ -197,7 +197,7 @@ func (s *scenarioState) poOffersTransitions(csv string) error {
 		return err
 	}
 	want := []string{}
-	for _, v := range strings.Split(csv, ",") {
+	for v := range strings.SplitSeq(csv, ",") {
 		if v = strings.TrimSpace(v); v != "" {
 			want = append(want, v)
 		}
@@ -263,6 +263,10 @@ func (s *scenarioState) appServer() *httptest.Server {
 }
 
 func (s *scenarioState) sendAsRole(method, path string, body any) error {
+	return s.sendAsRoleWithHeaders(method, path, body, nil)
+}
+
+func (s *scenarioState) sendAsRoleWithHeaders(method, path string, body any, headers map[string]string) error {
 	var rdr io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -281,6 +285,9 @@ func (s *scenarioState) sendAsRole(method, path string, body any) error {
 	}
 	if s.roleToken != "" {
 		req.Header.Set("Authorization", "Bearer "+s.roleToken)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 	req.Header.Set("X-Forwarded-For", nextLoginIP())
 	res, err := srv.Client().Do(req)

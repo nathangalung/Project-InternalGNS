@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"testing"
@@ -202,7 +203,7 @@ func TestRepo_ChangeClient_CarriesClient(t *testing.T) {
 func TestRepo_ChangeClient_ContactOnly(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
-	alt := insertContact(t, tx, seedCompanyID, "Bp. Pengganti", strPtr("pengganti@gns.test"))
+	alt := insertContact(t, tx, seedCompanyID, "Bp. Pengganti", new("pengganti@gns.test"))
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 
 	steps := []struct {
@@ -245,13 +246,13 @@ func TestHandler_ChangeClient_PONumberTaken(t *testing.T) {
 	sister, own := sisterClient(t, tx, "PT Saudara Holding")
 	_, otherPO := createQuotation(t, tx, quotations.CreateRequest{
 		ValidityDays: testutil.Validity(), CompanyClientID: sister, ContactID: &own, DiscountPct: "0",
-		Items: []quotations.CreateItem{quoteLine(strPtr("Kapal Uji"))},
+		Items: []quotations.CreateItem{quoteLine(new("Kapal Uji"))},
 	})
 	_, err := tx.Exec(ctx, `UPDATE purchase_orders SET po_number = (SELECT po_number FROM purchase_orders WHERE id = $1)
 		WHERE id = $2`, poID, otherPO)
 	require.NoError(t, err)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/client", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/client", poID),
 		clientBody(sister, &own), currentIfMatch(t, ctx, tx, poID))
 	defer res.Body.Close()
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
@@ -262,10 +263,10 @@ func TestHandler_ChangeClient_PONumberTaken(t *testing.T) {
 // The gate reads the PO's contact.
 func TestRepo_ChangeClient_GateReadsPOContact(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	contact := insertContact(t, tx, seedCompanyID, "Ibu Lama", strPtr("lama@gns.test"))
+	contact := insertContact(t, tx, seedCompanyID, "Ibu Lama", new("lama@gns.test"))
 	_, poID := createQuotation(t, tx, quotations.CreateRequest{
 		ValidityDays: testutil.Validity(), CompanyClientID: seedCompanyID, ContactID: &contact, DiscountPct: "0",
-		Items: []quotations.CreateItem{quoteLine(strPtr("Kapal Uji"))},
+		Items: []quotations.CreateItem{quoteLine(new("Kapal Uji"))},
 	})
 	sister, own := sisterClient(t, tx, "PT Saudara Holding")
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
@@ -294,7 +295,7 @@ func TestRepo_ChangeClient_DeliveredInvoiceBuyer(t *testing.T) {
 	_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
 	sister, _ := sisterClient(t, tx, "PT Saudara Holding")
 	// Not first, so a fallback would differ.
-	second := insertContact(t, tx, sister, "Bp. Kedua", strPtr("kedua@holding.test"))
+	second := insertContact(t, tx, sister, "Bp. Kedua", new("kedua@holding.test"))
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
@@ -426,7 +427,7 @@ func TestRepo_ChangeClient_LiveInvoiceLocks(t *testing.T) {
 func TestRepo_QuotationContactLeavesPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qID, poID := acceptedQuotationWithPO(t, tx)
-	alt := insertContact(t, tx, seedCompanyID, "Bp. Baru", strPtr("baru@gns.test"))
+	alt := insertContact(t, tx, seedCompanyID, "Bp. Baru", new("baru@gns.test"))
 	qrepo := quotations.NewRepo(tx, testutil.Store(t))
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	before, err := repo.GetByID(ctx, poID)
@@ -449,8 +450,6 @@ func mustJSON(t *testing.T, v any) string {
 
 // mergeHeaders joins header maps.
 func mergeHeaders(a, b map[string]string) map[string]string {
-	for k, v := range b {
-		a[k] = v
-	}
+	maps.Copy(a, b)
 	return a
 }

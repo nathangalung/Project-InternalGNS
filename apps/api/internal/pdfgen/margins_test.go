@@ -32,7 +32,7 @@ func logoWidth(t *testing.T, pdf string) float64 {
 	if err != nil {
 		t.Fatalf("pdfimages: %v", err)
 	}
-	for _, ln := range strings.Split(string(out), "\n") {
+	for ln := range strings.SplitSeq(string(out), "\n") {
 		f := strings.Fields(ln)
 		if len(f) < 13 || f[2] != "image" {
 			continue

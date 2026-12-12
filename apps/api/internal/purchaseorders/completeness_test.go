@@ -7,8 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func s(v string) *string { return &v }
-
 // codes lists gap codes.
 func codes(gaps []CompletenessGap) []GapCode {
 	out := make([]GapCode, 0, len(gaps))
@@ -24,8 +22,8 @@ const validNPWP = "0612345678901000"
 func TestMissingClientFields(t *testing.T) {
 	complete := ClientCompleteness{
 		ID: 1, Name: "PT. IMC Ship Management",
-		Number: s("2641"), Npwp: s("0612345678901000"), Address: s("Jakarta Selatan"),
-		ContactName: s("Bp. Restu"), ContactEmail: s("restu@imc.example"),
+		Number: new("2641"), Npwp: new("0612345678901000"), Address: new("Jakarta Selatan"),
+		ContactName: new("Bp. Restu"), ContactEmail: new("restu@imc.example"),
 	}
 
 	cases := []struct {
@@ -36,37 +34,37 @@ func TestMissingClientFields(t *testing.T) {
 		{name: "complete", input: complete, want: []GapCode{}},
 		{
 			name:  "blank strings count as missing",
-			input: ClientCompleteness{ID: 1, Name: "X", Number: s("  "), Npwp: s(""), Address: nil, ContactName: s("A"), ContactPhone: s("08")},
+			input: ClientCompleteness{ID: 1, Name: "X", Number: new("  "), Npwp: new(""), Address: nil, ContactName: new("A"), ContactPhone: new("08")},
 			want:  []GapCode{GapClientNumber, GapClientNpwp, GapClientAddress},
 		},
 		{
 			name:  "phone alone satisfies the contact channel",
-			input: ClientCompleteness{ID: 1, Name: "X", Number: s("1"), Npwp: s(validNPWP), Address: s("3"), ContactName: s("A"), ContactPhone: s("08")},
+			input: ClientCompleteness{ID: 1, Name: "X", Number: new("1"), Npwp: new(validNPWP), Address: new("3"), ContactName: new("A"), ContactPhone: new("08")},
 			want:  []GapCode{},
 		},
 		{
 			name:  "no contact at all",
-			input: ClientCompleteness{ID: 1, Name: "X", Number: s("1"), Npwp: s(validNPWP), Address: s("3")},
+			input: ClientCompleteness{ID: 1, Name: "X", Number: new("1"), Npwp: new(validNPWP), Address: new("3")},
 			want:  []GapCode{GapContactName, GapContactReach},
 		},
 		{
 			// The quotation must pick an active contact.
 			name: "chosen contact deactivated",
 			input: ClientCompleteness{
-				ID: 1, Name: "X", Number: s("1"), Npwp: s(validNPWP),
-				ContactName: s("A"), ContactEmail: s("a@b.c"), ContactInactive: true,
+				ID: 1, Name: "X", Number: new("1"), Npwp: new(validNPWP),
+				ContactName: new("A"), ContactEmail: new("a@b.c"), ContactInactive: true,
 			},
 			want: []GapCode{GapClientAddress, GapContactInactive},
 		},
 		{
 			// Coretax refuses the invoice issued at DELIVERED.
 			name:  "indonesian NPWP short of 16 digits",
-			input: ClientCompleteness{ID: 1, Name: "X", Number: s("1"), Npwp: s("012345678901000"), Address: s("3"), ContactName: s("A"), ContactPhone: s("08")},
+			input: ClientCompleteness{ID: 1, Name: "X", Number: new("1"), Npwp: new("012345678901000"), Address: new("3"), ContactName: new("A"), ContactPhone: new("08")},
 			want:  []GapCode{GapClientNpwp},
 		},
 		{
 			name:  "foreign buyer keeps its own tax id",
-			input: ClientCompleteness{ID: 1, Name: "X", Number: s("1"), Npwp: s("T08LL1234A"), CountryCode: "SGP", Address: s("3"), ContactName: s("A"), ContactPhone: s("08")},
+			input: ClientCompleteness{ID: 1, Name: "X", Number: new("1"), Npwp: new("T08LL1234A"), CountryCode: "SGP", Address: new("3"), ContactName: new("A"), ContactPhone: new("08")},
 			want:  []GapCode{},
 		},
 		{
@@ -90,11 +88,11 @@ func TestMissingVendorFields(t *testing.T) {
 		input VendorCompleteness
 		want  []GapCode
 	}{
-		{"link only", VendorCompleteness{ID: 1, Name: "Toko ABC", StoreURL: s("https://toko.example")}, []GapCode{}},
-		{"phone only", VendorCompleteness{ID: 4, Name: "CV Telp", Phone: s("081234567890")}, []GapCode{}},
-		{"email only", VendorCompleteness{ID: 5, Name: "CV Mail", Email: s("a@b.co")}, []GapCode{}},
-		{"address only", VendorCompleteness{ID: 6, Name: "CV Alamat", Location: s("Jl. Pluit Raya 1")}, []GapCode{}},
-		{"all blank", VendorCompleteness{ID: 2, Name: "CV Marine", StoreURL: s("  "), Phone: s(" "), Email: s(""), Location: s(" ")}, []GapCode{GapVendorReach}},
+		{"link only", VendorCompleteness{ID: 1, Name: "Toko ABC", StoreURL: new("https://toko.example")}, []GapCode{}},
+		{"phone only", VendorCompleteness{ID: 4, Name: "CV Telp", Phone: new("081234567890")}, []GapCode{}},
+		{"email only", VendorCompleteness{ID: 5, Name: "CV Mail", Email: new("a@b.co")}, []GapCode{}},
+		{"address only", VendorCompleteness{ID: 6, Name: "CV Alamat", Location: new("Jl. Pluit Raya 1")}, []GapCode{}},
+		{"all blank", VendorCompleteness{ID: 2, Name: "CV Marine", StoreURL: new("  "), Phone: new(" "), Email: new(""), Location: new(" ")}, []GapCode{GapVendorReach}},
 		{"nothing filled", VendorCompleteness{ID: 3, Name: "PT X"}, []GapCode{GapVendorReach}},
 	}
 	for _, tc := range cases {
@@ -115,7 +113,7 @@ func TestGapLabels(t *testing.T) {
 	}, missingClientFields(ClientCompleteness{}))
 	assert.Equal(t, []CompletenessGap{{Code: GapContactInactive, Label: "Narahubung aktif"}},
 		missingClientFields(ClientCompleteness{
-			Number: s("1"), Npwp: s(validNPWP), Address: s("3"), ContactInactive: true,
+			Number: new("1"), Npwp: new(validNPWP), Address: new("3"), ContactInactive: true,
 		}))
 	assert.Equal(t, []CompletenessGap{{Code: GapVendorReach, Label: "Telepon, Email, Link Toko atau Alamat"}},
 		missingVendorFields(VendorCompleteness{}))
@@ -166,9 +164,9 @@ func TestPoNumberIssues(t *testing.T) {
 		number *string
 		want   []CompletenessIssue
 	}{
-		{name: "entered", number: s("PO/KLIEN/1")},
+		{name: "entered", number: new("PO/KLIEN/1")},
 		{name: "none", want: gap},
-		{name: "blank", number: s("  "), want: gap},
+		{name: "blank", number: new("  "), want: gap},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -196,10 +194,10 @@ func TestShippingIssues(t *testing.T) {
 		want  []CompletenessIssue
 	}{
 		{name: "no lines"},
-		{name: "products carry their own", input: []LineCompleteness{product(s("Kapal A")), product(s("Kapal B"))}},
-		{name: "shipping line covers the products", input: []LineCompleteness{product(nil), shipping(s("Kapal A"))}},
-		{name: "no shipping line and a blank product", input: []LineCompleteness{product(s("Kapal A")), product(s("  "))}, want: gap},
-		{name: "blank shipping line and a blank product", input: []LineCompleteness{product(nil), shipping(s(" "))}, want: gap},
+		{name: "products carry their own", input: []LineCompleteness{product(new("Kapal A")), product(new("Kapal B"))}},
+		{name: "shipping line covers the products", input: []LineCompleteness{product(nil), shipping(new("Kapal A"))}},
+		{name: "no shipping line and a blank product", input: []LineCompleteness{product(new("Kapal A")), product(new("  "))}, want: gap},
+		{name: "blank shipping line and a blank product", input: []LineCompleteness{product(nil), shipping(new(" "))}, want: gap},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -213,8 +211,8 @@ func TestLineIssues(t *testing.T) {
 	link := int64(7)
 	product := func(id int64, n, qty, price string) LineCompleteness {
 		return LineCompleteness{
-			ID: id, ItemType: "product", ItemName: s(n), Qty: qty, SellingPrice: price,
-			CostPrice: s("500.00"), VendorProductID: &link,
+			ID: id, ItemType: "product", ItemName: new(n), Qty: qty, SellingPrice: price,
+			CostPrice: new("500.00"), VendorProductID: &link,
 		}
 	}
 	shipping := LineCompleteness{ID: 99, ItemType: "shipping", Qty: "1", SellingPrice: "0"}
@@ -257,14 +255,14 @@ func TestLineIssues(t *testing.T) {
 		},
 		{
 			name:  "a line with no name",
-			input: []LineCompleteness{{ID: 3, ItemType: "product", Qty: "1", SellingPrice: "", CostPrice: s("1"), VendorProductID: &link}},
+			input: []LineCompleteness{{ID: 3, ItemType: "product", Qty: "1", SellingPrice: "", CostPrice: new("1"), VendorProductID: &link}},
 			want:  []CompletenessIssue{unpriced(3, 1, "")},
 		},
 		{
 			name: "a line with no vendor and no harga beli",
 			input: []LineCompleteness{
-				{ID: 4, ItemType: "product", ItemName: s("Tali"), Qty: "1", SellingPrice: "5"},
-				{ID: 5, ItemType: "product", ItemName: s("Cat"), Qty: "1", SellingPrice: "0", CostPrice: s("0.00"), VendorProductID: &link},
+				{ID: 4, ItemType: "product", ItemName: new("Tali"), Qty: "1", SellingPrice: "5"},
+				{ID: 5, ItemType: "product", ItemName: new("Cat"), Qty: "1", SellingPrice: "0", CostPrice: new("0.00"), VendorProductID: &link},
 			},
 			want: []CompletenessIssue{
 				{

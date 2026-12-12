@@ -32,7 +32,7 @@ func TestHandler_SearchAdvanced_ExactSKUFirst(t *testing.T) {
 		_, err := repo.AddVendor(ctx, id, items.AddVendorToItemRequest{
 			VendorID:  seedVendorID,
 			VendorSKU: sentText(sku),
-			CostPrice: ptrS("1000"),
+			CostPrice: new("1000"),
 		}, seedUserID)
 		require.NoError(t, err)
 		ids[sku] = id

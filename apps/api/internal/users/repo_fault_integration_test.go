@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,12 +58,8 @@ var faultSQL = map[string]map[string]string{
 func storeWith(t *testing.T, overrides map[string]string) queries.Store {
 	t.Helper()
 	store := queries.Store{}
-	for k, v := range testutil.Store(t) {
-		store[k] = v
-	}
-	for k, v := range overrides {
-		store[k] = v
-	}
+	maps.Copy(store, testutil.Store(t))
+	maps.Copy(store, overrides)
 	return store
 }
 

@@ -24,10 +24,10 @@ func TestRepo_PoTotals_MatchCreatedInvoice(t *testing.T) {
 		ShippingCost:    &shipCost,
 		Items: []purchaseorders.UpdateItemsLine{
 			sourced(purchaseorders.UpdateItemsLine{
-				ItemName: "Drift A", Qty: "3", UnitID: int16Ptr(seedUnitID), SellingPrice: "333333.33",
+				ItemName: "Drift A", Qty: "3", UnitID: new(seedUnitID), SellingPrice: "333333.33",
 			}, "200000"),
 			sourced(purchaseorders.UpdateItemsLine{
-				ItemName: "Drift B", Qty: "7", UnitID: int16Ptr(seedUnitID), SellingPrice: "99999.99",
+				ItemName: "Drift B", Qty: "7", UnitID: new(seedUnitID), SellingPrice: "99999.99",
 			}, "50000.05"),
 		},
 	}, seedUserID, poVersion(t, ctx, repo, poID))
@@ -64,8 +64,8 @@ func TestRepo_PoTotalProfit_IsNetOfDiscount(t *testing.T) {
 	_, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{
 		DiscountPct: "10",
 		Items: []purchaseorders.UpdateItemsLine{{
-			ItemName: "Discounted", Qty: "2", UnitID: int16Ptr(seedUnitID),
-			SellingPrice: "100000", CostPrice: strPtr("60000"),
+			ItemName: "Discounted", Qty: "2", UnitID: new(seedUnitID),
+			SellingPrice: "100000", CostPrice: new("60000"),
 		}},
 	}, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)

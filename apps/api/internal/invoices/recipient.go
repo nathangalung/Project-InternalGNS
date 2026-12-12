@@ -26,20 +26,15 @@ func (h *Handler) UpdateRecipient(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
 	}
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid If-Match header"))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	if req.BillToCompany && req.ContactID != nil {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"contactId": msgOneRecipient}))
 		return
 	}
-	v, err := h.repo.UpdateRecipient(r.Context(), id, req, deps.CurrentUserID(r.Context()), ifMatch)
+	v, err := h.repo.UpdateRecipient(r.Context(), id, req, deps.CurrentUserID(r.Context()), &ifMatch)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):

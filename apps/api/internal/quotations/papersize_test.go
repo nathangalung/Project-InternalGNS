@@ -56,7 +56,7 @@ func renderQtexWithLog(t *testing.T, root string, data exportData) (pdf []byte, 
 		t.Fatalf("write tex: %v", err)
 	}
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		cmd := exec.CommandContext(context.Background(), "lualatex",
 			"-interaction=nonstopmode", "-halt-on-error",
 			"-output-directory="+dir, texPath)
@@ -148,7 +148,7 @@ func TestQuotationPaperSize(t *testing.T) {
 				t.Errorf("wanted A4 but pdfinfo shows: %s", infoStr)
 			}
 			if overfull > 0 {
-				for _, line := range strings.Split(latexLog, "\n") {
+				for line := range strings.SplitSeq(latexLog, "\n") {
 					if strings.Contains(line, "Overfull") {
 						t.Logf("  %s", strings.TrimSpace(line))
 					}

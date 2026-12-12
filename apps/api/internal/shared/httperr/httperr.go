@@ -57,6 +57,9 @@ func Conflict(detail string) Error {
 	return Error{Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Detail: detail}
 }
 
+// MsgIfMatchRequired answers a missing If-Match.
+const MsgIfMatchRequired = "Versi data tidak terkirim. Muat ulang lalu coba lagi."
+
 // VersionConflictCode tags a stale If-Match.
 const VersionConflictCode = "version_conflict"
 
@@ -153,8 +156,7 @@ func ServiceUnavailable(detail string) Error {
 
 // FromDBErr maps SQLSTATE to a curated problem.
 func FromDBErr(err error) Error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.Code {
 		case db.SQLStateRaiseException, db.SQLStateInvalidTransition, db.SQLStateValidation:
 			// Intentional plpgsql raises are safe to show.
@@ -219,6 +221,19 @@ func RenderDBErrCtx(ctx context.Context, w http.ResponseWriter, err error) {
 		slog.ErrorContext(ctx, "unhandled server error", "error", err.Error())
 	}
 	Render(w, e)
+}
+
+// RenderLookup renders read errors.
+func RenderLookup(ctx context.Context, w http.ResponseWriter, err, notFound error, detail string) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, notFound):
+		Render(w, NotFound(detail))
+	default:
+		RenderDBErrCtx(ctx, w, err)
+	}
+	return true
 }
 
 // StatusClientClosedRequest is nginx's 499 status.

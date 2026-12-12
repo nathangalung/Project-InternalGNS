@@ -3,6 +3,7 @@ package users_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"sync"
 	"testing"
 	"time"
@@ -127,9 +128,7 @@ func TestRepo_Update_ConcurrentDemotionsKeepOneSuperadmin(t *testing.T) {
 func brokenRevokeStore(t *testing.T) queries.Store {
 	t.Helper()
 	store := queries.Store{}
-	for k, v := range testutil.Store(t) {
-		store[k] = v
-	}
+	maps.Copy(store, testutil.Store(t))
 	store["auth.refresh_revoke_user"] = `SELECT 1 / 0 WHERE $1::bigint IS NOT NULL AND $2::text IS NOT NULL`
 	return store
 }

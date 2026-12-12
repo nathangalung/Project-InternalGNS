@@ -36,6 +36,8 @@ export type ProductAddInitialData = {
   vendorProductId?: number
   // Typed Link Produk, not saved yet
   productUrl?: string
+  // Import's name to create
+  newName?: string
 }
 
 export type VendorOption = {
@@ -77,7 +79,7 @@ export const EMPTY_VENDOR_FORM: NewVendorForm = {
   harga: "",
 }
 
-export type DropdownKey = "product" | "productRequest" | "vendor"
+export type DropdownKey = "product" | "vendor"
 
 export const INITIAL_FORM: ProductAddFormData = {
   requestedKodeImpa: "",

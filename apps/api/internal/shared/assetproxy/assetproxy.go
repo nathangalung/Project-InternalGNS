@@ -93,7 +93,7 @@ func Upload(d Descriptor) http.HandlerFunc {
 		}
 		fileName := strings.TrimSpace(r.URL.Query().Get("fileName"))
 		if fileName == "" {
-			httperr.Render(w, httperr.Unprocessable(map[string]string{"fileName": "required"}))
+			httperr.Render(w, httperr.Unprocessable(map[string]string{"fileName": "Nama berkas wajib diisi."}))
 			return
 		}
 		if err := storage.ValidateAssetFileName(d.Bucket, fileName); err != nil {
@@ -154,7 +154,7 @@ func UpdateKey(d Descriptor) http.HandlerFunc {
 		}
 		objectKey := strings.TrimSpace(req.ObjectKey)
 		if objectKey == "" {
-			httperr.Render(w, httperr.Unprocessable(map[string]string{"objectKey": "required"}))
+			httperr.Render(w, httperr.Unprocessable(map[string]string{"objectKey": "Pilih berkas lalu unggah lagi."}))
 			return
 		}
 		// Owner first: a missing record is 404.

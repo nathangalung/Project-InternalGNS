@@ -17,3 +17,14 @@ func BadQueryParam(q url.Values) string {
 	}
 	return ""
 }
+
+// ListParam splits a comma list.
+func ListParam(q url.Values, key string) []string {
+	var out []string
+	for raw := range strings.SplitSeq(q.Get(key), ",") {
+		if v := strings.TrimSpace(raw); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}

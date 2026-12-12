@@ -48,11 +48,11 @@ func TestHandler_Create_RejectsNonDraftStatus(t *testing.T) {
 		status *string
 		want   int
 	}{
-		{"accepted", strPtr("accepted"), http.StatusUnprocessableEntity},
-		{"sent", strPtr("sent"), http.StatusUnprocessableEntity},
-		{"garbage", strPtr("bukan-status"), http.StatusUnprocessableEntity},
-		{"draft", strPtr("draft"), http.StatusCreated},
-		{"empty", strPtr(""), http.StatusCreated},
+		{"accepted", new("accepted"), http.StatusUnprocessableEntity},
+		{"sent", new("sent"), http.StatusUnprocessableEntity},
+		{"garbage", new("bukan-status"), http.StatusUnprocessableEntity},
+		{"draft", new("draft"), http.StatusCreated},
+		{"empty", new(""), http.StatusCreated},
 		{"absent", nil, http.StatusCreated},
 	}
 	for _, tc := range cases {
@@ -135,8 +135,6 @@ func TestQuotationItems_QtyCheckConstraint(t *testing.T) {
 	require.Error(t, err, "qty 0 must violate a check constraint")
 	assert.Contains(t, err.Error(), "qty")
 }
-
-func strPtr(s string) *string { return &s }
 
 func readDetail(t *testing.T, srv *httptest.Server, id int64) quotations.QuotationDetail {
 	t.Helper()

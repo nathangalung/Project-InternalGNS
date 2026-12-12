@@ -30,7 +30,7 @@ func acceptedWithTerms(t *testing.T, tx pgx.Tx, terms, ref *string) (int64, int6
 		ClientRefNo:     ref,
 		Items: testutil.OfferLines(t, ctx, tx, []quotations.CreateItem{{
 			RequestedName: "Terms Product", Qty: "2", UnitID: seedUnitID, SellingPrice: "100000",
-			ShipDestination: strPtr("Kapal Uji"),
+			ShipDestination: new("Kapal Uji"),
 		}}),
 	}, seedUserID)
 	require.NoError(t, err)
@@ -48,7 +48,7 @@ func TestPO_TermsRefCopiedOnAccept(t *testing.T) {
 		terms, ref         *string
 		wantTerms, wantRef *string
 	}{
-		{"both", strPtr("  14 days "), strPtr(" RFQ-77 "), strPtr("14 days"), strPtr("RFQ-77")},
+		{"both", new("  14 days "), new(" RFQ-77 "), new("14 days"), new("RFQ-77")},
 		{"none", nil, nil, nil, nil},
 	}
 	for _, tc := range cases {
@@ -66,7 +66,7 @@ func TestPO_TermsRefCopiedOnAccept(t *testing.T) {
 // Ubah PO sets PPN, terms and reference.
 func TestRepo_UpdateItems_TermsRefPPN(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	qid, poID := acceptedWithTerms(t, tx, strPtr("14 days"), strPtr("RFQ-1"))
+	qid, poID := acceptedWithTerms(t, tx, new("14 days"), new("RFQ-1"))
 	testutil.EnterPONumber(t, ctx, tx, poID)
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	lines, err := repo.ListItems(ctx, poID)
@@ -90,19 +90,19 @@ func TestRepo_UpdateItems_TermsRefPPN(t *testing.T) {
 		return po
 	}
 
-	po := edit(boolPtr(false), strPtr(" Net 45 "), strPtr("PO-9"))
+	po := edit(new(false), new(" Net 45 "), new("PO-9"))
 	assert.False(t, po.PPNEnabled)
 	assert.Equal(t, "0.00", po.PoPpnAmount, "totals follow the PO's PPN")
 	assert.Equal(t, po.PoSubtotal, po.PoGrandTotal)
-	assert.Equal(t, strPtr("Net 45"), po.PaymentTerms)
-	assert.Equal(t, strPtr("PO-9"), po.ClientRefNo)
+	assert.Equal(t, new("Net 45"), po.PaymentTerms)
+	assert.Equal(t, new("PO-9"), po.ClientRefNo)
 
 	po = edit(nil, nil, nil)
 	assert.False(t, po.PPNEnabled, "absent keeps the PPN")
-	assert.Equal(t, strPtr("Net 45"), po.PaymentTerms, "absent keeps the terms")
-	assert.Equal(t, strPtr("PO-9"), po.ClientRefNo)
+	assert.Equal(t, new("Net 45"), po.PaymentTerms, "absent keeps the terms")
+	assert.Equal(t, new("PO-9"), po.ClientRefNo)
 
-	po = edit(boolPtr(true), strPtr("  "), strPtr(""))
+	po = edit(new(true), new("  "), new(""))
 	assert.True(t, po.PPNEnabled)
 	assert.Equal(t, "22000.00", po.PoPpnAmount)
 	assert.Nil(t, po.PaymentTerms, "blank clears")
@@ -111,15 +111,15 @@ func TestRepo_UpdateItems_TermsRefPPN(t *testing.T) {
 	// The quotation keeps its own.
 	q, err := quotations.NewRepo(tx, testutil.Store(t)).GetDetail(ctx, qid)
 	require.NoError(t, err)
-	assert.Equal(t, strPtr("14 days"), q.PaymentTerms)
-	assert.Equal(t, strPtr("RFQ-1"), q.ClientRefNo)
+	assert.Equal(t, new("14 days"), q.PaymentTerms)
+	assert.Equal(t, new("RFQ-1"), q.ClientRefNo)
 	assert.True(t, q.PPNEnabled)
 }
 
 // The head saves PPN, terms and reference.
 func TestHandler_POHeadSetsTermsRefPPN(t *testing.T) {
 	ctx, tx, srv := txServer(t)
-	_, poID := acceptedWithTerms(t, tx, strPtr("14 days"), strPtr("RFQ-1"))
+	_, poID := acceptedWithTerms(t, tx, new("14 days"), new("RFQ-1"))
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	lines, err := repo.ListItems(ctx, poID)
 	require.NoError(t, err)
@@ -127,10 +127,10 @@ func TestHandler_POHeadSetsTermsRefPPN(t *testing.T) {
 	before, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 	h := map[string]string{"If-Match": strconv.Itoa(int(before.RowVersion)), roleHeader: roles.Operational}
-	res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 		purchaseorders.UpdateItemsRequest{
-			DiscountPct: "0", PPNEnabled: boolPtr(false), PaymentTerms: strPtr("Net 60"),
-			ClientRefNo: strPtr("PO-HEAD"),
+			DiscountPct: "0", PPNEnabled: new(false), PaymentTerms: new("Net 60"),
+			ClientRefNo: new("PO-HEAD"),
 			Items: []purchaseorders.UpdateItemsLine{{
 				ID: &line.ID, QuotationItemID: line.QuotationItemID, OfferedItemID: line.OfferedItemID,
 				ItemName: line.ItemName, Qty: "2", UnitID: line.UnitID, SellingPrice: "100000",
@@ -142,8 +142,8 @@ func TestHandler_POHeadSetsTermsRefPPN(t *testing.T) {
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 	assert.False(t, po.PPNEnabled)
-	assert.Equal(t, strPtr("Net 60"), po.PaymentTerms)
-	assert.Equal(t, strPtr("PO-HEAD"), po.ClientRefNo)
+	assert.Equal(t, new("Net 60"), po.PaymentTerms)
+	assert.Equal(t, new("PO-HEAD"), po.ClientRefNo)
 }
 
 // Ubah PO writes the quotation's shipping line.
@@ -157,7 +157,7 @@ func TestRepo_UpdateItems_ShippingLineAsQuotation(t *testing.T) {
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 	_, err = repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{
-		DiscountPct: "0", ShippingAddress: strPtr(" Gudang Priok "), ShippingCost: strPtr("75000"),
+		DiscountPct: "0", ShippingAddress: new(" Gudang Priok "), ShippingCost: new("75000"),
 		Items: []purchaseorders.UpdateItemsLine{{
 			ID: &line.ID, QuotationItemID: line.QuotationItemID, OfferedItemID: line.OfferedItemID,
 			ItemName: line.ItemName, Qty: "2", UnitID: line.UnitID, SellingPrice: "100000",

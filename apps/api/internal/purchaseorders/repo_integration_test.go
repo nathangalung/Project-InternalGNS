@@ -57,7 +57,7 @@ func acceptedQuotationWithBarePO(t *testing.T, tx pgx.Tx) (int64, int64) {
 			Qty:             "2",
 			UnitID:          seedUnitID,
 			SellingPrice:    "100000",
-			ShipDestination: strPtr("Kapal Uji"),
+			ShipDestination: new("Kapal Uji"),
 		}}),
 	}, seedUserID)
 	require.NoError(t, err)
@@ -319,9 +319,9 @@ func TestRepo_UpdateItems_ReplacesAndUpdatesDiscount(t *testing.T) {
 		Items: []purchaseorders.UpdateItemsLine{{
 			ItemName:     "Edited Item",
 			Qty:          "3",
-			UnitID:       int16Ptr(seedUnitID),
+			UnitID:       new(seedUnitID),
 			SellingPrice: "200000",
-			CostPrice:    strPtr("150000"),
+			CostPrice:    new("150000"),
 		}},
 	}
 	newVersion, err := repo.UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, repo, poID))
@@ -363,7 +363,7 @@ func TestRepo_UpdateItems_VersionMatch(t *testing.T) {
 	newVersion, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{
 		DiscountPct: "5",
 		Items: []purchaseorders.UpdateItemsLine{{
-			ItemName: "X", Qty: "1", UnitID: int16Ptr(seedUnitID), SellingPrice: "1000",
+			ItemName: "X", Qty: "1", UnitID: new(seedUnitID), SellingPrice: "1000",
 		}},
 	}, seedUserID, current)
 	require.NoError(t, err)
@@ -379,7 +379,7 @@ func TestRepo_UpdateItems_VersionMismatch(t *testing.T) {
 	_, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{
 		DiscountPct: "5",
 		Items: []purchaseorders.UpdateItemsLine{{
-			ItemName: "X", Qty: "1", UnitID: int16Ptr(seedUnitID), SellingPrice: "1000",
+			ItemName: "X", Qty: "1", UnitID: new(seedUnitID), SellingPrice: "1000",
 		}},
 	}, seedUserID, stale)
 	assert.ErrorIs(t, err, purchaseorders.ErrVersionMismatch)
@@ -399,7 +399,7 @@ func TestRepo_UpdateItems_VersionedNotFound(t *testing.T) {
 // Shipping days survive create, then update.
 func TestRepo_ShippingDays_RoundTrip(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	poID := acceptedQuotationWithShipping(t, tx, strPtr("Tanjung Priok"), 7, strPtr("75000"))
+	poID := acceptedQuotationWithShipping(t, tx, new("Tanjung Priok"), 7, new("75000"))
 
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	created, err := repo.ListItems(ctx, poID)
@@ -419,7 +419,7 @@ func TestRepo_ShippingDays_RoundTrip(t *testing.T) {
 		Items: []purchaseorders.UpdateItemsLine{{
 			ItemName:     "Edited Item",
 			Qty:          "3",
-			UnitID:       int16Ptr(seedUnitID),
+			UnitID:       new(seedUnitID),
 			SellingPrice: "200000",
 		}},
 	}, seedUserID, poVersion(t, ctx, repo, poID))
@@ -446,7 +446,7 @@ func TestRepo_ShippingDays_KeptWithoutAddress(t *testing.T) {
 		DiscountPct:  "0",
 		ShippingDays: &days,
 		Items: []purchaseorders.UpdateItemsLine{{
-			ItemName: "Edited Item", Qty: "3", UnitID: int16Ptr(seedUnitID), SellingPrice: "200000",
+			ItemName: "Edited Item", Qty: "3", UnitID: new(seedUnitID), SellingPrice: "200000",
 		}},
 	}, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
@@ -500,15 +500,12 @@ func shippingLine(t *testing.T, items []purchaseorders.PurchaseOrderItem) purcha
 	return purchaseorders.PurchaseOrderItem{}
 }
 
-func int16Ptr(v int16) *int16 { return &v }
-
 // sourced gives a line the fixture vendor.
 func sourced(line purchaseorders.UpdateItemsLine, cost string) purchaseorders.UpdateItemsLine {
 	item, vendor := int64(1), testutil.SeedVendorID
 	line.OfferedItemID, line.VendorID, line.CostPrice = &item, &vendor, &cost
 	return line
 }
-func strPtr(v string) *string { return &v }
 
 // Only the first download issues the number.
 func TestRepo_ChangeStatus_KeepsIssuedDeliveryNote(t *testing.T) {

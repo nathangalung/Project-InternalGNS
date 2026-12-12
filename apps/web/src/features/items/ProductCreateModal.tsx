@@ -28,6 +28,8 @@ type ProductCreateModalProps = {
   onPickExisting?: (item: CatalogItem) => void
   // Catalog writers may rename that product
   renames?: boolean
+  // Starting name and code
+  initial?: { nama: string; kode: string }
 }
 
 export default function ProductCreateModal({
@@ -36,9 +38,10 @@ export default function ProductCreateModal({
   onSuccess,
   onPickExisting,
   renames = false,
+  initial,
 }: ProductCreateModalProps) {
-  const [nama, setNama] = useState("")
-  const [kode, setKode] = useState("")
+  const [nama, setNama] = useState(initial?.nama ?? "")
+  const [kode, setKode] = useState(initial?.kode ?? "")
   const [satuan, setSatuan] = useState("")
   const [satuanQuery, setSatuanQuery] = useState("")
   const [aktif, setAktif] = useState(true)

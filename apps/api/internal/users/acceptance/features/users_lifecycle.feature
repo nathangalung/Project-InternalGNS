@@ -160,3 +160,96 @@ Feature: User management lifecycle
       | length | status |
       | 255    | 201    |
       | 256    | 422    |
+
+  Scenario: A mixed-case email is stored in lower case
+    When the user creates a staff account with a mixed-case email
+    Then the response status is 201
+    And the stored email is the lower-case form
+
+  Scenario: An email that differs only in case is taken
+    Given an existing staff account
+    When the user creates a staff account with the seeded email in upper case
+    Then the response status is 409
+
+  Scenario: Moving an account to another's email in another case is taken
+    Given an existing staff account
+    And a second staff account
+    When the user updates the second account to the first email in upper case
+    Then the response status is 409
+
+  Scenario Outline: The password policy counts characters and bytes as bcrypt does
+    When the user creates a staff account with the password "<prefix>" followed by <count> "<filler>"
+    Then the response status is <status>
+
+    Examples: eight characters is the floor, counted as characters
+      | prefix  | count | filler | status |
+      | Abcde1! | 1     | x      | 201    |
+      | Abcde1! | 0     | x      | 422    |
+      | Äb1!    | 3     | ö      | 422    |
+      | Äb1!    | 4     | ö      | 201    |
+
+    Examples: 72 bytes is the ceiling, counted as bytes
+      | prefix | count | filler | status |
+      | A1!    | 69    | a      | 201    |
+      | A1!    | 70    | a      | 422    |
+      | A1!    | 23    | €      | 201    |
+      | A1!    | 24    | €      | 422    |
+
+    Examples: a space or a non-Latin capital counts like any other
+      | prefix     | count | filler | status |
+      | Kata Sandi | 1     | 1      | 201    |
+      | ärger!1    | 1     | Ü      | 201    |
+      | rahasia!1  | 1     | ü      | 422    |
+
+  Scenario Outline: An admin reset follows the same byte ceiling
+    Given an existing staff account
+    When the user resets the password to "<prefix>" followed by <count> "<filler>"
+    Then the response status is <status>
+
+    Examples:
+      | prefix | count | filler | status |
+      | A1!    | 23    | €      | 204    |
+      | A1!    | 24    | €      | 422    |
+
+  Scenario: With a second active superadmin one may step down, then the other may not
+    Given the only active superadmin account
+    And a second active superadmin account
+    When the user sets that superadmin to role "finance" and active true
+    Then the response status is 200
+    When the user sets the second superadmin to role "operational" and active true
+    Then the response status is 409
+    And the problem detail is "Superadmin aktif terakhir tidak dapat diturunkan atau dinonaktifkan."
+
+  Scenario: An inactive superadmin does not keep the last active one replaceable
+    Given the only active superadmin account
+    And an inactive superadmin account
+    When the user sets that superadmin to role "superadmin" and active false
+    Then the response status is 409
+
+  Scenario: The last active superadmin may still be renamed
+    Given the only active superadmin account
+    When the user renames that superadmin
+    Then the response status is 200
+    And the staff account is active
+
+  Scenario: A deactivated superadmin can be brought back while another holds the role
+    Given the only active superadmin account
+    And an inactive superadmin account
+    When the user reactivates the inactive superadmin
+    Then the response status is 200
+    And the staff account is active
+
+  Scenario: An account created inactive is stored inactive
+    When the user creates a staff account that starts inactive
+    Then the response status is 201
+    And the staff account is inactive
+
+  Scenario Outline: An email with inner whitespace or only whitespace is refused
+    Given an existing staff account
+    When the user changes the staff email to "<email>"
+    Then the response status is 422
+
+    Examples:
+      | email                |
+      | nama orang@x.test    |
+      |                      |

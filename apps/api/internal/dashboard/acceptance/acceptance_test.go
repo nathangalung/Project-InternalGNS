@@ -41,6 +41,7 @@ type scenarioState struct {
 	body      []byte
 	invoiceID int64
 	summary   dashboard.Summary
+	before    dashboard.Summary
 	book      workbook
 }
 
@@ -97,6 +98,11 @@ func (s *scenarioState) emptyDomain() error {
 
 // invoiceFor delivers a PO with its invoice.
 func (s *scenarioState) invoiceFor(qty, price, cost string) error {
+	return s.invoiceWith(qty, price, cost, nil)
+}
+
+// invoiceWith lets a step shape the quotation.
+func (s *scenarioState) invoiceWith(qty, price, cost string, shape func(*quotations.CreateRequest)) error {
 	// Work needs a shipping address.
 	ship := "Pelabuhan Tanjung Priok, Jakarta Utara"
 	// Sending needs a product and vendor link.
@@ -115,6 +121,9 @@ func (s *scenarioState) invoiceFor(qty, price, cost string) error {
 			CostPrice:       &cost,
 			ShipDestination: &ship,
 		}},
+	}
+	if shape != nil {
+		shape(&create)
 	}
 	if err := s.expect(http.StatusCreated, http.MethodPost, "/quotations/", create); err != nil {
 		return err
@@ -632,6 +641,7 @@ func initScenario(t *testing.T) func(*godog.ScenarioContext) {
 			state.body = nil
 			state.invoiceID = 0
 			state.summary = dashboard.Summary{}
+			state.before = dashboard.Summary{}
 			state.book = workbook{}
 			return ctx, nil
 		})
@@ -642,15 +652,15 @@ func initScenario(t *testing.T) func(*godog.ScenarioContext) {
 		sc.Step(`^the invoice is sent$`, func() error { return state.invoiceTo(invoices.StatusSent) })
 		sc.Step(`^the invoice is cancelled and replaced$`, state.cancelAndReplace)
 		sc.Step(`^the dashboard counts (\d+) invoices?$`, state.invoiceCountIs)
-		sc.Step(`^(superadmin|finance|operational) reads the dashboard summary$`, state.readSummaryAs)
+		sc.Step(`^(superadmin|finance_input|finance|operational_input|operational) reads the dashboard summary$`, state.readSummaryAs)
 		sc.Step(`^the invoice is due in (\d+) days$`, func(days int) error { return state.invoiceDue("", days) })
 		sc.Step(`^the invoice is stored as overdue and due in (\d+) days$`, func(days int) error { return state.invoiceDue("overdue", days) })
 		sc.Step(`^the financial figures are (shown|stripped)$`, state.financialFigures)
-		sc.Step(`^(superadmin|finance|operational) reads the "([a-z]+)" series$`, state.readSeriesAs)
-		sc.Step(`^(superadmin|finance|operational) reads the "([a-z]+)" series by (month|day) from "([0-9-]+)" to "([0-9-]+)"$`, state.readSeriesRange)
+		sc.Step(`^(superadmin|finance_input|finance|operational_input|operational) reads the "([a-z]+)" series$`, state.readSeriesAs)
+		sc.Step(`^(superadmin|finance_input|finance|operational_input|operational) reads the "([a-z]+)" series by (month|day) from "([0-9-]+)" to "([0-9-]+)"$`, state.readSeriesRange)
 		sc.Step(`^the series reads "([^"]*)"$`, state.seriesReads)
 		sc.Step(`^a quotation created at "([^"]+)"$`, state.quotationCreatedAt)
-		sc.Step(`^(superadmin|finance|operational) exports the dashboard for (the current year|year \d{4})$`, state.exportAs)
+		sc.Step(`^(superadmin|finance_input|finance|operational_input|operational) exports the dashboard for (the current year|year \d{4})$`, state.exportAs)
 		sc.Step(`^the file is named for the current year$`, state.fileNamedForCurrentYear)
 		sc.Step(`^the monthly sheet lists the 12 months of (the current year|\d{4})$`, func(spec string) error {
 			if spec != "the current year" {
@@ -673,6 +683,7 @@ func initScenario(t *testing.T) func(*godog.ScenarioContext) {
 		sc.Step(`^expenses are ([\d.]+) and equal the paid cost sum$`, state.expensesAre)
 		sc.Step(`^net profit is ([\d.]+)$`, state.profitIs)
 		sc.Step(`^PPN is ([\d.]+) and equals the paid PPN sum$`, state.ppnIs)
+		registerMoreSteps(sc, state)
 	}
 }
 

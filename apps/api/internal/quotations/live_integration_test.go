@@ -491,7 +491,7 @@ func TestWholeSave_ClearsOwnLineLocks(t *testing.T) {
 	require.NoError(t, err)
 
 	req := quotations.UpdateRequest{
-		ValidityDays: intPtr(30), DiscountPct: "0", Items: []quotations.CreateItem{offered()},
+		ValidityDays: new(30), DiscountPct: "0", Items: []quotations.CreateItem{offered()},
 	}
 	_, err = repo.Update(ctx, q.id, req, seedUserID, version(t, ctx, repo, q.id))
 	require.NoError(t, err)

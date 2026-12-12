@@ -30,7 +30,7 @@ func TestHandler_Lines_RequestedImpa(t *testing.T) {
 
 	line := oneLine("1")
 	line[0].RequestedName = "Kunci Ring 12 Titik (IMPA 611234)"
-	line[0].RequestedImpa = strPtr("IMPA 611234")
+	line[0].RequestedImpa = new("IMPA 611234")
 	res := doJSON(t, srv, http.MethodPost, "/quotations/", createBody{
 		CompanyClientID: seedCompanyID, DiscountPct: "0", Items: line,
 	})
@@ -47,7 +47,7 @@ func TestHandler_Lines_RequestedImpa(t *testing.T) {
 	assert.Equal(t, "611234", *d.Items[0].RequestedImpa)
 
 	bad := oneLine("1")
-	bad[0].RequestedImpa = strPtr("61123")
+	bad[0].RequestedImpa = new("61123")
 	res = doJSON(t, srv, http.MethodPost, "/quotations/", createBody{
 		CompanyClientID: seedCompanyID, DiscountPct: "0", Items: bad,
 	})
@@ -80,7 +80,7 @@ func TestHandler_ItemRequests_RequestImpa(t *testing.T) {
 	assert.Equal(t, "211234", *got.RequestImpa)
 
 	res = doJSON(t, srv, http.MethodPost, path, quotations.ItemRequestCreate{
-		LineNo: 2, RequestText: "Tali", RequestImpa: strPtr("TALI-1"),
+		LineNo: 2, RequestText: "Tali", RequestImpa: new("TALI-1"),
 	})
 	defer res.Body.Close()
 	assert.Equal(t, map[string]string{"requestImpa": validate.IMPAMessage}, problemFields(t, res))

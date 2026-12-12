@@ -64,16 +64,16 @@ func markLine(t *testing.T, srv *httptest.Server, via, role string, id, lineID i
 	base := "/quotations/" + strconv.FormatInt(id, 10)
 	line := base + "/lines/" + strconv.FormatInt(lineID, 10)
 	if via == "offer" {
-		return doJSONWithHeaders(t, srv, http.MethodPatch, line+"/offer",
+		return testutil.DoJSON(t, srv, http.MethodPatch, line+"/offer",
 			quotations.LineOfferRequest{IsAvailable: available}, asRole(role))
 	}
-	res := doJSONWithHeaders(t, srv, http.MethodPost, base+"/locks",
+	res := testutil.DoJSON(t, srv, http.MethodPost, base+"/locks",
 		quotations.LockRequest{Part: quotations.LinePart(lineID)}, asRole(role))
 	res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	item := offered()
-	item.IsAvailable = boolPtr(available)
-	return doJSONWithHeaders(t, srv, http.MethodPut, line, item, asRole(role))
+	item.IsAvailable = new(available)
+	return testutil.DoJSON(t, srv, http.MethodPut, line, item, asRole(role))
 }
 
 // Input cannot unoffer a priced line.
@@ -148,14 +148,14 @@ func TestHandler_InputNewNoOfferLines(t *testing.T) {
 
 	req := sampleCreate()
 	req.Items = []quotations.CreateItem{offered(), marked}
-	res := doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/", req, in)
+	res := testutil.DoJSON(t, srv, http.MethodPost, "/quotations/", req, in)
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	var created quotations.CreatedResponse
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&created))
 	res.Body.Close()
 	base := "/quotations/" + strconv.FormatInt(created.ID, 10)
 
-	res = doJSONWithHeaders(t, srv, http.MethodPost, base+"/lines",
+	res = testutil.DoJSON(t, srv, http.MethodPost, base+"/lines",
 		quotations.AddLinesRequest{Items: []quotations.CreateItem{marked}}, in)
 	res.Body.Close()
 	require.Equal(t, http.StatusCreated, res.StatusCode)
@@ -169,7 +169,7 @@ func TestHandler_InputNewNoOfferLines(t *testing.T) {
 	}
 	assert.Equal(t, 2, unoffered)
 
-	res = doJSONWithHeaders(t, srv, http.MethodPut, base,
+	res = testutil.DoJSON(t, srv, http.MethodPut, base,
 		quotations.UpdateRequest{DiscountPct: "0", Items: []quotations.CreateItem{marked}}, in)
 	defer res.Body.Close()
 	p := problemOf(t, res)
@@ -181,7 +181,7 @@ func TestHandler_InputNewNoOfferLines(t *testing.T) {
 func TestHandler_InputNoOfferOnSent(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	id, _ := liveDraftOver(t, srv)
-	res := doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id))
+	res := testutil.DoJSON(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/send", nil, seen(t, srv, id))
 	res.Body.Close()
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 	var line int64

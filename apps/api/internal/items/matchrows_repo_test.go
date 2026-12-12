@@ -101,10 +101,8 @@ func TestRepo_MatchRows_FailureKeepsNothing(t *testing.T) {
 	repo := items.NewRepo(tx, testutil.Store(t))
 
 	name := uniqueItemName("MR ROLLBACK")
-	rows := []items.MatchRowInput{
-		{Name: name, Qty: 1},
-		{Name: strings.Repeat("X", 501), Qty: 1}, // overflows items.name
-	}
+	rows := append([]items.MatchRowInput{{Name: name, Qty: 1}}, make([]items.MatchRowInput, 99)...)
+	rows = append(rows, items.MatchRowInput{Name: "BAD\x00ROW", Qty: 1}) // NUL fails chunk two
 	_, err := repo.MatchRows(ctx, items.MatchRowsRequest{Rows: rows, AutoCreate: true}, 0.99, seedUserID)
 	require.Error(t, err)
 

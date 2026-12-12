@@ -49,8 +49,8 @@ func TestHandler_Contact_FieldLevel422(t *testing.T) {
 	}
 
 	got := getVendor(t, srv, id)
-	assert.Equal(t, ptr("awal@vendor.local"), got.Email)
-	assert.Equal(t, ptr("0811111111"), got.Phone)
+	assert.Equal(t, new("awal@vendor.local"), got.Email)
+	assert.Equal(t, new("0811111111"), got.Phone)
 }
 
 // Valid contact saves trimmed, blanks absent.
@@ -62,13 +62,13 @@ func TestHandler_Contact_ValidSaves(t *testing.T) {
 		wantContact, wantPhone, wantEmail *string
 	}{
 		{"all three", vendors.CreateVendorRequest{ContactName: " Budi ", Phone: "812345678", Email: "toko@maju.co.id"},
-			ptr("Budi"), ptr("812345678"), ptr("toko@maju.co.id")},
+			new("Budi"), new("812345678"), new("toko@maju.co.id")},
 		{"formatted phone only", vendors.CreateVendorRequest{Phone: " 0812-3456-7890 "},
-			nil, ptr("0812-3456-7890"), nil},
+			nil, new("0812-3456-7890"), nil},
 		{"email with blank narahubung", vendors.CreateVendorRequest{ContactName: "  ", Email: "toko@maju.com"},
-			nil, nil, ptr("toko@maju.com")},
+			nil, nil, new("toko@maju.com")},
 		{"link with narahubung", vendors.CreateVendorRequest{ContactName: "Ibu Sari", StoreURL: storeLink},
-			ptr("Ibu Sari"), nil, nil},
+			new("Ibu Sari"), nil, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -95,11 +95,11 @@ func TestDB_VendorPhoneCheck(t *testing.T) {
 		refused bool
 	}{
 		{"null", nil, false},
-		{"nine digits", ptr("812345678"), false},
-		{"fifteen digits formatted", ptr("+62 812-3456-7890-12"), false},
-		{"eight digits", ptr("81234567"), true},
-		{"sixteen digits", ptr("8123456789012345"), true},
-		{"no digits", ptr("abc"), true},
+		{"nine digits", new("812345678"), false},
+		{"fifteen digits formatted", new("+62 812-3456-7890-12"), false},
+		{"eight digits", new("81234567"), true},
+		{"sixteen digits", new("8123456789012345"), true},
+		{"no digits", new("abc"), true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

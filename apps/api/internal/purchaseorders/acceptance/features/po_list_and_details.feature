@@ -90,3 +90,8 @@ Feature: PO list, export and client PO details
       | operational_input | 200    |
       | operational       | 200    |
       | superadmin        | 200    |
+
+  Scenario: A number of 50 characters fits
+    Given an accepted quotation
+    When the user edits PO details with a number of 50 characters
+    Then the response status is 204

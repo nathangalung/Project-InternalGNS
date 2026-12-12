@@ -48,8 +48,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(res.Total, 10))
-	httpx.WriteJSON(w, http.StatusOK, res.Rows)
+	httpx.WriteList(w, res.Total, res.Rows)
 }
 
 // Summary handles GET /cash-entries/summary.
@@ -106,13 +105,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid If-Match header"))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	var in EntryInput
@@ -124,7 +118,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
-	err = h.repo.Update(r.Context(), id, in, deps.CurrentUserID(r.Context()), *ifMatch)
+	err := h.repo.Update(r.Context(), id, in, deps.CurrentUserID(r.Context()), ifMatch)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		httperr.Render(w, httperr.NotFound(msgNotFound))
@@ -236,6 +230,5 @@ func (h *Handler) Deleted(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(total, 10))
-	httpx.WriteJSON(w, http.StatusOK, list)
+	httpx.WriteList(w, total, list)
 }

@@ -1,6 +1,7 @@
 package acceptance_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -133,7 +134,7 @@ func (s *scenarioState) uploadClientRFQ() error {
 func (s *scenarioState) matchForClient(rows []items.MatchRowInput) ([]items.MatchRowResult, error) {
 	client := defaultCompany
 	if err := s.sendRequest(http.MethodPost, "/items/match-rows", items.MatchRowsRequest{
-		Rows: rows, AutoCreate: true, ClientID: &client,
+		Rows: rows, ClientID: &client,
 	}); err != nil {
 		return nil, err
 	}
@@ -146,11 +147,6 @@ func (s *scenarioState) matchForClient(rows []items.MatchRowInput) ([]items.Matc
 	}
 	if len(got.Rows) != len(rows) {
 		return nil, fmt.Errorf("want %d match rows got %d", len(rows), len(got.Rows))
-	}
-	for _, r := range got.Rows {
-		if r.Source == "CREATED" {
-			s.clean.Item(r.Matched.ItemID)
-		}
 	}
 	return got.Rows, nil
 }
@@ -172,23 +168,19 @@ func (s *scenarioState) bearingTakesStocked() error {
 	return nil
 }
 
-func (s *scenarioState) newRequestsCreated() error {
+func (s *scenarioState) unmatchedRowsNamed() error {
 	m := s.flow.matched
 	for _, r := range m[1:] {
-		if r.Source != "CREATED" || r.Matched == nil {
-			return fmt.Errorf("row %d = %s %+v, want a new product", r.Index, r.Source, r.Matched)
+		if r.Source != "NONE" || r.Matched != nil {
+			return fmt.Errorf("row %d = %s %+v, want no match", r.Index, r.Source, r.Matched)
 		}
 	}
-	part, again, unknown := m[1].Matched.ItemID, m[2].Matched.ItemID, m[3].Matched.ItemID
-	if part != again {
-		return fmt.Errorf("one part number made two products %d and %d", part, again)
-	}
-	if part == s.flow.stocked || unknown == s.flow.stocked || unknown == part {
-		return fmt.Errorf("new products %d and %d reuse another row's product", part, unknown)
-	}
 	want := fmt.Sprintf("BALL BEARING SINGLE ROW, DEEP GROOVE NO.%dZZ C3 BEARING %s %dZZ C3", s.flow.part+1, s.flow.brand, s.flow.part+1)
-	if name := m[1].Matched.ItemName; name != want {
-		return fmt.Errorf("new product named %q, want %q", name, want)
+	if m[1].NewName != want || m[2].NewName != want {
+		return fmt.Errorf("part rows named %q and %q, want %q", m[1].NewName, m[2].NewName, want)
+	}
+	if m[3].NewName != s.flow.unknown {
+		return fmt.Errorf("unknown row named %q, want %q", m[3].NewName, s.flow.unknown)
 	}
 	return nil
 }
@@ -220,19 +212,27 @@ func (s *scenarioState) recommend(ids []int64) (map[int64]items.Recommendation, 
 func (s *scenarioState) draftFromMatches() error {
 	ids := make([]int64, 0, len(s.flow.matched))
 	for _, r := range s.flow.matched {
-		ids = append(ids, r.Matched.ItemID)
+		if r.Matched != nil {
+			ids = append(ids, r.Matched.ItemID)
+		}
 	}
 	recs, err := s.recommend(ids)
 	if err != nil {
 		return err
 	}
 	req := s.buildCreate("0", 0)
+	unchecked := false
 	for _, r := range s.flow.matched {
-		offered := r.Matched.ItemID
 		line := quotations.CreateItem{
-			RequestedName: r.Requested.Name, OfferedItemID: &offered,
+			RequestedName: r.Requested.Name, IsChecked: &unchecked,
 			Qty: strconv.FormatFloat(r.Requested.Qty, 'f', -1, 64), UnitID: defaultUnit, SellingPrice: "0",
 		}
+		if r.Matched == nil {
+			req.Items = append(req.Items, line)
+			continue
+		}
+		offered := r.Matched.ItemID
+		line.OfferedItemID = &offered
 		if rec, ok := recs[offered]; ok {
 			line.VendorProductID, line.CostPrice = rec.VendorProductID, rec.CostPrice
 			if rec.SellingPrice != nil {
@@ -262,20 +262,25 @@ func (s *scenarioState) bearingStartsFromLastDeal() error {
 	if err != nil {
 		return err
 	}
+	for _, l := range lines {
+		if l.IsChecked {
+			return fmt.Errorf("line %d starts checked", l.LineNumber)
+		}
+	}
 	b := lines[0]
 	if b.VendorID == nil || *b.VendorID != testutil.SeedVendorID || b.CostPrice == nil ||
 		*b.CostPrice != lastDealCost || b.SellingPrice != lastDealSell {
 		return fmt.Errorf("bearing line %v %v %s, want the last deal", b.VendorID, b.CostPrice, b.SellingPrice)
 	}
 	for _, l := range lines[1:] {
-		if l.VendorID != nil || l.SellingPrice != "0.00" {
-			return fmt.Errorf("new product line %d starts priced: %v %s", l.LineNumber, l.VendorID, l.SellingPrice)
+		if l.OfferedItemID != nil || l.VendorID != nil || l.SellingPrice != "0.00" {
+			return fmt.Errorf("unmatched line %d starts with %v %v %s", l.LineNumber, l.OfferedItemID, l.VendorID, l.SellingPrice)
 		}
 	}
 	return nil
 }
 
-func (s *scenarioState) sendRefusedFor(n int) error {
+func (s *scenarioState) sendRefusedFor(n int, what string) error {
 	if err := s.sendAction(); err != nil {
 		return err
 	}
@@ -283,6 +288,9 @@ func (s *scenarioState) sendRefusedFor(n int) error {
 		return err
 	}
 	want := fmt.Sprintf("%d baris produk belum lengkap", n)
+	if what == "unchecked" {
+		want = fmt.Sprintf("%d produk belum dicek", n)
+	}
 	if !strings.Contains(string(s.body), want) {
 		return fmt.Errorf("refusal %s does not say %q", s.body, want)
 	}
@@ -290,7 +298,7 @@ func (s *scenarioState) sendRefusedFor(n int) error {
 }
 
 // priceLine claims then saves.
-func (s *scenarioState) priceLine(l quotations.QuotationItem) error {
+func (s *scenarioState) priceLine(l quotations.QuotationItem, product int64) error {
 	base := "/quotations/" + strconv.FormatInt(s.lastID, 10)
 	part := "line:" + strconv.FormatInt(l.ID, 10)
 	if err := s.sendRequest(http.MethodPost, base+"/locks", quotations.LockRequest{Part: part}); err != nil {
@@ -301,7 +309,7 @@ func (s *scenarioState) priceLine(l quotations.QuotationItem) error {
 	}
 	vendor, cost := testutil.SeedVendorID, "30000"
 	if err := s.sendRequest(http.MethodPut, base+"/lines/"+strconv.FormatInt(l.ID, 10), quotations.CreateItem{
-		RequestedName: l.RequestedName, OfferedItemID: l.OfferedItemID, VendorID: &vendor,
+		RequestedName: l.RequestedName, OfferedItemID: &product, VendorID: &vendor,
 		Qty: l.Qty, UnitID: defaultUnit, SellingPrice: "45000", CostPrice: &cost,
 	}); err != nil {
 		return err
@@ -309,16 +317,79 @@ func (s *scenarioState) priceLine(l quotations.QuotationItem) error {
 	return s.statusEquals(http.StatusNoContent)
 }
 
-func (s *scenarioState) priceNewProducts() error {
+// productFor matches, else creates.
+func (s *scenarioState) productFor(i int) (int64, error) {
+	r := s.flow.matched[i]
+	again, err := s.matchForClient([]items.MatchRowInput{r.Requested})
+	if err != nil {
+		return 0, err
+	}
+	if m := again[0].Matched; m != nil {
+		return m.ItemID, nil
+	}
+	// The import named it with its group.
+	name := cmp.Or(r.NewName, again[0].NewName)
+	if err := s.sendRequest(http.MethodPost, "/items", items.CreateItemRequest{Name: name}); err != nil {
+		return 0, err
+	}
+	if err := s.statusEquals(http.StatusCreated); err != nil {
+		return 0, err
+	}
+	var it items.Item
+	if err := json.Unmarshal(s.body, &it); err != nil {
+		return 0, err
+	}
+	s.clean.Item(it.ID)
+	return it.ID, nil
+}
+
+// openUnmatchedLines works as the dialog.
+func (s *scenarioState) openUnmatchedLines() error {
 	lines, err := s.draftLines()
 	if err != nil {
 		return err
 	}
-	for _, l := range lines {
-		if l.VendorID != nil {
+	for i, l := range lines {
+		if l.OfferedItemID != nil {
 			continue
 		}
-		if err := s.priceLine(l); err != nil {
+		product, err := s.productFor(i)
+		if err != nil {
+			return fmt.Errorf("line %d: %w", l.LineNumber, err)
+		}
+		if err := s.priceLine(l, product); err != nil {
+			return fmt.Errorf("line %d: %w", l.LineNumber, err)
+		}
+		s.flow.matched[i].Matched = &items.MatchedItemWithVendor{ItemID: product, ItemName: s.flow.matched[i].NewName}
+	}
+	return nil
+}
+
+func (s *scenarioState) newProductsMadeOnce() error {
+	m := s.flow.matched
+	part, again, unknown := m[1].Matched.ItemID, m[2].Matched.ItemID, m[3].Matched.ItemID
+	if part != again {
+		return fmt.Errorf("one part number made two products %d and %d", part, again)
+	}
+	if part == s.flow.stocked || unknown == s.flow.stocked || unknown == part {
+		return fmt.Errorf("new products %d and %d reuse another row's product", part, unknown)
+	}
+	return nil
+}
+
+// checkEveryLine ticks Sudah Dicek.
+func (s *scenarioState) checkEveryLine() error {
+	lines, err := s.draftLines()
+	if err != nil {
+		return err
+	}
+	base := "/quotations/" + strconv.FormatInt(s.lastID, 10) + "/lines/"
+	for _, l := range lines {
+		if err := s.sendRequest(http.MethodPatch, base+strconv.FormatInt(l.ID, 10)+"/check",
+			quotations.LineCheckRequest{IsChecked: true}); err != nil {
+			return err
+		}
+		if err := s.statusEquals(http.StatusNoContent); err != nil {
 			return fmt.Errorf("line %d: %w", l.LineNumber, err)
 		}
 	}
@@ -382,13 +453,15 @@ func (s *scenarioState) sameRFQReordered() error {
 func registerRFQWorkflowSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the client's last deal sold a stocked bearing$`, s.lastDealSoldBearing)
 	sc.Step(`^the user uploads the client's RFQ asking for that bearing its own way, another part number twice and a product nothing resembles$`, s.uploadClientRFQ)
-	sc.Step(`^the user matches the rows for that client, adding what nothing matches$`, s.matchClientRows)
+	sc.Step(`^the user matches the rows for that client$`, s.matchClientRows)
 	sc.Step(`^the bearing takes the stocked product, flagged for the clearance it lacks and not for the group header$`, s.bearingTakesStocked)
-	sc.Step(`^the other part number becomes one new product on one line without the group header, and the unknown request another$`, s.newRequestsCreated)
+	sc.Step(`^the other part number and the unknown request match nothing, each named for a new product on one line without the group header$`, s.unmatchedRowsNamed)
 	sc.Step(`^the user drafts the quotation from the matched rows as the wizard does$`, s.draftFromMatches)
-	sc.Step(`^the bearing line starts from the client's last deal and the new products start unpriced$`, s.bearingStartsFromLastDeal)
-	sc.Step(`^sending is refused for (\d+) incomplete lines$`, s.sendRefusedFor)
-	sc.Step(`^the user gives each new product a vendor and prices$`, s.priceNewProducts)
+	sc.Step(`^every line waits for a check, the bearing line starts from the client's last deal and the unmatched lines start without a product$`, s.bearingStartsFromLastDeal)
+	sc.Step(`^sending is refused for (\d+) (incomplete|unchecked) lines$`, s.sendRefusedFor)
+	sc.Step(`^the user opens each unmatched line, creating the product the match names when none matches, and gives it a vendor and prices$`, s.openUnmatchedLines)
+	sc.Step(`^the part number's two lines share one new product and the unknown request has another$`, s.newProductsMadeOnce)
+	sc.Step(`^the user checks every line$`, s.checkEveryLine)
 	sc.Step(`^the user accepts the quotation$`, s.acceptQuotation)
 	sc.Step(`^the purchase order orders every line as offered, with its vendor and price$`, s.poOrdersEveryLine)
 	sc.Step(`^the client's next RFQ lists the same rows in another order, each takes the product offered before$`, s.sameRFQReordered)

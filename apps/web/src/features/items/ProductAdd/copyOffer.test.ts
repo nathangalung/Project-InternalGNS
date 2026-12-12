@@ -44,7 +44,6 @@ describe("matchedCatalog", () => {
 
 describe("copyNote", () => {
   it.each([
-    { source: "CREATED", want: "Produk baru ditambahkan ke katalog." },
     { source: "IMPA_EXACT", want: "Memakai produk katalog yang sama." },
     { source: "LEARNED_EXACT", want: "Memakai produk katalog yang sama." },
     {

@@ -127,14 +127,14 @@ func TestUpload(t *testing.T) {
 			target:  "/1/upload-url",
 			status:  http.StatusUnprocessableEntity,
 			field:   "fileName",
-			fieldTo: "required",
+			fieldTo: "Nama berkas wajib diisi.",
 		},
 		{
 			name:    "blank file name",
 			target:  "/1/upload-url?fileName=%20%20",
 			status:  http.StatusUnprocessableEntity,
 			field:   "fileName",
-			fieldTo: "required",
+			fieldTo: "Nama berkas wajib diisi.",
 		},
 		{
 			name:    "unsupported extension",
@@ -325,7 +325,7 @@ func TestUpdateKey(t *testing.T) {
 		rec := serve(t, http.MethodPatch, "/{id}", "/1", assetproxy.UpdateKey(base("")), `{"objectKey":"  "}`)
 		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 		fields, _ := decode(t, rec)["fields"].(map[string]any)
-		assert.Equal(t, "required", fields["objectKey"])
+		assert.Equal(t, "Pilih berkas lalu unggah lagi.", fields["objectKey"])
 	})
 	t.Run("owner missing", func(t *testing.T) {
 		d := base("")

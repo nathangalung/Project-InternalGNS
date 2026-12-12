@@ -11,6 +11,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/quotations"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/live"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
+	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
 // Field messages for numeric input.
@@ -42,10 +43,10 @@ var lineCases = []lineCase{
 	{"selling Inf", func(it *quotations.CreateItem) { it.SellingPrice = "Infinity" }, "items[0].sellingPrice", sellMsg},
 	{"selling negative", func(it *quotations.CreateItem) { it.SellingPrice = "-1" }, "items[0].sellingPrice", sellMsg},
 	{"selling blank", func(it *quotations.CreateItem) { it.SellingPrice = "" }, "items[0].sellingPrice", sellMsg},
-	{"cost NaN", func(it *quotations.CreateItem) { it.CostPrice = strPtr("NaN") }, "items[0].costPrice", costMsg},
-	{"cost Inf", func(it *quotations.CreateItem) { it.CostPrice = strPtr("-Inf") }, "items[0].costPrice", costMsg},
-	{"cost negative", func(it *quotations.CreateItem) { it.CostPrice = strPtr("-900000") }, "items[0].costPrice", costMsg},
-	{"product link script", func(it *quotations.CreateItem) { it.ProductURL = strPtr("javascript:alert(1)") }, "items[0].productUrl", validate.ProductURLMessage},
+	{"cost NaN", func(it *quotations.CreateItem) { it.CostPrice = new("NaN") }, "items[0].costPrice", costMsg},
+	{"cost Inf", func(it *quotations.CreateItem) { it.CostPrice = new("-Inf") }, "items[0].costPrice", costMsg},
+	{"cost negative", func(it *quotations.CreateItem) { it.CostPrice = new("-900000") }, "items[0].costPrice", costMsg},
+	{"product link script", func(it *quotations.CreateItem) { it.ProductURL = new("javascript:alert(1)") }, "items[0].productUrl", validate.ProductURLMessage},
 }
 
 // termsCase spoils one header number.
@@ -58,17 +59,15 @@ type termsCase struct {
 	msg      string
 }
 
-func intPtr(n int) *int { return &n }
-
 var termsCases = []termsCase{
-	{"validity zero", intPtr(0), nil, nil, "validityDays", validityMsg},
-	{"validity negative", intPtr(-30), nil, nil, "validityDays", validityMsg},
-	{"validity too long", intPtr(366), nil, nil, "validityDays", validityMsg},
-	{"shipping days zero", nil, intPtr(0), nil, "shippingDays", shipDaysMsg},
-	{"shipping days negative", nil, intPtr(-1), nil, "shippingDays", shipDaysMsg},
-	{"shipping cost NaN", nil, nil, strPtr("NaN"), "shippingCost", shipCostMsg},
-	{"shipping cost negative", nil, nil, strPtr("-1"), "shippingCost", shipCostMsg},
-	{"shipping cost blank", nil, nil, strPtr(""), "shippingCost", shipCostMsg},
+	{"validity zero", new(0), nil, nil, "validityDays", validityMsg},
+	{"validity negative", new(-30), nil, nil, "validityDays", validityMsg},
+	{"validity too long", new(366), nil, nil, "validityDays", validityMsg},
+	{"shipping days zero", nil, new(0), nil, "shippingDays", shipDaysMsg},
+	{"shipping days negative", nil, new(-1), nil, "shippingDays", shipDaysMsg},
+	{"shipping cost NaN", nil, nil, new("NaN"), "shippingCost", shipCostMsg},
+	{"shipping cost negative", nil, nil, new("-1"), "shippingCost", shipCostMsg},
+	{"shipping cost blank", nil, nil, new(""), "shippingCost", shipCostMsg},
 }
 
 // writeCall is one write path.
@@ -85,7 +84,7 @@ func assertRefused(t *testing.T, srv *httptest.Server, calls []writeCall, field,
 	t.Helper()
 	for _, c := range calls {
 		t.Run(c.name, func(t *testing.T) {
-			res := doJSONWithHeaders(t, srv, c.method, c.path, c.body, c.headers)
+			res := testutil.DoJSON(t, srv, c.method, c.path, c.body, c.headers)
 			defer res.Body.Close()
 			e := problemOf(t, res)
 			assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
@@ -150,7 +149,7 @@ func TestHandler_BlankCostPriceAllowed(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	id, _ := liveDraftOver(t, srv)
 	item := offered()
-	item.CostPrice = strPtr("")
+	item.CostPrice = new("")
 	res := doJSON(t, srv, http.MethodPost, "/quotations/"+strconv.FormatInt(id, 10)+"/lines",
 		quotations.AddLinesRequest{Items: []quotations.CreateItem{item}})
 	res.Body.Close()

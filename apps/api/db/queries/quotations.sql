@@ -39,7 +39,7 @@ SELECT qi.id, qi.quotation_id, qi.line_number, qi.item_type,
        qi.selling_price::text, qi.cost_price::text,
        qi.discount_pct::text, qi.total_selling::text,
        qi.discount_amount::text, qi.subtotal::text,
-       qi.is_available, qi.ship_destination, qi.shipping_days
+       qi.is_available, qi.is_checked, qi.ship_destination, qi.shipping_days
 FROM quotation_items qi
 LEFT JOIN items oi ON oi.id = qi.offered_item_id
 LEFT JOIN vendor_products vp ON vp.id = qi.vendor_product_id
@@ -189,6 +189,9 @@ SELECT fn_quotation_update_line($1, $2, $3::jsonb, $4);
 
 -- name: quotations.set_line_offer
 SELECT fn_quotation_set_line_offer($1, $2, $3, $4);
+
+-- name: quotations.set_line_check
+SELECT fn_quotation_set_line_check($1, $2, $3, $4);
 
 -- name: quotations.delete_line
 SELECT fn_quotation_delete_line($1, $2, $3);

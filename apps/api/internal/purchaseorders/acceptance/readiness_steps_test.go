@@ -223,6 +223,7 @@ func issueKey(is purchaseorders.CompletenessIssue) string {
 		purchaseorders.KindClient:        "klien",
 		purchaseorders.KindVendor:        "vendor",
 		purchaseorders.KindShipping:      "pengiriman",
+		purchaseorders.KindLine:          "baris",
 	}[is.Kind]
 	return scope + ":" + strconv.FormatInt(is.ID, 10)
 }
@@ -238,6 +239,11 @@ func (s *scenarioState) gateKey(label string) (string, error) {
 		return "vendor:" + strconv.FormatInt(s.gate.vendorID, 10), nil
 	case "pengiriman":
 		return "pengiriman:" + strconv.FormatInt(s.poID, 10), nil
+	case "baris":
+		last, body := s.last, s.body
+		defer func() { s.last, s.body = last, body }()
+		line, err := s.productLine(1)
+		return "baris:" + strconv.FormatInt(line.ID, 10), err
 	}
 	return "", fmt.Errorf("unknown gap label %q", label)
 }

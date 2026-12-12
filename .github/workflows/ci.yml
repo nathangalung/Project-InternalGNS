@@ -41,11 +41,6 @@ jobs:
             grep -qxF "Image=$ref" deploy/quadlet/*.container || { echo "::error::$ref differs from deploy/quadlet"; exit 1; }
           done
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
-
       - name: go vet
         run: go vet ./...
 
@@ -57,7 +52,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.15
+          version: v2.16.0
           working-directory: apps/api
           args: --timeout=5m
           # Skips the schema fetch.
@@ -100,11 +95,6 @@ jobs:
       - uses: ./.github/actions/services
         with:
           db: gns_citest
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
 
       - name: download modules
         run: go mod download
@@ -257,42 +247,12 @@ jobs:
         with:
           db: gns_e2e_test
           minio: "true"
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
+          api: "true"
+          master-data: "true"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: apps/web/package.json
-
-      - name: build api
-        working-directory: apps/api
-        run: go build -o bin/api ./cmd/api
-
-      - name: bootstrap api (migrate + superadmin + master data)
-        working-directory: apps/api
-        run: |
-          ./bin/api -bootstrap
-          PGCLIENTENCODING=UTF8 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 < db/seeds/01_master.sql
-
-      # Also the boot smoke.
-      - name: start api
-        working-directory: apps/api
-        run: |
-          ./bin/api > /tmp/api.log 2>&1 &
-          echo "API_PID=$!" >> "$GITHUB_ENV"
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then
-              echo "api ready"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "api never became ready"
-          cat /tmp/api.log
-          exit 1
 
       - name: install web deps
         working-directory: apps/web
@@ -348,35 +308,11 @@ jobs:
       - uses: ./.github/actions/services
         with:
           db: gns_citest
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
+          api: "true"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: apps/web/package.json
-
-      - name: bootstrap api (migrate + seed)
-        working-directory: apps/api
-        run: go run ./cmd/api --bootstrap
-
-      - name: start api
-        working-directory: apps/api
-        run: |
-          go run ./cmd/api > /tmp/api.log 2>&1 &
-          echo "API_PID=$!" >> "$GITHUB_ENV"
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then
-              echo "api ready"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "api never became ready"
-          cat /tmp/api.log
-          exit 1
 
       - name: install web deps
         working-directory: apps/web

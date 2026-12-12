@@ -62,6 +62,7 @@ export function toWizardProduct(
     hargaBeli: Number.isFinite(cost) ? cost : 0,
     hargaJual: Number.isFinite(sell) ? sell : 0,
     noOffer: it.itemType === "product" && !it.isAvailable ? true : undefined,
+    checked: it.isChecked,
   }
 }
 
@@ -74,6 +75,7 @@ export function toItemInput(p: ProductItem, unitId: number, pricing = true): Quo
     offeredItemId: p.itemId,
     qty: String(p.jumlah),
     unitId,
+    isChecked: p.checked,
   }
   if (p.noOffer) return { ...base, sellingPrice: "0", isAvailable: false }
   return {
@@ -142,9 +144,11 @@ export function toQuotationData(
 ): QuotationData {
   const products = api.items
     .filter((i) => i.itemType === "product")
-    .map((i) =>
-      toProductRow(i, unitOf(i.unitId), toNum(api.discountPct), api.discountSteps !== undefined),
-    )
+    .map((i) => ({
+      ...toProductRow(i, unitOf(i.unitId), toNum(api.discountPct), api.discountSteps !== undefined),
+      // Only drafts await a check.
+      unchecked: api.status === "draft" && !i.isChecked,
+    }))
   const shipping = toShipping(api.items)
   const grandTotal = Number(api.grandTotal)
   const subtotal = Number(api.subtotal)

@@ -55,7 +55,7 @@ func renderQuotation(t *testing.T, data exportData) (text string, pages int, lat
 	if err := os.WriteFile(tex, buf.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		cmd := exec.Command("lualatex", "-interaction=nonstopmode", "-halt-on-error",
 			"-output-directory="+dir, tex)
 		cmd.Dir = dir
@@ -90,11 +90,11 @@ func renderQuotation(t *testing.T, data exportData) (text string, pages int, lat
 // sampleExport builds a discounted quotation with shipping.
 func sampleExport(productLines int) exportData {
 	items := make([]QuotationItem, 0, productLines+1)
-	for i := 0; i < productLines; i++ {
+	for i := range productLines {
 		it := productLine(int16(i+1), "PUNCHING TOOL SET DIES & TABLE", "2.00", "1000.50", "2001.00")
-		it.RequestedImpa = qStr("613801")
-		it.OfferedName = qStr("TEKIRO PUNCHING TOOL SET 6-38MM")
-		it.OfferedImpa = qStr("613802")
+		it.RequestedImpa = new("613801")
+		it.OfferedName = new("TEKIRO PUNCHING TOOL SET 6-38MM")
+		it.OfferedImpa = new("613802")
 		items = append(items, it)
 	}
 	items = append(items, shippingLine(int16(productLines+1), "150.25"))
@@ -104,18 +104,18 @@ func sampleExport(productLines int) exportData {
 		Quotation: header("2001.00", "2151.25", "200.10", "1951.15", "1788.55", "214.63", "2165.78"),
 		Items:     items,
 	}
-	d.VesselName = qStr("MV GLOBAL STAR")
-	d.PaymentTerms = qStr("30 days")
+	d.VesselName = new("MV GLOBAL STAR")
+	d.PaymentTerms = new("30 days")
 	validity := 14
 	d.ValidityDays = &validity
-	d.ContactName = qStr("Bapak Riza Chair")
+	d.ContactName = new("Bapak Riza Chair")
 	return buildExportData(d, qUnits, "riza@example.com", "0811-000-000", "Director", exportNow)
 }
 
 // badBoxes lists overfull, underfull and warning lines.
 func badBoxes(log string) []string {
 	var out []string
-	for _, ln := range strings.Split(log, "\n") {
+	for ln := range strings.SplitSeq(log, "\n") {
 		if strings.HasPrefix(ln, "Overfull \\") || strings.HasPrefix(ln, "Underfull \\") ||
 			strings.Contains(ln, "Warning") {
 			out = append(out, ln)
@@ -246,8 +246,8 @@ func TestQuotationPDF_LongPartNumberWraps(t *testing.T) {
 			items := make([]QuotationItem, 0, tc.lines)
 			for i := 0; i < tc.lines; i++ {
 				it := productLine(int16(i+1), part, "1.00", "1000.00", "1000.00")
-				it.RequestedImpa = qStr("IMPA" + part)
-				it.OfferedName = qStr(part)
+				it.RequestedImpa = new("IMPA" + part)
+				it.OfferedName = new(part)
 				items = append(items, it)
 			}
 			d := QuotationDetail{

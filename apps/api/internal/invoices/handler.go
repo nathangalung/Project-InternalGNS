@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -40,20 +39,8 @@ func parseListFilter(r *http.Request) ListFilter {
 		SortBy:  q.Get("sortBy"),
 		SortDir: q.Get("sortDir"),
 	}
-	if s := strings.TrimSpace(q.Get("status")); s != "" {
-		for _, raw := range strings.Split(s, ",") {
-			if v := strings.TrimSpace(raw); v != "" {
-				f.Statuses = append(f.Statuses, v)
-			}
-		}
-	}
-	if s := strings.TrimSpace(q.Get("effectiveStatus")); s != "" {
-		for _, raw := range strings.Split(s, ",") {
-			if v := strings.TrimSpace(raw); v != "" {
-				f.EffectiveStatuses = append(f.EffectiveStatuses, v)
-			}
-		}
-	}
+	f.Statuses = httpx.ListParam(q, "status")
+	f.EffectiveStatuses = httpx.ListParam(q, "effectiveStatus")
 	f.DateFrom = httpx.ParseDateParam(q.Get("dateFrom"))
 	f.DateTo = httpx.ParseDateParam(q.Get("dateTo"))
 	f.DueFrom = httpx.ParseDateParam(q.Get("dueFrom"))
@@ -78,8 +65,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(res.Total, 10))
-	httpx.WriteJSON(w, http.StatusOK, res.Rows)
+	httpx.WriteList(w, res.Total, res.Rows)
 }
 
 // Export writes the filtered list as XLSX.
@@ -156,12 +142,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inv, err := h.repo.GetDetail(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("invoice not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "invoice not found") {
 		return
 	}
 	inv.redact(deps.CurrentUserRole(r.Context()))
@@ -174,12 +155,7 @@ func (h *Handler) GetByQuotation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inv, err := h.repo.GetDetailByQuotation(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("invoice not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "invoice not found") {
 		return
 	}
 	inv.redact(deps.CurrentUserRole(r.Context()))
@@ -282,17 +258,12 @@ func (h *Handler) UpdateDates(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
 	}
-	ifMatch, err := httpx.ParseIfMatch(r.Header.Get("If-Match"))
-	if err != nil {
-		httperr.Render(w, httperr.BadRequest("invalid If-Match header"))
-		return
-	}
-	if ifMatch == nil {
-		httperr.Render(w, httperr.BadRequest("If-Match header required"))
+	ifMatch, ok := httpx.RequireIfMatch(w, r)
+	if !ok {
 		return
 	}
 	actor := deps.CurrentUserID(r.Context())
-	newVersion, err := h.repo.UpdateDates(r.Context(), id, req, actor, ifMatch)
+	newVersion, err := h.repo.UpdateDates(r.Context(), id, req, actor, &ifMatch)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):

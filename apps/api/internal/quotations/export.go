@@ -77,12 +77,7 @@ func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d, err := h.repo.GetDetail(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("quotation not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "quotation not found") {
 		return
 	}
 
@@ -121,7 +116,8 @@ func (h *ExportHandler) buildData(ctx context.Context, d QuotationDetail) (expor
 func documentDate(d QuotationDetail, now time.Time) time.Time {
 	var sent time.Time
 	for _, h := range d.History {
-		if h.ToStatus == StatusSent && h.FromStatus != nil && h.ChangedAt.After(sent) {
+		// Revision return is no send.
+		if h.ToStatus == StatusSent && h.FromStatus != nil && *h.FromStatus == StatusDraft && h.ChangedAt.After(sent) {
 			sent = h.ChangedAt
 		}
 	}

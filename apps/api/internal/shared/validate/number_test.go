@@ -36,6 +36,10 @@ func TestNonNegativeAndPositive(t *testing.T) {
 		{"   ", false, false},
 		{"satu", false, false},
 		{"1,5", false, false},
+		// Go hex floats and underscores.
+		{"0x1p4", false, false},
+		{"0X10", false, false},
+		{"1_000", false, false},
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {

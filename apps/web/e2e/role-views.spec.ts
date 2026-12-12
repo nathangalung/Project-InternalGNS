@@ -1,5 +1,6 @@
 import { api, clearPoLineUnits } from "./support/sales"
 import { expect, test } from "./support/seed"
+import { holdRequests } from "./support/session"
 
 // Hidden figures show no column, not zero.
 
@@ -151,13 +152,23 @@ test.describe("as operational input", () => {
     await expect(next).toBeEnabled()
     await next.click()
 
+    // Flips at once, reverts when refused.
+    const release = await holdRequests(page, "**/lines/*/offer")
     await page.getByRole("button", { name: "Tidak Ditawarkan produk 1" }).click()
+    await expect(page.getByRole("button", { name: "Tawarkan produk 1" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    release()
     await expect(
       page.getByText(
         "Baris ini sudah diberi harga jual. Minta kepala operasional untuk menandai Tidak Ditawarkan.",
       ),
     ).toBeVisible()
-    await expect(page.getByRole("button", { name: "Tidak Ditawarkan produk 1" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Tidak Ditawarkan produk 1" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
 
     await page.getByRole("button", { name: "Tidak Ditawarkan produk 2" }).click()
     await expect(page.getByRole("button", { name: "Tawarkan produk 2" })).toBeVisible()

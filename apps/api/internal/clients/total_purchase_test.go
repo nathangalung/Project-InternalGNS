@@ -49,7 +49,7 @@ func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 		t.Helper()
 		got, err := repo.GetByID(ctx, clientID)
 		require.NoError(t, err)
-		assert.Equal(t, want, got.TotalPurchase, "clients.get_by_id")
+		assert.Equal(t, want, got.TotalPurchase, "GetByID")
 
 		many, err := repo.GetByIDs(ctx, []int64{clientID})
 		require.NoError(t, err)
@@ -60,7 +60,7 @@ func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 		require.Len(t, list.Rows, 1)
 		assert.Equal(t, want, list.Rows[0].TotalPurchase, "clients.list_base")
 
-		filtered, err := repo.List(ctx, clients.ListFilter{Q: name, MinTotal: ptr("1"), Limit: 10})
+		filtered, err := repo.List(ctx, clients.ListFilter{Q: name, MinTotal: new("1"), Limit: 10})
 		require.NoError(t, err)
 		assert.Len(t, filtered.Rows, minTotalRows, "minTotal filter")
 		assert.Equal(t, int64(minTotalRows), filtered.Total, "minTotal count")
@@ -124,7 +124,7 @@ func TestRepo_TotalPurchase_FollowsPOClient(t *testing.T) {
 	assert.Equal(t, "11100.00", got[sister].TotalPurchase, "clients.get_by_ids")
 	one, err := repo.GetByID(ctx, sister)
 	require.NoError(t, err)
-	assert.Equal(t, "11100.00", one.TotalPurchase, "clients.get_by_id")
+	assert.Equal(t, "11100.00", one.TotalPurchase, "GetByID")
 	assert.Equal(t, int64(0), one.QuotationCount, "the quotation stays with the first client")
 	updated, err := repo.Update(ctx, sister,
 		clients.UpdateClientRequest{Name: prefix + " B", CountryCode: "IDN", IsActive: true}, seedUserID)
@@ -136,7 +136,7 @@ func TestRepo_TotalPurchase_FollowsPOClient(t *testing.T) {
 	require.Len(t, list.Rows, 2)
 	assert.Equal(t, []int64{sister, first}, []int64{list.Rows[0].ID, list.Rows[1].ID}, "totalPurchase sort")
 	assert.Equal(t, "11100.00", list.Rows[0].TotalPurchase, "clients.list_base")
-	filtered, err := repo.List(ctx, clients.ListFilter{Q: prefix, MinTotal: ptr("1"), Limit: 10})
+	filtered, err := repo.List(ctx, clients.ListFilter{Q: prefix, MinTotal: new("1"), Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, filtered.Rows, 1, "minTotal filter")
 	assert.Equal(t, sister, filtered.Rows[0].ID)
@@ -187,7 +187,7 @@ func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 		t.Helper()
 		got, err := repo.GetByID(ctx, edited)
 		require.NoError(t, err)
-		assert.Equal(t, wantEdited, got.TotalPurchase, "clients.get_by_id")
+		assert.Equal(t, wantEdited, got.TotalPurchase, "GetByID")
 		many, err := repo.GetByIDs(ctx, []int64{edited, noPO})
 		require.NoError(t, err)
 		assert.Equal(t, wantEdited, many[edited].TotalPurchase, "clients.get_by_ids")
@@ -205,7 +205,7 @@ func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 		}
 		assert.Equal(t, wantOrder, ids, "totalPurchase sort")
 
-		filtered, err := repo.List(ctx, clients.ListFilter{Q: prefix, MinTotal: ptr("8000"), Limit: 10})
+		filtered, err := repo.List(ctx, clients.ListFilter{Q: prefix, MinTotal: new("8000"), Limit: 10})
 		require.NoError(t, err)
 		assert.Len(t, filtered.Rows, minRows, "minTotal filter")
 	}

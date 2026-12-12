@@ -24,10 +24,10 @@ func TestHandler_UpdateItems_ProductURL(t *testing.T) {
 		url    *string
 		expect *string
 	}{
-		{"absent keeps the stored link", roles.Superadmin, nil, strPtr(stored)},
-		{"typed replaces it", roles.Superadmin, strPtr(" " + typed + " "), strPtr(typed)},
-		{"blank clears it", roles.Superadmin, strPtr(""), nil},
-		{"operational input sets it", roles.OperationalInput, strPtr(typed), strPtr(typed)},
+		{"absent keeps the stored link", roles.Superadmin, nil, new(stored)},
+		{"typed replaces it", roles.Superadmin, new(" " + typed + " "), new(typed)},
+		{"blank clears it", roles.Superadmin, new(""), nil},
+		{"operational input sets it", roles.OperationalInput, new(typed), new(typed)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -49,7 +49,7 @@ func TestHandler_UpdateItems_ProductURL(t *testing.T) {
 
 			po, err := repo.GetByID(ctx, poID)
 			require.NoError(t, err)
-			res := doJSONWithHeaders(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
+			res := testutil.DoJSON(t, srv, http.MethodPut, fmt.Sprintf("/purchase-orders/%d/items", poID),
 				purchaseorders.UpdateItemsRequest{
 					DiscountPct: po.DiscountPct,
 					Items: []purchaseorders.UpdateItemsLine{{

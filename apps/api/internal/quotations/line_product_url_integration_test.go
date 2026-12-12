@@ -40,9 +40,9 @@ func TestRepo_LineProductURL(t *testing.T) {
 		url    *string
 		expect *string
 	}{
-		{"absent keeps the stored link", nil, strPtr(stored)},
-		{"typed replaces it", strPtr(typed), strPtr(typed)},
-		{"blank clears it", strPtr(""), nil},
+		{"absent keeps the stored link", nil, new(stored)},
+		{"typed replaces it", new(typed), new(typed)},
+		{"blank clears it", new(""), nil},
 	}
 	writes := []struct {
 		name string
@@ -78,13 +78,13 @@ func TestRepo_LineProductURL(t *testing.T) {
 	t.Run("new vendor link", func(t *testing.T) {
 		ctx, repo, tx := newRepo(t)
 		vendor := newVendor(t, ctx, tx, true)
-		line := withURL(strPtr(typed))
+		line := withURL(new(typed))
 		line.VendorProductID, line.VendorID = nil, &vendor
 		id := createWith(t, ctx, repo, line)
 		d, err := repo.GetDetail(ctx, id)
 		require.NoError(t, err)
 		require.NotNil(t, d.Items[0].VendorProductID)
-		assert.Equal(t, strPtr(typed), linkURL(t, ctx, tx, *d.Items[0].VendorProductID))
+		assert.Equal(t, new(typed), linkURL(t, ctx, tx, *d.Items[0].VendorProductID))
 		require.NotNil(t, d.Items[0].ProductURL, "the line reads the link live")
 		assert.Equal(t, typed, *d.Items[0].ProductURL)
 	})
@@ -94,8 +94,8 @@ func TestRepo_LineProductURL(t *testing.T) {
 		ctx, repo, tx := newRepo(t)
 		setLinkURL(t, ctx, tx, seedVendorProd, stored)
 		line := noOffer()
-		line.ProductURL = strPtr(typed)
+		line.ProductURL = new(typed)
 		createWith(t, ctx, repo, offered(), line)
-		assert.Equal(t, strPtr(stored), linkURL(t, ctx, tx, seedVendorProd))
+		assert.Equal(t, new(stored), linkURL(t, ctx, tx, seedVendorProd))
 	})
 }

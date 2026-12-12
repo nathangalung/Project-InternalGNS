@@ -111,6 +111,9 @@ type PurchaseOrderItem struct {
 	DnNoteDefault string `db:"-" json:"dnNoteDefault,omitempty"`
 	// The vendor's own shop (Link Toko)
 	VendorStoreURL *string `db:"vendor_store_url" json:"vendorStoreUrl,omitempty"`
+	// The client's request, as on its PO.
+	RequestedName *string `db:"requested_name" json:"requestedName,omitempty"`
+	RequestedImpa *string `db:"requested_impa" json:"requestedImpa,omitempty"`
 }
 
 type ChangeStatusRequest struct {
@@ -187,6 +190,9 @@ type UpdateItemsLine struct {
 	OfferedItemID   *int64  `json:"offeredItemId,omitempty"`
 	ItemName        string  `json:"itemName"`
 	ItemCode        *string `json:"itemCode,omitempty"`
+	// Absent keeps the stored request.
+	RequestedName   *string `json:"requestedName,omitempty"`
+	RequestedImpa   *string `json:"requestedImpa,omitempty"`
 	Qty             string  `json:"qty"`
 	UnitID          *int16  `json:"unitId,omitempty"`
 	SellingPrice    string  `json:"sellingPrice,omitempty"` // Omitted by a role setting no price.

@@ -40,11 +40,13 @@ func (s *scenarioState) linkVendor(quoted bool) error {
 		return fmt.Errorf("insert item: %w", err)
 	}
 	s.cleaner.Item(itemID)
+	s.itemID = itemID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO vendor_products (vendor_id, item_id, cost_price, created_by, updated_by)
 		VALUES ($1, $2, 1000, 1, 1) RETURNING id`, s.vendorID, itemID).Scan(&linkID); err != nil {
 		return fmt.Errorf("insert link: %w", err)
 	}
+	s.linkID = linkID
 	if !quoted {
 		return nil
 	}

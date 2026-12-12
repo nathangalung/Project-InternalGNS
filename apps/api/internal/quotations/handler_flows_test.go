@@ -154,7 +154,7 @@ func TestHandler_ItemRequests_Flow(t *testing.T) {
 	assert.Equal(t, created.ID, rows[0].ID)
 
 	rid := strconv.FormatInt(created.ID, 10)
-	ures := doJSONWithHeaders(t, srv, http.MethodPut, base+"/"+rid, map[string]any{
+	ures := testutil.DoJSON(t, srv, http.MethodPut, base+"/"+rid, map[string]any{
 		"lineNo": 1, "requestText": "LAMP LED 12W COOL WHITE",
 		"matchedItemId": seedItemID, "matchStatus": "matched", "sourceType": "manual",
 	}, map[string]string{"If-Match": "0"})
@@ -235,7 +235,7 @@ func TestHandler_Revisions(t *testing.T) {
 	})
 
 	t.Run("a revision joins the chain", func(t *testing.T) {
-		sres := doJSONWithHeaders(t, srv, http.MethodPost, idPath(id, "/send"), nil, seen(t, srv, id))
+		sres := testutil.DoJSON(t, srv, http.MethodPost, idPath(id, "/send"), nil, seen(t, srv, id))
 		sres.Body.Close()
 		require.Equal(t, http.StatusNoContent, sres.StatusCode)
 
@@ -283,7 +283,7 @@ func TestHandler_Update_MalformedIfMatch(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPut, idPath(id, ""),
+	res := testutil.DoJSON(t, srv, http.MethodPut, idPath(id, ""),
 		quotations.UpdateRequest{DiscountPct: "0", Items: sampleCreate().Items},
 		map[string]string{"If-Match": `"v1"`})
 	e := problemOf(t, res)
@@ -295,7 +295,7 @@ func TestHandler_Update_MalformedIfMatch(t *testing.T) {
 func TestHandler_Send_UnknownQuotation(t *testing.T) {
 	srv, _ := resetServer(t)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPost, "/quotations/9999999/send", nil,
+	res := testutil.DoJSON(t, srv, http.MethodPost, "/quotations/9999999/send", nil,
 		map[string]string{"If-Match": "1"})
 	e := problemOf(t, res)
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
@@ -358,7 +358,7 @@ func TestHandler_Update_Refusals(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := doJSONWithHeaders(t, srv, http.MethodPut, c.path,
+			res := testutil.DoJSON(t, srv, http.MethodPut, c.path,
 				quotations.UpdateRequest{DiscountPct: c.discount, Items: c.items},
 				map[string]string{"If-Match": "0"})
 			e := problemOf(t, res)
@@ -392,7 +392,7 @@ func TestHandler_ChangeContact_Messages(t *testing.T) {
 	foreign := insertContact(t, 2, "Kontak Klien Lain")
 	sibling := insertContact(t, seedCompanyID, "Kontak Pengganti")
 	sent := mustCreate(t, srv)
-	sres := doJSONWithHeaders(t, srv, http.MethodPost, idPath(sent, "/send"), nil, seen(t, srv, sent))
+	sres := testutil.DoJSON(t, srv, http.MethodPost, idPath(sent, "/send"), nil, seen(t, srv, sent))
 	sres.Body.Close()
 
 	cases := []struct {

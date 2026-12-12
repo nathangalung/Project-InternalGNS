@@ -79,7 +79,7 @@ func TestHandler_UpdateDetails(t *testing.T) {
 			}
 			p := readProblem(t, res)
 			if tc.ifMatch == "none" {
-				assert.Equal(t, "If-Match header required", p.Detail)
+				assert.Equal(t, "Versi data tidak terkirim. Muat ulang lalu coba lagi.", p.Detail)
 			}
 			if tc.wantField != "" {
 				assert.Contains(t, p.Fields[tc.wantField], tc.wantMsg)
@@ -101,7 +101,7 @@ func TestHandler_UpdateDetails_Persists(t *testing.T) {
 	before, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/details", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/details", poID),
 		purchaseorders.UpdateDetailsRequest{PoNumber: "  PO/KLIEN/77  ", PoDate: " 2026-02-03 "},
 		map[string]string{"If-Match": strconv.Itoa(int(before.RowVersion))})
 	defer res.Body.Close()
@@ -133,10 +133,10 @@ func TestRepo_UpdateDetails_NumberRule(t *testing.T) {
 		want    *string
 		wantErr bool
 	}{
-		{"pending trims", purchaseorders.StatusPending, "  PO/K/1  ", strPtr("PO/K/1"), false},
+		{"pending trims", purchaseorders.StatusPending, "  PO/K/1  ", new("PO/K/1"), false},
 		{"pending clears", purchaseorders.StatusPending, "   ", nil, false},
 		{"uploaded clears", purchaseorders.StatusUploaded, "", nil, false},
-		{"on progress keeps a number", purchaseorders.StatusOnProgress, "PO/K/2", strPtr("PO/K/2"), false},
+		{"on progress keeps a number", purchaseorders.StatusOnProgress, "PO/K/2", new("PO/K/2"), false},
 		{"on progress refuses clearing", purchaseorders.StatusOnProgress, "  ", nil, true},
 		{"delivered refuses clearing", purchaseorders.StatusDelivered, "", nil, true},
 	}
@@ -178,7 +178,7 @@ func TestHandler_UpdateDetails_ClearInWork(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
 
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/details", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/details", poID),
 		purchaseorders.UpdateDetailsRequest{PoNumber: " ", PoDate: "2026-01-15"}, currentIfMatch(t, ctx, tx, poID))
 	defer res.Body.Close()
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
@@ -190,7 +190,7 @@ func TestHandler_UpdateDetails_ClearInWork(t *testing.T) {
 func TestHandler_UpdateDetails_CancelledLocked(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := poAt(t, tx, purchaseorders.StatusCancelled)
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/details", poID),
+	res := testutil.DoJSON(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/details", poID),
 		purchaseorders.UpdateDetailsRequest{PoNumber: "PO-BARU", PoDate: "2026-01-15"}, currentIfMatch(t, ctx, tx, poID))
 	defer res.Body.Close()
 	require.Equal(t, http.StatusConflict, res.StatusCode)
@@ -229,7 +229,7 @@ func TestHandler_UpdateDetails_DuplicateForClient(t *testing.T) {
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	require.NoError(t, repo.UpdateDetails(ctx, first, "PO/DUP/1", poDateFixture(), seedUserID, nil))
 
-	res := doJSONWithHeaders(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/details", second),
+	res := testutil.DoJSON(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/details", second),
 		purchaseorders.UpdateDetailsRequest{PoNumber: "PO/DUP/1", PoDate: "2026-01-15"}, currentIfMatch(t, ctx, tx, second))
 	defer res.Body.Close()
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)

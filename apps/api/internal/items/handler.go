@@ -28,6 +28,9 @@ const searchLayerCap = 5000
 // msgIMPATaken sits on impaCode.
 const msgIMPATaken = "Kode IMPA ini sudah dipakai produk aktif lain."
 
+// msgNameRequired asks for the product name.
+const msgNameRequired = "Nama produk wajib diisi."
+
 func NewHandler(repo *Repo) *Handler {
 	return &Handler{repo: repo}
 }
@@ -113,8 +116,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(res.Total, 10))
-	httpx.WriteJSON(w, http.StatusOK, res.Rows)
+	httpx.WriteList(w, res.Total, res.Rows)
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -123,12 +125,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item, err := h.repo.GetByID(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("item not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "item not found") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, item)
@@ -141,7 +138,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = oneLine(req.Name)
 	if req.Name == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameRequired}))
 		return
 	}
 	if msg := validate.OptionalIMPA(&req.IMPACode); msg != "" {
@@ -174,7 +171,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = oneLine(req.Name)
 	if req.Name == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameRequired}))
 		return
 	}
 	if msg := validate.OptionalIMPA(&req.IMPACode); msg != "" {
@@ -211,7 +208,7 @@ func (h *Handler) Rename(w http.ResponseWriter, r *http.Request) {
 	}
 	name := oneLine(req.Name)
 	if name == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "Nama produk wajib diisi."}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameRequired}))
 		return
 	}
 	item, err := h.repo.Rename(r.Context(), id, name, deps.CurrentUserID(r.Context()))
@@ -236,7 +233,7 @@ func (h *Handler) AddVendor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.VendorID <= 0 {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"vendorId": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"vendorId": "Pilih vendor."}))
 		return
 	}
 	// Blank cost stores zero, typed is screened.
@@ -348,8 +345,7 @@ func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := mergeAdvanced(q, items, offers, requests, meta, onlyActive, limit, offset)
-	w.Header().Set("X-Total-Count", strconv.Itoa(resp.Total))
-	httpx.WriteJSON(w, http.StatusOK, resp)
+	httpx.WriteList(w, int64(resp.Total), resp)
 }
 
 // MaxMatchRows bounds one transaction-holding batch.

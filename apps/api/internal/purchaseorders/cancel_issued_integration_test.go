@@ -50,7 +50,7 @@ func TestHandler_CancelIssuedNote(t *testing.T) {
 			po := decodeMap[purchaseorders.PurchaseOrder](t, srv, path, tc.role)
 			assert.Equal(t, tc.want == http.StatusNoContent, canCancel(t, po), "offered move")
 
-			res := doJSONWithHeaders(t, srv, http.MethodPatch, path+"/status",
+			res := testutil.DoJSON(t, srv, http.MethodPatch, path+"/status",
 				purchaseorders.ChangeStatusRequest{Status: purchaseorders.StatusCancelled, Note: "Dibatalkan klien"},
 				asRole(tc.role))
 			defer res.Body.Close()

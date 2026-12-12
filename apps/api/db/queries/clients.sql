@@ -45,43 +45,8 @@ LEFT JOIN LATERAL (
 ) co ON TRUE
 WHERE 1=1;
 
--- name: clients.get_by_id
-SELECT cc.id, cc.number, cc.name, cc.npwp, cc.address, cc.email, cc.country_code,
-       cc.tku_id, cc.is_active, cc.created_at, cc.updated_at,
-       co.id    AS contact_id,
-       co.name  AS contact_name,
-       co.email AS contact_email,
-       co.phone AS contact_phone,
-       -- Counts for the PO's client first.
-       COALESCE((SELECT SUM(d.total)::TEXT FROM (
-                   SELECT q.grand_total AS total
-                   FROM quotations q
-                   WHERE q.company_client_id = cc.id
-                     AND q.status = 'accepted'
-                     AND NOT EXISTS (SELECT 1 FROM purchase_orders po WHERE po.quotation_id = q.id)
-                   UNION ALL
-                   SELECT (SELECT t.po_grand_total FROM v_po_totals t WHERE t.po_id = po.id)
-                   FROM purchase_orders po
-                   JOIN quotations q ON q.id = po.quotation_id
-                   WHERE po.company_client_id = cc.id
-                     AND q.status = 'accepted'
-                     AND po.status <> 'CANCELLED') d), '0') AS total_purchase,
-       COALESCE((SELECT COUNT(*)
-                 FROM quotations q
-                 WHERE q.company_client_id = cc.id), 0)::BIGINT AS quotation_count,
-       cc.logo_object_key
-FROM company_client cc
-LEFT JOIN LATERAL (
-    SELECT id, name, email, phone
-    FROM company_contacts
-    WHERE company_id = cc.id AND is_active = TRUE
-    ORDER BY id ASC
-    LIMIT 1
-) co ON TRUE
-WHERE cc.id = $1;
-
 -- name: clients.get_by_ids
--- clients.get_by_id for many ids at once.
+-- One or many clients by id.
 SELECT cc.id, cc.number, cc.name, cc.npwp, cc.address, cc.email, cc.country_code,
        cc.tku_id, cc.is_active, cc.created_at, cc.updated_at,
        co.id    AS contact_id,
@@ -263,7 +228,9 @@ SELECT
   (SELECT COUNT(*) FROM purchase_orders po
     WHERE po.company_client_id = $1
        OR po.contact_id IN (SELECT id FROM company_contacts WHERE company_id = $1)) AS purchase_orders,
-  (SELECT COUNT(*) FROM invoices i WHERE i.company_client_id = $1) AS invoices;
+  (SELECT COUNT(*) FROM invoices i
+    WHERE i.company_client_id = $1
+       OR i.contact_id IN (SELECT id FROM company_contacts WHERE company_id = $1)) AS invoices;
 
 -- name: clients.delete_contacts
 DELETE FROM company_contacts WHERE company_id = $1;

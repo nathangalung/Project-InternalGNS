@@ -34,6 +34,8 @@ export function importedLines(
       satuan: m?.defaultUnitCode ?? unitCode(unitByText, r.requested.unit),
       hargaBeli: amount(rec?.costPrice),
       hargaJual: amount(rec?.sellingPrice),
+      checked: false,
+      newName: r.newName,
     }
   })
 }
@@ -44,6 +46,8 @@ export function importSummary(
   rows: MatchRowResult[],
   unknownUnits: number,
   pricing = true,
+  // Only PO import creates.
+  autoCreate = false,
 ): string {
   const history = rows.filter((r) => r.matched && !r.review && r.source === "HISTORY").length
   const check = rows.filter((r) => r.matched && r.review).length
@@ -62,6 +66,16 @@ export function importSummary(
   const units = unknownUnits
     ? ` ${unknownUnits} produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah.`
     : ""
+  const head = `${lines.length} produk diimpor: ${history} dari quotation sebelumnya, ${catalog} cocok dengan katalog, `
+  if (!autoCreate) {
+    const missing = unknown
+      ? " Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah."
+      : ""
+    return (
+      `${head}${check} perlu dicek, ${unknown} belum ada di katalog. ${fill}${units}${missing} ` +
+      "Tandai setiap produk Sudah Dicek sebelum quotation dikirim."
+    )
+  }
   const added = created
     ? " Produk baru belum punya vendor dan harga. Lengkapi lewat tombol Ubah."
     : ""
@@ -69,8 +83,7 @@ export function importSummary(
     ? ` Produk yang belum dikenali tetap memakai nama dari berkas. Pilih offer lewat tombol Ubah.`
     : ""
   return (
-    `${lines.length} produk diimpor: ${history} dari quotation sebelumnya, ${catalog} cocok dengan katalog, ` +
-    `${created} ditambahkan ke katalog${asProducts}, ${check} perlu dicek, ${unknown} belum dikenali. ` +
+    `${head}${created} ditambahkan ke katalog${asProducts}, ${check} perlu dicek, ${unknown} belum dikenali. ` +
     `${fill}${units}${added}${missing}`
   )
 }

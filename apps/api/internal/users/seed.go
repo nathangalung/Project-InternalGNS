@@ -40,7 +40,7 @@ func SeedSuperadmin(ctx context.Context, pool *pgxpool.Pool, cfg SeedConfig) err
 		RETURNING id`
 
 	var newID int64
-	scanErr := tx.QueryRow(ctx, insertQ, normalizeEmail(cfg.Email), cfg.Name, string(hash)).Scan(&newID)
+	scanErr := tx.QueryRow(ctx, insertQ, NormalizeEmail(cfg.Email), cfg.Name, string(hash)).Scan(&newID)
 	switch {
 	case scanErr == nil:
 		const fixFK = `UPDATE users SET created_by = $1, updated_by = $1 WHERE id = $1`

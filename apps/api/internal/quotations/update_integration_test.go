@@ -64,7 +64,7 @@ func matchCount(t *testing.T, ctx context.Context, tx pgx.Tx, text string) (int,
 
 func learnLine(name string, itemID int64, qty string) quotations.CreateItem {
 	return quotations.CreateItem{
-		RequestedItemID: int64Ptr(itemID), RequestedName: name,
+		RequestedItemID: new(itemID), RequestedName: name,
 		Qty: qty, UnitID: seedUnitID, SellingPrice: "1000",
 	}
 }

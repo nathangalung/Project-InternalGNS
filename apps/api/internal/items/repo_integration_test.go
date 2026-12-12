@@ -18,9 +18,6 @@ const (
 	seedVendorID int64 = 1
 )
 
-func ptrI16(v int16) *int16 { return &v }
-func ptrS(s string) *string { return &s }
-
 // sentText is a sent value.
 func sentText(s string) httpx.OptionalText { return httpx.OptionalText{Set: true, Value: &s} }
 
@@ -57,9 +54,9 @@ func TestRepo_Create(t *testing.T) {
 
 	req := items.CreateItemRequest{
 		Name:          "TEST ITEM ANYAR",
-		IMPACode:      ptrS("999999"),
-		DefaultUnitID: ptrI16(21),
-		Description:   ptrS("test description"),
+		IMPACode:      new("999999"),
+		DefaultUnitID: new(int16(21)),
+		Description:   new("test description"),
 	}
 	it, err := repo.Create(ctx, req, seedUserID)
 	require.NoError(t, err)
@@ -165,7 +162,7 @@ func TestRepo_SearchVendorOffers_SurfacesInactiveItem(t *testing.T) {
 	_, err = repo.AddVendor(ctx, it.ID, items.AddVendorToItemRequest{
 		VendorID:  seedVendorID,
 		VendorSKU: sentText(sku),
-		CostPrice: ptrS("1000"),
+		CostPrice: new("1000"),
 	}, seedUserID)
 	require.NoError(t, err)
 
@@ -217,7 +214,7 @@ func TestRepo_SearchVendorOffers_ExactSKUCaseInsensitive(t *testing.T) {
 		_, err = repo.AddVendor(ctx, it.ID, items.AddVendorToItemRequest{
 			VendorID:  seedVendorID,
 			VendorSKU: sentText(sku),
-			CostPrice: ptrS("1000"),
+			CostPrice: new("1000"),
 		}, seedUserID)
 		require.NoError(t, err)
 		ids[sku] = it.ID

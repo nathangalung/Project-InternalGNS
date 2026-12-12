@@ -31,6 +31,7 @@ const gapBadge =
 const noOfferToggle = `rounded-md border border-dark-200 px-2 py-1 text-xs font-medium text-dark-700 transition hover:bg-dark-100 aria-pressed:border-dark-700 disabled:cursor-not-allowed disabled:opacity-40 ${ui.focusRing}`
 const editorBadge =
   "mt-1 inline-block w-fit rounded-[4px] bg-primary-50 px-1.5 py-0.5 text-[11px] font-semibold text-primary-700"
+const checkToggle = `flex cursor-pointer items-center gap-1.5 rounded-md border border-dark-200 px-2 py-1 text-xs font-medium text-dark-700 has-checked:border-[#059669] has-checked:text-[#059669] has-disabled:cursor-not-allowed has-disabled:opacity-40`
 
 type Step2ProductProps = {
   products: ProductItem[]
@@ -76,6 +77,10 @@ type Step2ProductProps = {
   clientId?: number
   // Marks a line Tidak Ditawarkan
   toggleNoOffer?: (id: number) => void
+  // Marks a line Sudah Dicek
+  toggleChecked?: (id: number) => void
+  // Import creates unknown products.
+  autoCreate?: boolean
   // Opens a line, claiming it first.
   editProduct?: (p: ProductItem) => void
   // Editor names of lines other users hold
@@ -135,6 +140,8 @@ export default function Step2Product({
   unitByText,
   clientId,
   toggleNoOffer,
+  toggleChecked,
+  autoCreate = false,
   editProduct,
   lockedBy = {},
   allowZeroQty = false,
@@ -162,8 +169,8 @@ export default function Step2Product({
     setImporting(true)
     try {
       const rows = await parseRfq(file)
-      // Like Salin ke Offer: reuse, else add.
-      const resp = await matchRows(rows, { clientId, autoCreate: true })
+      // Quotations leave unknowns open.
+      const resp = await matchRows(rows, { clientId, autoCreate })
       // Failed pricing still imports, just unfilled.
       const itemIds = [...new Set(resp.rows.flatMap((r) => (r.matched ? [r.matched.itemId] : [])))]
       const recs = itemIds.length ? await recommend(itemIds, clientId).catch(() => []) : []
@@ -173,7 +180,7 @@ export default function Step2Product({
       const unknownUnits = unitsReady ? countUnknownUnits(built, unitByText) : 0
       // Stays up, naming lines needing work.
       setImportMsg({
-        text: importSummary(built, resp.rows, unknownUnits, pricing),
+        text: importSummary(built, resp.rows, unknownUnits, pricing, autoCreate),
         ok: true,
         review: importReview(built, resp.rows, products.length),
       })
@@ -417,9 +424,25 @@ export default function Step2Product({
                             </button>
                           )
                         )}
+                        {toggleChecked && p.checked === false && (
+                          <span className={gapBadge}>Belum dicek</span>
+                        )}
                         {editor && <span className={editorBadge}>Sedang diedit oleh {editor}</span>}
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center justify-end gap-3">
+                        {toggleChecked && (
+                          <label className={checkToggle}>
+                            <input
+                              type="checkbox"
+                              checked={p.checked !== false}
+                              onChange={() => toggleChecked(p.id)}
+                              disabled={Boolean(editor)}
+                              aria-label={`Sudah Dicek produk ${globalIndex}`}
+                              className={`m-0 accent-[#059669] ${ui.focusRing}`}
+                            />
+                            Sudah Dicek
+                          </label>
+                        )}
                         {toggleNoOffer && (
                           <button
                             type="button"

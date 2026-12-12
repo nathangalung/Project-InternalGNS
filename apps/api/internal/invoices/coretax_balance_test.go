@@ -16,7 +16,6 @@ import (
 // Coretax lines balance per DJP (INV-11).
 func TestBuildGoodService_LineBalances(t *testing.T) {
 	t.Parallel()
-	ptr := func(s string) *string { return &s }
 	cases := []struct {
 		name      string
 		item      InvoiceItem
@@ -26,7 +25,7 @@ func TestBuildGoodService_LineBalances(t *testing.T) {
 	}{
 		{
 			name:      "discounted line files the gross price and its discount",
-			item:      InvoiceItem{Qty: "3", UnitPrice: "90000.00", GrossUnitPrice: ptr("100000.00"), Dpp: ptr("270000.00")},
+			item:      InvoiceItem{Qty: "3", UnitPrice: "90000.00", GrossUnitPrice: new("100000.00"), Dpp: new("270000.00")},
 			wantPrice: "100000",
 			wantDisc:  "30000",
 			balances:  true,
@@ -34,21 +33,21 @@ func TestBuildGoodService_LineBalances(t *testing.T) {
 		{
 			// Net rounding misses DPP by one cent.
 			name:      "a rounded net price still balances",
-			item:      InvoiceItem{Qty: "3", UnitPrice: "23981.46", GrossUnitPrice: ptr("26646.07"), Dpp: ptr("71944.39")},
+			item:      InvoiceItem{Qty: "3", UnitPrice: "23981.46", GrossUnitPrice: new("26646.07"), Dpp: new("71944.39")},
 			wantPrice: "26646.07",
 			wantDisc:  "7993.82",
 			balances:  true,
 		},
 		{
 			name:      "an undiscounted shipping line has no discount",
-			item:      InvoiceItem{Qty: "1", UnitPrice: "75000.00", GrossUnitPrice: ptr("75000.00"), Dpp: ptr("75000.00")},
+			item:      InvoiceItem{Qty: "1", UnitPrice: "75000.00", GrossUnitPrice: new("75000.00"), Dpp: new("75000.00")},
 			wantPrice: "75000",
 			wantDisc:  "0",
 			balances:  true,
 		},
 		{
 			name:      "a legacy line without a gross price files the net price",
-			item:      InvoiceItem{Qty: "3", UnitPrice: "90000.00", Dpp: ptr("270000.00")},
+			item:      InvoiceItem{Qty: "3", UnitPrice: "90000.00", Dpp: new("270000.00")},
 			wantPrice: "90000",
 			wantDisc:  "0",
 			balances:  true,
@@ -56,7 +55,7 @@ func TestBuildGoodService_LineBalances(t *testing.T) {
 		{
 			// Never file a negative discount.
 			name:      "a legacy rounding shortfall never files a negative discount",
-			item:      InvoiceItem{Qty: "3", UnitPrice: "23981.46", Dpp: ptr("71944.39")},
+			item:      InvoiceItem{Qty: "3", UnitPrice: "23981.46", Dpp: new("71944.39")},
 			wantPrice: "23981.46",
 			wantDisc:  "0",
 		},
@@ -90,15 +89,14 @@ func TestBuildGoodService_LineBalances(t *testing.T) {
 // Bulk workbook lines balance too.
 func TestBuildCoretaxWorkbook_LineBalances(t *testing.T) {
 	t.Parallel()
-	ptr := func(s string) *string { return &s }
 	settings := deps.CoretaxSettings{SellerTIN: "0626381321011000", SellerIDTKU: "0626381321011000000000"}
 	invs := []Invoice{{ID: 1, InvoiceNo: "INV-BAL/GNS/IX/2026", CompanyClientID: 10,
 		InvoiceDate: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}}
 	items := map[int64][]InvoiceItem{1: {{
-		ItemName: "Ball valve", Qty: "3", UnitPrice: "23981.46", GrossUnitPrice: ptr("26646.07"),
-		Dpp: ptr("71944.39"), DppNilaiLain: ptr("65949.02"), PpnRate: ptr("12"), PpnAmount: ptr("7913.88"),
+		ItemName: "Ball valve", Qty: "3", UnitPrice: "23981.46", GrossUnitPrice: new("26646.07"),
+		Dpp: new("71944.39"), DppNilaiLain: new("65949.02"), PpnRate: new("12"), PpnAmount: new("7913.88"),
 	}}}
-	buyers := map[int64]clients.Client{10: {Name: "PT. Balance Buyer", NPWP: ptr("0000000000000000"), CountryCode: "IDN"}}
+	buyers := map[int64]clients.Client{10: {Name: "PT. Balance Buyer", NPWP: new("0000000000000000"), CountryCode: "IDN"}}
 
 	out, err := buildCoretaxWorkbook(settings, invs, items, buyers)
 	if err != nil {

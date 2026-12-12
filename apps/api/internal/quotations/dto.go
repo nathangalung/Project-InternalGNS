@@ -71,6 +71,7 @@ type QuotationItem struct {
 	DiscountAmount  string  `db:"discount_amount"     json:"discountAmount,omitempty"`
 	Subtotal        string  `db:"subtotal"            json:"subtotal,omitempty"`
 	IsAvailable     bool    `db:"is_available"        json:"isAvailable"`
+	IsChecked       bool    `db:"is_checked"          json:"isChecked"`
 	ShipDestination *string `db:"ship_destination"    json:"shipDestination,omitempty"`
 	ShippingDays    *int    `db:"shipping_days"       json:"shippingDays,omitempty"`
 }
@@ -170,6 +171,8 @@ type CreateItem struct {
 	IsAvailable *bool `json:"isAvailable,omitempty"`
 	// ProductURL sets Link Produk, blank clears it.
 	ProductURL *string `json:"productUrl,omitempty"`
+	// IsChecked false asks a person.
+	IsChecked *bool `json:"isChecked,omitempty"`
 }
 
 // Create quotation body.
@@ -259,6 +262,7 @@ type dbItem struct {
 	DueDate           *string `json:"due_date,omitempty"`
 	IsAvailable       *bool   `json:"is_available,omitempty"`
 	ProductURL        *string `json:"product_url,omitempty"`
+	IsChecked         *bool   `json:"is_checked,omitempty"`
 }
 
 // itemsToJSONB serializes items for fn_create_quotation.
@@ -313,6 +317,11 @@ type AddLinesResponse struct {
 // LineOfferRequest toggles Tidak Ditawarkan.
 type LineOfferRequest struct {
 	IsAvailable bool `json:"isAvailable"`
+}
+
+// LineCheckRequest marks a line checked.
+type LineCheckRequest struct {
+	IsChecked bool `json:"isChecked"`
 }
 
 // HeaderRequest saves the header part.

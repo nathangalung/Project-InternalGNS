@@ -17,7 +17,7 @@ import (
 // Link Toko is stored trimmed.
 func TestHandler_StoreURL_Saved(t *testing.T) {
 	srv := newSrv(t)
-	sent, want := "  https://toko.example/maju  ", ptr("https://toko.example/maju")
+	sent, want := "  https://toko.example/maju  ", new("https://toko.example/maju")
 	t.Run("create", func(t *testing.T) {
 		res := doJSON(t, srv, http.MethodPost, "/vendors/", vendors.CreateVendorRequest{
 			Name: "CV Toko Daring", StoreURL: sent,
@@ -59,7 +59,7 @@ func TestHandler_VendorReach_Required(t *testing.T) {
 		body               any
 	}{
 		{"create absent", http.MethodPost, "/vendors/", map[string]any{"name": "CV Toko Baru"}},
-		{"create blank", http.MethodPost, "/vendors/", vendors.CreateVendorRequest{Name: "CV Toko Baru", StoreURL: "  ", Location: ptr("  ")}},
+		{"create blank", http.MethodPost, "/vendors/", vendors.CreateVendorRequest{Name: "CV Toko Baru", StoreURL: "  ", Location: new("  ")}},
 		{"update absent", http.MethodPut, vendorPath(id, ""), map[string]any{"name": "CV Toko Lama", "isActive": true}},
 		{"update blank", http.MethodPut, vendorPath(id, ""), vendors.UpdateVendorRequest{Name: "CV Toko Lama", IsActive: true}},
 	}
@@ -108,7 +108,7 @@ func TestHandler_VendorReach_Required(t *testing.T) {
 	for _, req := range []vendors.CreateVendorRequest{
 		{Name: "CV Toko Kontak", Phone: " 081234567890 "},
 		{Name: "CV Toko Kontak", Email: "beli@toko.example", ContactName: " Budi "},
-		{Name: "CV Toko Kontak", Location: ptr(" Jl. Pluit Raya 1 ")},
+		{Name: "CV Toko Kontak", Location: new(" Jl. Pluit Raya 1 ")},
 	} {
 		res := doJSON(t, srv, http.MethodPost, "/vendors/", req)
 		defer res.Body.Close()
@@ -167,7 +167,7 @@ func TestHandler_StoreURL_Refused(t *testing.T) {
 		"storeUrl": validate.StoreURLMessage,
 	}, p.Fields, "one answer names every bad field")
 
-	assert.Equal(t, ptr("https://tetap.example"), getVendor(t, srv, id).StoreURL)
+	assert.Equal(t, new("https://tetap.example"), getVendor(t, srv, id).StoreURL)
 }
 
 // trimmed is nil for blank text.

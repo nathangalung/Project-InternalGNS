@@ -133,13 +133,11 @@ func TestService_Authenticate_MissingVersionRefused(t *testing.T) {
 
 	now := time.Now()
 	legacy, err := jwt.NewWithClaims(jwt.SigningMethodHS256, auth.Claims{
-		Role: users.RoleOperational,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "internalgns-api",
-			Subject:   strconv.FormatInt(u.ID, 10),
-			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-		},
+		Role:      users.RoleOperational,
+		Issuer:    "internalgns-api",
+		Subject:   strconv.FormatInt(u.ID, 10),
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
 	}).SignedString([]byte("authenticate-test-secret"))
 	require.NoError(t, err)
 

@@ -30,6 +30,9 @@ const thProfit =
 const tdProfit =
   "truncate p-5 text-center align-middle text-sm font-bold text-primary-700 bg-[rgba(99,14,212,0.05)]"
 
+const uncheckedBadge =
+  "mt-1 mr-1 inline-block w-fit rounded-[4px] bg-[rgba(245,158,11,0.15)] px-1.5 py-0.5 text-[11px] font-semibold text-[#92400E]"
+
 // Vendor, its store, the product link.
 function VendorNote({
   row,
@@ -176,9 +179,12 @@ export default function ProductTable({
                         differs={showRequest && offerDiffers(p)}
                         noOffer={p.noOffer}
                         offerNote={
-                          showVendor && !p.noOffer ? (
-                            <VendorNote row={p} onEditStoreLink={onEditStoreLink} />
-                          ) : undefined
+                          <>
+                            {p.unchecked && <span className={uncheckedBadge}>Belum dicek</span>}
+                            {showVendor && !p.noOffer && (
+                              <VendorNote row={p} onEditStoreLink={onEditStoreLink} />
+                            )}
+                          </>
                         }
                       />
                       <td className={`${ui.tdCenter} truncate`}>{p.qty}</td>

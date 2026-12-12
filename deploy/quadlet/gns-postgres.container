@@ -3,7 +3,7 @@ Description=InternalGNS Postgres
 
 [Container]
 ContainerName=gns-postgres
-Image=docker.io/library/postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+Image=docker.io/library/postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
 EnvironmentFile=/etc/internalgns/postgres.env
 Environment="POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C.UTF-8" TZ=Asia/Jakarta PGTZ=Asia/Jakarta
 Volume=internalgns-pgdata.volume:/var/lib/postgresql

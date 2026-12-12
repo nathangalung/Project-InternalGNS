@@ -70,8 +70,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for i := range res.Rows {
 		res.Rows[i].redact(role)
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(res.Total, 10))
-	httpx.WriteJSON(w, http.StatusOK, res.Rows)
+	httpx.WriteList(w, res.Total, res.Rows)
 }
 
 // Get handles GET /clients/{id}
@@ -82,12 +81,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c, err := h.repo.GetByID(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("client not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "client not found") {
 		return
 	}
 	c.redact(deps.CurrentUserRole(r.Context()))
@@ -102,10 +96,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": MsgClientNameRequired}))
 		return
 	}
 	trimText(req.Email)
+	req.NPWP = trimOrNil(req.NPWP)
+	req.CountryCode = countryCode(req.CountryCode)
 	if fields := contactFields(nil, req.Email); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
@@ -148,10 +144,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": MsgClientNameRequired}))
 		return
 	}
 	trimText(req.Email)
+	req.NPWP = trimOrNil(req.NPWP)
+	req.CountryCode = countryCode(req.CountryCode)
 	if fields := contactFields(nil, req.Email); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
@@ -278,10 +276,12 @@ func (h *Handler) CreateContact(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": MsgContactNameRequired}))
 		return
 	}
 	trimText(req.Email)
+	trimText(req.Phone)
+	req.CountryCode = countryCode(req.CountryCode)
 	if fields := contactFields(req.Phone, req.Email); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
@@ -322,10 +322,12 @@ func (h *Handler) UpdateContact(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": "required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": MsgContactNameRequired}))
 		return
 	}
 	trimText(req.Email.Value)
+	trimText(req.Phone)
+	req.CountryCode = countryCode(req.CountryCode)
 	// Only a sent email is checked.
 	if fields := contactFields(req.Phone, req.Email.Value); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
@@ -373,12 +375,7 @@ func (h *Handler) DeleteContact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.repo.DeactivateContact(r.Context(), id, cid, deps.CurrentUserID(r.Context())); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			httperr.Render(w, httperr.NotFound("contact not found"))
-			return
-		}
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if err := h.repo.DeactivateContact(r.Context(), id, cid, deps.CurrentUserID(r.Context())); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "contact not found") {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

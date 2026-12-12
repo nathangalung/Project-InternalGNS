@@ -22,9 +22,9 @@ const kgUnitID int16 = 3
 func TestHandler_List_Filters(t *testing.T) {
 	token := uniqueItemName("SARING")
 	inactive := false
-	set := createItem(t, items.CreateItemRequest{Name: token + " A", DefaultUnitID: ptrI16(defaultUnitID)})
-	kg := createItem(t, items.CreateItemRequest{Name: token + " B", DefaultUnitID: ptrI16(kgUnitID)})
-	off := createItem(t, items.CreateItemRequest{Name: token + " C", DefaultUnitID: ptrI16(kgUnitID), IsActive: &inactive})
+	set := createItem(t, items.CreateItemRequest{Name: token + " A", DefaultUnitID: new(defaultUnitID)})
+	kg := createItem(t, items.CreateItemRequest{Name: token + " B", DefaultUnitID: new(kgUnitID)})
+	off := createItem(t, items.CreateItemRequest{Name: token + " C", DefaultUnitID: new(kgUnitID), IsActive: &inactive})
 	srv := newSrv(t)
 
 	cases := []struct {
@@ -107,7 +107,7 @@ func TestHandler_List_UnicodeName(t *testing.T) {
 func TestHandler_Create_UnknownUnit(t *testing.T) {
 	name := uniqueItemName("SATUAN ANTAH")
 	res := doJSON(t, newSrv(t), http.MethodPost, "/items/",
-		items.CreateItemRequest{Name: name, DefaultUnitID: ptrI16(32000)})
+		items.CreateItemRequest{Name: name, DefaultUnitID: new(int16(32000))})
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 	assert.Equal(t, "application/problem+json", res.Header.Get("Content-Type"))

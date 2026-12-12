@@ -66,16 +66,16 @@ func TestRepo_UpdateDates_DateOrder(t *testing.T) {
 		noMatch  bool
 		want     error
 	}{
-		{name: "due before the stored invoice date", dueShift: days(-1), want: invoices.ErrDueBeforeInvoice},
-		{name: "invoice date moved past the stored due date", invShift: days(31), want: invoices.ErrDueBeforeInvoice},
-		{name: "both moved out of order", invShift: days(10), dueShift: days(9), want: invoices.ErrDueBeforeInvoice},
-		{name: "due on the invoice date", dueShift: days(0), want: nil},
-		{name: "both moved in order", invShift: days(10), dueShift: days(40), want: nil},
-		{name: "misordered without If-Match", dueShift: days(-1), noMatch: true, want: invoices.ErrDueBeforeInvoice},
-		{name: "misordered beats a stale version", dueShift: days(-1), stale: true, want: invoices.ErrDueBeforeInvoice},
-		{name: "ordered with a stale version", dueShift: days(5), stale: true, want: invoices.ErrVersionMismatch},
+		{name: "due before the stored invoice date", dueShift: new(-1), want: invoices.ErrDueBeforeInvoice},
+		{name: "invoice date moved past the stored due date", invShift: new(31), want: invoices.ErrDueBeforeInvoice},
+		{name: "both moved out of order", invShift: new(10), dueShift: new(9), want: invoices.ErrDueBeforeInvoice},
+		{name: "due on the invoice date", dueShift: new(0), want: nil},
+		{name: "both moved in order", invShift: new(10), dueShift: new(40), want: nil},
+		{name: "misordered without If-Match", dueShift: new(-1), noMatch: true, want: invoices.ErrDueBeforeInvoice},
+		{name: "misordered beats a stale version", dueShift: new(-1), stale: true, want: invoices.ErrDueBeforeInvoice},
+		{name: "ordered with a stale version", dueShift: new(5), stale: true, want: invoices.ErrVersionMismatch},
 		{name: "filed beats misordered", path: []invoices.Status{invoices.StatusSent, invoices.StatusPaid},
-			dueShift: days(-1), want: invoices.ErrDatesLocked},
+			dueShift: new(-1), want: invoices.ErrDatesLocked},
 	}
 
 	for _, tc := range cases {
@@ -121,5 +121,3 @@ func TestRepo_UpdateDates_DateOrder(t *testing.T) {
 		})
 	}
 }
-
-func days(n int) *int { return &n }

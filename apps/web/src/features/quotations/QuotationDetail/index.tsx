@@ -6,7 +6,7 @@ import { getCompanyInitials } from "@/features/clients/helpers"
 import StoreLinkModal from "@/features/items/StoreLinkModal"
 import { downloadQuotationPdf } from "@/features/quotations/hooks"
 import LineProblemList from "@/features/quotations/LineProblemList"
-import type { BelowCost, LineProblem } from "@/features/quotations/lines"
+import { anyUnchecked, type BelowCost, type LineProblem } from "@/features/quotations/lines"
 import type { ProductRow, QuotationData } from "@/features/quotations/types"
 import { canWriteCatalog, exportsQuotation, managesPOs, writesQuotation } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
@@ -119,7 +119,9 @@ export default function QuotationDetail({
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm font-medium">
-              {gaps.length} produk belum lengkap. Isi yang kurang sebelum quotation dikirim.
+              {anyUnchecked(gaps)
+                ? `${gaps.length} produk belum siap dikirim. Lengkapi yang kurang dan tandai Sudah Dicek sebelum quotation dikirim.`
+                : `${gaps.length} produk belum lengkap. Isi yang kurang sebelum quotation dikirim.`}
             </span>
             <button
               type="button"

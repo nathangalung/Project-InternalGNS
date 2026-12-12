@@ -39,6 +39,8 @@ export function poItemsToProducts(
         vendorStoreUrl: it.vendorStoreUrl,
         kode: it.itemCode ?? "",
         nama: it.itemName,
+        requestedKode: it.requestedImpa ?? "",
+        requestedNama: it.requestedName ?? "",
         qty,
         satuan: it.unitCode ?? "",
         hargaSatuan: sell,
@@ -135,8 +137,9 @@ export function poLinesToEdit(
         vendorProductId: it.vendorProductId,
         nama: it.itemName,
         kodeImpa: it.itemCode ?? "",
-        requestedNama: it.itemName,
-        requestedKodeImpa: it.itemCode ?? "",
+        // Client request, raw from the quotation
+        requestedNama: it.requestedName ?? "",
+        requestedKodeImpa: it.requestedImpa ?? "",
         vendor: it.vendorName ?? "",
         jumlah: toNum(it.qty),
         satuan: it.unitCode ?? unitCode(it.unitId),
@@ -166,7 +169,8 @@ export function upsertPoLine(
   editing: PoEditLine | null,
   data: ProductAddFormData,
 ): PoEditLine[] {
-  const fields = productFields(data)
+  // The request never borrows the offer
+  const fields = { ...productFields(data), requestedNama: data.requestedNama.trim() }
   if (editing) {
     return lines.map((p) => (p.id === editing.id ? { ...p, ...fields, touched: true } : p))
   }
@@ -188,10 +192,13 @@ export function lineToInput(line: PoEditLine, unitByText: UnitIndex): PoItemInpu
   const sellingHidden = s !== undefined && s.sellingPrice === undefined
   return {
     id,
-    quotationItemId: s && line.itemId === s.offeredItemId ? s.quotationItemId : undefined,
+    // The request stays, whatever is offered
+    quotationItemId: s?.quotationItemId,
     offeredItemId: line.itemId,
     itemName: line.nama || line.requestedNama,
     itemCode: line.kodeImpa || undefined,
+    requestedName: line.requestedNama,
+    requestedImpa: line.requestedKodeImpa || undefined,
     qty: String(line.jumlah),
     unitId: unitIdOf(line, unitByText),
     sellingPrice: sellingHidden ? undefined : String(line.hargaJual),

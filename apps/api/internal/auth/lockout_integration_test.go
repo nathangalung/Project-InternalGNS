@@ -31,7 +31,7 @@ func TestService_Login_ThrottledAccountStillAcceptsCorrectPassword(t *testing.T)
 	require.NoError(t, err)
 
 	svc := auth.NewService(repo, "test-secret-please-change", time.Minute)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		_, err = svc.Login(ctx, email, "Wrong-pw1!")
 		assert.ErrorIs(t, err, auth.ErrInvalidCredentials)
 	}
@@ -55,7 +55,7 @@ func TestHandler_Login_ThrottledAccountAnswersUnauthorized(t *testing.T) {
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
 
-	for i := 0; i < 7; i++ {
+	for i := range 7 {
 		res := postLogin(t, srv.URL, u.Email, "Wrong-pw1!")
 		res.Body.Close()
 		assert.Equal(t, http.StatusUnauthorized, res.StatusCode, "attempt %d", i+1)
@@ -73,7 +73,7 @@ func TestRepo_UpdatePassword_ClearsThrottle(t *testing.T) {
 	require.NoError(t, err)
 
 	svc := auth.NewService(repo, "test-secret-please-change", time.Minute)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		_, _ = svc.Login(ctx, email, "Wrong-pw1!")
 	}
 

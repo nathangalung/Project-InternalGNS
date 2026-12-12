@@ -34,7 +34,7 @@ func TestHandler_BrokenStreams(t *testing.T) {
 			exec := &testutil.BrokenStreamExec{Inner: testutil.Pool(t), Skip: c.skip}
 			res := doJSON(t, mountedSrv(t, exec), http.MethodGet, c.path, nil)
 			defer res.Body.Close()
-			assertInternalProblem(t, res)
+			testutil.AssertInternalProblem(t, res)
 		})
 	}
 }
@@ -69,7 +69,7 @@ func TestHandler_UpdateContact_SaveFault(t *testing.T) {
 	res := doJSON(t, mountedSrv(t, exec), http.MethodPatch, contactPath(clientID, c.ID),
 		map[string]any{"name": "Kontak Gagal"})
 	defer res.Body.Close()
-	assertInternalProblem(t, res)
+	testutil.AssertInternalProblem(t, res)
 }
 
 // Operational input never sees grand totals.

@@ -288,3 +288,228 @@ Feature: Login, session refresh and session revocation
       | role        |
       | operational |
       | finance     |
+
+  Scenario Outline: An account change ends the session open on another device
+    Given the account is logged in
+    And the account is logged in on a second device
+    When <change>
+    And the second device calls "/api/v1/auth/me"
+    Then the response status is 401
+    And the problem detail is "Sesi Anda tidak berlaku lagi. Silakan masuk kembali."
+    When the second device refreshes its session
+    Then the response status is 401
+    And the problem detail is "Sesi Anda sudah diakhiri. Silakan masuk kembali."
+    And the refresh cookie is cleared
+
+    Examples:
+      | change                                                    |
+      | the account changes its own password to "Baru-pw2@"       |
+      | a superadmin resets the account password to "Baru-pw2@"   |
+      | a superadmin changes the account role to "finance"        |
+      | a superadmin deactivates the account                      |
+
+  Scenario: Logging out on one device keeps the other signed in
+    Given the account is logged in
+    And the account is logged in on a second device
+    When the account logs out
+    Then the response status is 204
+    When the second device calls "/api/v1/auth/me"
+    Then the response status is 200
+    When the second device refreshes its session
+    Then the response status is 200
+
+  Scenario: A replay past the grace ends the access tokens of every device
+    Given the account is logged in
+    And the account is logged in on a second device
+    And the account refreshed its session
+    And the revocations happened 30 seconds ago
+    When the account replays the first refresh token
+    Then the response status is 401
+    When the account calls "/api/v1/auth/me"
+    Then the response status is 401
+    When the second device calls "/api/v1/auth/me"
+    Then the response status is 401
+    When the second device refreshes its session
+    Then the response status is 401
+
+  Scenario: Reactivating an account does not revive its old tokens
+    Given the account is logged in
+    And a superadmin deactivates the account
+    When a superadmin reactivates the account
+    Then the response status is 200
+    When the account calls "/api/v1/auth/me"
+    Then the response status is 401
+    When the account refreshes its session
+    Then the response status is 401
+    When the account logs in with the right password
+    Then the response status is 200
+
+  Scenario: Renaming an account keeps its session and shows the new name
+    Given the account is logged in
+    When a superadmin renames the account to "Nama Baru Operasional"
+    Then the response status is 200
+    When the account calls "/api/v1/auth/me"
+    Then the response status is 200
+    And the session names the account "Nama Baru Operasional"
+    When the account refreshes its session
+    Then the response status is 200
+    And the session names the account "Nama Baru Operasional"
+
+  Scenario: A new address keeps the session and signs in in any spelling
+    Given the account is logged in
+    When a superadmin moves the account to a new email
+    Then the response status is 200
+    When the account calls "/api/v1/auth/me"
+    Then the response status is 200
+    When the account logs in with its email in upper case wrapped in spaces
+    Then the response status is 200
+
+  Scenario: Login takes the address in any case and with padding
+    When the account logs in with its email in upper case wrapped in spaces
+    Then the response status is 200
+    And the response carries an access token and no refresh token
+
+  Scenario: A deactivated account gets the neutral answer for its right password
+    Given a superadmin deactivates the account
+    When the account logs in with the right password
+    Then the response status is 401
+    And the problem detail is "Email atau kata sandi salah."
+
+  Scenario: Misses under every spelling reach one count and a login clears it
+    Given the account has failed to log in 3 times spelling its email in upper case
+    And the account has failed to log in 2 times
+    Then the account has 5 failed login attempts
+    When the account logs in with the right password
+    Then the response status is 200
+    And the account has no failed login attempts
+
+  Scenario: The per-account login budget covers every spelling but not another address
+    Given the account logs in 10 times from one address
+    When the account logs in again from that address with its email in upper case
+    Then the response status is 429
+    And the response is problem+json
+    And the refresh cookie is left alone
+    When the account logs in from another address
+    Then the response status is 200
+
+  Scenario: A replayed cookie runs out of refreshes without blocking the live one
+    Given the account is logged in
+    And the account refreshed its session
+    When the account replays the first refresh token 19 times inside the grace
+    And the account replays the first refresh token
+    Then the response status is 429
+    And the refresh cookie is left alone
+    When the account refreshes its session
+    Then the response status is 200
+
+  Scenario Outline: A refused cookie route leaves the cookie and the session alone
+    Given the account is logged in
+    When the account posts to "<route>" <how>
+    Then the response status is 403
+    And the problem detail is "<detail>"
+    And the refresh cookie is left alone
+    When the account refreshes its session
+    Then the response status is 200
+
+    Examples:
+      | route                | how                                        | detail                                                  |
+      | /api/v1/auth/refresh | with the CSRF header set to "true"         | Permintaan ditolak karena header keamanan tidak ada.    |
+      | /api/v1/auth/logout  | with the CSRF header set to "0"            | Permintaan ditolak karena header keamanan tidak ada.    |
+      | /api/v1/auth/refresh | from the origin "HTTP://SPA.TEST"          | Permintaan ditolak karena asal halaman tidak diizinkan. |
+      | /api/v1/auth/logout  | from the origin "http://spa.test/"         | Permintaan ditolak karena asal halaman tidak diizinkan. |
+      | /api/v1/auth/refresh | from the origin "null"                     | Permintaan ditolak karena asal halaman tidak diizinkan. |
+
+  Scenario Outline: Logout always answers 204 and expires the cookie
+    When someone logs out with the token "<token>"
+    Then the response status is 204
+    And the refresh cookie is cleared
+
+    Examples:
+      | token            |
+      |                  |
+      | not-a-real-token |
+
+  Scenario: Logging out twice is harmless
+    Given the account is logged in
+    And the account logs out
+    When the account logs out
+    Then the response status is 204
+    And the refresh cookie is cleared
+
+  Scenario Outline: A superadmin ending its own session through user management loses it at once
+    Given a logged-in "superadmin" account
+    And another superadmin is active
+    When the account <change> through user management
+    Then the response status is <status>
+    And the refresh cookie is cleared
+    When the account calls "/api/v1/auth/me"
+    Then the response status is 401
+
+    Examples:
+      | change                                   | status |
+      | changes its own role to "finance"         | 200    |
+      | deactivates itself                        | 200    |
+      | resets its own password to "Baru-pw2@"    | 204    |
+
+  Scenario: A superadmin renaming itself keeps its session
+    Given a logged-in "superadmin" account
+    When the account renames itself through user management
+    Then the response status is 200
+    And the refresh cookie is left alone
+    When the account calls "/api/v1/auth/me"
+    Then the response status is 200
+
+  Scenario: A second replay of a stolen token cannot sign out the next login
+    Given the account is logged in
+    And the account refreshed its session
+    And the revocations happened 30 seconds ago
+    And the account replays the first refresh token
+    And the account logged in again
+    When the account replays the first refresh token
+    Then the response status is 401
+    And the problem detail is "Sesi Anda sudah diakhiri. Silakan masuk kembali."
+    When the account calls "/api/v1/auth/me"
+    Then the response status is 200
+    When the account refreshes its session
+    Then the response status is 200
+
+  Scenario Outline: An access token is judged by its key, issuer, algorithm and clock
+    Given the account is logged in
+    When the account calls "/api/v1/auth/me" with its token <shape>
+    Then the response status is <status>
+
+    Examples:
+      | shape                          | status |
+      | expired 30 seconds ago         | 200    |
+      | expired 2 minutes ago          | 401    |
+      | valid only in 30 seconds       | 200    |
+      | valid only in 2 minutes        | 401    |
+      | from another issuer            | 401    |
+      | signed with HS384              | 401    |
+      | without a session version      | 401    |
+      | for another account id         | 401    |
+
+  Scenario: A token without a session version is told the session ended
+    Given the account is logged in
+    When the account calls "/api/v1/auth/me" with its token without a session version
+    Then the problem detail is "Sesi Anda tidak berlaku lagi. Silakan masuk kembali."
+
+  Scenario: A weak new password is refused without ending the session
+    Given the account is logged in
+    When the account changes its own password to "lemah"
+    Then the response status is 422
+    And the response is problem+json
+    When the account calls "/api/v1/auth/me"
+    Then the response status is 200
+    When the account refreshes its session
+    Then the response status is 200
+
+  Scenario: Wrong current passwords count as login misses and run into the limit
+    Given the account is logged in
+    When the account tries its own password change 5 times with a wrong current password
+    Then the account has 5 failed login attempts
+    When the account changes its own password with a wrong current password
+    Then the response status is 429
+    And the response is problem+json
+    When the account calls "/api/v1/auth/me"
+    Then the response status is 200

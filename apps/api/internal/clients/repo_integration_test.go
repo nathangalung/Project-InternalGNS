@@ -17,8 +17,6 @@ const (
 	seedCompanyID int64 = 1
 )
 
-func ptr[T any](v T) *T { return &v }
-
 func TestRepo_List(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := clients.NewRepo(tx, testutil.Store(t))
@@ -108,11 +106,11 @@ func TestRepo_Create(t *testing.T) {
 	req := clients.CreateClientRequest{
 		Number:      freeNumber(t, tx),
 		Name:        "PT Test Anyar",
-		NPWP:        ptr("0999999999999000"),
-		Address:     ptr("Jakarta Pusat"),
-		Email:       ptr("test@anyar.local"),
+		NPWP:        new("0999999999999000"),
+		Address:     new("Jakarta Pusat"),
+		Email:       new("test@anyar.local"),
 		CountryCode: "IDN",
-		TkuID:       ptr("0999999999999000000000"),
+		TkuID:       new("0999999999999000000000"),
 	}
 	c, err := repo.Create(ctx, req, seedUserID)
 	require.NoError(t, err)
@@ -216,9 +214,9 @@ func TestRepo_CreateContact(t *testing.T) {
 
 	req := clients.CreateContactRequest{
 		Name:        "Test Contact",
-		Email:       ptr("contact@test.local"),
-		Phone:       ptr("081234567890"),
-		Title:       ptr("Manager"),
+		Email:       new("contact@test.local"),
+		Phone:       new("081234567890"),
+		Title:       new("Manager"),
 		CountryCode: "IDN",
 	}
 	c, err := repo.CreateContact(ctx, seedCompanyID, req, seedUserID)
@@ -246,7 +244,7 @@ func TestRepo_CreateContact_PhoneCheckRejectsShort(t *testing.T) {
 
 	req := clients.CreateContactRequest{
 		Name:        "Short Phone",
-		Phone:       ptr("12345"),
+		Phone:       new("12345"),
 		CountryCode: "IDN",
 	}
 	_, err := repo.CreateContact(ctx, seedCompanyID, req, seedUserID)
@@ -259,7 +257,7 @@ func TestRepo_CreateContact_PhoneCheckRejectsLong(t *testing.T) {
 
 	req := clients.CreateContactRequest{
 		Name:        "Long Phone",
-		Phone:       ptr("12345678901234567890"),
+		Phone:       new("12345678901234567890"),
 		CountryCode: "IDN",
 	}
 	_, err := repo.CreateContact(ctx, seedCompanyID, req, seedUserID)
@@ -286,7 +284,7 @@ func TestRepo_List_CountAgreesWithData(t *testing.T) {
 
 	active := true
 	f := clients.ListFilter{
-		Q: "PT", IsActive: &active, CountryCode: "IDN", MinTotal: ptr("0"), Limit: 200,
+		Q: "PT", IsActive: &active, CountryCode: "IDN", MinTotal: new("0"), Limit: 200,
 	}
 	res, err := repo.List(ctx, f)
 	require.NoError(t, err)

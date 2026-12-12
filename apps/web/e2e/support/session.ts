@@ -77,3 +77,16 @@ export async function signedInContext(
   await guardCsp(context)
   return { context, page: await context.newPage() }
 }
+
+// Holds matching requests until released.
+export async function holdRequests(page: Page, glob: string): Promise<() => void> {
+  let release = () => {}
+  const held = new Promise<void>((r) => {
+    release = r
+  })
+  await page.route(glob, async (route) => {
+    await held
+    await route.continue()
+  })
+  return release
+}

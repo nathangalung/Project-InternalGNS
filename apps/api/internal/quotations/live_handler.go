@@ -168,6 +168,23 @@ func (h *Handler) SetLineOffer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// SetLineCheck toggles Sudah Dicek.
+func (h *Handler) SetLineCheck(w http.ResponseWriter, r *http.Request) {
+	id, lineID, ok := pathIDs(w, r, true)
+	if !ok {
+		return
+	}
+	var req LineCheckRequest
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.repo.SetLineCheck(r.Context(), id, lineID, req.IsChecked, deps.CurrentUserID(r.Context())); err != nil {
+		httperr.RenderDBErrCtx(r.Context(), w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // DeleteLine removes one line.
 func (h *Handler) DeleteLine(w http.ResponseWriter, r *http.Request) {
 	id, lineID, ok := pathIDs(w, r, true)

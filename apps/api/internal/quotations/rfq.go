@@ -34,13 +34,15 @@ type RFQRows struct {
 
 // RFQ upload limits bound memory per file.
 const (
-	rfqMaxBytes   = 1 << 20
-	rfqMaxUnzip   = 4 << 20
-	rfqMaxRows    = 5000
-	rfqMaxCols    = 64
-	rfqMaxMerges  = 1000
-	rfqMaxUnits   = 400_000
-	rfqMaxField   = 500
+	rfqMaxBytes  = 1 << 20
+	rfqMaxUnzip  = 4 << 20
+	rfqMaxRows   = 5000
+	rfqMaxCols   = 64
+	rfqMaxMerges = 1000
+	rfqMaxUnits  = 400_000
+	rfqMaxField  = 500
+	// Long IMPA descriptions stay whole.
+	rfqMaxName    = 4000
 	rfqMaxFmt     = 255
 	rfqMaxText    = 8 * rfqMaxUnzip
 	rfqHeaderScan = 15
@@ -658,8 +660,12 @@ func (s rfqSheet) products() ([]items.MatchRowInput, bool, error) {
 			Qty:      s.qty(i, cols.qty),
 			Unit:     strings.TrimSpace(cellAt(row, cols.unit)),
 		}
-		for _, v := range []string{r.IMPACode, r.Name, r.Unit} {
-			if kept += len(v); kept > rfqMaxUnzip || utf8.RuneCountInString(v) > rfqMaxField {
+		for j, v := range []string{r.Name, r.IMPACode, r.Unit} {
+			limit := rfqMaxField
+			if j == 0 {
+				limit = rfqMaxName
+			}
+			if kept += len(v); kept > rfqMaxUnzip || utf8.RuneCountInString(v) > limit {
 				return nil, true, errRFQTooBig
 			}
 		}
@@ -777,10 +783,10 @@ var rfqDetails = map[error]string{
 	errRFQMissing: "Pilih berkas permintaan (.xlsx atau .csv) untuk diunggah.",
 	errRFQFormat:  "Format berkas tidak didukung. Gunakan .xlsx atau .csv (simpan ulang file .xls sebagai .xlsx).",
 	errRFQTooBig: fmt.Sprintf("Isi berkas terlalu besar: paling banyak %d baris per lembar, %d sel gabungan, %d karakter per sel, "+
-		"%d karakter untuk nama produk, kode IMPA, dan satuan, serta %d MB setelah diekstrak. "+
+		"%d karakter untuk nama produk, %d karakter untuk kode IMPA dan satuan, serta %d MB setelah diekstrak. "+
 		"Format angka paling panjang %d karakter dengan satu tempat teks (@) per bagian. "+
 		"Hapus baris, kolom, atau format yang tidak terpakai, dan perpendek teks yang terlalu panjang.",
-		rfqMaxRows, rfqMaxMerges, excelize.TotalCellChars, rfqMaxField, rfqMaxUnzip>>20, rfqMaxFmt),
+		rfqMaxRows, rfqMaxMerges, excelize.TotalCellChars, rfqMaxName, rfqMaxField, rfqMaxUnzip>>20, rfqMaxFmt),
 	errRFQEmpty:    "Berkas kosong: tidak ada sel yang berisi data.",
 	errRFQNoHeader: fmt.Sprintf("Baris judul kolom tidak ditemukan. Pastikan kolom Nama Produk ada di %d baris pertama.", rfqHeaderScan),
 	errRFQNoRows:   "Tidak ada baris produk di bawah judul kolom.",

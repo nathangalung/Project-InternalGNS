@@ -37,13 +37,13 @@ func TestRepo_Update_ShippingPPN(t *testing.T) {
 	}
 
 	_, version := read()
-	save(boolPtr(false), version)
+	save(new(false), version)
 	got, version := read()
 	assert.Equal(t, []string{"untaxed", "110000.00", "13200.00", "183200.00"}, got)
 	save(nil, version)
 	got, version = read()
 	assert.Equal(t, []string{"untaxed", "110000.00", "13200.00", "183200.00"}, got, "absent keeps it")
-	save(boolPtr(true), version)
+	save(new(true), version)
 	got, _ = read()
 	assert.Equal(t, []string{"taxed", "155833.33", "18700.00", "188700.00"}, got)
 }

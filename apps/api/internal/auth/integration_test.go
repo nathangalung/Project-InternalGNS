@@ -90,7 +90,7 @@ func TestService_Login_FailuresAccumulateWithoutLocking_RealDB(t *testing.T) {
 	require.NoError(t, err)
 
 	svc := auth.NewService(repo, "test-secret-please-change", time.Minute)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		_, err = svc.Login(ctx, email, "Wrong-pw1!")
 		assert.ErrorIs(t, err, auth.ErrInvalidCredentials)
 	}
@@ -112,7 +112,7 @@ func TestService_Login_SuccessResetsAttempts_RealDB(t *testing.T) {
 
 	svc := auth.NewService(repo, "test-secret-please-change", time.Minute)
 
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		_, _ = svc.Login(ctx, email, "wrong-pw")
 	}
 	_, err = svc.Login(ctx, email, "right-pw")

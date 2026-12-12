@@ -20,6 +20,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/session"
+	"github.com/nathangalung/internalgns/apps/api/internal/users"
 )
 
 // clientIPKey keys limits by client IP.
@@ -93,7 +94,7 @@ func loginAccountKey(r *http.Request) (string, error) {
 	if readable := err == nil && json.NewDecoder(bytes.NewReader(raw)).Decode(&body) == nil; !readable {
 		return ip, nil
 	}
-	sum := sha256.Sum256([]byte(normalizeEmail(body.Email)))
+	sum := sha256.Sum256([]byte(users.NormalizeEmail(body.Email)))
 	return ip + "|" + hex.EncodeToString(sum[:]), nil
 }
 

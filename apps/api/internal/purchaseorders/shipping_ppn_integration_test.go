@@ -10,8 +10,6 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-func boolPtr(b bool) *bool { return &b }
-
 // Ubah PO sets the shipping PPN.
 func TestRepo_UpdateItems_ShippingPPN(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
@@ -23,7 +21,7 @@ func TestRepo_UpdateItems_ShippingPPN(t *testing.T) {
 	edit := func(flag *bool, ifMatch int32) {
 		t.Helper()
 		_, err := repo.UpdateItems(ctx, poID, purchaseorders.UpdateItemsRequest{
-			DiscountPct: "0", ShippingAddress: strPtr("Gudang Uji"), ShippingCost: strPtr("50000"),
+			DiscountPct: "0", ShippingAddress: new("Gudang Uji"), ShippingCost: new("50000"),
 			ShippingPPN: flag,
 			Items: []purchaseorders.UpdateItemsLine{{
 				ID: &line.ID, QuotationItemID: line.QuotationItemID, OfferedItemID: line.OfferedItemID,
@@ -51,7 +49,7 @@ func TestRepo_UpdateItems_ShippingPPN(t *testing.T) {
 	got, version := read()
 	assert.Equal(t, taxed, got, "shipping is taxed by default")
 
-	edit(boolPtr(false), version)
+	edit(new(false), version)
 	got, version = read()
 	assert.Equal(t, untaxed, got, "products keep PPN, shipping at face value")
 
@@ -59,7 +57,7 @@ func TestRepo_UpdateItems_ShippingPPN(t *testing.T) {
 	got, version = read()
 	assert.Equal(t, untaxed, got, "absent keeps the stored choice")
 
-	edit(boolPtr(true), version)
+	edit(new(true), version)
 	got, _ = read()
 	assert.Equal(t, taxed, got)
 }

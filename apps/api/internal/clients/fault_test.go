@@ -26,7 +26,7 @@ func TestHandler_DBFailureIsGenericProblem(t *testing.T) {
 		{"update", http.MethodPut, "/clients/1",
 			clients.UpdateClientRequest{Name: "PT Gagal", CountryCode: "IDN", IsActive: true}},
 		{"update stored country", http.MethodPut, "/clients/1",
-			clients.UpdateClientRequest{Name: "PT Gagal", NPWP: ptr("T08GB0001A"), IsActive: true}},
+			clients.UpdateClientRequest{Name: "PT Gagal", NPWP: new("T08GB0001A"), IsActive: true}},
 		{"update contact", http.MethodPatch, "/clients/1/contacts/1", map[string]any{"name": "Gagal"}},
 		{"delete contact", http.MethodDelete, "/clients/1/contacts/1", nil},
 		{"logo upload url", http.MethodGet, "/clients/1/logo/upload-url?fileName=a.png", nil},
@@ -37,7 +37,7 @@ func TestHandler_DBFailureIsGenericProblem(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			res := doJSON(t, srv, c.method, c.path, c.body)
 			defer res.Body.Close()
-			assertInternalProblem(t, res)
+			testutil.AssertInternalProblem(t, res)
 		})
 	}
 }
@@ -61,7 +61,7 @@ func TestHandler_SecondQueryFailure(t *testing.T) {
 			exec := &testutil.CountingExec{Inner: testutil.Pool(t), FailAfter: 1}
 			res := doJSON(t, mountedSrv(t, exec), c.method, c.path, c.body)
 			defer res.Body.Close()
-			assertInternalProblem(t, res)
+			testutil.AssertInternalProblem(t, res)
 		})
 	}
 }

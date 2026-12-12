@@ -66,7 +66,7 @@ func TestHub_SlowSubscriberDoesNotBlock(t *testing.T) {
 	defer stop()
 	done := make(chan struct{})
 	go func() {
-		for i := 0; i < 1000; i++ {
+		for range 1000 {
 			h.Publish(live.Event{QuotationID: 1, Kind: "line"})
 		}
 		close(done)

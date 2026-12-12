@@ -95,6 +95,11 @@ describe("quotations api", () => {
       { path: "/quotations/5/lines/7/offer", method: "PATCH", body: { isAvailable: false } },
     ],
     [
+      "mark a line checked",
+      () => api.setLineChecked(5, 7, true),
+      { path: "/quotations/5/lines/7/check", method: "PATCH", body: { isChecked: true } },
+    ],
+    [
       "delete a line",
       () => api.deleteLine(5, 7),
       { path: "/quotations/5/lines/7", method: "DELETE" },

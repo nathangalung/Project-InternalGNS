@@ -29,6 +29,9 @@ type scenarioState struct {
 	vendorID int64
 	name     string
 	email    string
+	itemID   int64
+	linkID   int64
+	app      *roleRouter
 }
 
 func (s *scenarioState) sendRequest(method, path string, body any) error {
@@ -166,6 +169,8 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 			state.body = nil
 			state.vendorID = 0
 			state.name = ""
+			state.itemID = 0
+			state.linkID = 0
 			return ctx, nil
 		})
 
@@ -183,6 +188,10 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the items list contains at least (\d+) row(?:s)?$`, state.itemsListAtLeast)
 		registerRuleSteps(sc, state)
 		registerDeleteSteps(sc, state)
+		registerLinkSteps(sc, state)
+		registerUsageSteps(sc, state)
+		registerRoleSteps(sc, state)
+		registerRecentSteps(sc, state)
 	}
 }
 

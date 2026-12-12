@@ -50,8 +50,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	w.Header().Set("X-Total-Count", strconv.FormatInt(res.Total, 10))
-	httpx.WriteJSON(w, http.StatusOK, res.Rows)
+	httpx.WriteList(w, res.Total, res.Rows)
 }
 
 // Get one user by id.
@@ -63,12 +62,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 	// Admin read keeps inactive accounts reactivatable.
 	u, err := h.repo.GetByIDAdmin(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("user not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "user not found") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, u)
@@ -162,12 +156,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	actor := deps.CurrentUserID(r.Context())
-	if err := h.repo.UpdatePassword(r.Context(), id, req.Password, actor); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			httperr.Render(w, httperr.NotFound("user not found"))
-			return
-		}
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if err := h.repo.UpdatePassword(r.Context(), id, req.Password, actor); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "user not found") {
 		return
 	}
 	// A reset ends the caller's sessions too.

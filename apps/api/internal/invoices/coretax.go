@@ -95,12 +95,7 @@ func (h *CoretaxHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 
 	inv, err := h.repo.GetByID(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("invoice not found"))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "invoice not found") {
 		return
 	}
 	// A void invoice is never filed.

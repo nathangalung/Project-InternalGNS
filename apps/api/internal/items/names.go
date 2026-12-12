@@ -4,11 +4,28 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // oneLine folds breaks and spaces.
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// maxItemName is the items.name width.
+const maxItemName = 500
+
+// clipName fits a name, cut between words.
+func clipName(s string) string {
+	r := []rune(s)
+	if len(r) <= maxItemName {
+		return s
+	}
+	cut := string(r[:maxItemName])
+	if i := strings.LastIndex(cut, " "); i > 0 && !unicode.IsSpace(r[maxItemName]) {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,.;:/-")
 }
 
 var reSeries = regexp.MustCompile(`(?i)\bSERI(ES)?\b`)

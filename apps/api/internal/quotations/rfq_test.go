@@ -291,6 +291,29 @@ func TestParseRFQ_CSVTooManyRows(t *testing.T) {
 	require.ErrorIs(t, err, errRFQTooBig)
 }
 
+// Names fit 4000, codes and units 500.
+func TestParseRFQ_CellLimits(t *testing.T) {
+	cases := []struct {
+		name, unit string
+		ok         bool
+	}{
+		{strings.Repeat("a", rfqMaxName), "PCS", true},
+		{strings.Repeat("a", rfqMaxName+1), "PCS", false},
+		{"Baut", strings.Repeat("u", rfqMaxField), true},
+		{"Baut", strings.Repeat("u", rfqMaxField+1), false},
+	}
+	for _, c := range cases {
+		rows, err := ParseRFQ("a.csv", []byte("Nama,Satuan\n"+c.name+","+c.unit+"\n"))
+		if !c.ok {
+			require.ErrorIs(t, err, errRFQTooBig)
+			continue
+		}
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, c.name, rows[0].Name)
+	}
+}
+
 // buildXLSX writes one workbook.
 func buildXLSX(t *testing.T, build func(f *excelize.File)) []byte {
 	t.Helper()
@@ -797,7 +820,7 @@ func TestProducts_TextLimits(t *testing.T) {
 		err  error
 	}{
 		{name: "fields at the limit", rows: [][]string{header, {long, long, long}}},
-		{name: "a name past the limit", rows: [][]string{header, {"", long + "x", ""}}, err: errRFQTooBig},
+		{name: "a name past the limit", rows: [][]string{header, {"", strings.Repeat("𝔸", rfqMaxName) + "x", ""}}, err: errRFQTooBig},
 		// A long code cell is dropped.
 		{name: "a code past the limit", rows: [][]string{header, {long + "x", "Baut", ""}}},
 		{name: "a unit past the limit", rows: [][]string{header, {"", "Baut", long + "x"}}, err: errRFQTooBig},

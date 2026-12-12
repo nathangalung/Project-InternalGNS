@@ -4,8 +4,6 @@ import LoadError from "@/components/shared/LoadError"
 import {
   Autocomplete,
   AutocompleteContent,
-  AutocompleteGroup,
-  AutocompleteGroupLabel,
   AutocompleteInput,
   AutocompleteItem,
   AutocompleteList,
@@ -19,7 +17,7 @@ import {
 } from "@/components/ui/select"
 import { impaLabel } from "@/lib/impa"
 import type { LookupFailure } from "@/lib/lookup"
-import { dropdownLabel, ui } from "@/lib/ui"
+import { dropdownLabel, linkAction, ui } from "@/lib/ui"
 import {
   AddNewButton,
   type CatalogItem,
@@ -32,9 +30,7 @@ type IdentityCardProps = {
   onChange: (field: keyof ProductAddFormData, value: string) => void
   productCatalog: CatalogItem[]
   productMatches: CatalogItem[]
-  requestMatches: CatalogItem[]
   productOpen: boolean
-  productRequestOpen: boolean
   satuanOptions: string[]
   setOpenDropdown: (key: DropdownKey | null) => void
   closeIfMatch: (key: DropdownKey) => void
@@ -42,18 +38,21 @@ type IdentityCardProps = {
   isSatuanFilled: boolean
   onAddProductNew: () => void
   onPickProduct?: (item: CatalogItem) => void
-  onPickRequestSuggestion?: (item: CatalogItem) => void
   onCopyRequestToOffer?: () => void
   // Salin ke Offer status and result
   copying?: boolean
   copyMessage?: { text: string; ok: boolean } | null
+  // Request not in the catalog
+  onCreateFromRequest?: () => void
   // Lowest qty the document takes
   minQty?: number
-  // Failed catalog lookups
-  requestFailure?: LookupFailure | null
+  // Failed catalog lookup
   productFailure?: LookupFailure | null
   // Why the typed request code is refused
   requestImpaError?: string | null
+  // PO prints its own code
+  offerCodeEditable?: boolean
+  offerCodeError?: string | null
 }
 
 // One catalog row, code apart from name.
@@ -77,14 +76,63 @@ function CatalogOption({
   )
 }
 
+// One IMPA code box, typed or shown.
+function CodeField({
+  label,
+  value,
+  error = null,
+  onChange,
+}: {
+  label: string
+  value: string
+  error?: string | null
+  // Absent shows the picked code read-only
+  onChange?: (value: string) => void
+}) {
+  const id = useId()
+  const errorId = useId()
+  return (
+    <div className={ui.field}>
+      <label htmlFor={id} className={ui.fieldLabel}>
+        {label}
+      </label>
+      {onChange ? (
+        <input
+          id={id}
+          className={`${ui.fieldInput} font-sans ${error ? "border-error" : ""}`}
+          type="text"
+          inputMode="numeric"
+          placeholder="Kosongkan bila tidak ada"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <input
+          id={id}
+          className={`${ui.fieldInput} font-sans`}
+          type="text"
+          readOnly
+          tabIndex={-1}
+          value={impaLabel(value)}
+        />
+      )}
+      {error && (
+        <p id={errorId} className={ui.fieldError}>
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
 // Product identity card.
 export default function IdentityCard({
   form,
   onChange,
   productMatches,
-  requestMatches,
   productOpen,
-  productRequestOpen,
   satuanOptions,
   setOpenDropdown,
   closeIfMatch,
@@ -92,20 +140,18 @@ export default function IdentityCard({
   isSatuanFilled,
   onAddProductNew,
   onPickProduct,
-  onPickRequestSuggestion,
   onCopyRequestToOffer,
   copying = false,
   copyMessage = null,
+  onCreateFromRequest,
   minQty = 1,
-  requestFailure = null,
   productFailure = null,
   requestImpaError = null,
+  offerCodeEditable = false,
+  offerCodeError = null,
 }: IdentityCardProps) {
   const requestId = useId()
-  const requestCodeId = useId()
-  const requestCodeErrorId = useId()
   const offerId = useId()
-  const offerCodeId = useId()
   const unitId = useId()
   const qtyId = useId()
   const canCopy = form.requestedNama.trim().length > 0 && !copying && !requestImpaError
@@ -118,76 +164,25 @@ export default function IdentityCard({
       <div className={ui.modalSection}>
         <div className={ui.modalSectionHeading}>Permintaan Klien (Request)</div>
         <div className={ui.codeNameRow}>
-          <div className={ui.field}>
-            <label htmlFor={requestCodeId} className={ui.fieldLabel}>
-              Kode IMPA Request
-            </label>
-            <input
-              id={requestCodeId}
-              className={`${ui.fieldInput} font-sans ${requestImpaError ? "border-error" : ""}`}
-              type="text"
-              inputMode="numeric"
-              placeholder="Kosongkan bila tidak ada"
-              aria-invalid={requestImpaError ? true : undefined}
-              aria-describedby={requestImpaError ? requestCodeErrorId : undefined}
-              value={form.requestedKodeImpa}
-              onChange={(e) => onChange("requestedKodeImpa", e.target.value)}
-            />
-            {requestImpaError && (
-              <p id={requestCodeErrorId} className={ui.fieldError}>
-                {requestImpaError}
-              </p>
-            )}
-          </div>
+          <CodeField
+            label="Kode IMPA Request"
+            value={form.requestedKodeImpa}
+            error={requestImpaError}
+            onChange={(v) => onChange("requestedKodeImpa", v)}
+          />
           <div className={ui.field}>
             <label htmlFor={requestId} className={ui.fieldLabel}>
               Nama Produk Request <span className="text-primary-700">*</span>
             </label>
-            <Autocomplete
+            {/* The client's words, never a catalog pick. */}
+            <input
+              id={requestId}
+              className={`${ui.fieldInput} font-sans`}
+              type="text"
+              placeholder="Ketik permintaan klien"
               value={form.requestedNama}
-              onValueChange={(v, d) => {
-                if (d.reason === "input-change") onChange("requestedNama", v)
-              }}
-              open={productRequestOpen}
-              {...openProps("productRequest")}
-            >
-              <AutocompleteInput
-                id={requestId}
-                className="font-sans"
-                placeholder="Cari produk atau ketik permintaan klien"
-                onFocus={() => setOpenDropdown("productRequest")}
-              />
-              <AutocompleteContent>
-                {requestFailure ? (
-                  <LoadError
-                    message="Gagal memuat katalog produk."
-                    className="px-5 py-2.5"
-                    {...requestFailure}
-                  />
-                ) : requestMatches.length === 0 ? (
-                  <div className={`px-5 py-2.5 ${dropdownLabel(false)}`}>
-                    Tidak ada yang cocok di katalog. Teks ini disimpan apa adanya.
-                  </div>
-                ) : (
-                  <AutocompleteList>
-                    <AutocompleteGroup>
-                      <AutocompleteGroupLabel>Rekomendasi dari katalog</AutocompleteGroupLabel>
-                      {requestMatches.map((p) => (
-                        <CatalogOption
-                          key={p.id ?? p.nama}
-                          item={p}
-                          active={p.id !== undefined && p.id === form.requestedItemId}
-                          onPick={() => {
-                            onPickRequestSuggestion?.(p)
-                            setOpenDropdown(null)
-                          }}
-                        />
-                      ))}
-                    </AutocompleteGroup>
-                  </AutocompleteList>
-                )}
-              </AutocompleteContent>
-            </Autocomplete>
+              onChange={(e) => onChange("requestedNama", e.target.value)}
+            />
           </div>
         </div>
       </div>
@@ -216,7 +211,7 @@ export default function IdentityCard({
           <div className="min-w-0 flex-1">
             <div className="text-caption font-semibold leading-[1.4] text-[#4A4455]">
               Salin produk request sebagai offer. Produk yang sama di katalog dipakai, kalau belum
-              ada langsung ditambahkan.
+              ada bisa dibuat sebagai produk baru.
             </div>
             {copyMessage && (
               <div
@@ -225,6 +220,15 @@ export default function IdentityCard({
               >
                 {copyMessage.text}
               </div>
+            )}
+            {onCreateFromRequest && (
+              <button
+                type="button"
+                onClick={onCreateFromRequest}
+                className={`mt-1 cursor-pointer border-0 bg-transparent p-0 ${linkAction}`}
+              >
+                Buat Produk Baru
+              </button>
             )}
           </div>
           <button
@@ -259,22 +263,19 @@ export default function IdentityCard({
 
       <div className={ui.modalSection}>
         <div className={ui.modalSectionHeading}>Produk yang Ditawarkan (Offer)</div>
+        {offerCodeEditable && (
+          <p className="m-0 mb-2 text-xs text-dark-500">
+            Nama, kode dan jumlah ini yang dicetak di Surat Jalan dan Invoice.
+          </p>
+        )}
 
         <div className={ui.codeNameRow}>
-          <div className={ui.field}>
-            <label htmlFor={offerCodeId} className={ui.fieldLabel}>
-              Kode IMPA Offer
-            </label>
-            {/* Picked product's code, never typed here. */}
-            <input
-              id={offerCodeId}
-              className={`${ui.fieldInput} font-sans`}
-              type="text"
-              readOnly
-              tabIndex={-1}
-              value={impaLabel(form.kodeImpa)}
-            />
-          </div>
+          <CodeField
+            label="Kode IMPA Offer"
+            value={form.kodeImpa}
+            error={offerCodeError}
+            onChange={offerCodeEditable ? (v) => onChange("kodeImpa", v) : undefined}
+          />
           <div className={ui.field}>
             <label htmlFor={offerId} className={ui.fieldLabel}>
               Nama Produk Offer <span className="text-primary-700">*</span>
