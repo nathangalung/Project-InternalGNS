@@ -34,13 +34,20 @@ func TestUnnamedResponses_FlagsFixture(t *testing.T) {
 // unnamedResponses lists offending non-test calls.
 func unnamedResponses(t *testing.T, pattern string) (bad []string, seen int) {
 	t.Helper()
+	list, err := packages.Load(&packages.Config{Mode: packages.NeedName, Dir: "../.."}, pattern)
+	require.NoError(t, err)
+	require.NotEmpty(t, list)
 	cfg := &packages.Config{
 		Mode: packages.NeedName | packages.NeedTypes | packages.NeedSyntax | packages.NeedTypesInfo,
 		Dir:  "../..",
 	}
-	pkgs, err := packages.Load(cfg, pattern)
-	require.NoError(t, err)
-	require.NotEmpty(t, pkgs)
+	// One at a time: go/types races otherwise.
+	var pkgs []*packages.Package
+	for _, l := range list {
+		one, err := packages.Load(cfg, l.PkgPath)
+		require.NoError(t, err)
+		pkgs = append(pkgs, one...)
+	}
 	for _, p := range pkgs {
 		require.Emptyf(t, p.Errors, "load %s", p.PkgPath)
 		for _, f := range p.Syntax {

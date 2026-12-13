@@ -1,5 +1,6 @@
 import { act, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
+import { afterEach } from "vitest"
 
 // React flushes act() only with this.
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -11,6 +12,13 @@ export type RenderedHook<P, R> = {
   rerender: (props: P) => void
   unmount: () => void
 }
+
+const mounted = new Set<() => void>()
+
+// Leftover timers die with their hook.
+afterEach(() => {
+  for (const unmount of mounted) unmount()
+})
 
 // Minimal React 19 renderHook.
 export function renderHook<P, R>(
@@ -36,6 +44,11 @@ export function renderHook<P, R>(
     })
   }
 
+  const unmount = () => {
+    if (!mounted.delete(unmount)) return
+    act(() => root.unmount())
+  }
+  mounted.add(unmount)
   render(initialProps)
-  return { result, rerender: render, unmount: () => act(() => root.unmount()) }
+  return { result, rerender: render, unmount }
 }
