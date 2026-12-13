@@ -70,18 +70,17 @@ async function trySend(page: Page): Promise<Locator> {
   return dialog
 }
 
-// No sideways scroll on the page.
+// No sideways scroll once transitions settle.
 async function expectNoHorizontalScroll(page: Page): Promise<void> {
-  const widths = await page.evaluate(() => {
-    const main = document.querySelector("main")
-    return {
-      doc: document.documentElement.scrollWidth,
-      view: window.innerWidth,
-      main: main ? main.scrollWidth - main.clientWidth : 0,
-    }
-  })
-  expect(widths.doc).toBeLessThanOrEqual(widths.view)
-  expect(widths.main).toBeLessThanOrEqual(0)
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const main = document.querySelector("main")
+        const doc = document.documentElement.scrollWidth - window.innerWidth
+        return Math.max(0, doc, main ? main.scrollWidth - main.clientWidth : 0)
+      }),
+    )
+    .toBe(0)
 }
 
 async function secondEditor(browser: Browser): Promise<{ page: Page; close: () => Promise<void> }> {
@@ -222,13 +221,13 @@ test.describe("RFQ import and Sudah Dicek in the wizard", () => {
     await wizardProducts(page, seed, client)
     await upload(page, [[1, null, seed.unknownName("sempit"), 1, "PCS"]])
     await page.setViewportSize({ width: 320, height: 720 })
+    await expectNoHorizontalScroll(page)
     const box = checkbox(page, 1)
     await box.scrollIntoViewIfNeeded()
     await expect(box).toBeVisible()
     const rect = await box.boundingBox()
     expect(rect).not.toBeNull()
     if (rect) expect(rect.x + rect.width).toBeLessThanOrEqual(320)
-    await expectNoHorizontalScroll(page)
     await box.check()
     await expect(box).toBeChecked()
     await expect(page.getByRole("button", { name: "Ubah produk 1" })).toBeInViewport()
