@@ -1,4 +1,4 @@
--- Canonical current body of fn_create_invoice (deployed by migration 00134).
+-- Canonical current body of fn_create_invoice (deployed by migration 00142).
 -- Snapshots a delivered PO's items into a draft invoice. Line tax figures are
 -- rounded per line; the header tax figures are the SUM of those per-line values
 -- so the invoice matches what is filed with DJP per line via e-faktur.
@@ -14,6 +14,7 @@ DECLARE
   v_quotation_id  BIGINT;
   v_company_id    BIGINT;
   v_dpp           NUMERIC(15,2);
+  v_disc          NUMERIC(15,2);
   v_replaces_id   BIGINT;
   v_ppn_on        BOOLEAN;
   v_ship_ppn      BOOLEAN;
@@ -50,8 +51,22 @@ BEGIN
   ORDER BY c.id DESC
   LIMIT 1;
 
-  SELECT COALESCE(SUM(subtotal), 0) INTO v_dpp
-  FROM purchase_order_items WHERE po_id = p_po_id;
+  -- Billed lines only, gross rounded per line.
+  SELECT COALESCE(SUM(pi.subtotal), 0),
+         COALESCE(SUM(ROUND(pi.qty * pi.selling_price, 2)) - SUM(pi.subtotal), 0)
+  INTO v_dpp, v_disc
+  FROM purchase_order_items pi
+  JOIN fn_po_billed_lines(p_po_id) b ON b.line_id = pi.id;
+
+  -- Shares left out: one nominal step.
+  IF v_steps IS NOT NULL AND EXISTS (
+    SELECT 1 FROM purchase_order_items pi
+    WHERE pi.po_id = p_po_id AND pi.discount_share > 0
+      AND pi.id NOT IN (SELECT line_id FROM fn_po_billed_lines(p_po_id))
+  ) THEN
+    v_steps := CASE WHEN v_disc > 0 THEN jsonb_build_array(jsonb_build_object(
+      'kind', 'nominal', 'value', v_disc::text, 'amount', v_disc::text)) END;
+  END IF;
 
   -- An invoice carries its delivery note's number, month and year, so
   -- DN-00071/GNS/X/2026 bills as INV-00071/GNS/X/2026. A Pengganti keeps
@@ -80,7 +95,7 @@ BEGIN
   INSERT INTO invoices (
     invoice_no, quotation_id, po_id, company_client_id,
     buyer_name, buyer_npwp, buyer_address, payment_terms, client_ref_no,
-    invoice_date, due_date, subtotal, dpp,
+    invoice_date, due_date, subtotal, dpp, total_discount,
     status, faktur_type, replaces_invoice_id, created_by, updated_by, ppn_enabled, shipping_ppn,
     discount_steps
   )
@@ -88,7 +103,7 @@ BEGIN
     v_inv_no, v_quotation_id, p_po_id, v_company_id,
     cc.name, cc.npwp, cc.address, v_terms, v_ref,
     CURRENT_DATE, CURRENT_DATE + COALESCE(fn_terms_days(v_terms), 30),
-    v_dpp, v_dpp,
+    v_dpp, v_dpp, v_disc,
     'draft',
     CASE WHEN v_replaces_id IS NULL THEN 'Normal' ELSE 'Pengganti' END,
     v_replaces_id,
@@ -118,7 +133,7 @@ BEGIN
     pi.selling_price,
     pi.cost_price,
     pi.ship_destination,
-    CASE pi.item_type WHEN 'shipping' THEN 'J' ELSE 'B' END,
+    b.goods_or_service,
     pi.subtotal,
     -- Without PPN the line carries no tax base, rate or PPN.
     CASE WHEN tx.taxed THEN ROUND(pi.subtotal * 11.0 / 12.0, 2) ELSE 0.00 END,
@@ -126,12 +141,12 @@ BEGIN
     CASE WHEN tx.taxed THEN ROUND(ROUND(pi.subtotal * 11.0 / 12.0, 2) * 0.12, 2) ELSE 0.00 END,
     p_user_id, p_user_id
   FROM purchase_order_items pi
+  JOIN fn_po_billed_lines(p_po_id) b ON b.line_id = pi.id
   LEFT JOIN units u ON u.id = pi.unit_id
   -- Shipping may be billed without PPN.
   CROSS JOIN LATERAL (
     SELECT v_ppn_on AND (pi.item_type = 'product' OR v_ship_ppn) AS taxed
   ) tx
-  WHERE pi.po_id = p_po_id
   ORDER BY pi.line_number;
 
   -- Header totals are the sum of the per-line rounded values.
@@ -145,18 +160,6 @@ BEGIN
     FROM invoice_items WHERE invoice_id = v_inv_id
   ) li
   WHERE inv.id = v_inv_id;
-
-  -- Realised discount = gross line amounts minus the net subtotals that make
-  -- up dpp. Read from purchase_order_items: invoice_items.unit_price is
-  -- already net, so the same difference there would be zero. Gross is rounded
-  -- per line, matching both the generated subtotal column and the per-line
-  -- Amount printed on the PDF, so shipping lines contribute exactly 0.
-  UPDATE invoices SET total_discount = (
-    SELECT COALESCE(SUM(ROUND(pi.qty * pi.selling_price, 2)) - SUM(pi.subtotal), 0)
-    FROM purchase_order_items pi
-    WHERE pi.po_id = p_po_id
-  )
-  WHERE id = v_inv_id;
 
   RETURN v_inv_id;
 END;

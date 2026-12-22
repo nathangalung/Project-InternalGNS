@@ -837,8 +837,18 @@ func (s *scenarioState) deliveredPPN(with string) error {
 	return s.deliverQuotation(create)
 }
 
-func (s *scenarioState) deliveredWithShipping(qty, price, cost, taxed string) error {
+func (s *scenarioState) deliveredWithShipping(kind, qty, price, cost, taxed string) error {
 	create := basicCreate(defaultCompany, seedContactID())
+	if kind == "delivery" {
+		var id int64
+		if err := testutil.Pool(s.t).QueryRow(context.Background(), `
+			INSERT INTO items (name, default_unit_id, kind, created_by, updated_by)
+			VALUES ('Ongkir Uji', $1, 'delivery', 1, 1) RETURNING id`, defaultUnit).Scan(&id); err != nil {
+			return err
+		}
+		s.cleaner.Item(id)
+		create.Items[0].OfferedItemID = &id
+	}
 	create.Items[0].Qty, create.Items[0].SellingPrice = qty, price
 	addr, days, on := "Pelabuhan Tanjung Priok, Jakarta Utara", 7, taxed == "taxed"
 	create.ShippingAddress, create.ShippingDays, create.ShippingCost, create.ShippingPPN = &addr, &days, &cost, &on
@@ -1025,7 +1035,7 @@ func (s *scenarioState) registerEdgeSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the Pengganti says its predecessor went to Coretax$`, s.penggantiNamesExport)
 	sc.Step(`^the user lists invoices exported to Coretax$`, s.listExported)
 	sc.Step(`^a delivered purchase order (with|without) PPN$`, s.deliveredPPN)
-	sc.Step(`^a delivered purchase order of (\d+) units? at (\d+) with shipping (\d+) (taxed|without its PPN)$`, s.deliveredWithShipping)
+	sc.Step(`^a delivered (goods|delivery) purchase order of (\d+) units? at (\d+) with shipping (\d+) (taxed|without its PPN)$`, s.deliveredWithShipping)
 	sc.Step(`^the Coretax export files (\d+) lines$`, s.coretaxFiles)
 	sc.Step(`^the invoice PPN is (\d+)$`, s.invoicePPN)
 

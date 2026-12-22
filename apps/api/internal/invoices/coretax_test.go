@@ -1,10 +1,12 @@
 package invoices
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/quick"
 	"time"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/clients"
@@ -101,6 +103,11 @@ func TestBuildGoodService_UnitByLineType(t *testing.T) {
 		{"service with Lainnya files Kegiatan", "J", new("UM.0033"), "UM.0030"},
 		{"goods keeps Unit", "B", new("UM.0018"), "UM.0018"},
 		{"goods without unit files Lainnya", "B", nil, "UM.0033"},
+		{"goods with Persen files Lainnya", "B", new("UM.0029"), "UM.0033"},
+		{"goods with a time unit files Lainnya", "B", new("UM.0026"), "UM.0033"},
+		{"goods with Kegiatan files Lainnya", "B", new("UM.0030"), "UM.0033"},
+		{"goods keeps Meter", "B", new("UM.0013"), "UM.0013"},
+		{"service with Persen files Kegiatan", "J", new("UM.0029"), "UM.0030"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -195,5 +202,35 @@ func TestNormalizeMoney_StripsScientific(t *testing.T) {
 		if got != c.want {
 			t.Errorf("normalizeMoney(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+// Every DJP unit files one Coretax accepts.
+func TestProperty_FiledUnitFitsLineType(t *testing.T) {
+	t.Parallel()
+	service := map[string]bool{
+		"UM.0023": true, "UM.0024": true, "UM.0025": true, "UM.0026": true,
+		"UM.0027": true, "UM.0028": true, "UM.0030": true,
+	}
+	check := func(n uint8, isService bool) bool {
+		unit := ""
+		if n%36 != 0 {
+			unit = fmt.Sprintf("UM.%04d", n%36)
+		}
+		gs := "B"
+		if isService {
+			gs = "J"
+		}
+		got := buildGoodService(InvoiceItem{
+			ItemName: "x", Qty: "1", UnitPrice: "1", GoodsOrService: &gs, UnitCoretaxCode: &unit,
+		}).Unit
+		if isService {
+			return service[got] && (got == unit || !service[unit])
+		}
+		refused := unit == "" || unit == "UM.0029" || service[unit]
+		return !service[got] && got != "UM.0029" && got != "" && (refused || got == unit)
+	}
+	if err := quick.Check(check, &quick.Config{MaxCount: 500}); err != nil {
+		t.Fatal(err)
 	}
 }

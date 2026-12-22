@@ -53,7 +53,8 @@ INSERT INTO seed_units (id, code, name, coretax_code) VALUES
   (NULL, 'VOL',  'Volume',            'UM.0033'),
   (NULL, 'SCT',  'Sachet',            'UM.0033'),
   (NULL, 'STRP', 'Strip',             'UM.0033'),
-  (NULL, 'CAN',  'Can',               'UM.0033');
+  (NULL, 'CAN',  'Can',               'UM.0033'),
+  (NULL, 'BAG',  'Bag',               'UM.0033');
 
 -- Explicit ids where id and code free.
 INSERT INTO units (id, code, name, coretax_code)
@@ -104,6 +105,7 @@ FROM (VALUES
   ('VOLUME', 'VOL'), ('VOLS', 'VOL'),
   ('SACHET', 'SCT'), ('SACHETS', 'SCT'), ('SACH', 'SCT'),
   ('STRIP', 'STRP'), ('STRIPS', 'STRP'), ('STIP', 'STRP'),
+  ('BAGS', 'BAG'), ('SAK', 'BAG'), ('KARUNG', 'BAG'),
   ('DAYS', 'DAY'), ('HARI', 'DAY'),
   ('HOUR', 'HR'), ('HOURS', 'HR'), ('JAM', 'HR')
 ) v(alias, code)

@@ -115,7 +115,7 @@ export function vendorInitials(name: string): string {
 }
 
 // Taken IMPA code is 422 on impaCode.
-export const ITEM_FIELDS = ["name", "impaCode"] as const
+export const ITEM_FIELDS = ["name", "impaCode", "kind"] as const
 export type ItemField = (typeof ITEM_FIELDS)[number]
 
 // One problem-body field error.
@@ -179,3 +179,14 @@ export function findVendorByName<T extends { name: string }>(
   if (!target) return undefined
   return rows.find((r) => r.name.trim().toLocaleLowerCase("id-ID") === target)
 }
+
+// Product kinds, items_kind_check mirrors.
+export const ITEM_KINDS = [
+  { value: "goods", label: "Barang" },
+  { value: "service", label: "Jasa" },
+  { value: "delivery", label: "Pengiriman" },
+] as const
+export type ItemKind = (typeof ITEM_KINDS)[number]["value"]
+
+export const ITEM_KIND_HINT =
+  "Jasa dan Pengiriman masuk Coretax sebagai jasa. Pengiriman tidak ikut invoice PO yang juga berisi barang atau jasa, tagih lewat quotation tersendiri."

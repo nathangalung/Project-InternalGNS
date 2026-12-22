@@ -266,8 +266,9 @@ Feature: Ubah PO rules
     When the user reads the PO by quotation
     Then the PO totals equal the invoice totals
 
-  Scenario: Untaxed shipping on the PO bills the same on the invoice
+  Scenario: Untaxed shipping on a delivery PO bills the same on the invoice
     Given an accepted quotation
+    And the order is delivery only
     When the user resends the stored lines with untaxed shipping of "50000"
     Then the response status is 200
     Given the PO has reached "DELIVERED"

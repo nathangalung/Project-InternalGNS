@@ -34,7 +34,7 @@ func SeedMasterIfMissing(ctx context.Context, pool *pgxpool.Pool) error {
 		   ('SPL','Spool','UM.0033'),('LGH','Length','UM.0033'),('COIL','Coil','UM.0033'),
 		   ('PAIL','Pail','UM.0033'),('DRUM','Drum','UM.0033'),
 		   ('VOL','Volume','UM.0033'),('SCT','Sachet','UM.0033'),('STRP','Strip','UM.0033'),
-		   ('CAN','Can','UM.0033')
+		   ('CAN','Can','UM.0033'),('BAG','Bag','UM.0033')
 		 ON CONFLICT (code) DO NOTHING`,
 
 		// OTH is retired (00122).
@@ -68,6 +68,7 @@ func SeedMasterIfMissing(ctx context.Context, pool *pgxpool.Pool) error {
 		   ('COILS','COIL'),('C/L','COIL'),('PAILS','PAIL'),('EMBER','PAIL'),('DRUMS','DRUM'),('DRM','DRUM'),
 		   ('VOLUME','VOL'),('VOLS','VOL'),('SACHET','SCT'),('SACHETS','SCT'),('SACH','SCT'),
 		   ('STRIP','STRP'),('STRIPS','STRP'),('STIP','STRP'),
+		   ('BAGS','BAG'),('SAK','BAG'),('KARUNG','BAG'),
 		   ('DAYS','DAY'),('HARI','DAY'),('HOUR','HR'),('HOURS','HR'),('JAM','HR')
 		 ) v(alias, code)
 		 JOIN units u ON u.code = v.code

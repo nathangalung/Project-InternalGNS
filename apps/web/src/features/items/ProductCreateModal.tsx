@@ -1,6 +1,13 @@
 import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
-import { ITEM_FIELDS, type ItemField, impaTakenHolder } from "@/features/items/helpers"
+import {
+  ITEM_FIELDS,
+  ITEM_KIND_HINT,
+  ITEM_KINDS,
+  type ItemField,
+  type ItemKind,
+  impaTakenHolder,
+} from "@/features/items/helpers"
 import { useCreateItem, useRenameItem } from "@/features/items/hooks"
 import ImpaTakenText from "@/features/items/ImpaTakenText"
 import type { CatalogItem } from "@/features/items/ProductAdd/helpers"
@@ -45,6 +52,7 @@ export default function ProductCreateModal({
   const [satuan, setSatuan] = useState("")
   const [satuanQuery, setSatuanQuery] = useState("")
   const [aktif, setAktif] = useState(true)
+  const [kind, setKind] = useState<ItemKind>("goods")
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ItemField, string>>>({})
   // Product already holding the typed code
@@ -59,6 +67,7 @@ export default function ProductCreateModal({
   const impaId = useId()
   const impaErrorId = useId()
   const unitId = useId()
+  const kindId = useId()
   const statusId = useId()
 
   if (!open) return null
@@ -84,6 +93,7 @@ export default function ProductCreateModal({
         impaCode: normalizeImpa(kode) || undefined,
         defaultUnitId: unit?.id,
         isActive: aktif,
+        kind,
       })
       // Server keeps the code out of name.
       onSuccess?.({
@@ -141,6 +151,7 @@ export default function ProductCreateModal({
     setSatuan("")
     setSatuanQuery("")
     setAktif(true)
+    setKind("goods")
     setSubmitError(null)
     setFieldErrors({})
     setHolder(null)
@@ -275,6 +286,29 @@ export default function ProductCreateModal({
             placeholder="Ketik nama satuan..."
             inputClassName={`${ui.fieldInput} font-sans ${satuanQuery ? "pr-9" : ""}`}
           />
+        </div>
+
+        <div className={ui.field}>
+          <label htmlFor={kindId} className={ui.fieldLabel}>
+            Jenis Produk
+          </label>
+          <select
+            id={kindId}
+            value={kind}
+            onChange={(e) => setKind(e.target.value as ItemKind)}
+            aria-describedby={`${kindId}-hint`}
+            className={`${ui.fieldInput} font-sans`}
+          >
+            {ITEM_KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+          <p id={`${kindId}-hint`} className="text-[12px] text-[#4A4455]">
+            {ITEM_KIND_HINT}
+          </p>
+          {fieldErrors.kind && <p className="text-[12px] text-error">{fieldErrors.kind}</p>}
         </div>
 
         <div className="flex flex-row items-center justify-between gap-2">

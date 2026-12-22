@@ -98,7 +98,7 @@ func (r *Repo) GetByID(ctx context.Context, id int64) (Item, error) {
 
 func (r *Repo) Create(ctx context.Context, req CreateItemRequest, userID int64) (Item, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("items.create"),
-		req.Name, req.IMPACode, req.DefaultUnitID, req.Description, req.IsActive, userID,
+		req.Name, req.IMPACode, req.DefaultUnitID, req.Description, req.IsActive, userID, req.Kind,
 	)
 	if err != nil {
 		return Item{}, impaErr(err)
@@ -109,7 +109,7 @@ func (r *Repo) Create(ctx context.Context, req CreateItemRequest, userID int64) 
 
 func (r *Repo) Update(ctx context.Context, id int64, req UpdateItemRequest, userID int64) (Item, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("items.update"),
-		id, req.Name, req.IMPACode, req.DefaultUnitID, req.Description, req.IsActive, userID,
+		id, req.Name, req.IMPACode, req.DefaultUnitID, req.Description, req.IsActive, userID, req.Kind,
 	)
 	if err != nil {
 		return Item{}, impaErr(err)

@@ -413,17 +413,20 @@ Feature: Invoice edges
     When the user lists invoices exported to Coretax
     Then the invoice list is empty
 
-  Scenario Outline: Shipping billed without PPN is no faktur line
-    Given a delivered purchase order of 2 units at 100000 with shipping 50000 <taxed>
+  # Shipping bills only with delivery.
+  Scenario Outline: Shipping bills only with delivery, untaxed is no faktur line
+    Given a delivered <kind> purchase order of 2 units at 100000 with shipping 50000 <taxed>
     When the user exports the invoice to Coretax
     Then the response status is 200
     And the Coretax export files <lines> lines
     And the invoice PPN is <ppn>
 
     Examples:
-      | taxed           | lines | ppn   |
-      | taxed           | 2     | 27500 |
-      | without its PPN | 1     | 22000 |
+      | kind     | taxed           | lines | ppn   |
+      | goods    | taxed           | 1     | 22000 |
+      | goods    | without its PPN | 1     | 22000 |
+      | delivery | taxed           | 2     | 27500 |
+      | delivery | without its PPN | 1     | 22000 |
 
   # Discount snapshot
 

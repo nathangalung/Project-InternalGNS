@@ -1,0 +1,11 @@
+{
+  "comment": "Shared product kinds. kind_contract_test.go (the Go constants, kindError and the items_kind_check constraint) and apps/web/src/features/items/helpers.test.ts (ITEM_KINDS) read every entry, so the three copies cannot drift. billedAs is what an invoice files the kind as.",
+  "message": "Jenis produk harus Barang, Jasa atau Pengiriman.",
+  "default": "goods",
+  "kinds": [
+    { "value": "goods", "label": "Barang", "billedAs": "B" },
+    { "value": "service", "label": "Jasa", "billedAs": "J" },
+    { "value": "delivery", "label": "Pengiriman", "billedAs": "J" }
+  ],
+  "refused": ["", "Goods", "jasa", "barang", "shipping", "GOODS "]
+}

@@ -16,7 +16,11 @@ vi.mock("@/features/units/api")
 
 const items = vi.mocked(itemsApi)
 
-const STAMP = { createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" }
+const STAMP = {
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+  kind: "goods",
+}
 const ACTIVE: ItemRow = { id: 1, name: "Baut Baja", impaCode: "330212", isActive: true, ...STAMP }
 const RETIRED: ItemRow = { id: 2, name: "Ampelas Lama", isActive: false, ...STAMP }
 

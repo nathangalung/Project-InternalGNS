@@ -1,6 +1,6 @@
 -- name: items.list_base
 SELECT id, name, impa_code, default_unit_id, description,
-       is_active, created_at, updated_at, image_object_key
+       is_active, created_at, updated_at, image_object_key, kind
 FROM items
 WHERE 1=1;
 
@@ -11,18 +11,19 @@ WHERE 1=1;
 
 -- name: items.get_by_id
 SELECT id, name, impa_code, default_unit_id, description,
-       is_active, created_at, updated_at, image_object_key
+       is_active, created_at, updated_at, image_object_key, kind
 FROM items
 WHERE id = $1;
 
 -- name: items.create
 -- Retired unit refused as default (00122).
 WITH unit_ok AS (SELECT fn_refuse_retired_unit($3::SMALLINT, NULL, 'defaultUnitId'))
-INSERT INTO items (name, impa_code, default_unit_id, description, is_active, created_by, updated_by)
-SELECT $1, NULLIF(UPPER(BTRIM($2)), ''), $3::SMALLINT, $4, COALESCE($5::BOOLEAN, TRUE), $6::BIGINT, $6::BIGINT
+INSERT INTO items (name, impa_code, default_unit_id, description, is_active, created_by, updated_by, kind)
+SELECT $1, NULLIF(UPPER(BTRIM($2)), ''), $3::SMALLINT, $4, COALESCE($5::BOOLEAN, TRUE), $6::BIGINT, $6::BIGINT,
+       COALESCE($7::TEXT, 'goods')
 FROM unit_ok
 RETURNING id, name, impa_code, default_unit_id, description,
-          is_active, created_at, updated_at, image_object_key;
+          is_active, created_at, updated_at, image_object_key, kind;
 
 -- name: items.update
 -- Keeps a retired default, picks no other.
@@ -33,12 +34,13 @@ UPDATE items
        description      = $5,
        is_active        = $6,
        updated_by       = $7,
+       kind             = COALESCE($8::TEXT, kind),
        updated_at       = NOW()
   FROM (SELECT fn_refuse_retired_unit(
           $4::SMALLINT, (SELECT default_unit_id FROM items WHERE id = $1), 'defaultUnitId')) unit_ok
  WHERE id = $1
 RETURNING id, name, impa_code, default_unit_id, description,
-          is_active, created_at, updated_at, image_object_key;
+          is_active, created_at, updated_at, image_object_key, kind;
 
 -- name: items.impa_holder
 -- Active code holder other than $2.
@@ -54,7 +56,7 @@ UPDATE items i
    SET name = $2, updated_by = $3, updated_at = NOW()
  WHERE i.id = $1
 RETURNING id, name, impa_code, default_unit_id, description,
-          is_active, created_at, updated_at, image_object_key;
+          is_active, created_at, updated_at, image_object_key, kind;
 
 -- name: items.images
 -- The cover first, then upload order.
