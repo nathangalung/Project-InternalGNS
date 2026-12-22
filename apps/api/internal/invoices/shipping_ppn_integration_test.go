@@ -37,6 +37,8 @@ func TestShippingPPN_FollowsQuotationToInvoice(t *testing.T) {
 		}}),
 	}, seedUserID)
 	require.NoError(t, err)
+	// Delivery only, so shipping bills.
+	testutil.DeliveryOnly(t, ctx, tx, qid)
 
 	// Products 180.000 net, shipping 50.000 untaxed.
 	d, err := qrepo.GetDetail(ctx, qid)

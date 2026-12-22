@@ -5,7 +5,7 @@
         seed seed-build seed-sql seed-dev reimport-dev check-reconcile db-erd db-functions-dump \
         api web dev build \
         test test-db-reset test-api test-api-ci test-web \
-        cover cover-api cover-web e2e e2e-csp examples \
+        cover cover-api cover-web mutation e2e e2e-csp examples \
         lint lint-fix fmt types gen-types rfq-fixtures \
         hooks-install hooks-run \
         images image-api image-web \
@@ -18,6 +18,7 @@ DATABASE_URL ?= postgres://gns_app:gns_app@localhost:5432/gns_quotation?sslmode=
 COMPOSE_DEV  := podman compose -f compose.dev.yml
 
 # Tests never read the dev volume.
+GREMLINS     := github.com/go-gremlins/gremlins/cmd/gremlins@v0.9.2
 CI_TEST_DB   := gns_citest
 CI_TEST_DSN  := postgres://gns_app:gns_app@localhost:5432/$(CI_TEST_DB)?sslmode=disable
 # Recursive, keeps the shell default.
@@ -209,6 +210,15 @@ cover-api: deps-up test-db-reset ## Go coverage with the per-package gate
 
 cover-web: ## Vitest with per-tier coverage thresholds
 	cd $(WEB_DIR) && bun run coverage
+
+# Go lines changed from main, all killed.
+mutation: deps-up test-db-reset ## Mutation test the Go lines changed from main
+	@cd $(API_DIR) && pkgs=$$(git diff --name-only $${BASE:-main} -- . | grep '\.go$$' | grep -v '_test\.go$$' | \
+	  sed 's|^apps/api/||' | xargs -r -n1 dirname | sort -u); \
+	for d in $$pkgs; do \
+	  TEST_DATABASE_URL=$(CI_TEST_DSN) go run $(GREMLINS) unleash --diff $${BASE:-main} \
+	    --threshold-efficacy 100 --fail-on timed-out,errored ./$$d || exit 1; \
+	done
 
 # Admin credentials default to apps/api/.env.
 e2e: ## Playwright e2e against the dev stack

@@ -22,9 +22,11 @@ test("Tambah Produk adds an item the Katalog search finds", async ({ page, seed 
   await modal.getByLabel("Kode IMPA").fill(impa)
   await modal.getByLabel("Satuan Default").fill("PCS")
   await page.getByRole("option", { name: /^PCS/ }).first().click()
+  await modal.getByLabel("Jenis Produk").selectOption("delivery")
   await add.click()
   await expect(modal).toBeHidden()
   const id = await seed.adopt("item", name)
+  expect((await api<{ kind: string }>("GET", `/items/${id}`)).kind).toBe("delivery")
 
   await page.getByPlaceholder("Cari kode IMPA, nama, kategori produk...").fill(name)
   const row = page.getByRole("row", { name: new RegExp(name) })
@@ -111,7 +113,10 @@ test("picking a linked vendor again keeps its SKU and product URL", async ({ pag
   ])
 })
 
-test("renaming a product and turning it off saves both", async ({ page, seed }) => {
+test("renaming a product, turning it off and making it a service saves all three", async ({
+  page,
+  seed,
+}) => {
   const item = await seed.item()
   const renamed = seed.name("Produk Ganti Nama")
   await page.goto(`/products/${item.id}`)
@@ -119,13 +124,17 @@ test("renaming a product and turning it off saves both", async ({ page, seed }) 
   await expect(save).toBeDisabled()
   await page.getByLabel("Nama Produk *").fill(renamed)
   await page.getByRole("switch", { name: "Status Produk" }).click()
+  await page.getByLabel("Jenis Produk").selectOption("service")
   await save.click()
   await expect
     .poll(async () => {
-      const it = await api<{ name: string; isActive: boolean }>("GET", `/items/${item.id}`)
-      return [it.name, it.isActive]
+      const it = await api<{ name: string; isActive: boolean; kind: string }>(
+        "GET",
+        `/items/${item.id}`,
+      )
+      return [it.name, it.isActive, it.kind]
     })
-    .toEqual([renamed, false])
+    .toEqual([renamed, false, "service"])
 })
 
 // One message, on Kode IMPA.

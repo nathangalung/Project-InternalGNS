@@ -5,7 +5,13 @@ import StoreLink from "@/components/shared/StoreLink"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
 import AddVendorToItemModal from "@/features/items/AddVendorToItemModal"
-import { ITEM_FIELDS, impaTakenHolder, vendorInitials } from "@/features/items/helpers"
+import {
+  ITEM_FIELDS,
+  ITEM_KIND_HINT,
+  ITEM_KINDS,
+  impaTakenHolder,
+  vendorInitials,
+} from "@/features/items/helpers"
 import { useItemVendors, useUpdateItem } from "@/features/items/hooks"
 import ImpaTakenText from "@/features/items/ImpaTakenText"
 import ProductGallery from "@/features/items/ProductGallery"
@@ -49,6 +55,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
   const impaErrorId = useId()
   const unitId = useId()
   const descriptionId = useId()
+  const kindId = useId()
   const statusLabelId = useId()
   const statusHintId = useId()
 
@@ -62,6 +69,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
   const [unitCode, setUnitCode] = useState<string>(initialUnitCode)
   const [unitQuery, setUnitQuery] = useState<string>(initialUnitCode)
   const [description, setDescription] = useState(product.description ?? "")
+  const [kind, setKind] = useState(product.kind)
   const [isActive, setIsActive] = useState(product.isActive)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -91,6 +99,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
     impa !== (product.impaCode ?? "") ||
     unitCode !== initialUnitCode ||
     description !== (product.description ?? "") ||
+    kind !== product.kind ||
     isActive !== product.isActive
 
   const handleCancel = () => {
@@ -99,6 +108,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
     setUnitCode(initialUnitCode)
     setUnitQuery(initialUnitCode)
     setDescription(product.description ?? "")
+    setKind(product.kind)
     setIsActive(product.isActive)
     setFieldErrors({})
     setSubmitError(null)
@@ -125,6 +135,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
           impaCode: normalizeImpa(impa) || undefined,
           defaultUnitId: unit?.id,
           description: description.trim() || undefined,
+          kind,
           isActive,
         },
       })
@@ -290,6 +301,32 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                   inputClassName={`${inputBase} border-transparent ${unitQuery ? "pr-9" : ""}`}
                   panelClassName="border-[rgba(204,195,216,0.4)] py-1"
                 />
+              </div>
+
+              <div>
+                <label htmlFor={kindId} className={labelCls}>
+                  Jenis Produk
+                </label>
+                <select
+                  id={kindId}
+                  value={kind}
+                  disabled={!canWrite}
+                  onChange={(e) => setKind(e.target.value)}
+                  aria-describedby={`${kindId}-hint`}
+                  className={`${inputBase} border-transparent`}
+                >
+                  {ITEM_KINDS.map((k) => (
+                    <option key={k.value} value={k.value}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+                <p id={`${kindId}-hint`} className="mt-1 text-caption text-[#4A4455]">
+                  {ITEM_KIND_HINT}
+                </p>
+                {fieldErrors.kind && (
+                  <p className="mt-1 text-[12px] text-error">{fieldErrors.kind}</p>
+                )}
               </div>
 
               <div>

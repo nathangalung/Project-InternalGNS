@@ -209,6 +209,7 @@ func registerMoreEdgeSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the line vendor's catalog price becomes "([^"]+)"$`, s.lineVendorCatalogPrice)
 	sc.Step(`^the user resends the stored lines without PPN$`, s.resendWithoutPPN)
 	sc.Step(`^the user resends the stored lines with untaxed shipping of "([^"]+)"$`, s.resendUntaxedShipping)
+	sc.Step(`^the order is delivery only$`, s.deliveryOnly)
 	sc.Step(`^the PO grand total is "([^"]+)" without PPN$`, s.poGrandTotal)
 	sc.Step(`^that user lists PO items$`, s.roleListsItems)
 	sc.Step(`^the items (show|hide) selling prices and (show|hide) harga beli$`, s.itemsShow)
@@ -326,4 +327,10 @@ func (s *scenarioState) cancelledPOHoldsNumber(number string) error {
 		return err
 	}
 	return s.reachPOStatus("CANCELLED")
+}
+
+// deliveryOnly marks the products delivery.
+func (s *scenarioState) deliveryOnly() error {
+	testutil.DeliveryOnly(s.t, context.Background(), testutil.Pool(s.t), s.quotationID)
+	return nil
 }

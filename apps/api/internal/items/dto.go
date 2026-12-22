@@ -17,6 +17,7 @@ type Item struct {
 	CreatedAt      time.Time `db:"created_at"       json:"createdAt"`
 	UpdatedAt      time.Time `db:"updated_at"       json:"updatedAt"`
 	ImageObjectKey *string   `db:"image_object_key" json:"imageObjectKey,omitempty"`
+	Kind           string    `db:"kind"             json:"kind"`
 }
 
 // MaxItemImages matches fn_item_image_add's cap.
@@ -90,7 +91,8 @@ type CreateItemRequest struct {
 	IMPACode      *string `json:"impaCode"`
 	DefaultUnitID *int16  `json:"defaultUnitId"`
 	Description   *string `json:"description"`
-	IsActive      *bool   `json:"isActive"` // nil defaults to true
+	IsActive      *bool   `json:"isActive"`       // nil defaults to true
+	Kind          *string `json:"kind,omitempty"` // nil is goods
 }
 
 type UpdateItemRequest struct {
@@ -99,6 +101,7 @@ type UpdateItemRequest struct {
 	DefaultUnitID *int16  `json:"defaultUnitId"`
 	Description   *string `json:"description"`
 	IsActive      bool    `json:"isActive"`
+	Kind          *string `json:"kind,omitempty"` // nil keeps stored
 }
 
 // RenameItemRequest changes only the name.
@@ -247,4 +250,25 @@ type ItemQuotation struct {
 	Qty           string    `db:"qty"            json:"qty"`
 	CostPrice     *string   `db:"cost_price"     json:"costPrice,omitempty"`
 	SellingPrice  string    `db:"selling_price"  json:"sellingPrice,omitempty"`
+}
+
+// Item kinds, items_kind_check mirrors.
+const (
+	KindGoods    = "goods"
+	KindService  = "service"
+	KindDelivery = "delivery"
+)
+
+const msgKindInvalid = "Jenis produk harus Barang, Jasa atau Pengiriman."
+
+// kindError checks an optional kind.
+func kindError(k *string) string {
+	if k == nil {
+		return ""
+	}
+	switch *k {
+	case KindGoods, KindService, KindDelivery:
+		return ""
+	}
+	return msgKindInvalid
 }

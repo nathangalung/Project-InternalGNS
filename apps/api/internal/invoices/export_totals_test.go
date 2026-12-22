@@ -40,6 +40,8 @@ func discountedPOWithInvoice(t *testing.T, tx pgx.Tx) int64 {
 		}}),
 	}, seedUserID)
 	require.NoError(t, err)
+	// Delivery only, so shipping bills.
+	testutil.DeliveryOnly(t, ctx, tx, qid)
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "sent", nil, seedUserID))
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "accepted", nil, seedUserID))
 

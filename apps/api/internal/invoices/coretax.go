@@ -215,6 +215,9 @@ var coretaxServiceUnits = map[string]bool{
 	"UM.0030": true, // Kegiatan
 }
 
+// Persen: neither goods nor service.
+const coretaxPercentUnit = "UM.0029"
+
 const (
 	coretaxGoodsUnitDefault   = "UM.0033" // Lainnya
 	coretaxServiceUnitDefault = "UM.0030" // Kegiatan
@@ -233,7 +236,8 @@ func buildGoodService(it InvoiceItem) coretaxGoodService {
 	switch {
 	case opt == "B" && !coretaxServiceUnits[unit]:
 		unit = coretaxServiceUnitDefault
-	case unit == "":
+	case opt == "A" && (unit == "" || unit == coretaxPercentUnit || coretaxServiceUnits[unit]):
+		// Service units refused on goods.
 		unit = coretaxGoodsUnitDefault
 	}
 	price, discount := lineGrossAndDiscount(it)

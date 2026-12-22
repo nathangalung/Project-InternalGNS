@@ -32,6 +32,9 @@ func TestRepo_PoTotals_MatchCreatedInvoice(t *testing.T) {
 		},
 	}, seedUserID, poVersion(t, ctx, repo, poID))
 	require.NoError(t, err)
+	// Delivery only, so shipping bills.
+	_, err = tx.Exec(ctx, `UPDATE items SET kind = 'delivery' WHERE id = 1`)
+	require.NoError(t, err)
 
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)

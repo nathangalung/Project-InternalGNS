@@ -36,6 +36,12 @@ func shippingTax(cost, tax string) func(*quotations.CreateRequest) {
 }
 
 func (s *scenarioState) invoiceWithShipping(qty, price, cost, ship, tax string) error {
+	// Shipping bills only on delivery orders.
+	ctx, pool := context.Background(), testutil.Pool(s.t)
+	if _, err := pool.Exec(ctx, `UPDATE items SET kind = 'delivery' WHERE id = $1`, seedItem); err != nil {
+		return err
+	}
+	defer func() { _, _ = pool.Exec(ctx, `UPDATE items SET kind = 'goods' WHERE id = $1`, seedItem) }()
 	return s.invoiceWith(qty, price, cost, shippingTax(ship, tax))
 }
 

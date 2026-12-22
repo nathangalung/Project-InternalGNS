@@ -145,6 +145,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"impaCode": msg}))
 		return
 	}
+	if msg := kindError(req.Kind); msg != "" {
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"kind": msg}))
+		return
+	}
 	if err := h.moveMarkedCode(r.Context(), req.Name, &req.IMPACode, 0); err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
@@ -176,6 +180,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if msg := validate.OptionalIMPA(&req.IMPACode); msg != "" {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"impaCode": msg}))
+		return
+	}
+	if msg := kindError(req.Kind); msg != "" {
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"kind": msg}))
 		return
 	}
 	if err := h.moveMarkedCode(r.Context(), req.Name, &req.IMPACode, id); err != nil {

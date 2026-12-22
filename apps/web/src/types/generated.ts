@@ -245,6 +245,7 @@ export type CreateItemInput = {
     defaultUnitId?: number | null;
     description?: string | null;
     isActive?: boolean | null;
+    kind?: string;
 };
 
 // From users/dto.go
@@ -515,6 +516,7 @@ export type ItemRow = {
     createdAt: string;
     updatedAt: string;
     imageObjectKey?: string;
+    kind: string;
 };
 
 // From items/dto.go
@@ -1265,6 +1267,7 @@ export type UpdateItemInput = {
     defaultUnitId?: number | null;
     description?: string | null;
     isActive: boolean;
+    kind?: string;
 };
 
 // From users/dto.go

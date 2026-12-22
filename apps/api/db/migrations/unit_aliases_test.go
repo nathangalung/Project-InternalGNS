@@ -30,6 +30,9 @@ const newUnitsMigration = "00118_units_vol_sachet_strip.sql"
 // CAN apart from TIN, OTH retired.
 const canMigration = "00122_units_can_retire_oth.sql"
 
+// BAG with its spellings.
+const bagMigration = "00142_item_kind_bag_unit.sql"
+
 // withCan applies 00122 to the aliases.
 func withCan(pairs []string) []string {
 	out := slices.DeleteFunc(pairs, func(p string) bool {
@@ -235,6 +238,7 @@ func aliasPairs(t *testing.T, sql string) []string {
 func TestMigration00109_SeedsCarryAliases(t *testing.T) {
 	want := append(aliasPairs(t, upSQL(t, unitAliasesMigration)), aliasPairs(t, upSQL(t, importAliasesMigration))...)
 	want = append(want, aliasPairs(t, upSQL(t, newUnitsMigration))...)
+	want = append(want, aliasPairs(t, upSQL(t, bagMigration))...)
 	want = withCan(want)
 	sort.Strings(want)
 	require.NotEmpty(t, want)

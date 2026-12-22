@@ -793,9 +793,12 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   always `000000`, never the IMPA code, since Coretax checks a filled code
   against DJP's own reference. A unit files its `coretax_code` (Lainnya,
   `UM.0033`, when it has none), except on a service line (Opt `B`, the
-  shipping line): Coretax refuses a goods unit such as Unit or Set there
-  ("satuan tidak dikenali"), so it keeps only a time unit or Kegiatan
-  and otherwise files Kegiatan (`UM.0030`). The stored line and
+  shipping line and every Jasa or Pengiriman product): Coretax refuses a
+  goods unit such as Unit or Set there ("satuan tidak dikenali"), so it
+  keeps only a time unit or Kegiatan and otherwise files Kegiatan
+  (`UM.0030`). The same refusal hit a goods line on PCT Persen
+  (`UM.0029`, INV-00134 and INV-00139), so a goods line (Opt `A`) on
+  Persen, a time unit or Kegiatan files Lainnya. The stored line and
   the PDF keep their own unit (`coretaxServiceUnits` in `coretax.go`).
   The same way it keeps its PO's payment terms (`payment_terms`,
   trimmed, NULL when blank, 00110, from the PO since 00131, so a
@@ -818,6 +821,25 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   faktur: its Coretax XML is a 422 and the bulk XLSX leaves it out.
   Shipping billed without PPN (`shipping_ppn` false, see convention 9) is
   no faktur line: both exports file only the products.
+  Every catalog product has a kind (`items.kind`, 00142): Barang
+  (`goods`), Jasa (`service`) or Pengiriman (`delivery`), set as Jenis
+  Produk on the product page and in Tambah Produk by the catalog writers
+  (`kind` on create, absent is goods, and on `PUT /items/{id}`, absent
+  keeps it, anything else a 422 on `kind`). 00142 set it by name (Delivery,
+  Transport, Pengiriman, Freight, Cargo Fee, Boat to: Pengiriman; Jasa,
+  Kalibrasi, Service, Pekerjaan, Pemasangan: Jasa). The shipping line is
+  always Pengiriman. An invoice bills a Pengiriman line, the shipping
+  line included, only when its PO has no other line of value
+  (`fn_po_billed_lines`, read by `fn_create_invoice`, so a Pengganti
+  too): the delivery of a goods or service order is billed on a jasa
+  quotation of its own, with its own PO, note, invoice and faktur. The
+  quotation, PO, delivery note and their totals still show it, so a PO's
+  total can exceed its invoice's. A Jasa or Pengiriman line files as a
+  service (`goods_or_service` J, Opt `B`), a Barang line as goods. The
+  invoice's DPP and discount count only the billed lines, and in steps
+  mode a discount share left out with a Pengiriman line makes the
+  invoice snapshot one nominal step of what it bills. The kind is read
+  when the invoice is made, so a filed invoice keeps its lines.
   Country, email and TKU stay live. Terlambat is derived, never set: `fn_invoice_effective_status`
   (a stored overdue, or a sent invoice past its due date) is the one rule the
   list, summary, dashboard and reminder export read. A draft has not reached
@@ -1174,7 +1196,9 @@ as the app does; only its reviewed `IMPORT_OVERRIDES` come first, each to
 OTH (AMP in the old files is an ampoule, never Ampere). Migration 00118
 added VOL Volume (a volume of a publication: tide tables, almanacs, log
 books), SCT Sachet and STRP Strip (a strip of tablets), so the import maps
-vol, sachet and strip to them instead of OTH.
+vol, sachet and strip to them instead of OTH. Migration 00142 added BAG
+Bag (BAGS, SAK, KARUNG), the sack sand and sawdust come in, which had
+been picked as PCT Persen.
 
 Migration 00122 made CAN Can a unit of its own beside TIN (CAN and CANS
 left TIN, and KALENG left too, since it means either, so the user picks;
@@ -1469,6 +1493,28 @@ and every chip removes only its own filter.
   `gns_examples_test`, with its settings in the Makefile and never from
   `apps/api/.env`, so no real signer, bank or tax id is printed. Rerun it
   after a template or export change and commit the result.
+- Contract tests pin a rule that lives in more than one place to one
+  case table every copy reads: `validate/testdata/*.json` (IMPA, contact,
+  discount steps) and `items/testdata/item_kinds.json` (the Go kinds,
+  `items_kind_check` and the web `ITEM_KINDS`). The API's wire shape is
+  the gentypes contract above.
+- Property tests use the standard library's `testing/quick`, no extra
+  dependency, with a fixed seed (`GNS_PROPERTY_SEED` overrides it) so a
+  failure replays. `TestProperty_InvoiceBillsByKind` drives random
+  goods, Jasa, Pengiriman and shipping mixes through quotation, PO and
+  invoice and checks each against a Go oracle (`expectBilled`) and the
+  header sums, and `TestProperty_FiledUnitFitsLineType` walks every DJP
+  unit on both line types.
+- Mutation tests: `TestMutation_BilledLinesRule` replaces
+  `fn_po_billed_lines` with each broken variant inside the test
+  transaction and needs the oracle to catch every one, so a rule kept in
+  SQL is mutation tested too. `make mutation` runs gremlins (pinned in
+  the Makefile, through `go run`, so it is no module dependency) on the
+  Go lines changed from `main` (`BASE=` picks another ref) and fails
+  unless every mutant is killed.
+- A regression test is named `TestRegression_*` after the production
+  case it replays (INV-00134, INV-00130), and fails on the code before
+  its fix.
 
 Coverage gates fail CI below their tier; `make cover` runs both locally.
 
