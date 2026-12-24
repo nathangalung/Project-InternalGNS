@@ -682,7 +682,7 @@ def test_units_default_to_the_most_used() -> None:
     gp = _item(cat, "A")
     assert (gp["default_unit"], gp["units"]) == ("PCS", {"PCS": 2, "RLS": 1})
     assert "mixed_units" in _reasons(cat, gp)
-    assert _item(cat, "C", 1)["default_unit"] == "OTH"
+    assert _item(cat, "C", 1)["default_unit"] == "BAG"
     assert "unit_unmapped" in _reasons(cat, _item(cat, "C", 2))
     rope = _item(cat, "C", 3)
     assert rope["default_unit"] is None and "no_unit" in _reasons(cat, rope)

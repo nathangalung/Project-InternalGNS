@@ -12,9 +12,7 @@ MASTER_SEED = Path(__file__).resolve().parent.parent / "seeds" / "01_master.sql"
 # Reviewed spellings forced to OTH first.
 IMPORT_OVERRIDES: dict[str, str] = {
     "AMP": "OTH",
-    "BAG": "OTH",
     "SACK": "OTH",
-    "KARUNG": "OTH",
     "REAM": "OTH",
     "RIM": "OTH",
     "TAB": "OTH",

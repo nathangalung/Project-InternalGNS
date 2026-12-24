@@ -1243,6 +1243,86 @@ naming each changed field, and `GET /cash-entries/deleted` (paged,
 Finance input keeps its rights and sees neither. The amount is a
 `MoneyInput` like every other rupiah field.
 
+## Pembelian, Stok dan Laba Aktual
+
+Purchasing records what the company buys from vendors, keeps a stock
+ledger, and turns a PO's planned harga beli into its actual cost
+(migrations 00143 to 00146).
+
+- A purchase (Pembelian, `purchases`, `internal/purchases`) is one vendor
+  nota: a `PB-00001/GNS/XII/2026` number from `fn_next_doc_no('PB')`, the
+  vendor, date, the nota's own number (`receipt_no`), ongkir and lines.
+  Statuses are ordered, received and cancelled (Dipesan, Diterima,
+  Dibatalkan), each move a `purchase_status_history` row. One live nota
+  number per vendor (`uq_purchases_vendor_receipt`, case blind, cancelled
+  left out). One nota may serve several POs and stock at once.
+- Each line (`purchase_lines`) names its item, unit, qty and harga, and
+  optionally the PO line it buys for (`po_item_id`, `po_qty`); the rest of
+  its qty goes to stock. The ongkir is spread over the lines by value in
+  sen (`fn_spread_cost`, largest remainder, the same spread
+  `fn_discount_shares` now calls), so harga modal per satuan is the line
+  plus its ongkir share over its qty. `fn_purchase_line_po_cost` gives the
+  PO its share. The case table `purchases/testdata/landed_cost.json` pins
+  the spread for SQL and the web. A received or cancelled nota is frozen
+  (`trg_fn_purchase_lines_filed`): only `po_item_id` and `po_qty` change.
+- Stock (`stock_movements`, `internal/stock`) is an append-only ledger per
+  item and unit, kinds opening, purchase, purchase_cancel, adjust, take
+  and return, valued at the weighted average (`v_stock_balances`). The one
+  writer is `fn_stock_post`: it locks the item (several items through
+  `fn_stock_lock`, in id order), takes stock in only for a Barang item,
+  refuses an outflow above the balance (`fn_stock_out_amount`, 422 on
+  `qty`), and values an inflow without an amount at the current average.
+  `trg_fn_stock_movements_immutable` refuses every update but a
+  `po_item_id` relink, and every delete. Test cleanup removes these rows
+  under `session_replication_role = replica` (`testutil/cleanup.go`).
+- A PO line is covered when received purchases and stock takes, less
+  returns, reach its qty (`fn_po_line_coverage`). `fn_po_profit` and
+  `v_po_profit` give the sales value, the planned cost, the actual cost and
+  the best known cost (actual plus the plan of what is still open). Only
+  billed product lines with a qty count. A Jasa or Pengiriman line never
+  blocks Aktual and costs nothing once the PO is tracked. Laba is Aktual
+  when every billed goods line is covered, else Estimasi.
+  `purchase_orders.purchase_tracked` is FALSE on every PO before 00143 and
+  TRUE after, so Perlu Dibeli lists only new orders and an old PO keeps
+  its plan until someone records its purchases.
+- A recommended price older than 6 months is never offered:
+  `fn_price_is_fresh` is the one owner of the limit, and the reads send
+  `priceExpired`, `costExpiredOn` and `sellingExpiredOn` instead. Entering
+  the same price again confirms it: the vendor dialog (`items.add_vendor`),
+  a quotation line (`fn_renew_entered_prices`, called by the four
+  quotation writers) and Ubah PO date it today. A save that only carries
+  the price the document already held renews nothing, so a new qty never
+  revives an old price.
+- Harga beli in `fn_recommend_lines` is the newest purchase of the item in
+  its default unit, at its cost with ongkir, before any vendor link price.
+- An ordered nota links its vendor at harga beli 0. Receiving it writes the
+  nota's price and date on a link still at 0.
+- Ubah PO refuses dropping a PO line with a live purchase or stock take,
+  changing its product or unit, and a qty under what is covered
+  (`fn_po_line_cost_state`), and a PO with recorded costs is not cancelled
+  (`fn_po_has_costs`).
+- Perlu Dibeli (`GET /purchases/needs`) lists a billed line of an open PO
+  until its open qty is ordered. `linkable=1`, sent by the nota form,
+  lists every line still not covered on any PO not cancelled, ordered
+  elsewhere or delivered included, so another vendor can still fill it.
+- Cancelling a received nota takes its goods out of stock at the value they
+  came in with, or the whole remaining value when nothing else is left.
+- Every purchasing write locks in one order: the purchase, its POs by id,
+  its items by id, then the counters and vendor links.
+- Terkini (Biaya, Laba) is the best known cost, planned where goods are not
+  bought yet. Aktual names only recorded cost and covered POs.
+- The dashboard profit reads the cost to date over billed lines
+  (`fn_profit_by_period`): paid invoices, and a second line
+  (`profit_delivered`) that adds the delivered POs not yet paid.
+- `TestContract_ListParams` and `lib/list-params.contract.test.ts` read one
+  table of query names (`app/testdata/list_params.json`), so the API and
+  the web never drift apart on a filter, sort or page name.
+- Routes: `/purchases`, `/stock` (superadmin and both operational roles
+  write, finance reads, finance input none) and `/profit` (superadmin,
+  operational and finance). The web pages are Perlu Dibeli, Daftar
+  Pembelian, Stok Barang and Laporan Laba under the Pembelian and Keuangan
+  menu groups.
+
 ## Frontend layout (`apps/web`)
 
 Feature-based with file-based routing:
@@ -1508,7 +1588,8 @@ and every chip removes only its own filter.
 - Mutation tests: `TestMutation_BilledLinesRule` replaces
   `fn_po_billed_lines` with each broken variant inside the test
   transaction and needs the oracle to catch every one, so a rule kept in
-  SQL is mutation tested too. `make mutation` runs gremlins (pinned in
+  SQL is mutation tested too. The purchasing rules do the same through
+  `testutil.KillMutants`. `make mutation` runs gremlins (pinned in
   the Makefile, through `go run`, so it is no module dependency) on the
   Go lines changed from `main` (`BASE=` picks another ref) and fails
   unless every mutant is killed.

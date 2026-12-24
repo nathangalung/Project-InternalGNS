@@ -211,9 +211,9 @@ cover-api: deps-up test-db-reset ## Go coverage with the per-package gate
 cover-web: ## Vitest with per-tier coverage thresholds
 	cd $(WEB_DIR) && bun run coverage
 
-# Go lines changed from main, all killed.
+# Changed Go lines, test helpers aside.
 mutation: deps-up test-db-reset ## Mutation test the Go lines changed from main
-	@cd $(API_DIR) && pkgs=$$(git diff --name-only $${BASE:-main} -- . | grep '\.go$$' | grep -v '_test\.go$$' | \
+	@cd $(API_DIR) && pkgs=$$(git diff --name-only $${BASE:-main} -- . | grep '\.go$$' | grep -v -e '_test\.go$$' -e 'testutil/' | \
 	  sed 's|^apps/api/||' | xargs -r -n1 dirname | sort -u); \
 	for d in $$pkgs; do \
 	  TEST_DATABASE_URL=$(CI_TEST_DSN) go run $(GREMLINS) unleash --diff $${BASE:-main} \
