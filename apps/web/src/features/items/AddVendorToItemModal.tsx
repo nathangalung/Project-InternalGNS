@@ -7,6 +7,7 @@ import { addVendorError } from "@/features/items/helpers"
 import { useActiveVendorOptions, useAddVendorToItem } from "@/features/items/hooks"
 import VendorAddModal from "@/features/vendors/VendorAddModal"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
+import { formatDate } from "@/lib/format"
 import { moneyFromStored } from "@/lib/money-input"
 import { productUrlError } from "@/lib/store-link"
 import { ui } from "@/lib/ui"
@@ -55,7 +56,8 @@ export default function AddVendorToItemModal({
   const vendorId = edit ? edit.vendorId : (vendor?.id ?? null)
   const urlError = productUrlError(productUrl)
 
-  const sendsCost = !edit || costTouched
+  // Saving renews an expired price.
+  const sendsCost = !edit || costTouched || edit.priceExpired
   const isValid = vendorId !== null && urlError === null && (!sendsCost || Number(costPrice) > 0)
 
   const reset = () => {
@@ -257,6 +259,12 @@ export default function AddVendorToItemModal({
                 }}
               />
             </div>
+            {edit?.priceExpired && (
+              <p className="m-0 text-[12px] text-[#92400E]">
+                Harga ini{edit.lastQuotedAt ? ` dari ${formatDate(edit.lastQuotedAt)}` : ""} sudah
+                lewat 6 bulan. Simpan untuk memakainya lagi.
+              </p>
+            )}
           </div>
         </div>
 

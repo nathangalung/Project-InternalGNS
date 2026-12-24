@@ -177,7 +177,8 @@ export function upsertPoLine(
   return [...lines, { id: nextLineId(lines), ...fields }]
 }
 
-function unitIdOf(line: PoEditLine, unitByText: UnitIndex): number | undefined {
+// Unit id the save sends.
+export function unitIdOf(line: PoEditLine, unitByText: UnitIndex): number | undefined {
   if (line.satuan.trim() === "") return line.source?.unitId
   return resolveUnit(unitByText, line.satuan)?.id
 }

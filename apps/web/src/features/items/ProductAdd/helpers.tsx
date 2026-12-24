@@ -47,6 +47,8 @@ export type VendorOption = {
   vendorProductId?: number
   // Where this vendor sells the item
   storeUrl?: string
+  // Quote older than six months
+  expiredOn?: string
 }
 
 export type HistorisOption = {
@@ -59,6 +61,8 @@ export type CatalogItem = {
   kode: string
   nama: string
   defaultUnitId?: number
+  // Stock on hand, "50 PCS"
+  stock?: string
 }
 
 export type NewVendorForm = {

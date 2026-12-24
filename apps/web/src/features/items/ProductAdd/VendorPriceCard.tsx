@@ -15,6 +15,7 @@ import type { LookupFailure } from "@/lib/lookup"
 import { productUrlError } from "@/lib/store-link"
 import { dropdown, dropdownLabel, ui } from "@/lib/ui"
 import { cn } from "@/lib/utils"
+import { expiredNote } from "./autofill"
 import {
   AddNewButton,
   type DropdownKey,
@@ -52,6 +53,9 @@ type VendorPriceCardProps = {
   linkUrl?: string
   // Absent unless the role writes the catalog
   onLinkChange?: (url: string) => void
+  // Quote date of emptied price
+  costExpiredOn?: string
+  sellingExpiredOn?: string
 }
 
 // Vendor and price card.
@@ -78,6 +82,8 @@ export default function VendorPriceCard({
   pricing = true,
   linkUrl = "",
   onLinkChange,
+  costExpiredOn,
+  sellingExpiredOn,
 }: VendorPriceCardProps) {
   const vendorId = useId()
   const buyId = useId()
@@ -145,7 +151,11 @@ export default function VendorPriceCard({
                   return (
                     <AutocompleteItem key={v.nama} value={v.nama} onClick={() => onPickVendor(v)}>
                       <span className={dropdownLabel(isActive)}>{v.nama}</span>
-                      {v.harga > 0 ? (
+                      {v.expiredOn !== undefined ? (
+                        <span className="text-caption leading-6 text-[#92400E]">
+                          Harga lewat 6 bulan
+                        </span>
+                      ) : v.harga > 0 ? (
                         <span className={priceCls(isActive)}>Rp{formatRp(v.harga)}</span>
                       ) : isActive ? (
                         <CheckIcon />
@@ -201,6 +211,7 @@ export default function VendorPriceCard({
             onValueChange={(v) => onChange("hargaBeli", v)}
             disabled={!isVendorFilled}
           />
+          {costExpiredOn !== undefined && <ExpiredNote on={costExpiredOn} />}
         </div>
         {pricing && (
           <div className={ui.field}>
@@ -215,6 +226,7 @@ export default function VendorPriceCard({
               onValueChange={(v) => onChange("hargaJual", v)}
               disabled={!isVendorFilled}
             />
+            {sellingExpiredOn !== undefined && <ExpiredNote on={sellingExpiredOn} />}
           </div>
         )}
       </div>
@@ -303,6 +315,11 @@ export default function VendorPriceCard({
       )}
     </div>
   )
+}
+
+// Why the price is empty.
+function ExpiredNote({ on }: { on: string }) {
+  return <p className="m-0 text-[12px] text-[#92400E]">{expiredNote(on)}</p>
 }
 
 // Price beside a row label.

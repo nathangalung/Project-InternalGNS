@@ -127,6 +127,11 @@ describe("purchase orders api", () => {
       },
     ],
     [
+      "a return puts a take back",
+      () => api.returnToStock({ poItemId: 9, qty: "2" }),
+      { path: "/stock/returns", method: "POST", body: { poItemId: 9, qty: "2" } },
+    ],
+    [
       "items guard the row version",
       () => api.updateItems(3, { items: [] } as never, 7),
       {

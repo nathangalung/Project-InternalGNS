@@ -9,6 +9,7 @@ export type EntityKind =
   | "purchaseOrder"
   | "invoice"
   | "user"
+  | "purchase"
 
 // Detail route and gating section.
 const ENTITY_ROUTES = {
@@ -19,6 +20,7 @@ const ENTITY_ROUTES = {
   purchaseOrder: { to: "/purchase-orders/$id", section: "purchase-orders" },
   invoice: { to: "/invoices/$id", section: "invoices" },
   user: { to: "/users/$id", section: "users" },
+  purchase: { to: "/purchases/$id", section: "purchases" },
 } as const satisfies Record<EntityKind, { to: string; section: Section }>
 
 type EntityRoute = (typeof ENTITY_ROUTES)[EntityKind]["to"]

@@ -31,6 +31,7 @@ import {
   usePurchaseOrderByQuotation,
   usePurchaseOrders,
   useRemovePoFile,
+  useReturnToStock,
   useSaveDeliveryNote,
   useUpdatePoDetails,
   useUpdatePoItems,
@@ -318,14 +319,26 @@ describe("PO writes", () => {
     )
   })
 
-  // Line edits move totals and vendor links.
-  it("items save refreshes POs, totals, vendor links and dashboard", async () => {
+  // Line edits move costs.
+  it("items save refreshes POs, totals, vendor links, costs and dashboard", async () => {
     m.updateItems.mockResolvedValue({ id: 3, rowVersion: 5 })
     const { qc, result } = renderQueryHook(() => useUpdatePoItems())
     const clientList = queryKeys.clients.list()
     const vendorList = queryKeys.vendors.list()
     const itemDetail = queryKeys.items.detail(9)
-    const keys = [poDetail, poItems, dash, invList, clientList, vendorList, itemDetail]
+    const coverage = ["purchases", "by-po", 3]
+    const profit = ["profit", "po", 3]
+    const keys = [
+      poDetail,
+      poItems,
+      dash,
+      invList,
+      clientList,
+      vendorList,
+      itemDetail,
+      coverage,
+      profit,
+    ]
     seed(qc, keys)
     await settle(() => result.current.mutateAsync({ id: 3, input: {} as never, rowVersion: 4 }))
     expect(m.updateItems).toHaveBeenCalledWith(3, {}, 4)
@@ -336,6 +349,8 @@ describe("PO writes", () => {
       clientList,
       vendorList,
       itemDetail,
+      coverage,
+      profit,
     ])
   })
 
@@ -624,5 +639,17 @@ describe("usePoUpload", () => {
       await run
     })
     await until(() => expect(result.current.isPending).toBe(false))
+  })
+})
+
+describe("stock returns", () => {
+  it("returns a take and refreshes costs", async () => {
+    m.returnToStock.mockResolvedValue({ id: 1 } as never)
+    const { qc, result } = renderQueryHook(() => useReturnToStock())
+    const keys = [["purchases", "by-po", 4], ["profit", "po", 4], ["stock"], ["purchase-orders"]]
+    seed(qc, keys)
+    await act(() => result.current.mutateAsync({ poItemId: 9, qty: "1" }))
+    expect(m.returnToStock).toHaveBeenCalledWith({ poItemId: 9, qty: "1" })
+    expect(invalidated(qc, keys)).toEqual(keys)
   })
 })

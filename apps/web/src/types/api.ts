@@ -48,6 +48,7 @@ export type {
   ItemImpaTakenProblem,
   ItemPriceHistoryRow,
   ItemRow,
+  ItemStockHint,
   ItemVendorRow,
   LineRecommendation,
   LoginInput,
@@ -57,10 +58,13 @@ export type {
   MatchRowsInput,
   MatchRowsResponse,
   MeUser,
+  MoveToStockInput,
   ObjectKeyInput,
   PoBackendStatus,
   PoClientInput,
   PoCompletenessIssue,
+  PoCostSource,
+  PoCoverage,
   PoDeliveryNoteInput,
   PoDeliveryNoteLineInput,
   PoDeliveryNoteNumber,
@@ -69,6 +73,8 @@ export type {
   PoIncompleteProblem,
   PoIssueKind,
   PoItemInput,
+  PoLineCoverage,
+  PoProfit,
   PoReadiness,
   PoSaved,
   PoStatusEvent,
@@ -79,8 +85,18 @@ export type {
   PresignFileDownload,
   PresignUpload,
   ProblemDetail,
+  ProfitReportRow,
+  ProfitReportSummary,
+  PurchaseHistoryEntry,
+  PurchaseInput,
+  PurchaseLineInput,
+  PurchaseLineRow,
+  PurchaseNeedRow,
   PurchaseOrderItemRow,
   PurchaseOrderRow,
+  PurchaseRow,
+  PurchaseStatus,
+  PurchaseStatusInput,
   QuotationAddLinesInput,
   QuotationClientInput,
   QuotationContactInput,
@@ -108,6 +124,12 @@ export type {
   QuotationTransition,
   RenameItemInput,
   Role,
+  StockAdjustInput,
+  StockBalance,
+  StockMovement,
+  StockOpeningInput,
+  StockSummary,
+  StockTakeInput,
   UnitRow,
   UpdateClientInput,
   UpdateContactInput,
@@ -178,7 +200,14 @@ export type QuotationListParams = {
   offset?: number
 }
 
-export type DashboardMetric = "quotation" | "invoice" | "revenue" | "expenses" | "profit" | "ppn"
+export type DashboardMetric =
+  | "quotation"
+  | "invoice"
+  | "revenue"
+  | "expenses"
+  | "profit"
+  | "profit_delivered"
+  | "ppn"
 
 // Newest quotations of a record.
 type QuotationStatusField = { status: G.QuotationStatus }

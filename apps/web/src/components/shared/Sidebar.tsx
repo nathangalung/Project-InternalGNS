@@ -8,40 +8,98 @@ import { ui } from "@/lib/ui"
 
 const logoImg = "/logo.png"
 
-const navItems = [
-  { label: "Dashboard", icon: "grid", page: "dashboard", to: "/" },
+type NavItem = { label: string; icon: string; page: Section; to: string }
+
+// Heading needs a visible item.
+const navGroups: readonly { heading?: string; items: readonly NavItem[] }[] = [
   {
-    label: "Dashboard Finansial",
-    icon: "bar-chart",
-    page: "dashboard-financial",
-    to: "/dashboard-financial",
+    heading: "Dashboard",
+    items: [
+      { label: "Ringkasan", icon: "grid", page: "dashboard", to: "/" },
+      {
+        label: "Finansial",
+        icon: "bar-chart",
+        page: "dashboard-financial",
+        to: "/dashboard-financial",
+      },
+      {
+        label: "Operasional",
+        icon: "activity",
+        page: "dashboard-operational",
+        to: "/dashboard-operational",
+      },
+    ],
   },
   {
-    label: "Dashboard Operasional",
-    icon: "activity",
-    page: "dashboard-operational",
-    to: "/dashboard-operational",
+    heading: "Penjualan",
+    items: [
+      { label: "Quotation", icon: "file-text", page: "quotation", to: "/quotations" },
+      {
+        label: "Purchase Order",
+        icon: "shopping-cart",
+        page: "purchase-orders",
+        to: "/purchase-orders",
+      },
+      { label: "Invoice", icon: "file", page: "invoices", to: "/invoices" },
+    ],
   },
-  { label: "Quotation", icon: "file-text", page: "quotation", to: "/quotations" },
   {
-    label: "Purchase Order",
-    icon: "shopping-cart",
-    page: "purchase-orders",
-    to: "/purchase-orders",
+    heading: "Pembelian",
+    items: [
+      { label: "Perlu Dibeli", icon: "clipboard", page: "purchase-needs", to: "/purchase-needs" },
+      { label: "Daftar Pembelian", icon: "receipt", page: "purchases", to: "/purchases" },
+      { label: "Stok Barang", icon: "box", page: "stock", to: "/stock" },
+    ],
   },
-  { label: "Invoice", icon: "file", page: "invoices", to: "/invoices" },
-  { label: "Kas Lain", icon: "wallet", page: "cash-entries", to: "/cash-entries" },
-  { label: "Katalog Produk", icon: "package", page: "products", to: "/products" },
-  { label: "Daftar Vendor", icon: "truck", page: "vendors", to: "/vendors" },
-  { label: "Daftar Klien", icon: "users", page: "clients", to: "/clients" },
-  { label: "Manajemen Pengguna", icon: "settings", page: "users", to: "/users" },
-] as const satisfies readonly { label: string; icon: string; page: Section; to: string }[]
+  {
+    heading: "Keuangan",
+    items: [
+      { label: "Laporan Laba", icon: "trending-up", page: "profit-report", to: "/profit-report" },
+      { label: "Kas Lain", icon: "wallet", page: "cash-entries", to: "/cash-entries" },
+    ],
+  },
+  {
+    heading: "Master Data",
+    items: [
+      { label: "Katalog Produk", icon: "package", page: "products", to: "/products" },
+      { label: "Daftar Vendor", icon: "truck", page: "vendors", to: "/vendors" },
+      { label: "Daftar Klien", icon: "users", page: "clients", to: "/clients" },
+    ],
+  },
+  { items: [{ label: "Manajemen Pengguna", icon: "settings", page: "users", to: "/users" }] },
+]
 
 const iconWrap =
   "h-4 w-4 flex-shrink-0 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]"
 
 function NavIcon({ name }: { name: string }) {
   const icons: Record<string, React.ReactElement> = {
+    clipboard: (
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+        <rect x="8" y="2" width="8" height="4" rx="1" />
+      </svg>
+    ),
+    receipt: (
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2z" />
+        <line x1="8" y1="9" x2="16" y2="9" />
+        <line x1="8" y1="13" x2="16" y2="13" />
+      </svg>
+    ),
+    box: (
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M21 8v13H3V8" />
+        <rect x="1" y="3" width="22" height="5" />
+        <line x1="10" y1="12" x2="14" y2="12" />
+      </svg>
+    ),
+    "trending-up": (
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+        <polyline points="17 6 23 6 23 12" />
+      </svg>
+    ),
     wallet: (
       <svg aria-hidden="true" viewBox="0 0 24 24">
         <path d="M20 7H5a2 2 0 0 1 0-4h13v4" />
@@ -157,12 +215,39 @@ export default function Sidebar() {
     }
   }, [drawerOpen])
 
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   // Highlight follows the router, detail routes included.
-  const activeSection = useRouterState({
-    select: (state) => sectionFromPathname(state.location.pathname),
-  })
+  const activeSection = sectionFromPathname(pathname)
 
-  const visibleItems = navItems.filter((item) => roleCanAccess(me?.role, item.page))
+  // Collapsed headings, none at first
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  // Any page opens its group.
+  useEffect(() => {
+    const section = sectionFromPathname(pathname)
+    const heading = navGroups.find((g) => g.items.some((i) => i.page === section))?.heading
+    if (!heading) return
+    setCollapsed((prev) => {
+      if (!prev.has(heading)) return prev
+      const next = new Set(prev)
+      next.delete(heading)
+      return next
+    })
+  }, [pathname])
+
+  function toggleGroup(heading: string) {
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(heading)) next.add(heading)
+      return next
+    })
+  }
+
+  const visibleGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => roleCanAccess(me?.role, item.page)),
+    }))
+    .filter((group) => group.items.length > 0)
 
   function openChangePassword() {
     setDrawerOpen(false)
@@ -237,25 +322,60 @@ export default function Sidebar() {
           </button>
         </div>
 
-        <nav className="flex flex-1 flex-col gap-1 px-3">
-          {visibleItems.map((item) => {
-            const active = item.page === activeSection
+        <nav className="flex flex-1 flex-col gap-3 px-3">
+          {visibleGroups.map((group, gi) => {
+            const heading = group.heading
+            const open = !heading || !collapsed.has(heading)
+            const listId = `${drawerId}-group-${gi}`
             return (
-              <Link
-                key={item.label}
-                to={item.to}
-                // Exact root match keeps aria-current right.
-                activeOptions={{ exact: item.to === "/" }}
-                className={`flex w-full items-center gap-2 whitespace-nowrap rounded-md py-2 pl-3 text-left text-sm font-medium no-underline transition-colors ${ui.focusRingDark} ${
-                  active
-                    ? "rounded-r-none border-r-[3px] border-primary-400 bg-primary-600/15 pr-[calc(0.75rem-3px)] text-primary-400 hover:bg-primary-600/20 hover:text-primary-300"
-                    : "pr-3 text-dark-400 hover:bg-dark-800 hover:text-dark-200"
-                }`}
-                onClick={() => setDrawerOpen(false)}
-              >
-                <NavIcon name={item.icon} />
-                {item.label}
-              </Link>
+              <div key={heading ?? "other"} className="flex flex-col gap-1">
+                {heading && (
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={listId}
+                    onClick={() => toggleGroup(heading)}
+                    className={`flex w-full items-center justify-between rounded-sm px-3 py-1 text-[10px] font-semibold tracking-wide text-dark-400 transition-colors hover:text-dark-200 ${ui.focusRingDark}`}
+                  >
+                    {heading}
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="12"
+                      height="12"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      className={`transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+                )}
+                <div id={listId} className={`${open ? "flex" : "hidden"} flex-col gap-1`}>
+                  {group.items.map((item) => {
+                    const active = item.page === activeSection
+                    return (
+                      <Link
+                        key={item.label}
+                        to={item.to}
+                        // Exact root match only.
+                        activeOptions={{ exact: item.to === "/" }}
+                        className={`flex w-full items-center gap-2 whitespace-nowrap rounded-md py-2 pl-3 text-left text-sm font-medium no-underline transition-colors ${ui.focusRingDark} ${
+                          active
+                            ? "rounded-r-none border-r-[3px] border-primary-400 bg-primary-600/15 pr-[calc(0.75rem-3px)] text-primary-400 hover:bg-primary-600/20 hover:text-primary-300"
+                            : "pr-3 text-dark-400 hover:bg-dark-800 hover:text-dark-200"
+                        }`}
+                        onClick={() => setDrawerOpen(false)}
+                      >
+                        <NavIcon name={item.icon} />
+                        {item.label}
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
             )
           })}
         </nav>

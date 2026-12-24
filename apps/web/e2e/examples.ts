@@ -281,6 +281,12 @@ async function main() {
     "Financial dashboard (Ekspor Excel)",
   )
   await download(token, "/cash-entries/export.xlsx", "kas-lain.xlsx", "Kas Lain (Ekspor Excel)")
+  await download(
+    token,
+    "/profit/report/export.xlsx",
+    "laporan-laba.xlsx",
+    "Laporan Laba (Ekspor Excel), profit per PO",
+  )
 
   writeFileSync(new URL("README.md", outDir), readme(quotation.quotationNo, invoice.invoiceNo))
   for (const s of saved) console.log(`${s.file}  ${s.route}`)
@@ -301,7 +307,8 @@ charge and 12% PPN. Quotation ${quotationNo} is sent and accepted, the PO
 gets its file and the client's PO number, goes to ON_PROGRESS and
 DELIVERED, one Surat Jalan row gets a note and the line going elsewhere
 says where, and invoice ${invoiceNo} is sent. Kas Lain holds one Masuk and
-one Keluar entry.
+one Keluar entry. No purchase is recorded, so Laporan Laba shows the PO
+as Estimasi at its planned harga beli.
 
 | File | Route | What it is |
 | --- | --- | --- |

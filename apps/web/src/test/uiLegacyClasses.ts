@@ -40,6 +40,10 @@ export const legacyClasses: Record<string, string> = {
   tr: "border-t border-dark-200 transition hover:bg-primary-50",
   td: "p-5 align-middle text-sm text-[#4A4455]",
   tdCenter: "p-5 text-center align-middle text-sm text-[#4A4455]",
+  thTight:
+    "py-4 text-center align-middle text-overline font-bold uppercase tracking-[0.05em] text-[#4A4455] px-2 whitespace-normal",
+  tdTight: "p-5 align-middle text-sm text-[#4A4455] px-2",
+  tdTightCenter: "p-5 text-center align-middle text-sm text-[#4A4455] px-2",
   searchInput:
     "w-full rounded-md border border-[rgba(204,195,216,0.2)] bg-white py-[13px] pl-12 pr-4 text-sm text-dark-900 outline-none transition placeholder:text-dark-500 focus:border-primary-600",
   modalSection: "flex flex-col gap-6",

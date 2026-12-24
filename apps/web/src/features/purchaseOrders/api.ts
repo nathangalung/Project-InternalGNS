@@ -23,6 +23,8 @@ import type {
   PresignUpload,
   PurchaseOrderItemRow,
   PurchaseOrderRow,
+  StockMovement,
+  StockTakeInput,
 } from "@/types/api"
 
 export type { PresignFileDownload, PresignUpload } from "@/types/api"
@@ -175,4 +177,9 @@ export async function updateItems(
     body: input,
     headers: { "If-Match": String(rowVersion) },
   })
+}
+
+// Returns a take to stock.
+export async function returnToStock(input: StockTakeInput): Promise<StockMovement> {
+  return apiRequest<StockMovement>({ path: "/stock/returns", method: "POST", body: input })
 }

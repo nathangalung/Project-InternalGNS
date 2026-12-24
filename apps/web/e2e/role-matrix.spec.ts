@@ -21,6 +21,9 @@ const sales: readonly Grant[] = ["superadmin", "operational", "operational_input
 const quotes: readonly Grant[] = [...sales, "finance"]
 const money: readonly Grant[] = ["superadmin", "finance", "finance_input"]
 const moneyBoard: readonly Grant[] = ["superadmin", "finance"]
+// Purchasing readers, writers are sales
+const buyers: readonly Grant[] = [...sales, "finance"]
+const profitReaders: readonly Grant[] = ["superadmin", "operational", "finance"]
 const adminOnly: readonly Grant[] = ["superadmin"]
 
 const routes: readonly RouteCase[] = [
@@ -45,6 +48,14 @@ const routes: readonly RouteCase[] = [
   { path: "/invoices", heading: "Daftar Invoice", allowed: money },
   { path: `/invoices/${MISSING}`, heading: "Invoice Tidak Ditemukan", allowed: money },
   { path: "/cash-entries", heading: "Kas Lain", allowed: money },
+  { path: "/purchases", heading: "Daftar Pembelian", allowed: buyers },
+  { path: "/purchases/add", heading: "Tambah Pembelian", allowed: sales },
+  { path: `/purchases/${MISSING}`, heading: "Pembelian Tidak Ditemukan", allowed: buyers },
+  { path: `/purchases/${MISSING}/edit`, heading: "Pembelian Tidak Ditemukan", allowed: sales },
+  { path: "/purchase-needs", heading: "Perlu Dibeli", allowed: buyers },
+  { path: "/stock", heading: "Stok Barang", allowed: buyers },
+  { path: `/stock/${MISSING}/${MISSING}`, heading: "Stok Tidak Ditemukan", allowed: buyers },
+  { path: "/profit-report", heading: "Laporan Laba", allowed: profitReaders },
   { path: "/clients", heading: "Daftar Klien", allowed: everyone },
   { path: `/clients/${MISSING}`, heading: "Klien Tidak Ditemukan", allowed: everyone },
   { path: "/vendors", heading: "Daftar Vendor", allowed: everyone },

@@ -69,6 +69,12 @@ describe("importedLines", () => {
     } satisfies ProductItem)
   })
 
+  it("marks a line whose item has stock", () => {
+    const stocked = [{ ...recs[1], stock: [{ unitId: 1, unitCode: "PCS", qty: "5" }] }]
+    expect(importedLines([matched(0, 12)], stocked, 0)[0].inStock).toBe(true)
+    expect(importedLines([matched(0, 12)], recs, 0)[0].inStock).toBeUndefined()
+  })
+
   it("keeps harga jual at 0 for an item never sold", () => {
     const [line] = importedLines([matched(0, 12)], recs, 0)
     expect([line.vendor, line.hargaBeli, line.hargaJual]).toEqual(["Vendor B", 50000, 0])

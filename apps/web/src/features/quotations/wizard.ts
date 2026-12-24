@@ -38,6 +38,8 @@ export type ProductItem = {
   checked?: boolean
   // Import's name to create
   newName?: string
+  // Recommendation found stock
+  inStock?: boolean
 }
 
 export const WIZARD_STEPS = [
@@ -146,7 +148,12 @@ export function upsertProduct(
 ): ProductItem[] {
   const fields = productFields(data)
   if (editing) {
-    return products.map((p) => (p.id === editing.id ? { ...p, ...fields } : p))
+    return products.map((p) =>
+      p.id === editing.id
+        ? // Stock hint follows the product
+          { ...p, ...fields, inStock: p.itemId === fields.itemId ? p.inStock : undefined }
+        : p,
+    )
   }
   return [...products, { id: nextLineId(products), ...fields }]
 }

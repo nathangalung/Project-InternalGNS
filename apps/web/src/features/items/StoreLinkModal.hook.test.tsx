@@ -38,7 +38,12 @@ const alerts = () => byRole("alert").map((a) => a.textContent)
 
 beforeEach(() => {
   vi.clearAllMocks()
-  addVendor.mockResolvedValue({ vendorProductId: 1, vendorId: 4, vendorName: "PT Tali Jaya" })
+  addVendor.mockResolvedValue({
+    vendorProductId: 1,
+    vendorId: 4,
+    vendorName: "PT Tali Jaya",
+    priceExpired: false,
+  })
 })
 afterEach(unmount)
 

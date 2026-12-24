@@ -29,6 +29,8 @@ const noOfferBadge =
 const gapBadge =
   "mt-1 inline-block w-fit rounded-[4px] bg-[rgba(245,158,11,0.15)] px-1.5 py-0.5 text-[11px] font-semibold text-[#92400E]"
 const noOfferToggle = `rounded-md border border-dark-200 px-2 py-1 text-xs font-medium text-dark-700 transition hover:bg-dark-100 aria-pressed:border-dark-700 disabled:cursor-not-allowed disabled:opacity-40 ${ui.focusRing}`
+const stockBadge =
+  "mt-1 inline-block w-fit rounded-[4px] bg-[#DCFCE7] px-1.5 py-0.5 text-[11px] font-semibold text-[#166534]"
 const editorBadge =
   "mt-1 inline-block w-fit rounded-[4px] bg-primary-50 px-1.5 py-0.5 text-[11px] font-semibold text-primary-700"
 const checkToggle = `flex cursor-pointer items-center gap-1.5 rounded-md border border-dark-200 px-2 py-1 text-xs font-medium text-dark-700 has-checked:border-[#059669] has-checked:text-[#059669] has-disabled:cursor-not-allowed has-disabled:opacity-40`
@@ -427,6 +429,7 @@ export default function Step2Product({
                         {toggleChecked && p.checked === false && (
                           <span className={gapBadge}>Belum dicek</span>
                         )}
+                        {p.inStock && <span className={stockBadge}>Ada stok</span>}
                         {editor && <span className={editorBadge}>Sedang diedit oleh {editor}</span>}
                       </div>
                       <div className="flex flex-wrap items-center justify-end gap-3">
