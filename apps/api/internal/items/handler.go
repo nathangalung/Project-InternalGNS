@@ -353,6 +353,19 @@ func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := mergeAdvanced(q, items, offers, requests, meta, onlyActive, limit, offset)
+	// Stock for the shown page.
+	ids := make([]int64, len(resp.Hits))
+	for i, hit := range resp.Hits {
+		ids[i] = hit.ID
+	}
+	stock, err := h.repo.StockByIDs(ctx, ids)
+	if err != nil {
+		httperr.RenderDBErrCtx(r.Context(), w, err)
+		return
+	}
+	for i := range resp.Hits {
+		resp.Hits[i].Stock = stock[resp.Hits[i].ID]
+	}
 	httpx.WriteList(w, int64(resp.Total), resp)
 }
 

@@ -27,6 +27,7 @@ var exportMetrics = []struct{ key, header string }{
 	{"profit", "Laba Bersih"},
 	{"ppn", "PPN"},
 	{"expenses", "Pengeluaran"},
+	{"profit_delivered", "Laba Bersih + PO Terkirim"},
 }
 
 // Export writes both sheets over one window.

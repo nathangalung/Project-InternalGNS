@@ -15,6 +15,7 @@ BEGIN
     RAISE EXCEPTION 'Tambahkan minimal satu baris produk.' USING ERRCODE = 'P0014';
   END IF;
   v_items := fn_prepare_quotation_lines(p_items, p_user_id);
+  PERFORM fn_renew_entered_prices(p_quotation_id, v_items);
 
   SELECT COALESCE(MAX(line_number), 0) INTO v_next
   FROM quotation_items WHERE quotation_id = p_quotation_id AND item_type = 'product';

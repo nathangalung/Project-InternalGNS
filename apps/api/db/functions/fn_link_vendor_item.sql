@@ -1,4 +1,4 @@
--- Canonical current body of fn_link_vendor_item (deployed by migration 00084).
+-- Canonical current body of fn_link_vendor_item (deployed by migration 00146).
 CREATE OR REPLACE FUNCTION public.fn_link_vendor_item(p_vendor_id bigint, p_item_id bigint, p_cost numeric, p_user_id bigint)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -18,6 +18,10 @@ BEGIN
          cost_price = CASE WHEN vendor_products.cost_price = 0
                            THEN EXCLUDED.cost_price
                            ELSE vendor_products.cost_price END,
+         -- First price dated today.
+         last_quoted_at = CASE WHEN vendor_products.cost_price = 0 AND EXCLUDED.cost_price > 0
+                               THEN NOW()
+                               ELSE vendor_products.last_quoted_at END,
          updated_by = EXCLUDED.updated_by,
          updated_at = NOW()
   RETURNING id INTO v_link;

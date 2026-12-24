@@ -457,6 +457,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		registerRuleSteps(sc, state)
 		registerIMPASteps(sc, state)
 		registerMatchSteps(sc, state)
+		registerPriceLimitSteps(sc, state)
 	}
 }
 

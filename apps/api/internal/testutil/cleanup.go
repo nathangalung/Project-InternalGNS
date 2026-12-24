@@ -36,6 +36,26 @@ var cleanupPlan = []struct {
 	}},
 }
 
+// purgePurchasing drops ledger rows first.
+const purgePurchasing = `
+WITH po AS (SELECT id FROM purchase_orders WHERE quotation_id = ANY($1)),
+poi AS (SELECT id FROM purchase_order_items WHERE po_id IN (SELECT id FROM po)),
+p AS (
+  SELECT id FROM purchases
+   WHERE vendor_id = ANY($3) OR created_by = ANY($4) OR received_by = ANY($4) OR updated_by = ANY($4)
+  UNION
+  SELECT purchase_id FROM purchase_lines
+   WHERE item_id = ANY($2) OR po_item_id IN (SELECT id FROM poi)),
+m AS (DELETE FROM stock_movements
+       WHERE item_id = ANY($2) OR created_by = ANY($4)
+          OR po_id IN (SELECT id FROM po) OR po_item_id IN (SELECT id FROM poi)
+          OR purchase_line_id IN (SELECT id FROM purchase_lines WHERE purchase_id IN (SELECT id FROM p))
+      RETURNING 1),
+l AS (DELETE FROM purchase_lines WHERE purchase_id IN (SELECT id FROM p) RETURNING 1),
+h AS (DELETE FROM purchase_status_history
+       WHERE purchase_id IN (SELECT id FROM p) OR changed_by = ANY($4) RETURNING 1)
+DELETE FROM purchases WHERE id IN (SELECT id FROM p)`
+
 // Cleaner deletes rows suites created, by id.
 type Cleaner struct {
 	mu  sync.Mutex
@@ -83,6 +103,9 @@ func (c *Cleaner) run(t testing.TB) {
 		return
 	}
 	ctx := context.Background()
+	if err := c.purge(ctx); err != nil {
+		reportCleanupErr(t, "purchasing cleanup: %v", err)
+	}
 	for _, step := range cleanupPlan {
 		ids := c.ids[step.key]
 		if len(ids) == 0 {
@@ -104,4 +127,24 @@ func reportCleanupErr(t testing.TB, format string, args ...any) {
 		return
 	}
 	t.Errorf(format, args...)
+}
+
+// Bypasses triggers, ledger is immutable.
+func (c *Cleaner) purge(ctx context.Context) error {
+	q, i, v, u := c.ids["quotations"], c.ids["items"], c.ids["vendors"], c.ids["users"]
+	if len(q)+len(i)+len(v)+len(u) == 0 {
+		return nil
+	}
+	tx, err := sharedPool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, purgePurchasing, q, i, v, u); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

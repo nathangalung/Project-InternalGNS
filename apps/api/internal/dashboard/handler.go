@@ -116,7 +116,7 @@ func canViewFinancial(role string) bool {
 // Finance-only timeseries metrics.
 func isFinancialMetric(metric string) bool {
 	switch metric {
-	case "revenue", "expenses", "profit", "ppn", "invoice":
+	case "revenue", "expenses", "profit", "profit_delivered", "ppn", "invoice":
 		return true
 	default:
 		return false

@@ -65,6 +65,7 @@ BEGIN
   -- Lines are prepared after the client checks, as fn_update_quotation
   -- prepares them after its row lock and status checks.
   p_items := fn_prepare_quotation_lines(p_items, p_created_by);
+  PERFORM fn_renew_entered_prices(NULL, p_items);
 
   -- 3. Pre-calculate totals. The discount is gross minus net per line, as
   -- quotation_items.subtotal and v_po_totals round them, so the header

@@ -18,12 +18,15 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/dashboard"
 	"github.com/nathangalung/internalgns/apps/api/internal/invoices"
 	"github.com/nathangalung/internalgns/apps/api/internal/items"
+	"github.com/nathangalung/internalgns/apps/api/internal/profit"
 	"github.com/nathangalung/internalgns/apps/api/internal/purchaseorders"
+	"github.com/nathangalung/internalgns/apps/api/internal/purchases"
 	"github.com/nathangalung/internalgns/apps/api/internal/quotations"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/live"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/session"
+	"github.com/nathangalung/internalgns/apps/api/internal/stock"
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 	"github.com/nathangalung/internalgns/apps/api/internal/units"
 	"github.com/nathangalung/internalgns/apps/api/internal/users"
@@ -141,6 +144,16 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 				Mount("/quotations", quotations.Routes(d))
 			r.With(requireRole(everyRole...), readOnlyFor(roles.Finance, roles.FinanceInput)).
 				Mount("/purchase-orders", purchaseorders.Routes(d))
+			// Harga beli, never finance input.
+			r.With(requireRole(roles.Superadmin, roles.Operational, roles.OperationalInput, roles.Finance),
+				readOnlyFor(roles.Finance)).
+				Mount("/purchases", purchases.Routes(d))
+			r.With(requireRole(roles.Superadmin, roles.Operational, roles.OperationalInput, roles.Finance),
+				readOnlyFor(roles.Finance)).
+				Mount("/stock", stock.Routes(d))
+			// Profit needs both price sides.
+			r.With(requireRole(roles.Superadmin, roles.Operational, roles.Finance)).
+				Mount("/profit", profit.Routes(d))
 			r.With(requireRole(roles.Superadmin, roles.Finance, roles.FinanceInput)).
 				Mount("/invoices", invoices.Routes(d))
 			r.With(requireRole(roles.Superadmin, roles.Finance, roles.FinanceInput)).

@@ -90,8 +90,8 @@ WITH ins AS (
                                  ELSE vendor_products.cost_price END,
            product_url    = CASE WHEN $8::boolean THEN EXCLUDED.product_url
                                  ELSE vendor_products.product_url END,
+           -- A sent price always renews.
            last_quoted_at = CASE WHEN $9::boolean
-                                  AND EXCLUDED.cost_price IS DISTINCT FROM vendor_products.cost_price
                                  THEN EXCLUDED.last_quoted_at
                                  ELSE vendor_products.last_quoted_at END,
            is_active      = TRUE,
@@ -106,7 +106,8 @@ SELECT ins.id              AS vendor_product_id,
        ins.cost_price::text,
        ins.product_url,
        ins.last_quoted_at::text,
-       v.store_url         AS vendor_store_url
+       v.store_url         AS vendor_store_url,
+       ins.cost_price > 0 AND NOT fn_price_is_fresh(ins.last_quoted_at::date) AS price_expired
 FROM ins
 JOIN vendors v ON v.id = ins.vendor_id;
 
@@ -247,7 +248,8 @@ SELECT
     vp.cost_price::text,
     vp.product_url,
     vp.last_quoted_at::text,
-    v.store_url        AS vendor_store_url
+    v.store_url        AS vendor_store_url,
+    vp.cost_price > 0 AND NOT fn_price_is_fresh(vp.last_quoted_at::date) AS price_expired
 FROM vendor_products vp
 JOIN vendors v ON v.id = vp.vendor_id
 WHERE vp.item_id = $1 AND v.is_active = TRUE
@@ -381,9 +383,29 @@ LIMIT $2;
 
 -- name: items.recommend
 -- Line defaults, rules in fn_recommend_lines.
-SELECT item_id, vendor_product_id, vendor_id, vendor_name,
-       cost_price::text, selling_price::text
-FROM fn_recommend_lines($1, $2);
+SELECT r.item_id, r.vendor_product_id, r.vendor_id, r.vendor_name,
+       r.cost_price::text, r.selling_price::text,
+       r.purchased_on::text, r.cost_expired_on::text,
+       r.selling_expired_on::text, s.stock
+FROM fn_recommend_lines($1, $2) r
+LEFT JOIN LATERAL (
+    -- Held balances, each unit.
+    SELECT jsonb_agg(jsonb_build_object(
+               'unitId', b.unit_id, 'unitCode', u.code,
+               'qty', b.qty::text, 'avgCost', b.avg_cost::text)
+             ORDER BY b.unit_id) AS stock
+    FROM v_stock_balances b
+    JOIN units u ON u.id = b.unit_id
+    WHERE b.item_id = r.item_id AND b.qty > 0
+) s ON TRUE;
+
+-- name: items.stock_by_ids
+-- Held qty per item, unit.
+SELECT b.item_id, b.unit_id, u.code AS unit_code, b.qty::text AS qty
+FROM v_stock_balances b
+JOIN units u ON u.id = b.unit_id
+WHERE b.item_id = ANY($1) AND b.qty > 0
+ORDER BY b.item_id, b.unit_id;
 
 -- name: items.recent_quotations
 -- Newest offered lines past draft, not cancelled.

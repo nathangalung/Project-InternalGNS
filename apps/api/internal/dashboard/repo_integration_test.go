@@ -25,7 +25,7 @@ func TestRepo_Timeseries_AllMetrics(t *testing.T) {
 	// Wide range catches any seeded rows.
 	from := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
-	metrics := []string{"quotation", "invoice", "revenue", "profit", "ppn"}
+	metrics := []string{"quotation", "invoice", "revenue", "profit", "profit_delivered", "ppn"}
 	shape := map[string]*regexp.Regexp{
 		"month": regexp.MustCompile(`^\d{4}-\d{2}$`),
 		"day":   regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`),
