@@ -509,6 +509,11 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                         {showCost && (
                           <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>
                             {formattedPrice}
+                            {v.priceExpired && (
+                              <span className="block text-caption font-medium text-[#92400E]">
+                                Harga lewat 6 bulan
+                              </span>
+                            )}
                           </td>
                         )}
                         <td className={`${ui.tdCenter} font-medium`}>{formattedDate}</td>

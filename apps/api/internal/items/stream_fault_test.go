@@ -48,6 +48,9 @@ func TestHandler_LateReadFaults(t *testing.T) {
 		{"search meta after layers",
 			failOn{Executor: pool, sql: store.Get("items.active_flags_by_ids")},
 			"/items/search-advanced?q=" + url.QueryEscape(hit.Name)},
+		{"search stock after merge",
+			failOn{Executor: pool, sql: store.Get("items.stock_by_ids")},
+			"/items/search-advanced?q=" + url.QueryEscape(hit.Name)},
 		{"recommendations", testutil.FakeExec{}, "/items/recommendations?itemIds=1"},
 		{"list rows stream", &testutil.BrokenStreamExec{Inner: pool}, "/items/?q=a"},
 	}
@@ -78,6 +81,12 @@ func TestRepo_BrokenStreams(t *testing.T) {
 	}{
 		{"item meta scan", func() error { _, err := broken(1).ItemMetaByIDs(ctx, []int64{1}); return err }},
 		{"recent quotations", func() error { _, err := broken(0).RecentQuotations(ctx, 1); return err }},
+		{"stock query", func() error {
+			_, err := items.NewRepo(testutil.FakeExec{}, store).StockByIDs(ctx, []int64{1})
+			return err
+		}},
+		{"stock scan", func() error { _, err := broken(1).StockByIDs(ctx, []int64{1}); return err }},
+		{"stock stream", func() error { _, err := broken(0).StockByIDs(ctx, []int64{1}); return err }},
 		{"recommend", func() error {
 			_, err := items.NewRepo(testutil.FakeExec{}, store).Recommend(ctx, nil, []int64{1})
 			return err

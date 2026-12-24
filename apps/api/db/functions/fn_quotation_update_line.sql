@@ -10,6 +10,7 @@ BEGIN
   PERFORM fn_quotation_line_of(p_quotation_id, p_line_id);
   PERFORM fn_quotation_part_held(p_quotation_id, 'line:' || p_line_id, p_user_id);
   v_item := fn_prepare_quotation_lines(jsonb_build_array(p_item), p_user_id) -> 0;
+  PERFORM fn_renew_entered_prices(p_quotation_id, jsonb_build_array(v_item));
 
   UPDATE quotation_items SET
     requested_item_id   = NULLIF((v_item->>'requested_item_id'),'')::BIGINT,

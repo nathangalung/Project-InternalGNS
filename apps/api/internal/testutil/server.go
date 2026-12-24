@@ -204,7 +204,8 @@ func ResetQuotationDomain(ctx context.Context, exec quotations.Executor) error {
 
 // ResetCommercialDomain truncates quotation/PO/invoice rows.
 func ResetCommercialDomain(ctx context.Context, exec quotations.Executor) error {
-	return truncate(ctx, exec, "invoice_items", "invoices", "purchase_order_items", "purchase_orders",
+	return truncate(ctx, exec, "stock_movements", "purchase_lines", "purchase_status_history", "purchases",
+		"invoice_items", "invoices", "purchase_order_items", "purchase_orders",
 		"quotation_status_history", "quotation_items", "quotations")
 }
 

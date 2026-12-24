@@ -136,7 +136,7 @@ test.describe("finance", () => {
   })
 
   test("finance downloads the dashboard workbook", async ({ page }) => {
-    // Headless Chromium has no save dialog.
+    // Headless Chromium lacks save dialog.
     await page.addInitScript(() => {
       Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
     })
@@ -146,7 +146,7 @@ test.describe("finance", () => {
     const file = await download
     expect(file.suggestedFilename()).toBe(`dashboard-export-${new Date().getFullYear()}.xlsx`)
     expect(await file.failure()).toBeNull()
-    // An XLSX is a zip archive.
+    // XLSX is a zip.
     expect((await readFile(await file.path())).subarray(0, 2).toString()).toBe("PK")
   })
 
@@ -173,5 +173,34 @@ test.describe("finance", () => {
     await expect(rows).toHaveCount(5)
     await expect(table.getByText("Dibatalkan", { exact: true })).toHaveCount(0)
     await expect(table.getByText(newest.invoiceNo, { exact: true })).toHaveCount(0)
+  })
+})
+
+test.describe("financial chart", () => {
+  test("Laba Bersih draws the paid line beside the delivered one", async ({ page }) => {
+    await page.goto("/dashboard-financial")
+    await expect(page.getByRole("heading", { name: "Dashboard Finansial" })).toBeVisible()
+    const legend = page.getByRole("list", { name: "Keterangan grafik" })
+    await expect(legend).toHaveCount(0)
+
+    await page.getByRole("button", { name: "Laba Bersih", exact: true }).click()
+    await expect(page.getByRole("button", { name: "Laba Bersih", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await expect(legend.getByRole("listitem")).toHaveText([
+      "Laba Bersih (Lunas)",
+      "Laba Bersih + PO Terkirim",
+    ])
+    await expect(
+      page.getByRole("group", {
+        name: "Grafik Laba Bersih dibanding Laba Bersih + PO Terkirim per periode",
+      }),
+    ).toBeVisible()
+
+    // Other tabs keep one line.
+    await page.getByRole("button", { name: "PPN", exact: true }).click()
+    await expect(legend).toHaveCount(0)
+    await expect(page.getByRole("group", { name: "Grafik PPN per periode" })).toBeVisible()
   })
 })

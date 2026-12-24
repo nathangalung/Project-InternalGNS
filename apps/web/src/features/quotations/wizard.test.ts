@@ -234,6 +234,15 @@ describe("upsertProduct", () => {
     expect(out[0]).toMatchObject({ id: 1, nama: "LAMP LED", jumlah: 3 })
     expect(out[1]).toBe(lines[1])
   })
+
+  it("drops the stock hint when the product changes", () => {
+    const lines = [
+      product(1, { itemId: 5, inStock: true }),
+      product(2, { itemId: 9, inStock: true }),
+    ]
+    expect(upsertProduct(lines, lines[0], form)[0].inStock).toBeUndefined()
+    expect(upsertProduct(lines, lines[1], form)[1].inStock).toBe(true)
+  })
 })
 
 describe("units", () => {

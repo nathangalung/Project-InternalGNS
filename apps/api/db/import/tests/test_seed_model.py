@@ -333,6 +333,14 @@ def test_the_seed_writes_the_invoice_status_and_paid_at() -> None:
     assert "'2026-10-04 09:00:00+07'" in sql
 
 
+def test_the_seed_leaves_old_orders_untracked() -> None:
+    sql = render(_invoiced("2026-09-04", "2026-10-04"))
+    head = sql[sql.index("INSERT INTO purchase_orders (") :]
+    columns, values = head.split("FROM (VALUES", 1)[0].split("SELECT", 1)
+    assert "purchase_tracked" in columns
+    assert "FALSE" in values
+
+
 def test_the_seed_freezes_every_offer_past_draft_without_an_edit() -> None:
     sql = render(_invoiced("2026-09-04", "2026-10-04"))
     freeze = "PERFORM fn_freeze_quotation_offer(id) FROM quotations WHERE status <> 'draft'"

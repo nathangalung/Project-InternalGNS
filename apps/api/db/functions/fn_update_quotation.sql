@@ -56,6 +56,7 @@ BEGIN
   -- the live saves do: fn_link_vendor_item locks vendor_products, so the
   -- quotation row is always taken first.
   p_items := fn_prepare_quotation_lines(p_items, p_user_id);
+  PERFORM fn_renew_entered_prices(p_id, p_items);
 
   -- 3. Pre-calculate totals. The discount is gross minus net per line at
   -- the pct the lines inherit, as quotation_items.subtotal and v_po_totals

@@ -1,4 +1,4 @@
--- Canonical current body of fn_change_po_status (deployed by migration 00127).
+-- Canonical current body of fn_change_po_status (deployed by migration 00145).
 CREATE OR REPLACE FUNCTION public.fn_change_po_status(p_po_id bigint, p_new_status text, p_user_id bigint, p_note text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
@@ -52,6 +52,12 @@ BEGIN
   IF p_new_status = 'CANCELLED' AND v_note IS NULL THEN
     RAISE EXCEPTION 'Alasan pembatalan wajib diisi.'
       USING ERRCODE = 'P0014';
+  END IF;
+
+  -- Recorded goods block cancel.
+  IF p_new_status = 'CANCELLED' AND fn_po_has_costs(p_po_id) THEN
+    RAISE EXCEPTION 'PO ini sudah punya pembelian atau stok yang diambil. Pindahkan semuanya ke stok dulu, lalu batalkan PO.'
+      USING ERRCODE = 'P0013';
   END IF;
 
   IF p_new_status = 'UPLOADED' AND v_file IS NULL THEN

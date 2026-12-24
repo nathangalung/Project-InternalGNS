@@ -41,6 +41,9 @@ const chartTabs: { label: string; metric: DashboardMetric }[] = [
   { label: "PPN", metric: "ppn" },
 ]
 
+// Lunas plus delivered POs, dashed.
+const DELIVERED_LABEL = "Laba Bersih + PO Terkirim"
+
 // Server filters cancelled, keeps five rows.
 const RECENT_INVOICE_PARAMS = { limit: 5, status: "draft,sent,overdue,paid" }
 
@@ -67,6 +70,7 @@ export default function DashboardFinancial() {
   const tsRevenue = useDashboardTimeseries("revenue", from, to, interval)
   const tsExpenses = useDashboardTimeseries("expenses", from, to, interval)
   const tsProfit = useDashboardTimeseries("profit", from, to, interval)
+  const tsDelivered = useDashboardTimeseries("profit_delivered", from, to, interval)
   const tsPpn = useDashboardTimeseries("ppn", from, to, interval)
 
   const series = useMemo<Record<string, number[]>>(() => {
@@ -78,10 +82,20 @@ export default function DashboardFinancial() {
       [REVENUE_LABEL]: build(tsRevenue.data),
       Pengeluaran: build(tsExpenses.data),
       "Laba Bersih": build(tsProfit.data),
+      [DELIVERED_LABEL]: build(tsDelivered.data),
       PPN: build(tsPpn.data),
     }
-  }, [tsRevenue.data, tsExpenses.data, tsProfit.data, tsPpn.data, baseYear, selectedMonth])
+  }, [
+    tsRevenue.data,
+    tsExpenses.data,
+    tsProfit.data,
+    tsDelivered.data,
+    tsPpn.data,
+    baseYear,
+    selectedMonth,
+  ])
 
+  const profitTab = activeTab === "Laba Bersih"
   const totalRevenue = toNum(summary?.totalRevenue)
   const totalExpenses = toNum(summary?.totalExpenses)
   const totalProfit = toNum(summary?.totalProfit)
@@ -186,11 +200,30 @@ export default function DashboardFinancial() {
           <TrendChart
             series={series}
             activeKey={activeTab}
+            comparisonKey={profitTab ? DELIVERED_LABEL : undefined}
             monthLabels={chartLabels}
             formatValue={(v) => `Rp${v.toLocaleString("id-ID")}`}
             formatAxisTick={formatRpAxis}
             minStep={RP_AXIS_STEP}
           />
+          {profitTab && (
+            <ul
+              aria-label="Keterangan grafik"
+              className="m-0 mt-3 flex list-none flex-wrap gap-x-6 gap-y-2 p-0 text-xs text-dark-600"
+            >
+              <li className="flex items-center gap-2">
+                <span aria-hidden="true" className="inline-block h-0.5 w-6 bg-[#7C3AED]" />
+                Laba Bersih (Lunas)
+              </li>
+              <li className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-6 border-t-2 border-dashed border-[#94A3B8]"
+                />
+                {DELIVERED_LABEL}
+              </li>
+            </ul>
+          )}
         </div>
 
         {/* Alerts */}

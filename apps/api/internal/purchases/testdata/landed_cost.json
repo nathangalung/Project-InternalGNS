@@ -1,0 +1,97 @@
+{
+  "comment": "Shared landed cost cases. landed_cost_sql_test.go (fn_spread_cost, fn_purchase_line_po_cost and the generated line_total) and apps/web/src/lib/landed-cost.test.ts (spreadShipping, landedUnitCost, splitLineCost) run every case. Ongkir is spread by line value with the largest remainder in sen, ties to the larger value then the earlier line. A line without poQty goes wholly to stock. goods_zero is ongkir on lines worth 0 in total.",
+  "cases": [
+    {
+      "name": "no ongkir",
+      "shippingCost": "0",
+      "lines": [{ "qty": "10", "unitPrice": "1000", "poQty": "10" }],
+      "expect": [
+        { "lineTotal": "10000.00", "shippingShare": "0.00", "landedUnitCost": "1000.00", "poCost": "10000.00", "stockCost": "0.00" }
+      ]
+    },
+    {
+      "name": "one line takes all ongkir",
+      "shippingCost": "5000",
+      "lines": [{ "qty": "4", "unitPrice": "2500", "poQty": "4" }],
+      "expect": [
+        { "lineTotal": "10000.00", "shippingShare": "5000.00", "landedUnitCost": "3750.00", "poCost": "15000.00", "stockCost": "0.00" }
+      ]
+    },
+    {
+      "name": "tie on remainder goes to the earlier line",
+      "shippingCost": "100",
+      "lines": [
+        { "qty": "1", "unitPrice": "1000", "poQty": "1" },
+        { "qty": "1", "unitPrice": "1000", "poQty": "1" },
+        { "qty": "1", "unitPrice": "1000" }
+      ],
+      "expect": [
+        { "lineTotal": "1000.00", "shippingShare": "33.34", "landedUnitCost": "1033.34", "poCost": "1033.34", "stockCost": "0.00" },
+        { "lineTotal": "1000.00", "shippingShare": "33.33", "landedUnitCost": "1033.33", "poCost": "1033.33", "stockCost": "0.00" },
+        { "lineTotal": "1000.00", "shippingShare": "33.33", "landedUnitCost": "1033.33", "poCost": "0.00", "stockCost": "1033.33" }
+      ]
+    },
+    {
+      "name": "remainder goes to the larger value first",
+      "shippingCost": "0.02",
+      "lines": [
+        { "qty": "1", "unitPrice": "1", "poQty": "1" },
+        { "qty": "1", "unitPrice": "3", "poQty": "1" }
+      ],
+      "expect": [
+        { "lineTotal": "1.00", "shippingShare": "0.00", "landedUnitCost": "1.00", "poCost": "1.00", "stockCost": "0.00" },
+        { "lineTotal": "3.00", "shippingShare": "0.02", "landedUnitCost": "3.02", "poCost": "3.02", "stockCost": "0.00" }
+      ]
+    },
+    {
+      "name": "ongkir above goods value",
+      "shippingCost": "3000",
+      "lines": [{ "qty": "2", "unitPrice": "500", "poQty": "2" }],
+      "expect": [
+        { "lineTotal": "1000.00", "shippingShare": "3000.00", "landedUnitCost": "2000.00", "poCost": "4000.00", "stockCost": "0.00" }
+      ]
+    },
+    {
+      "name": "fractional qty splits PO and stock",
+      "shippingCost": "1000",
+      "lines": [
+        { "qty": "2.5", "unitPrice": "1000.10", "poQty": "1.5" },
+        { "qty": "1", "unitPrice": "500" }
+      ],
+      "expect": [
+        { "lineTotal": "2500.25", "shippingShare": "833.35", "landedUnitCost": "1333.44", "poCost": "2000.16", "stockCost": "1333.44" },
+        { "lineTotal": "500.00", "shippingShare": "166.65", "landedUnitCost": "666.65", "poCost": "0.00", "stockCost": "666.65" }
+      ]
+    },
+    {
+      "name": "a gift line at 0 takes no ongkir",
+      "shippingCost": "1000",
+      "lines": [
+        { "qty": "1", "unitPrice": "0", "poQty": "1" },
+        { "qty": "2", "unitPrice": "500", "poQty": "2" }
+      ],
+      "expect": [
+        { "lineTotal": "0.00", "shippingShare": "0.00", "landedUnitCost": "0.00", "poCost": "0.00", "stockCost": "0.00" },
+        { "lineTotal": "1000.00", "shippingShare": "1000.00", "landedUnitCost": "1000.00", "poCost": "2000.00", "stockCost": "0.00" }
+      ]
+    },
+    {
+      "name": "partial and zero poQty",
+      "shippingCost": "0",
+      "lines": [
+        { "qty": "3", "unitPrice": "100", "poQty": "1" },
+        { "qty": "3", "unitPrice": "100", "poQty": "0" }
+      ],
+      "expect": [
+        { "lineTotal": "300.00", "shippingShare": "0.00", "landedUnitCost": "100.00", "poCost": "100.00", "stockCost": "200.00" },
+        { "lineTotal": "300.00", "shippingShare": "0.00", "landedUnitCost": "100.00", "poCost": "0.00", "stockCost": "300.00" }
+      ]
+    },
+    {
+      "name": "ongkir on lines worth 0",
+      "shippingCost": "1000",
+      "lines": [{ "qty": "1", "unitPrice": "0" }],
+      "error": "goods_zero"
+    }
+  ]
+}

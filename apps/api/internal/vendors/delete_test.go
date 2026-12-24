@@ -103,21 +103,30 @@ func TestHandler_Delete_Unused(t *testing.T) {
 // Used vendor refused, each document counted once.
 func TestHandler_Delete_InUse(t *testing.T) {
 	cases := []struct {
-		name   string
-		accept bool
-		want   string
+		name               string
+		quote, accept, buy bool
+		want               string
 	}{
-		{"quotation lines", false, "Vendor ini sudah dipakai di 1 quotation. Nonaktifkan saja."},
-		{"accepted into a PO", true, "Vendor ini sudah dipakai di 1 quotation dan 1 PO. Nonaktifkan saja."},
+		{"quotation lines", true, false, false, "Vendor ini sudah dipakai di 1 quotation. Nonaktifkan saja."},
+		{"accepted into a PO", true, true, false, "Vendor ini sudah dipakai di 1 quotation dan 1 PO. Nonaktifkan saja."},
+		{"purchase only", false, false, true, "Vendor ini sudah dipakai di 1 pembelian. Nonaktifkan saja."},
+		{"every document", true, true, true, "Vendor ini sudah dipakai di 1 quotation, 1 PO dan 1 pembelian. Nonaktifkan saja."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, tx := testutil.BeginTx(t)
 			srv := mountedSrv(t, tx)
 			id, itemID, linkID, _ := linkedVendor(t, ctx, tx, true)
-			qid := quoteLink(t, ctx, tx, itemID, linkID, 2)
-			if tc.accept {
-				_, err := tx.Exec(ctx, `SELECT fn_change_quotation_status($1, 'accepted', $2)`, qid, seedUserID)
+			if tc.quote {
+				qid := quoteLink(t, ctx, tx, itemID, linkID, 2)
+				if tc.accept {
+					_, err := tx.Exec(ctx, `SELECT fn_change_quotation_status($1, 'accepted', $2)`, qid, seedUserID)
+					require.NoError(t, err)
+				}
+			}
+			if tc.buy {
+				_, err := tx.Exec(ctx, `INSERT INTO purchases (purchase_no, vendor_id, purchase_date, created_by)
+					VALUES ('PB-UJI-VENDOR', $1, CURRENT_DATE, $2)`, id, seedUserID)
 				require.NoError(t, err)
 			}
 

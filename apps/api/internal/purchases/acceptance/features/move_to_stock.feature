@@ -1,0 +1,35 @@
+Feature: Pindahkan ke Stok
+  Part of a purchase line bought for a PO can go to stock instead. On a
+  received nota the value moves with it. On a Dipesan nota only the
+  target changes.
+
+  Background:
+    Given vendor "Toko Jaya" exists
+    And a PO needs 10 "Selang Air" at harga beli "1000" and harga jual "2000"
+
+  Scenario: Move part of a received line to stock
+    Given I record and receive purchase "PB 1" from "Toko Jaya" on "2026-12-01" with ongkir "500":
+      | product    | qty | price | for |
+      | Selang Air | 10  | 1000  | PO  |
+    When I move 4 of purchase "PB 1" line 1 to stock
+    Then the response status is 200
+    And purchase "PB 1" line 1 keeps 6 for the PO and 4 for stock
+    And stock of "Selang Air" is 4 worth "4200"
+    And the PO line of "Selang Air" has 0 ordered and 6 received at cost "6300"
+
+  Scenario: Move on a Dipesan line only retargets
+    Given I record purchase "PB 1" from "Toko Jaya" on "2026-12-01" with ongkir "0":
+      | product    | qty | price | for |
+      | Selang Air | 10  | 1000  | PO  |
+    When I move 3 of purchase "PB 1" line 1 to stock
+    Then the response status is 200
+    And purchase "PB 1" line 1 keeps 7 for the PO and 3 for stock
+    And stock of "Selang Air" is 0 worth "0"
+    And the PO line of "Selang Air" has 7 ordered and 0 received
+
+  Scenario: Moving more than the PO part is refused
+    Given I record purchase "PB 1" from "Toko Jaya" on "2026-12-01" with ongkir "0":
+      | product    | qty | price | for |
+      | Selang Air | 10  | 1000  | PO  |
+    When I move 11 of purchase "PB 1" line 1 to stock
+    Then the field "qty" is refused

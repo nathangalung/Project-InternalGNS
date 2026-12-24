@@ -13,8 +13,15 @@ export type Section =
   | "clients"
   | "vendors"
   | "products"
+  | "purchases"
+  | "purchase-needs"
+  | "stock"
+  | "profit-report"
 
 const COMMON: Section[] = ["dashboard", "clients", "vendors", "products"]
+
+// Purchasing pages, ops and finance.
+const PURCHASING: Section[] = ["purchases", "purchase-needs", "stock"]
 
 // Mirrors the API mount gates.
 const EXTRA: Record<Role, Section[]> = {
@@ -26,10 +33,26 @@ const EXTRA: Record<Role, Section[]> = {
     "invoices",
     "cash-entries",
     "users",
+    ...PURCHASING,
+    "profit-report",
   ],
-  operational: ["dashboard-operational", "quotation", "purchase-orders"],
-  operational_input: ["dashboard-operational", "quotation", "purchase-orders"],
-  finance: ["dashboard-financial", "invoices", "cash-entries", "quotation", "purchase-orders"],
+  operational: [
+    "dashboard-operational",
+    "quotation",
+    "purchase-orders",
+    ...PURCHASING,
+    "profit-report",
+  ],
+  operational_input: ["dashboard-operational", "quotation", "purchase-orders", ...PURCHASING],
+  finance: [
+    "dashboard-financial",
+    "invoices",
+    "cash-entries",
+    "quotation",
+    "purchase-orders",
+    ...PURCHASING,
+    "profit-report",
+  ],
   finance_input: ["invoices", "cash-entries", "purchase-orders"],
 }
 
@@ -44,7 +67,7 @@ export function roleCanAccess(role: Role | undefined, section: Section): boolean
 
 const OPS_WRITE: readonly Role[] = ["superadmin", "operational", "operational_input"]
 
-// Catalog, vendor and PO writes.
+// Catalog, vendor, PO, purchase writes.
 export function canWriteCatalog(role: Role | undefined): boolean {
   return role !== undefined && OPS_WRITE.includes(role)
 }
@@ -132,13 +155,22 @@ export function sectionFromPathname(pathname: string): Section {
       return "vendors"
     case "products":
       return "products"
+    case "purchases":
+      return "purchases"
+    case "purchase-needs":
+      return "purchase-needs"
+    case "stock":
+      return "stock"
+    case "profit-report":
+      return "profit-report"
     default:
       return "dashboard"
   }
 }
 
-// Draft and PO editors.
-const WRITE_PAGE = /^\/(quotations\/add|quotations\/[^/]+\/edit|purchase-orders\/[^/]+\/edit)\/?$/
+// Draft, PO and purchase editors.
+const WRITE_PAGE =
+  /^\/(quotations\/add|quotations\/[^/]+\/edit|purchase-orders\/[^/]+\/edit|purchases\/add|purchases\/[^/]+\/edit)\/?$/
 
 // Read-only roles never open the editors.
 export function roleCanOpen(role: Role | undefined, pathname: string): boolean {

@@ -89,8 +89,9 @@ func TestHandler_AddVendor_RelinkKeepsUnsentDetails(t *testing.T) {
 	assert.Equal(t, "1500.00", *same.CostPrice)
 	require.NotNil(t, repriced.CostPrice)
 	assert.Equal(t, "2500.00", *repriced.CostPrice)
-	assert.Equal(t, first.LastQuotedAt, same.LastQuotedAt, "an unchanged price is no new quote")
-	assert.NotEqual(t, first.LastQuotedAt, repriced.LastQuotedAt, "a new price is a new quote")
+	// A confirmed price renews date.
+	assert.NotEqual(t, first.LastQuotedAt, same.LastQuotedAt, "a confirmed same price is a new quote")
+	assert.NotEqual(t, same.LastQuotedAt, repriced.LastQuotedAt, "a new price is a new quote")
 }
 
 // costPrice must be a non-negative number.

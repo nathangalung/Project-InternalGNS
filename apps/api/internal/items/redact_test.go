@@ -28,8 +28,16 @@ func TestRedact(t *testing.T) {
 			assert.Equal(t, tt.cost, q.CostPrice != nil, "quotation cost")
 			assert.Equal(t, tt.selling, q.SellingPrice != "", "quotation selling")
 
-			rec := Recommendation{CostPrice: price(), SellingPrice: price()}
+			rec := Recommendation{
+				CostPrice: price(), SellingPrice: price(), PurchasedOn: price(),
+				CostExpiredOn: price(), SellingExpiredOn: price(),
+				Stock: []StockHint{{Qty: "1", AvgCost: price()}},
+			}
 			rec.redact(tt.role)
+			assert.Equal(t, tt.cost, rec.PurchasedOn != nil, "purchased on")
+			assert.Equal(t, tt.cost, rec.CostExpiredOn != nil, "cost expired")
+			assert.Equal(t, tt.selling, rec.SellingExpiredOn != nil, "selling expired")
+			assert.Equal(t, tt.cost, rec.Stock[0].AvgCost != nil, "stock cost")
 			assert.Equal(t, tt.cost, rec.CostPrice != nil, "recommended cost")
 			assert.Equal(t, tt.selling, rec.SellingPrice != nil, "recommended selling")
 		})

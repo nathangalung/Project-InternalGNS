@@ -10,7 +10,10 @@ import {
 import { useState } from "react"
 import { useMe } from "@/features/auth/hooks"
 import * as invoicesApi from "@/features/invoices/api"
+import { profitKey } from "@/features/profit/hooks"
 import * as poApi from "@/features/purchaseOrders/api"
+import { purchaseKeys } from "@/features/purchases/api"
+import { invalidatePurchasing } from "@/features/purchases/hooks"
 import * as usersApi from "@/features/users/api"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { queryKeys } from "@/lib/query-keys"
@@ -23,6 +26,7 @@ import type {
   PoClientInput,
   PoDeliveryNoteLineInput,
   PoUpdateItemsInput,
+  StockTakeInput,
 } from "@/types/api"
 import { detailsChanged } from "./adapters"
 import {
@@ -287,6 +291,9 @@ export function useUpdatePoItems() {
       qc.invalidateQueries({ queryKey: queryKeys.clients.all })
       qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
       qc.invalidateQueries({ queryKey: queryKeys.items.all })
+      // Line ids and costs change.
+      qc.invalidateQueries({ queryKey: purchaseKeys.all })
+      qc.invalidateQueries({ queryKey: profitKey })
     },
     onError: (err) => reportPoError(qc, err, "Gagal memperbarui item PO."),
   })
@@ -338,4 +345,13 @@ export function usePoUpload(row: PoRow | undefined) {
     // Invoice lookup still in flight
     checking: filed.isLoading,
   }
+}
+
+// Returns taken qty to stock.
+export function useReturnToStock() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: StockTakeInput) => poApi.returnToStock(input),
+    onSuccess: () => invalidatePurchasing(qc),
+  })
 }

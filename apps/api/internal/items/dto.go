@@ -73,6 +73,8 @@ type VendorForItem struct {
 	LastQuotedAt    *string `db:"last_quoted_at"     json:"lastQuotedAt,omitempty"`
 	// The vendor's own shop (Link Toko)
 	VendorStoreURL *string `db:"vendor_store_url" json:"vendorStoreUrl,omitempty"`
+	// Price older than limit
+	PriceExpired bool `db:"price_expired" json:"priceExpired"`
 }
 
 // Mirrors fn_suggest_selling_prices return.
@@ -212,6 +214,8 @@ type AdvancedSearchHit struct {
 	VendorSKU      *string  `json:"vendorSku,omitempty"`
 	RequestText    *string  `json:"requestText,omitempty"`
 	ImageObjectKey *string  `json:"imageObjectKey,omitempty"`
+	// Balances above zero, qty only
+	Stock []StockHint `json:"stock,omitempty"`
 }
 
 // AdvancedSearchResponse wraps hits and per-tier counts.
@@ -230,6 +234,20 @@ type Recommendation struct {
 	VendorName      *string `db:"vendor_name"       json:"vendorName,omitempty"`
 	CostPrice       *string `db:"cost_price"        json:"costPrice,omitempty"`
 	SellingPrice    *string `db:"selling_price"     json:"sellingPrice,omitempty"`
+	// Cost came from this purchase
+	PurchasedOn *string `db:"purchased_on" json:"purchasedOn,omitempty"`
+	// Expired price date, else empty
+	CostExpiredOn    *string     `db:"cost_expired_on"    json:"costExpiredOn,omitempty"`
+	SellingExpiredOn *string     `db:"selling_expired_on" json:"sellingExpiredOn,omitempty"`
+	Stock            []StockHint `db:"stock"              json:"stock,omitempty"`
+}
+
+// StockHint is a positive balance.
+type StockHint struct {
+	UnitID   int16   `json:"unitId"`
+	UnitCode string  `json:"unitCode"`
+	Qty      string  `json:"qty"`
+	AvgCost  *string `json:"avgCost,omitempty"`
 }
 
 // RecentQuotationCount caps the product's quotation list.

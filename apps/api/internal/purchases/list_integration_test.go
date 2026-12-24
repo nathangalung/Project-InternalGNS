@@ -1,0 +1,253 @@
+package purchases_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/nathangalung/internalgns/apps/api/internal/purchases"
+	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
+)
+
+// nos lists purchase numbers.
+func nos(rows []purchases.Purchase) []string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.PurchaseNo
+	}
+	return out
+}
+
+func TestHandler_List(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx)
+	vendor := newVendor(t, ctx, tx, "Toko Daftar")
+	item := newItem(t, ctx, tx, "goods")
+	var itemName string
+	require.NoError(t, tx.QueryRow(ctx, `SELECT name FROM items WHERE id = $1`, item).Scan(&itemName))
+	mk := func(date, receipt, price string, receive bool) purchases.Purchase {
+		in := nota(vendor, date, "0", line(item, "1", price, 0))
+		in.ReceiptNo, in.Receive = &receipt, receive
+		var p purchases.Purchase
+		code, prob := call(t, srv, http.MethodPost, "/purchases", in, nil, &p)
+		require.Equal(t, http.StatusCreated, code, prob.Detail)
+		return p
+	}
+	a := mk("2026-11-01", "NOTA-A", "300", false)
+	b := mk("2026-11-15", "NOTA-B", "100", true)
+	c := mk("2026-12-01", "NOTA-C", "200", false)
+	base := fmt.Sprintf("/purchases?vendorId=%d", vendor)
+
+	for _, tc := range []struct {
+		query string
+		want  []purchases.Purchase
+		total string
+	}{
+		{"", []purchases.Purchase{c, b, a}, "3"},
+		{"&sortBy=total&sortDir=asc", []purchases.Purchase{b, c, a}, "3"},
+		{"&sortBy=no&sortDir=asc", []purchases.Purchase{a, b, c}, "3"},
+		{"&status=ordered", []purchases.Purchase{c, a}, "2"},
+		{"&status=received,cancelled", []purchases.Purchase{b}, "1"},
+		{"&dateFrom=2026-11-10&dateTo=2026-11-30", []purchases.Purchase{b}, "1"},
+		{"&q=nota-c", []purchases.Purchase{c}, "1"},
+		{"&limit=1&offset=2", []purchases.Purchase{a}, "3"},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			res := testutil.DoJSON(t, srv, http.MethodGet, base+tc.query, nil, nil)
+			defer res.Body.Close()
+			require.Equal(t, http.StatusOK, res.StatusCode)
+			assert.Equal(t, tc.total, res.Header.Get("X-Total-Count"))
+			var rows []purchases.Purchase
+			require.NoError(t, decode(res, &rows))
+			assert.Equal(t, nos(tc.want), nos(rows))
+		})
+	}
+
+	// Search spans vendor, item, number.
+	for _, q := range []string{itemName, a.VendorName, a.PurchaseNo} {
+		var rows []purchases.Purchase
+		code, _ := call(t, srv, http.MethodGet, "/purchases?q="+urlQuery(q), nil, nil, &rows)
+		require.Equal(t, http.StatusOK, code)
+		assert.Contains(t, nos(rows), a.PurchaseNo, q)
+	}
+	// Vendor 0 is no filter.
+	var rows []purchases.Purchase
+	code, _ := call(t, srv, http.MethodGet, "/purchases?vendorId=0&q="+urlQuery(a.PurchaseNo), nil, nil, &rows)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, nos([]purchases.Purchase{a}), nos(rows))
+	code, _ = call(t, srv, http.MethodGet, base+"&status=received", nil, nil, &rows)
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "Diterima", rows[0].StatusLabel)
+	assert.Nil(t, rows[0].Lines, "the list carries no lines")
+}
+
+// needsOf lists needs and total.
+func needsOf(t *testing.T, srv *httptest.Server, query string) ([]purchases.Need, string) {
+	t.Helper()
+	res := testutil.DoJSON(t, srv, http.MethodGet, "/purchases/needs?"+query, nil, nil)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	var needs []purchases.Need
+	require.NoError(t, decode(res, &needs))
+	return needs, res.Header.Get("X-Total-Count")
+}
+
+// kindOf reads one line's kind.
+func kindOf(t *testing.T, srv *httptest.Server, po, line int64) string {
+	t.Helper()
+	var cov purchases.PoCoverage
+	code, _ := call(t, srv, http.MethodGet, fmt.Sprintf("/purchases/by-po/%d", po), nil, nil, &cov)
+	require.Equal(t, http.StatusOK, code)
+	for _, l := range cov.Lines {
+		if l.PoItemID == line {
+			return l.Kind
+		}
+	}
+	t.Fatalf("line %d not covered", line)
+	return ""
+}
+
+// needIDs lists PO line ids.
+func needIDs(needs []purchases.Need) []int64 {
+	out := make([]int64, len(needs))
+	for i, n := range needs {
+		out[i] = n.PoItemID
+	}
+	return out
+}
+
+func TestHandler_Needs(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx)
+	f := newPO(t, ctx, tx,
+		testutil.POLine{Name: "Butuh Uji", Qty: "10", Price: "2000", Cost: "1000"},
+		testutil.POLine{Name: "Jasa Butuh Uji", Kind: "service", Qty: "2", Price: "9000", Cost: "5000"},
+		testutil.POLine{Name: "Pesan Penuh Uji", Qty: "3", Price: "2000", Cost: "1000"},
+		testutil.POLine{Name: "Ongkir Butuh Uji", Kind: "delivery", Qty: "1", Price: "500", Cost: "100"})
+	r := repoOf(t, tx)
+	_, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, "2026-12-01", "0",
+		line(f.items[0], "4", "1000", f.lines[0]), line(f.items[2], "3", "1000", f.lines[2])), seedUser)
+	require.NoError(t, err)
+	in := nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "3", "1000", f.lines[0]))
+	in.Receive = true
+	_, err = r.Save(ctx, 0, 0, in, seedUser)
+	require.NoError(t, err)
+	amount := "5000"
+	testutil.PostStock(t, ctx, tx, f.items[0], "opening", "5", &amount, nil, nil)
+
+	// Ordered and unbilled lines drop.
+	needs, total := needsOf(t, srv, fmt.Sprintf("poId=%d", f.po))
+	assert.Equal(t, "2", total)
+	require.Equal(t, []int64{f.lines[0], f.lines[1]}, needIDs(needs))
+	n := needs[0]
+	for what, pair := range map[string][2]string{
+		"qty": {n.Qty, "10"}, "covered": {n.CoveredQty, "3"}, "ordered": {n.OrderedQty, "4"},
+		"need": {n.NeedQty, "3"}, "stock": {n.StockQty, "5"},
+	} {
+		assert.True(t, sameDec(pair[0], pair[1]), "%s %s", what, pair[0])
+	}
+	assert.True(t, sameDec(needs[1].NeedQty, "2"), "an outsourced service is bought too")
+	needs, total = needsOf(t, srv, "q="+urlQuery(n.ItemName))
+	assert.Equal(t, "1", total)
+	assert.Equal(t, []int64{f.lines[0]}, needIDs(needs))
+
+	// One product and unit only.
+	needs, _ = needsOf(t, srv, fmt.Sprintf("itemId=%d", f.items[0]))
+	assert.Equal(t, []int64{f.lines[0]}, needIDs(needs))
+	assert.Equal(t, "goods", kindOf(t, srv, f.po, f.lines[0]))
+	assert.Equal(t, "service", kindOf(t, srv, f.po, f.lines[1]))
+	needs, _ = needsOf(t, srv, fmt.Sprintf("itemId=%d&unitId=%d", f.items[0], n.UnitID))
+	assert.Equal(t, []int64{f.lines[0]}, needIDs(needs))
+	needs, _ = needsOf(t, srv, fmt.Sprintf("itemId=%d&unitId=%d", f.items[0], n.UnitID+1))
+	assert.Empty(t, needs)
+
+	// Linking still sees ordered lines.
+	needs, _ = needsOf(t, srv, fmt.Sprintf("linkable=1&poId=%d", f.po))
+	require.Equal(t, []int64{f.lines[0], f.lines[1], f.lines[2]}, needIDs(needs))
+	assert.True(t, sameDec(needs[2].NeedQty, "0"), "already ordered")
+	assert.True(t, sameDec(needs[2].OrderedQty, "3"))
+	needs, _ = needsOf(t, srv, fmt.Sprintf("linkable=1&itemId=%d", f.items[2]))
+	assert.Equal(t, []int64{f.lines[2]}, needIDs(needs))
+	// No unit holds this id.
+	needs, _ = needsOf(t, srv, fmt.Sprintf("poId=%d&unitId=40000", f.po))
+	assert.Empty(t, needs)
+
+	// Untracked POs list by name.
+	_, err = tx.Exec(ctx, `UPDATE purchase_orders SET purchase_tracked = FALSE WHERE id = $1`, f.po)
+	require.NoError(t, err)
+	needs, _ = needsOf(t, srv, "q="+urlQuery(n.ItemName))
+	assert.Empty(t, needs)
+	needs, _ = needsOf(t, srv, fmt.Sprintf("ids=%d,x&clientId=1", f.lines[1]))
+	assert.Equal(t, []int64{f.lines[1]}, needIDs(needs))
+
+	// Delivered POs are not listed.
+	_, err = tx.Exec(ctx, `UPDATE purchase_orders SET status = 'DELIVERED', purchase_tracked = TRUE WHERE id = $1`, f.po)
+	require.NoError(t, err)
+	needs, _ = needsOf(t, srv, fmt.Sprintf("poId=%d", f.po))
+	assert.Empty(t, needs)
+	// A late nota still links.
+	needs, _ = needsOf(t, srv, fmt.Sprintf("linkable=1&poId=%d", f.po))
+	assert.Len(t, needs, 3)
+	_, err = tx.Exec(ctx, `UPDATE purchase_orders SET status = 'CANCELLED' WHERE id = $1`, f.po)
+	require.NoError(t, err)
+	needs, _ = needsOf(t, srv, fmt.Sprintf("linkable=1&poId=%d", f.po))
+	assert.Empty(t, needs)
+}
+
+func TestHandler_ByPO(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx)
+	f := newPO(t, ctx, tx,
+		testutil.POLine{Name: "Sumber Uji", Qty: "10", Price: "2000", Cost: "1000"},
+		testutil.POLine{Name: "Sumber Dua Uji", Qty: "1", Price: "2000", Cost: "1000"})
+	var today string
+	require.NoError(t, tx.QueryRow(ctx, `SELECT CURRENT_DATE::text`).Scan(&today))
+	in := nota(testutil.SeedVendorID, today, "0", line(f.items[0], "6", "1100", f.lines[0]))
+	in.Receive = true
+	r := repoOf(t, tx)
+	id, err := r.Save(ctx, 0, 0, in, seedUser)
+	require.NoError(t, err)
+	// Cancelled notas are no source.
+	gone, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[1], "1", "900", f.lines[1])), seedUser)
+	require.NoError(t, err)
+	reason := "Batal"
+	err = r.ChangeStatus(ctx, gone, 0, purchases.StatusInput{To: purchases.StatusCancelled, Reason: &reason}, seedUser)
+	require.NoError(t, err)
+	amount := "4000"
+	testutil.PostStock(t, ctx, tx, f.items[0], "opening", "4", &amount, nil, nil)
+	testutil.PostStock(t, ctx, tx, f.items[0], "take", "-4", nil, &f.po, &f.lines[0])
+
+	var cov purchases.PoCoverage
+	code, _ := call(t, srv, http.MethodGet, fmt.Sprintf("/purchases/by-po/%d", f.po), nil, nil, &cov)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, f.po, cov.PoID)
+	require.Len(t, cov.Lines, 2)
+	l := cov.Lines[0]
+	assert.True(t, l.Billed)
+	assert.True(t, sameDec(l.ReceivedQty, "6"))
+	assert.True(t, sameDec(l.TakenQty, "4"))
+	assert.True(t, sameDec(l.OpenQty, "0"))
+	assert.True(t, sameDec(l.ActualCost, "10600"), l.ActualCost)
+	require.Len(t, l.Sources, 2)
+	assert.Equal(t, "purchase", l.Sources[0].Kind)
+	assert.Equal(t, id, *l.Sources[0].PurchaseID)
+	assert.Equal(t, purchases.StatusReceived, *l.Sources[0].PurchaseStatus)
+	assert.True(t, sameDec(l.Sources[0].Cost, "6600"))
+	assert.Equal(t, "stock", l.Sources[1].Kind)
+	assert.True(t, sameDec(l.Sources[1].Qty, "4"))
+	assert.True(t, sameDec(l.Sources[1].Cost, "4000"))
+	assert.Equal(t, today, l.Sources[0].Date)
+	assert.Equal(t, today, l.Sources[1].Date)
+	assert.Empty(t, cov.Lines[1].Sources)
+}
+
+func decode(res *http.Response, out any) error { return json.NewDecoder(res.Body).Decode(out) }
+
+func urlQuery(s string) string { return url.QueryEscape(s) }

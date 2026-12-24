@@ -1,4 +1,4 @@
--- Canonical current body of fn_update_po_items (deployed by migration 00140).
+-- Canonical current body of fn_update_po_items (deployed by migration 00145).
 CREATE OR REPLACE FUNCTION public.fn_update_po_items(p_po_id bigint, p_user_id bigint, p_discount_pct numeric, p_notes text, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_shipping_ppn boolean DEFAULT NULL::boolean, p_ppn_enabled boolean DEFAULT NULL::boolean, p_payment_terms text DEFAULT NULL::text, p_client_ref_no text DEFAULT NULL::text, p_discount_steps jsonb DEFAULT NULL::jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -19,6 +19,11 @@ DECLARE
   v_cost        NUMERIC;
   it            JSONB;
   v_pct         NUMERIC(5,2);
+  v_old_lines   JSONB;
+  v_new_id      BIGINT;
+  v_cov         RECORD;
+  v_prev        JSONB;
+  v_key         TEXT;
 BEGIN
   SELECT status, quotation_id INTO v_status, v_quotation
   FROM purchase_orders
@@ -54,6 +59,16 @@ BEGIN
   -- Every element becomes a product line.
   IF jsonb_array_length(p_items) = 0 THEN
     RAISE EXCEPTION 'PO harus memiliki minimal satu baris produk.'
+      USING ERRCODE = 'P0014';
+  END IF;
+
+  -- One line, one cost owner.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_items) AS e
+    WHERE NULLIF(e->>'id', '') IS NOT NULL
+    GROUP BY e->>'id' HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Baris PO terkirim dua kali. Muat ulang halaman.'
       USING ERRCODE = 'P0014';
   END IF;
 
@@ -133,6 +148,13 @@ BEGIN
   FROM purchase_order_items
   WHERE po_id = p_po_id AND unit_id IS NOT NULL;
 
+  -- Costs follow a kept line.
+  SELECT COALESCE(jsonb_object_agg(id::TEXT, jsonb_build_object(
+           'item', offered_item_id, 'unit', unit_id, 'no', line_number, 'name', item_name)), '{}')
+    INTO v_old_lines
+  FROM purchase_order_items
+  WHERE po_id = p_po_id AND item_type = 'product';
+
   DELETE FROM purchase_order_items WHERE po_id = p_po_id;
 
   FOR it IN SELECT * FROM jsonb_array_elements(p_items)
@@ -206,15 +228,36 @@ BEGIN
            ELSE v_old_reqs->(it->>'id')->>'impa' END,
       p_user_id,
       p_user_id
-    );
+    ) RETURNING id INTO v_new_id;
+
+    -- Recorded costs follow the line.
+    v_prev := v_old_lines->(it->>'id');
+    IF v_prev IS NOT NULL THEN
+      UPDATE purchase_lines  SET po_item_id = v_new_id WHERE po_item_id = (it->>'id')::BIGINT;
+      UPDATE stock_movements SET po_item_id = v_new_id WHERE po_item_id = (it->>'id')::BIGINT;
+      v_old_lines := v_old_lines - (it->>'id');
+      SELECT * INTO v_cov FROM fn_po_line_cost_state(v_new_id);
+      IF v_cov.live AND ((v_prev->>'item')::BIGINT IS DISTINCT FROM v_offered
+           OR (v_prev->>'unit')::SMALLINT IS DISTINCT FROM NULLIF(it->>'unitId','')::SMALLINT) THEN
+        RAISE EXCEPTION 'Produk atau satuan baris % tidak bisa diganti karena sudah punya pembelian atau stok yang diambil. Pindahkan ke stok dulu.', v_line
+          USING ERRCODE = 'P0014', COLUMN = format('items[%s].offeredItemId', v_line - 1);
+      END IF;
+      IF COALESCE(NULLIF(it->>'qty','')::NUMERIC, 0) < v_cov.covered_qty THEN
+        RAISE EXCEPTION 'Jumlah baris % tidak boleh kurang dari yang sudah dibeli atau diambil dari stok (% %).',
+          v_line, trim_scale(v_cov.covered_qty), v_cov.unit_code
+          USING ERRCODE = 'P0014', COLUMN = format('items[%s].qty', v_line - 1);
+      END IF;
+    END IF;
 
     -- A changed harga beli is the catalog's current price for that vendor.
     v_cost := NULLIF(it->>'costPrice','')::NUMERIC;
-    IF v_link IS NOT NULL AND v_cost > 0
-       AND (v_old_costs->>(v_link::TEXT))::NUMERIC IS DISTINCT FROM v_cost THEN
+    -- Entered amount renews expired price.
+    IF v_link IS NOT NULL AND v_cost > 0 THEN
       UPDATE vendor_products
          SET cost_price = v_cost, last_quoted_at = NOW(), updated_by = p_user_id
-       WHERE id = v_link AND cost_price IS DISTINCT FROM v_cost;
+       WHERE id = v_link
+         AND (v_old_costs->>(v_link::TEXT))::NUMERIC IS DISTINCT FROM v_cost
+         AND (cost_price IS DISTINCT FROM v_cost OR NOT fn_price_is_fresh(last_quoted_at::date));
     END IF;
   END LOOP;
 
@@ -243,6 +286,18 @@ BEGIN
       p_user_id
     );
   END IF;
+
+  -- Only kept ids left: drops.
+  FOR v_key IN SELECT jsonb_object_keys(v_old_lines) LOOP
+    IF (SELECT live FROM fn_po_line_cost_state(v_key::BIGINT)) THEN
+      RAISE EXCEPTION 'Baris % % sudah punya pembelian atau stok yang diambil. Pindahkan ke stok dulu sebelum menghapus barisnya.',
+        v_old_lines->v_key->>'no', v_old_lines->v_key->>'name'
+        USING ERRCODE = 'P0014';
+    END IF;
+    -- Only dead links remain.
+    UPDATE purchase_lines  SET po_item_id = NULL, po_qty = NULL WHERE po_item_id = v_key::BIGINT;
+    UPDATE stock_movements SET po_item_id = NULL WHERE po_item_id = v_key::BIGINT;
+  END LOOP;
 
   -- Refuses discount above gross.
   PERFORM fn_po_spread_discount(p_po_id);

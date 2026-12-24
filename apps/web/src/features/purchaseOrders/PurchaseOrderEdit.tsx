@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import NavTrail from "@/components/shared/NavTrail"
 import StateMessage from "@/components/shared/StateMessage"
@@ -6,6 +7,7 @@ import { documentContact } from "@/features/clients/clientCard"
 import { fromClientRow } from "@/features/clients/helpers"
 import { useClient } from "@/features/clients/hooks"
 import ProductAdd from "@/features/items/ProductAdd"
+import { usePoCoverage } from "@/features/purchases/hooks"
 import DiscountModal from "@/features/quotations/DiscountModal"
 import { fromApiSteps, toApiSteps } from "@/features/quotations/discount"
 import Step2Product from "@/features/quotations/Step2Product"
@@ -14,11 +16,11 @@ import Step4Summary, { type SummaryNotice } from "@/features/quotations/Step4Sum
 import { wizardGates, wizardSummary } from "@/features/quotations/wizard"
 import { useUnits } from "@/features/units/hooks"
 import { unitIndex } from "@/features/units/match"
-import { useNavTrail } from "@/hooks/useNavTrail"
+import { useNavTrail, useTrailState } from "@/hooks/useNavTrail"
 import { isVersionConflict } from "@/lib/errors"
 import { formatRupiah as formatRp, type StepValue, toNum } from "@/lib/format"
 import { listCrumb, pageCrumb } from "@/lib/nav-trail"
-import { canWriteCatalog, setsPrices } from "@/lib/rbac"
+import { canWriteCatalog, seesCost, setsPrices } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import type { PoUpdateItemsInput, PurchaseOrderItemRow, PurchaseOrderRow } from "@/types/api"
 import {
@@ -33,6 +35,7 @@ import {
   poSaveNotices,
   upsertPoLine,
 } from "./adapters"
+import { costNotices } from "./costNotices"
 import { usePoItems, usePurchaseOrderByQuotation, useUpdatePoItems } from "./hooks"
 import PoNumber from "./PoNumber"
 import { isPoLockRefusal } from "./PurchaseOrderDetail/helpers"
@@ -77,6 +80,8 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
     [po.quotationId, poLabel],
   )
   const nav = useNavTrail(trailFallback)
+  const navigate = useNavigate()
+  const trailState = useTrailState()
   // No-harga-jual role edits purchase data only
   const role = useMe().data?.role
   const pricing = setsPrices(role)
@@ -97,6 +102,8 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   } = useUnits()
   const { data: clientRow } = useClient(po.companyClientId)
   const updateMutation = useUpdatePoItems()
+  // Costs the save must keep
+  const { data: coverage } = usePoCoverage(seesCost(role) ? po.id : undefined)
 
   const [hydrated, setHydrated] = useState(false)
   const [showProductAdd, setShowProductAdd] = useState(false)
@@ -196,16 +203,24 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
 
   // Why Simpan stays disabled
   const fixLines = poLinesToFix(products, unitByText, pricing, poPastGate(po.status))
-  const saveNotices: SummaryNotice[] = poSaveNotices(
-    po.status,
-    products,
-    shippingAddress,
-    pricing,
-  ).map((n) => ({
-    text: n.text,
-    go: n.step === undefined ? undefined : () => setStep(n.step ?? 1),
-    goLabel: n.step === 2 ? "Ke Langkah Pengiriman" : undefined,
-  }))
+  const saveNotices: SummaryNotice[] = poSaveNotices(po.status, products, shippingAddress, pricing)
+    .map((n) => ({
+      text: n.text,
+      go: n.step === undefined ? undefined : () => setStep(n.step ?? 1),
+      goLabel: n.step === 2 ? "Ke Langkah Pengiriman" : undefined,
+    }))
+    .concat(
+      costNotices(products, coverage?.lines, unitByText).map((text) => ({
+        text,
+        // Lands on the cost section
+        go: () =>
+          void navigate({
+            href: `${trailFallback[1].href}#pembelian-stok`,
+            state: trailState,
+          }),
+        goLabel: "Ke Pembelian dan Stok",
+      })),
+    )
   const blocked =
     !hasContent ||
     !isAlamatOk ||

@@ -36,6 +36,8 @@ export function importedLines(
       hargaJual: amount(rec?.sellingPrice),
       checked: false,
       newName: r.newName,
+      // Stock hint, never sent
+      inStock: rec?.stock?.length ? true : undefined,
     }
   })
 }

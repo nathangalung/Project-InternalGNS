@@ -40,20 +40,6 @@ po AS (
    WHERE ($1::date IS NULL OR po_date >= $1::date)
      AND ($2::date IS NULL OR po_date <  $2::date)
 ),
--- PO cost first, else the quotation.
-po_cost AS (
-  SELECT po.quotation_id,
-         COALESCE(SUM(poi.qty * poi.cost_price) FILTER (WHERE poi.cost_price IS NOT NULL), 0) AS cost
-    FROM purchase_orders po
-    JOIN purchase_order_items poi ON poi.po_id = po.id AND poi.item_type = 'product'
-   GROUP BY po.quotation_id
-),
-q_cost AS (
-  SELECT quotation_id,
-         COALESCE(SUM(qty * cost_price) FILTER (WHERE cost_price IS NOT NULL), 0) AS cost
-    FROM quotation_items
-   GROUP BY quotation_id
-),
 -- Cost booked at first paid invoice.
 first_paid AS (
   SELECT quotation_id, MIN(invoice_date) AS first_date
@@ -62,10 +48,10 @@ first_paid AS (
    GROUP BY quotation_id
 ),
 exp AS (
-  SELECT COALESCE(SUM(COALESCE(pc.cost, qc.cost, 0)), 0) AS expenses
+  -- PO cost, else the plan.
+  SELECT COALESCE(SUM(c.cost), 0) AS expenses
     FROM first_paid fp
-    LEFT JOIN po_cost pc ON pc.quotation_id = fp.quotation_id
-    LEFT JOIN q_cost  qc ON qc.quotation_id = fp.quotation_id
+    CROSS JOIN LATERAL fn_quotation_cost(fp.quotation_id) c
    WHERE ($1::date IS NULL OR fp.first_date >= $1::date)
      AND ($2::date IS NULL OR fp.first_date <  $2::date)
 ),
@@ -142,72 +128,18 @@ SELECT to_char(date_trunc($3::text, invoice_date), CASE $3::text WHEN 'day' THEN
  ORDER BY 1;
 
 -- name: dashboard.ts_profit
--- Cost in first paid month, PO first.
-WITH po_cost AS (
-  SELECT po.quotation_id,
-         COALESCE(SUM(poi.qty * poi.cost_price) FILTER (WHERE poi.cost_price IS NOT NULL), 0) AS cost
-    FROM purchase_orders po
-    JOIN purchase_order_items poi ON poi.po_id = po.id AND poi.item_type = 'product'
-   GROUP BY po.quotation_id
-),
-q_cost AS (
-  SELECT quotation_id,
-         COALESCE(SUM(qty * cost_price) FILTER (WHERE cost_price IS NOT NULL), 0) AS cost
-    FROM quotation_items
-   GROUP BY quotation_id
-),
-first_paid AS (
-  SELECT quotation_id, MIN(invoice_date) AS first_date
-    FROM invoices
-   WHERE status = 'paid'
-   GROUP BY quotation_id
-),
--- Product DPP, as the PO and invoice pages.
-rev AS (
-  SELECT to_char(date_trunc($3::text, i.invoice_date), CASE $3::text WHEN 'day' THEN 'YYYY-MM-DD' ELSE 'YYYY-MM' END) AS month,
-         SUM(i.dpp - COALESCE(sh.dpp, 0))                      AS revenue
-    FROM invoices i
-    LEFT JOIN LATERAL (
-      SELECT SUM(ii.dpp) AS dpp FROM invoice_items ii
-       WHERE ii.invoice_id = i.id AND ii.line_type = 'shipping'
-    ) sh ON TRUE
-   WHERE i.status = 'paid'
-     AND i.invoice_date >= $1::date AND i.invoice_date < $2::date
-   GROUP BY 1
-),
-expm AS (
-  SELECT to_char(date_trunc($3::text, fp.first_date),
-                 CASE $3::text WHEN 'day' THEN 'YYYY-MM-DD' ELSE 'YYYY-MM' END) AS month,
-         SUM(COALESCE(pc.cost, qc.cost, 0))                     AS expenses
-    FROM first_paid fp
-    LEFT JOIN po_cost pc ON pc.quotation_id = fp.quotation_id
-    LEFT JOIN q_cost  qc ON qc.quotation_id = fp.quotation_id
-   WHERE fp.first_date >= $1::date AND fp.first_date < $2::date
-   GROUP BY 1
-)
-SELECT m.month,
-       (COALESCE(rev.revenue, 0) - COALESCE(expm.expenses, 0))::text AS value
-  FROM (SELECT month FROM rev UNION SELECT month FROM expm) m
-  LEFT JOIN rev  ON rev.month  = m.month
-  LEFT JOIN expm ON expm.month = m.month
- ORDER BY m.month;
+-- Paid basis, rules in fn_profit_by_period.
+SELECT month, value::text AS value
+  FROM fn_profit_by_period($1::date, $2::date, $3::text, FALSE);
+
+-- name: dashboard.ts_profit_delivered
+-- Paid plus delivered PO invoices.
+SELECT month, value::text AS value
+  FROM fn_profit_by_period($1::date, $2::date, $3::text, TRUE);
 
 -- name: dashboard.ts_expenses
 -- Product cost in its first paid month.
-WITH po_cost AS (
-  SELECT po.quotation_id,
-         COALESCE(SUM(poi.qty * poi.cost_price) FILTER (WHERE poi.cost_price IS NOT NULL), 0) AS cost
-    FROM purchase_orders po
-    JOIN purchase_order_items poi ON poi.po_id = po.id AND poi.item_type = 'product'
-   GROUP BY po.quotation_id
-),
-q_cost AS (
-  SELECT quotation_id,
-         COALESCE(SUM(qty * cost_price) FILTER (WHERE cost_price IS NOT NULL), 0) AS cost
-    FROM quotation_items
-   GROUP BY quotation_id
-),
-first_paid AS (
+WITH first_paid AS (
   SELECT quotation_id, MIN(invoice_date) AS first_date
     FROM invoices
    WHERE status = 'paid'
@@ -216,10 +148,9 @@ first_paid AS (
 expm AS (
   SELECT to_char(date_trunc($3::text, fp.first_date),
                  CASE $3::text WHEN 'day' THEN 'YYYY-MM-DD' ELSE 'YYYY-MM' END) AS month,
-         SUM(COALESCE(pc.cost, qc.cost, 0))                     AS expenses
+         SUM(c.cost)                                           AS expenses
     FROM first_paid fp
-    LEFT JOIN po_cost pc ON pc.quotation_id = fp.quotation_id
-    LEFT JOIN q_cost  qc ON qc.quotation_id = fp.quotation_id
+    CROSS JOIN LATERAL fn_quotation_cost(fp.quotation_id) c
    WHERE fp.first_date >= $1::date AND fp.first_date < $2::date
    GROUP BY 1
 )

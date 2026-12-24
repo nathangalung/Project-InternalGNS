@@ -163,6 +163,7 @@ func (r *Repo) ListItems(ctx context.Context, vendorID int64, limit, offset int)
 type Usage struct {
 	Quotations     int64
 	PurchaseOrders int64
+	Purchases      int64
 }
 
 // Uses lists non-zero counts for the 409.
@@ -173,6 +174,9 @@ func (u Usage) Uses() []string {
 	}
 	if u.PurchaseOrders > 0 {
 		out = append(out, fmt.Sprintf("%d PO", u.PurchaseOrders))
+	}
+	if u.Purchases > 0 {
+		out = append(out, fmt.Sprintf("%d pembelian", u.Purchases))
 	}
 	return out
 }
@@ -197,7 +201,7 @@ func (r *Repo) Delete(ctx context.Context, id int64) (string, Usage, error) {
 			return fmt.Errorf("lock vendor %d links: %w", id, err)
 		}
 		if err := tx.QueryRow(ctx, r.store.Get("vendors.usage"), id).
-			Scan(&usage.Quotations, &usage.PurchaseOrders); err != nil {
+			Scan(&usage.Quotations, &usage.PurchaseOrders, &usage.Purchases); err != nil {
 			return fmt.Errorf("count vendor %d usage: %w", id, err)
 		}
 		if len(usage.Uses()) > 0 {

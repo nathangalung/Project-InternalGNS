@@ -16,6 +16,9 @@ internal/items               98
 internal/quotations          98
 internal/purchaseorders      98
 internal/invoices            98
+internal/purchases           98
+internal/stock               98
+internal/profit              98
 internal/dashboard           98
 internal/countries           98
 internal/units               98

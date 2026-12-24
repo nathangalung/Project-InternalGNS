@@ -28,8 +28,11 @@ import ProductCreateModal from "../ProductCreateModal"
 import {
   type AutofillBase,
   applyUntouched,
+  linkedVendorOption,
   mergeVendorOptions,
+  offerHint,
   recommendationFields,
+  stockText,
   withSavedVendors,
 } from "./autofill"
 import { copyNote, copyRow, matchedCatalog } from "./copyOffer"
@@ -141,6 +144,8 @@ function ProductAddDialog({
     () => ({ beli: knownPrice(initialData?.hargaBeli), jual: knownPrice(initialData?.hargaJual) }),
   )
   const [showConfirm, setShowConfirm] = useState(false)
+  // Quote dates of emptied prices
+  const [expired, setExpired] = useState<{ beli?: string; jual?: string }>({})
 
   const [pickedItemId, setPickedItemId] = useState<number | null>(initialData?.itemId ?? null)
   // Item whose defaults are still to apply
@@ -182,6 +187,7 @@ function ProductAddDialog({
         kode: h.impaCode ?? "",
         nama: h.name,
         defaultUnitId: h.defaultUnitId,
+        stock: stockText(h.stock),
       }))
     }
     return (itemsAll?.rows ?? []).map((r) => ({
@@ -199,13 +205,7 @@ function ProductAddDialog({
   const vendorSearchQuery = useActiveVendorOptions(vendorQueryDebounced)
   const vendorSearch = vendorSearchQuery.data
   const vendorOptions: VendorOption[] = useMemo(() => {
-    const remote = (vendorRows ?? []).map((r) => ({
-      nama: r.vendorName,
-      harga: r.costPrice ? Number(r.costPrice) : 0,
-      vendorId: r.vendorId,
-      vendorProductId: r.vendorProductId,
-      storeUrl: r.productUrl,
-    }))
+    const remote = (vendorRows ?? []).map(linkedVendorOption)
     const sameItem = pickedItemId === (initialData?.itemId ?? null)
     return mergeVendorOptions(
       withSavedVendors(remote, extraVendors, sameItem),
@@ -216,6 +216,9 @@ function ProductAddDialog({
   // Apply the recommendation once per pick.
   const recommendationQuery = useLineRecommendation(autofillFor ?? undefined, clientId)
   const recommendation = recommendationQuery.data
+  // Offer stock and last purchase
+  const hintRec = useLineRecommendation(form.itemId, clientId).data
+  const hint = hintRec?.itemId === form.itemId ? offerHint(hintRec) : ""
   useEffect(() => {
     if (autofillFor === null || recommendation === undefined) return
     if (recommendation && recommendation.itemId === autofillFor) {
@@ -225,6 +228,10 @@ function ProductAddDialog({
       setInitialPrices((prev) => ({
         beli: applied.beli ? Number(next.hargaBeli) : prev.beli,
         jual: applied.jual ? Number(next.hargaJual) : prev.jual,
+      }))
+      setExpired((prev) => ({
+        beli: applied.beli ? recommendation.costExpiredOn : prev.beli,
+        jual: applied.jual ? recommendation.sellingExpiredOn : prev.jual,
       }))
     }
     setAutofillFor(null)
@@ -384,15 +391,19 @@ function ProductAddDialog({
   const recommendationFailure = autofillFor === null ? null : lookupFailure(recommendationQuery)
 
   function pickVendor(v: VendorOption) {
+    // Never the previous vendor price.
+    const stale = v.expiredOn !== undefined
     setForm((prev) => ({
       ...prev,
       namaVendor: v.nama,
-      hargaBeli: v.harga > 0 ? String(v.harga) : prev.hargaBeli,
+      hargaBeli: stale ? "" : v.harga > 0 ? String(v.harga) : prev.hargaBeli,
       vendorId: v.vendorId,
       vendorProductId: v.vendorProductId,
       productUrl: undefined,
     }))
-    if (v.harga > 0) setInitialPrices((prev) => ({ ...prev, beli: v.harga }))
+    if (v.harga > 0 || stale)
+      setInitialPrices((prev) => ({ ...prev, beli: stale ? null : v.harga }))
+    setExpired((prev) => ({ ...prev, beli: v.expiredOn }))
     setOpenDropdown(null)
   }
 
@@ -576,6 +587,7 @@ function ProductAddDialog({
               requestImpaError={requestImpaError}
               offerCodeEditable={po}
               offerCodeError={offerCodeError}
+              offerHint={hint}
             />
           </fieldset>
 
@@ -605,6 +617,8 @@ function ProductAddDialog({
               setNewVendorError(null)
               setShowVendorNew(true)
             }}
+            costExpiredOn={toNum(form.hargaBeli) === 0 ? expired.beli : undefined}
+            sellingExpiredOn={toNum(form.hargaJual) === 0 ? expired.jual : undefined}
             linkUrl={linkUrl}
             onLinkChange={
               storeLinks ? (url) => setForm((prev) => ({ ...prev, productUrl: url })) : undefined

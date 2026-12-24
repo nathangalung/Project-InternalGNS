@@ -2,12 +2,16 @@ import { expect, test } from "./fixtures"
 import { adminCredentials, type Role } from "./support/env"
 
 const allSections = [
-  "Dashboard",
-  "Dashboard Finansial",
-  "Dashboard Operasional",
+  "Ringkasan",
+  "Finansial",
+  "Operasional",
   "Quotation",
   "Purchase Order",
   "Invoice",
+  "Perlu Dibeli",
+  "Daftar Pembelian",
+  "Stok Barang",
+  "Laporan Laba",
   "Kas Lain",
   "Katalog Produk",
   "Daftar Vendor",
@@ -15,46 +19,40 @@ const allSections = [
   "Manajemen Pengguna",
 ] as const
 
+const purchasing = ["Perlu Dibeli", "Daftar Pembelian", "Stok Barang"] as const
+const masterData = ["Katalog Produk", "Daftar Vendor", "Daftar Klien"] as const
+
 const visible: Record<Role, readonly (typeof allSections)[number][]> = {
   superadmin: allSections,
   operational: [
-    "Dashboard",
-    "Dashboard Operasional",
+    "Ringkasan",
+    "Operasional",
     "Quotation",
     "Purchase Order",
-    "Katalog Produk",
-    "Daftar Vendor",
-    "Daftar Klien",
+    ...purchasing,
+    "Laporan Laba",
+    ...masterData,
   ],
   operational_input: [
-    "Dashboard",
-    "Dashboard Operasional",
+    "Ringkasan",
+    "Operasional",
     "Quotation",
     "Purchase Order",
-    "Katalog Produk",
-    "Daftar Vendor",
-    "Daftar Klien",
+    ...purchasing,
+    ...masterData,
   ],
   finance: [
-    "Dashboard",
-    "Dashboard Finansial",
+    "Ringkasan",
+    "Finansial",
     "Quotation",
     "Purchase Order",
     "Invoice",
+    ...purchasing,
+    "Laporan Laba",
     "Kas Lain",
-    "Katalog Produk",
-    "Daftar Vendor",
-    "Daftar Klien",
+    ...masterData,
   ],
-  finance_input: [
-    "Dashboard",
-    "Purchase Order",
-    "Invoice",
-    "Kas Lain",
-    "Katalog Produk",
-    "Daftar Vendor",
-    "Daftar Klien",
-  ],
+  finance_input: ["Ringkasan", "Purchase Order", "Invoice", "Kas Lain", ...masterData],
 }
 
 test.describe("login", () => {
@@ -68,7 +66,7 @@ test.describe("login", () => {
     await page.getByRole("button", { name: "Masuk" }).click()
     await expect(page).toHaveURL(/\/$/)
     await expect(
-      page.getByRole("navigation").getByRole("link", { name: "Dashboard", exact: true }),
+      page.getByRole("navigation").getByRole("link", { name: "Ringkasan", exact: true }),
     ).toBeVisible()
   })
 })

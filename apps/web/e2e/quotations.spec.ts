@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto"
 import type { Locator, Page } from "@playwright/test"
 import { wibDay } from "./support/finance"
+import { expect, expireVendorPrice, idDate, test } from "./support/purchasing"
 import {
   api,
   deactivate,
@@ -12,7 +13,6 @@ import {
   setQuotationLegacyNo,
   uniqueImpa,
 } from "./support/sales"
-import { expect, test } from "./support/seed"
 import { xlsx } from "./support/xlsx"
 
 // Quotation flows through the UI.
@@ -1834,4 +1834,87 @@ test("a second offer search after a pick reopens the list", async ({ page, seed 
   await page.keyboard.type(" zz")
   await page.getByRole("button", { name: "Tambah Produk Baru" }).click()
   await expect(page.getByRole("dialog", { name: "Tambah Produk Baru" })).toBeVisible()
+})
+
+test.describe("quotation purchase hints", () => {
+  async function openProductDialog(page: Page, seed: SalesSeed): Promise<Locator> {
+    const client = await seed.client()
+    await page.goto("/quotations/add")
+    await page.getByLabel("Cari klien").fill(seed.prefix)
+    await page.getByRole("button", { name: new RegExp(client.name) }).click()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByRole("button", { name: "Tambah Produk" }).click()
+    return page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
+  }
+
+  test("the product dialog shows the stock and the last purchase price", async ({
+    page,
+    seed,
+    buy,
+  }) => {
+    const vendor = await seed.vendor()
+    const item = await seed.item({ vendor, cost: 100_000 })
+    // Bought for stock, no PO.
+    await buy.purchase({ vendor, lines: [{ item, qty: 10, price: 40_000 }] })
+
+    const product = await openProductDialog(page, seed)
+    await product.getByLabel("Nama Produk Request *").fill(item.name)
+    await product.getByLabel("Nama Produk Offer *").fill(item.name)
+    const option = page.getByRole("option", { name: new RegExp(item.name) })
+    await expect(option).toContainText("Stok 10 PCS")
+    await option.click()
+
+    await expect(product.getByRole("status").filter({ hasText: "Stok: 10 PCS" })).toHaveText(
+      `Stok: 10 PCS, rata-rata Rp40.000. Harga beli dari pembelian ${idDate(wibDay())}.`,
+    )
+    await expect(product.getByLabel("Nama Vendor *")).toHaveValue(vendor.name)
+    await expect(product.getByLabel("Harga Beli Satuan *")).toHaveValue("40.000")
+  })
+
+  test("an Excel RFQ marks a line whose product is in stock", async ({ page, seed, buy }) => {
+    const client = await seed.client()
+    const vendor = await seed.vendor()
+    const stocked = await seed.item({ vendor, cost: 30_000 })
+    const other = await seed.item({ vendor, cost: 30_000 })
+    await buy.opening(stocked, 4, 30_000)
+
+    await page.goto("/quotations/add")
+    await page.getByLabel("Cari klien").fill(seed.prefix)
+    await page.getByRole("button", { name: new RegExp(client.name) }).click()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.locator('input[type="file"][accept=".csv,.xlsx"]').setInputFiles({
+      name: "permintaan.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: xlsx({
+        rows: [
+          ["No", "Kode IMPA", "Nama", "Jumlah", "Satuan"],
+          [1, stocked.impaCode, stocked.name, 2, "PCS"],
+          [2, other.impaCode, other.name, 2, "PCS"],
+        ],
+      }),
+    })
+    await expect(page.getByText("2 produk diimpor", { exact: false })).toBeVisible()
+    // Only the stocked line.
+    await expect(page.locator("main").getByText("Ada stok", { exact: true })).toHaveCount(1)
+  })
+
+  test("a harga beli older than six months is left for a new price", async ({ page, seed }) => {
+    const vendor = await seed.vendor()
+    const item = await seed.item({ vendor, cost: 100_000 })
+    expireVendorPrice(item.vendorProductId ?? 0)
+
+    const product = await openProductDialog(page, seed)
+    await product.getByLabel("Nama Produk Request *").fill(item.name)
+    await product.getByLabel("Nama Produk Offer *").fill(item.name)
+    await page.getByRole("option", { name: new RegExp(item.name) }).click()
+
+    await expect(product.getByLabel("Harga Beli Satuan *")).toHaveValue("")
+    await expect(product).toContainText("sudah lewat 6 bulan. Isi harga baru.")
+    // Vendor opens after the qty.
+    await product.getByLabel("Jumlah Produk *").fill("1")
+    await product.getByLabel("Nama Vendor *").click()
+    await expect(page.getByRole("option", { name: new RegExp(vendor.name) })).toContainText(
+      "Harga lewat 6 bulan",
+    )
+  })
 })

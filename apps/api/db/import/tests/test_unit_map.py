@@ -60,7 +60,7 @@ from unit_map import IMPORT_OVERRIDES, map_unit, seed_vocabulary
         ("1 PCS", "PCS", True),
         ("2 Set", "SET", True),
         ("CYL", "OTH", True),
-        ("Karung", "OTH", True),
+        ("Karung", "BAG", True),
         # Ampoule in old files, never Ampere.
         ("amp", "OTH", True),
         ("Widget", "OTH", False),

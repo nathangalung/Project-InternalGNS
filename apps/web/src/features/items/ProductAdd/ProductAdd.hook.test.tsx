@@ -114,6 +114,7 @@ describe("ProductAdd saved line", () => {
   }
   const link: ItemVendorRow = {
     vendorProductId: 7,
+    priceExpired: false,
     vendorId: 4,
     vendorName: "PT Tali Jaya",
     costPrice: "1000.00",
@@ -274,6 +275,41 @@ describe("ProductAdd saved line", () => {
     await save()
     expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ hargaBeli: "1200" }))
   })
+
+  it("drops the expired note when another vendor is picked", async () => {
+    const stale: ItemVendorRow = {
+      vendorProductId: 8,
+      priceExpired: true,
+      lastQuotedAt: "2026-01-05",
+      vendorId: 5,
+      vendorName: "PT Lama",
+      costPrice: "900.00",
+    }
+    const unpriced: ItemVendorRow = {
+      vendorProductId: 9,
+      priceExpired: false,
+      vendorId: 6,
+      vendorName: "PT Baru",
+      costPrice: "0.00",
+    }
+    items.listVendors.mockResolvedValue([link, stale, unpriced])
+    await openLine(line)
+    const pick = async (name: string) => {
+      const input = field("Nama Vendor")
+      input.focus()
+      input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+      await type(input, name)
+      const opt = byRole("option").find((o) => o.textContent?.startsWith(name))
+      if (!opt) throw new Error(`no option ${name}`)
+      await click(opt)
+    }
+    const note = () => document.body.textContent?.includes("sudah lewat 6 bulan. Isi harga baru.")
+    await pick("PT Lama")
+    expect(note()).toBe(true)
+    await pick("PT Baru")
+    expect(field("Harga Beli Satuan").value).toBe("")
+    expect(note()).toBe(false)
+  })
 })
 
 describe("ProductAdd taken IMPA code", () => {
@@ -430,7 +466,13 @@ describe("ProductAdd unoffered request", () => {
       ],
     })
     items.listVendors.mockResolvedValue([
-      { vendorProductId: 7, vendorId: 4, vendorName: "PT Tali Jaya", costPrice: "1000.00" },
+      {
+        vendorProductId: 7,
+        vendorId: 4,
+        vendorName: "PT Tali Jaya",
+        costPrice: "1000.00",
+        priceExpired: false,
+      },
     ])
     items.recommend.mockResolvedValue([
       {

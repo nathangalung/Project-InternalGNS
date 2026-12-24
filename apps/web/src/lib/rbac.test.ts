@@ -31,9 +31,15 @@ const ALL: Section[] = [
   "clients",
   "vendors",
   "products",
+  "purchases",
+  "purchase-needs",
+  "stock",
+  "profit-report",
 ]
 
 const ROLES: Role[] = ["superadmin", "operational", "operational_input", "finance", "finance_input"]
+
+const PURCHASING: Section[] = ["purchases", "purchase-needs", "stock"]
 
 // Sections beyond the common four, per role.
 const EXTRA: Record<Role, Section[]> = {
@@ -45,10 +51,26 @@ const EXTRA: Record<Role, Section[]> = {
     "invoices",
     "cash-entries",
     "users",
+    ...PURCHASING,
+    "profit-report",
   ],
-  operational: ["dashboard-operational", "quotation", "purchase-orders"],
-  operational_input: ["dashboard-operational", "quotation", "purchase-orders"],
-  finance: ["dashboard-financial", "quotation", "purchase-orders", "invoices", "cash-entries"],
+  operational: [
+    "dashboard-operational",
+    "quotation",
+    "purchase-orders",
+    ...PURCHASING,
+    "profit-report",
+  ],
+  operational_input: ["dashboard-operational", "quotation", "purchase-orders", ...PURCHASING],
+  finance: [
+    "dashboard-financial",
+    "quotation",
+    "purchase-orders",
+    "invoices",
+    "cash-entries",
+    ...PURCHASING,
+    "profit-report",
+  ],
   finance_input: ["purchase-orders", "invoices", "cash-entries"],
 }
 
@@ -110,6 +132,16 @@ describe("roleCanOpen", () => {
     ["operational_input", "/purchase-orders/3/edit", true],
     ["operational_input", "/invoices", false],
     ["superadmin", "/users", true],
+    ["finance", "/purchases/7", true],
+    ["finance", "/purchases/add", false],
+    ["finance", "/purchases/7/edit", false],
+    ["finance", "/profit-report", true],
+    ["operational_input", "/purchases/add", true],
+    ["operational_input", "/purchases/7/edit", true],
+    ["operational_input", "/stock/4/19", true],
+    ["operational_input", "/profit-report", false],
+    ["finance_input", "/purchase-needs", false],
+    ["finance_input", "/stock", false],
   ])("%s %s", (role, path, want) => {
     expect(roleCanOpen(role, path)).toBe(want)
   })
@@ -128,6 +160,10 @@ describe("sectionFromPathname every section", () => {
     ["/clients/2", "clients"],
     ["/vendors/3", "vendors"],
     ["/products/5", "products"],
+    ["/purchases/7/edit", "purchases"],
+    ["/purchase-needs", "purchase-needs"],
+    ["/stock/4/19", "stock"],
+    ["/profit-report", "profit-report"],
     ["", "dashboard"],
     ["/", "dashboard"],
     ["/login", "dashboard"],

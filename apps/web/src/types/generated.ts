@@ -32,6 +32,7 @@ export type AdvancedSearchHit = {
     vendorSku?: string;
     requestText?: string;
     imageObjectKey?: string;
+    stock?: ItemStockHint[];
 };
 
 // From items/dto.go
@@ -520,6 +521,14 @@ export type ItemRow = {
 };
 
 // From items/dto.go
+export type ItemStockHint = {
+    unitId: number;
+    unitCode: string;
+    qty: string;
+    avgCost?: string;
+};
+
+// From items/dto.go
 export type ItemVendorRow = {
     vendorProductId: number;
     vendorId: number;
@@ -529,6 +538,7 @@ export type ItemVendorRow = {
     productUrl?: string;
     lastQuotedAt?: string;
     vendorStoreUrl?: string;
+    priceExpired: boolean;
 };
 
 // From items/dto.go
@@ -539,6 +549,10 @@ export type LineRecommendation = {
     vendorName?: string;
     costPrice?: string;
     sellingPrice?: string;
+    purchasedOn?: string;
+    costExpiredOn?: string;
+    sellingExpiredOn?: string;
+    stock?: ItemStockHint[];
 };
 
 // From auth/dto.go
@@ -607,6 +621,11 @@ export type MeUser = {
     role: Role;
 };
 
+// From purchases/dto.go
+export type MoveToStockInput = {
+    qty: string;
+};
+
 // From assetproxy/assetproxy.go
 export type ObjectKeyInput = {
     objectKey: string;
@@ -635,6 +654,26 @@ export type PoCompletenessIssue = {
     position?: number;
     message: string;
     missing: PoCompletenessGap[];
+};
+
+// From purchases/dto.go
+export type PoCostSource = {
+    kind: string;
+    purchaseId?: number;
+    purchaseNo?: string;
+    purchaseLineId?: number;
+    purchaseRowVersion?: number;
+    purchaseStatus?: PurchaseStatus;
+    vendorName?: string;
+    qty: string;
+    cost: string;
+    date: string;
+};
+
+// From purchases/dto.go
+export type PoCoverage = {
+    poId: number;
+    lines: PoLineCoverage[];
 };
 
 // From purchaseorders/dto.go
@@ -697,9 +736,42 @@ export type PoItemInput = {
     productUrl?: string;
 };
 
+// From purchases/dto.go
+export type PoLineCoverage = {
+    poItemId: number;
+    lineNumber: number;
+    itemId?: number;
+    itemName: string;
+    kind: string;
+    unitCode?: string;
+    qty: string;
+    billed: boolean;
+    receivedQty: string;
+    takenQty: string;
+    orderedQty: string;
+    openQty: string;
+    actualCost: string;
+    stockQty: string;
+    sources: PoCostSource[];
+};
+
 // From purchaseorders/dto.go
 export type PoNotesInput = {
     notes: string;
+};
+
+// From profit/dto.go
+export type PoProfit = {
+    poId: number;
+    salesValue: string;
+    estimatedCost: string;
+    cost: string;
+    estimatedProfit: string;
+    profit: string;
+    marginPct?: string;
+    isActual: boolean;
+    linesTotal: number;
+    linesCovered: number;
 };
 
 // From purchaseorders/completeness.go
@@ -780,6 +852,111 @@ export type ProblemDetail = {
     code?: string;
 };
 
+// From profit/dto.go
+export type ProfitReportRow = {
+    poId: number;
+    quotationId: number;
+    poNumber?: string;
+    deliveryNoteNumber?: string;
+    poDate: string;
+    poStatus: string;
+    clientId: number;
+    clientName: string;
+    salesValue: string;
+    estimatedCost: string;
+    cost: string;
+    estimatedProfit: string;
+    profit: string;
+    marginPct?: string;
+    isActual: boolean;
+    linesTotal: number;
+    linesCovered: number;
+};
+
+// From profit/dto.go
+export type ProfitReportSummary = {
+    salesValue: string;
+    profit: string;
+    marginPct?: string;
+    actualCount: number;
+    estimateCount: number;
+};
+
+// From purchases/dto.go
+export type PurchaseHistoryEntry = {
+    fromStatus?: PurchaseStatus;
+    toStatus: PurchaseStatus;
+    note?: string;
+    changedByName: string;
+    changedAt: string;
+};
+
+// From purchases/dto.go
+export type PurchaseInput = {
+    vendorId: number;
+    purchaseDate: string;
+    receiptNo?: string;
+    shippingCost: string;
+    notes?: string;
+    lines: PurchaseLineInput[];
+    receive?: boolean;
+};
+
+// From purchases/dto.go
+export type PurchaseLineInput = {
+    itemId: number;
+    unitId: number;
+    qty: string;
+    unitPrice: string;
+    poItemId?: number;
+};
+
+// From purchases/dto.go
+export type PurchaseLineRow = {
+    id: number;
+    itemId: number;
+    itemName: string;
+    itemCode?: string;
+    kind: string;
+    unitId: number;
+    unitCode: string;
+    qty: string;
+    unitPrice: string;
+    lineTotal: string;
+    shippingShare: string;
+    landedUnitCost: string;
+    stockQty: string;
+    poItemId?: number;
+    poQty?: string;
+    poId?: number;
+    quotationId?: number;
+    poNumber?: string;
+    clientName?: string;
+};
+
+// From purchases/dto.go
+export type PurchaseNeedRow = {
+    poItemId: number;
+    poId: number;
+    quotationId: number;
+    poNumber?: string;
+    clientName: string;
+    lineNumber: number;
+    itemId: number;
+    itemName: string;
+    itemCode?: string;
+    unitId: number;
+    unitCode: string;
+    qty: string;
+    coveredQty: string;
+    orderedQty: string;
+    needQty: string;
+    stockQty: string;
+    vendorId?: number;
+    vendorName?: string;
+    unitCost?: string;
+};
+
 // From purchaseorders/dto.go
 export type PurchaseOrderItemRow = {
     id: number;
@@ -856,6 +1033,44 @@ export type PurchaseOrderRow = {
     contactPhone?: string;
     contactDialCode?: string;
     allowedTransitions: PoTransition[];
+};
+
+// From purchases/dto.go
+export type PurchaseRow = {
+    id: number;
+    purchaseNo: string;
+    vendorId: number;
+    vendorName: string;
+    purchaseDate: string;
+    receiptNo?: string;
+    shippingCost: string;
+    goodsTotal: string;
+    total: string;
+    notes?: string;
+    status: PurchaseStatus;
+    statusLabel: string;
+    cancelReason?: string;
+    rowVersion: number;
+    createdByName: string;
+    createdAt: string;
+    lines?: PurchaseLineRow[];
+    allowedTransitions?: PurchaseTransition[];
+};
+
+// From purchases/dto.go
+export type PurchaseStatus = "cancelled" | "ordered" | "received";
+
+// From purchases/dto.go
+export type PurchaseStatusInput = {
+    to: PurchaseStatus;
+    reason?: string;
+};
+
+// From purchases/dto.go
+export type PurchaseTransition = {
+    to: PurchaseStatus;
+    label: string;
+    requiresNote: boolean;
 };
 
 // From quotations/dto.go
@@ -1211,6 +1426,72 @@ export type RenameItemInput = {
 
 // From users/dto.go
 export type Role = "finance" | "finance_input" | "operational" | "operational_input" | "superadmin";
+
+// From stock/dto.go
+export type StockAdjustInput = {
+    itemId: number;
+    unitId: number;
+    expectedQty: string;
+    countedQty: string;
+    reason: string;
+    unitCost?: string;
+};
+
+// From stock/dto.go
+export type StockBalance = {
+    itemId: number;
+    itemName: string;
+    itemCode?: string;
+    unitId: number;
+    unitCode: string;
+    qty: string;
+    avgCost?: string;
+    value: string;
+    lastMovedAt: string;
+};
+
+// From stock/dto.go
+export type StockMovement = {
+    id: number;
+    kind: StockMovementKind;
+    kindLabel: string;
+    movementDate: string;
+    qty: string;
+    amount: string;
+    balanceQty: string;
+    balanceValue: string;
+    reason?: string;
+    purchaseId?: number;
+    purchaseNo?: string;
+    poId?: number;
+    quotationId?: number;
+    poNumber?: string;
+    createdByName: string;
+};
+
+// From stock/dto.go
+export type StockMovementKind = "adjust" | "opening" | "purchase" | "purchase_cancel" | "return" | "take";
+
+// From stock/dto.go
+export type StockOpeningInput = {
+    itemId: number;
+    unitId: number;
+    qty: string;
+    unitCost: string;
+    movementDate?: string;
+};
+
+// From stock/dto.go
+export type StockSummary = {
+    totalValue: string;
+    productCount: number;
+};
+
+// From stock/dto.go
+export type StockTakeInput = {
+    poItemId: number;
+    qty: string;
+};
 
 // From units/dto.go
 export type UnitRow = {

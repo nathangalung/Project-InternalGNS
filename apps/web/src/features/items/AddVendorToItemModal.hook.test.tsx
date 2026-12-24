@@ -95,6 +95,7 @@ describe("AddVendorToItemModal", () => {
 describe("AddVendorToItemModal edit", () => {
   const stored: ItemVendorRow = {
     vendorProductId: 5,
+    priceExpired: false,
     vendorId: 7,
     vendorName: "PT Laut",
     costPrice: "150000.50",
@@ -148,6 +149,18 @@ describe("AddVendorToItemModal edit", () => {
       productUrl: "https://toko.example/rope",
     })
   })
+
+  it("renews an expired price even unchanged", async () => {
+    vi.mocked(itemsApi.addVendor).mockResolvedValue(stored)
+    await mount(<Harness edit={{ ...stored, priceExpired: true, lastQuotedAt: "2026-01-02" }} />)
+    expect(document.body.textContent).toContain("sudah lewat 6 bulan")
+    await click(button("Simpan"))
+    expect(itemsApi.addVendor).toHaveBeenLastCalledWith(1, {
+      vendorId: 7,
+      costPrice: "150000.50",
+      productUrl: "https://toko.example/rope",
+    })
+  })
 })
 
 describe("AddVendorToItemModal edit unpriced", () => {
@@ -156,8 +169,13 @@ describe("AddVendorToItemModal edit unpriced", () => {
       vendorProductId: 6,
       vendorId: 8,
       vendorName: "PT Dermaga",
+      priceExpired: false,
     })
-    await mount(<Harness edit={{ vendorProductId: 6, vendorId: 8, vendorName: "PT Dermaga" }} />)
+    await mount(
+      <Harness
+        edit={{ vendorProductId: 6, vendorId: 8, vendorName: "PT Dermaga", priceExpired: false }}
+      />,
+    )
     const url = document.querySelector<HTMLInputElement>('input[type="url"]')
     if (!url) throw new Error("no link input")
     await type(url, "https://toko.example/dermaga")

@@ -18,8 +18,10 @@ var metricQuery = map[string]string{
 	"invoice":   "dashboard.ts_invoice",
 	"revenue":   "dashboard.ts_revenue",
 	"profit":    "dashboard.ts_profit",
-	"expenses":  "dashboard.ts_expenses",
-	"ppn":       "dashboard.ts_ppn",
+	// Paid plus delivered unpaid.
+	"profit_delivered": "dashboard.ts_profit_delivered",
+	"expenses":         "dashboard.ts_expenses",
+	"ppn":              "dashboard.ts_ppn",
 }
 
 // ErrUnknownMetric flags bad metric param.

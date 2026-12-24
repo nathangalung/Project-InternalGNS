@@ -39,6 +39,10 @@ const SECTION_LABEL: Record<Section, string> = {
   vendors: "Daftar Vendor",
   clients: "Daftar Klien",
   users: "Manajemen Pengguna",
+  purchases: "Daftar Pembelian",
+  "purchase-needs": "Perlu Dibeli",
+  stock: "Stok Barang",
+  "profit-report": "Laporan Laba",
 }
 
 // Lists are named by their section.

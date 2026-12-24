@@ -22,8 +22,14 @@ func (q *ItemQuotation) redact(role string) {
 func (rec *Recommendation) redact(role string) {
 	if !roles.SeesSelling(role) {
 		rec.SellingPrice = nil
+		rec.SellingExpiredOn = nil
 	}
 	if !roles.SeesCost(role) {
 		rec.CostPrice = nil
+		rec.PurchasedOn = nil
+		rec.CostExpiredOn = nil
+		for i := range rec.Stock {
+			rec.Stock[i].AvgCost = nil
+		}
 	}
 }

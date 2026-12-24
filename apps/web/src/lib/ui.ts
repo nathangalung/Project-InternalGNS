@@ -152,6 +152,8 @@ const table = tv({
   },
   variants: {
     align: { start: {}, center: { td: "text-center" } },
+    // Wide tables that must fit
+    tight: { true: { th: "px-2 whitespace-normal", td: "px-2" } },
   },
   defaultVariants: { align: "start" },
 })
@@ -338,6 +340,9 @@ export const ui = {
   tr: tbl.tr(),
   td: tbl.td(),
   tdCenter: tbl.td({ align: "center" }),
+  thTight: tbl.th({ tight: true }),
+  tdTight: tbl.td({ tight: true }),
+  tdTightCenter: tbl.td({ align: "center", tight: true }),
   searchInput: searchInput(),
 
   // Modal and form

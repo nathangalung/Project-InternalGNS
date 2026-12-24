@@ -1,4 +1,5 @@
-import type { LineRecommendation } from "@/types/api"
+import { formatDate, formatNumber, formatRupiah } from "@/lib/format"
+import type { ItemStockHint, ItemVendorRow, LineRecommendation } from "@/types/api"
 import type { ProductAddFormData, VendorOption } from "./helpers"
 
 // A vendor from the search.
@@ -48,7 +49,10 @@ export function recommendationFields(rec: LineRecommendation): Partial<ProductAd
     out.vendorProductId = rec.vendorProductId
   }
   if (rec.costPrice) out.hargaBeli = rupiah(rec.costPrice)
+  // Expired prices never carry over.
+  else if (rec.costExpiredOn) out.hargaBeli = ""
   if (rec.sellingPrice) out.hargaJual = rupiah(rec.sellingPrice)
+  else if (rec.sellingExpiredOn) out.hargaJual = ""
   return out
 }
 
@@ -72,4 +76,38 @@ export function applyUntouched(
   if (beli !== undefined) next.hargaBeli = beli
   if (jual !== undefined) next.hargaJual = jual
   return { form: next, applied: { beli: beli !== undefined, jual: jual !== undefined } }
+}
+
+// Linked vendor, expired price dropped.
+export function linkedVendorOption(r: ItemVendorRow): VendorOption {
+  const price = r.costPrice ? Number(r.costPrice) : 0
+  const expired = r.priceExpired && price > 0
+  return {
+    nama: r.vendorName,
+    harga: expired ? 0 : price,
+    vendorId: r.vendorId,
+    vendorProductId: r.vendorProductId,
+    storeUrl: r.productUrl,
+    ...(expired ? { expiredOn: r.lastQuotedAt ?? "" } : {}),
+  }
+}
+
+// Under an emptied expired price.
+export function expiredNote(on: string): string {
+  const when = on ? ` ${formatDate(on)}` : ""
+  return `Harga terakhir${when} sudah lewat 6 bulan. Isi harga baru.`
+}
+
+export function stockText(stock: ItemStockHint[] | undefined): string {
+  return (stock ?? []).map((s) => `${formatNumber(s.qty)} ${s.unitCode}`).join(", ")
+}
+
+// Stock hint under the offer.
+export function offerHint(rec: LineRecommendation | null | undefined): string {
+  const parts = (rec?.stock ?? []).map(
+    (s) =>
+      `Stok: ${formatNumber(s.qty)} ${s.unitCode}${s.avgCost ? `, rata-rata ${formatRupiah(s.avgCost)}` : ""}.`,
+  )
+  if (rec?.purchasedOn) parts.push(`Harga beli dari pembelian ${formatDate(rec.purchasedOn)}.`)
+  return parts.join(" ")
 }

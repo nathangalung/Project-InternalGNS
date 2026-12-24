@@ -268,6 +268,28 @@ func (r *Repo) ItemMetaByIDs(ctx context.Context, ids []int64) (map[int64]ItemMe
 	return out, rows.Err()
 }
 
+// StockByIDs maps held balances.
+func (r *Repo) StockByIDs(ctx context.Context, ids []int64) (map[int64][]StockHint, error) {
+	out := map[int64][]StockHint{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.Query(ctx, r.store.Get("items.stock_by_ids"), ids)
+	if err != nil {
+		return nil, fmt.Errorf("stock by ids: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var h StockHint
+		if err := rows.Scan(&id, &h.UnitID, &h.UnitCode, &h.Qty); err != nil {
+			return nil, fmt.Errorf("stock by ids: %w", err)
+		}
+		out[id] = append(out[id], h)
+	}
+	return out, rows.Err()
+}
+
 // ListVendorsForItem joins vendor_products and vendors.
 func (r *Repo) ListVendorsForItem(ctx context.Context, itemID int64) ([]VendorForItem, error) {
 	return db.All[VendorForItem](ctx, r.db, r.store.Get("items.list_vendors_for_item"), itemID)

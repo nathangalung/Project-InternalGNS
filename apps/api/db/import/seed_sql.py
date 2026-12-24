@@ -452,6 +452,8 @@ def purchase_orders(model: Model) -> str:
                 )
                 for po in model.pos
             ],
+            # Old orders stay untracked.
+            extra=[("purchase_tracked", "FALSE")],
         )
     )
     parts.append(

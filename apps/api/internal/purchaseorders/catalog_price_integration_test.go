@@ -51,6 +51,10 @@ func TestHandler_UpdateItems_SyncsCatalogPrice(t *testing.T) {
 		require.Equal(t, http.StatusOK, res.StatusCode)
 	}
 
+	// The quotation save dated it.
+	_, err = tx.Exec(ctx, `UPDATE vendor_products SET last_quoted_at = NOW() - INTERVAL '1 day' WHERE id = $1`,
+		*line.VendorProductID)
+	require.NoError(t, err)
 	_, before := catalog()
 	save("42500")
 	cost, quoted := catalog()

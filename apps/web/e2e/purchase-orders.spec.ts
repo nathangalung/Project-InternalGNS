@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
 import type { InvoiceDetail, PurchaseOrderItemRow } from "../src/types/generated"
+import { expect, test } from "./support/purchasing"
 import {
   api,
   clearVendorStoreUrl,
@@ -10,7 +11,6 @@ import {
   type SeedClient,
   tinyPng,
 } from "./support/sales"
-import { expect, test } from "./support/seed"
 
 // PO flows through the UI.
 
@@ -1192,5 +1192,91 @@ test.describe("purchase order client", () => {
       await expect(page.getByRole("button", { name: "Lihat Berkas" })).toHaveCount(0)
       await expect(page.getByRole("button", { name: "Unduh Berkas" })).toHaveCount(0)
     })
+  })
+})
+
+test.describe("purchase order costs", () => {
+  test("Pembelian dan Stok shows what was bought and what is still open", async ({
+    page,
+    seed,
+    buy,
+  }) => {
+    const { vendor, item, q, po } = await acceptedPo(seed)
+    const [line] = await buy.poLines(po.id)
+    const bought = await buy.purchase({
+      vendor,
+      lines: [{ item, qty: 2, price: 55_000, poItemId: line.id }],
+    })
+
+    await page.goto(`/purchase-orders/${q.id}`)
+    const section = page.getByRole("region", { name: "Pembelian dan Stok" })
+    await expect(section.getByRole("link", { name: "Buat Pembelian" })).toBeVisible()
+    const row = section.getByRole("row").filter({ hasText: item.name })
+    await expect(row.getByRole("link", { name: bought.purchaseNo })).toBeVisible()
+    await expect(row).toContainText(vendor.name)
+    // Cells by column order.
+    const cells = row.getByRole("cell")
+    await expect(cells.nth(1)).toHaveText("3 PCS")
+    await expect(cells.nth(2)).toHaveText("2")
+    await expect(cells.nth(3)).toHaveText("0")
+    await expect(cells.nth(5)).toHaveText("1")
+    await expect(cells.nth(6)).toHaveText(rupiah(110_000))
+
+    // One unit is still open.
+    const profit = page.getByRole("region", { name: "Laba PO" })
+    const badge = page.getByRole("heading", { name: "Laba PO" }).locator("xpath=..")
+    await expect(badge).toHaveText(/Laba PO\s*Estimasi/)
+    await expect(profit).toContainText("memakai harga beli rencana untuk sisa yang belum dibeli")
+  })
+
+  test("Ambil dari Stok covers the line and Laba PO turns Aktual", async ({ page, seed, buy }) => {
+    const { item, q, po } = await acceptedPo(seed)
+    await buy.opening(item, 5, 50_000)
+    const [line] = await buy.poLines(po.id)
+
+    await page.goto(`/purchase-orders/${q.id}`)
+    const section = page.getByRole("region", { name: "Pembelian dan Stok" })
+    await expect(section).toContainText("Stok tersedia 5 PCS")
+    await section.getByRole("button", { name: `Ambil ${item.name} dari stok` }).click()
+    const dialog = page.getByRole("dialog", { name: "Ambil dari Stok" })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+
+    await buy.take(po.id, line.id, 3)
+    await page.reload()
+    const row = section.getByRole("row").filter({ hasText: item.name })
+    await expect(row).toContainText("Diambil dari stok 3 PCS")
+    await expect(row.getByRole("cell").nth(5)).toHaveText("0")
+    const profit = page.getByRole("region", { name: "Laba PO" })
+    const badge = page.getByRole("heading", { name: "Laba PO" }).locator("xpath=..")
+    await expect(badge).toHaveText(/Laba PO\s*Aktual/)
+    await expect(profit).not.toContainText("memakai harga beli rencana")
+  })
+
+  test("Ubah PO names a bought line cut below what was bought", async ({ page, seed, buy }) => {
+    const { vendor, item, q, po } = await acceptedPo(seed)
+    const [line] = await buy.poLines(po.id)
+    await buy.purchase({ vendor, lines: [{ item, qty: 2, price: 55_000, poItemId: line.id }] })
+
+    await page.goto(`/purchase-orders/${q.id}/edit`)
+    await page.getByRole("button", { name: "Ubah produk 1" }).click()
+    const modal = page.getByRole("dialog", { name: "Ubah Produk PO" })
+    await modal.getByLabel("Jumlah Produk *").fill("1")
+    await modal.getByRole("button", { name: "Simpan Perubahan" }).click()
+    await expect(modal).toBeHidden()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+
+    await expect(
+      page.getByText(
+        "Jumlah baris 1 tidak boleh kurang dari yang sudah dibeli atau diambil dari stok (2 PCS).",
+      ),
+    ).toBeVisible()
+    await expect(page.getByRole("button", { name: "Simpan", exact: true })).toBeDisabled()
+    await page.getByRole("button", { name: "Ke Pembelian dan Stok" }).click()
+    await expect(page).toHaveURL(new RegExp(`/purchase-orders/${q.id}#pembelian-stok$`))
+    await expect(page.getByRole("heading", { name: "Pembelian dan Stok" })).toBeInViewport()
+    expect(Number((await buy.poLines(po.id))[0].qty)).toBe(3)
   })
 })

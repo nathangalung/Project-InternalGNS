@@ -446,6 +446,9 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 		// The DB prose says why.
 		case errors.Is(err, ErrInvalidTransition):
 			httperr.Render(w, httperr.Unprocessable(map[string]string{"status": err.Error()}))
+		// Recorded costs block a cancel.
+		case errors.Is(err, ErrLocked):
+			httperr.Render(w, httperr.Conflict(err.Error()))
 		default:
 			httperr.RenderDBErrCtx(r.Context(), w, err)
 		}

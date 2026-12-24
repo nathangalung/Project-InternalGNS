@@ -77,3 +77,57 @@ test("the page-size menu picks a size and leaves the page scrollable", async ({ 
   await expect(trigger).toBeFocused()
   await expect(main.locator("tbody tr")).toHaveCount(5)
 })
+
+test.describe("grouped sidebar", () => {
+  test("a group heading folds its links and the active group reopens", async ({ page }) => {
+    await page.goto("/quotations")
+    const nav = page.locator("aside nav")
+    const sales = nav.getByRole("button", { name: "Penjualan", exact: true })
+    const buying = nav.getByRole("button", { name: "Pembelian", exact: true })
+    const quotations = nav.getByRole("link", { name: "Quotation", exact: true })
+    await expect(sales).toHaveAttribute("aria-expanded", "true")
+    await expect(buying).toHaveAttribute("aria-expanded", "true")
+    await expect(quotations).toBeVisible()
+
+    await buying.click()
+    await expect(buying).toHaveAttribute("aria-expanded", "false")
+    await expect(nav.getByRole("link", { name: "Stok Barang" })).toBeHidden()
+    await buying.click()
+    await expect(nav.getByRole("link", { name: "Stok Barang" })).toBeVisible()
+
+    await sales.click()
+    await expect(quotations).toBeHidden()
+    await nav.getByRole("link", { name: "Stok Barang" }).click()
+    await expect(page.getByRole("heading", { name: "Stok Barang", level: 1 })).toBeVisible()
+    await expect(sales).toHaveAttribute("aria-expanded", "false")
+    // Going back reopens Penjualan.
+    await page.goBack()
+    await expect(page).toHaveURL(/\/quotations$/)
+    await expect(sales).toHaveAttribute("aria-expanded", "true")
+    await expect(quotations).toBeVisible()
+  })
+
+  test("a page in the same group reopens it", async ({ page }) => {
+    await page.goto("/quotations")
+    const sales = page.locator("aside nav").getByRole("button", { name: "Penjualan", exact: true })
+    await sales.click()
+    await expect(sales).toHaveAttribute("aria-expanded", "false")
+    await page.getByRole("button", { name: "Quotation Baru" }).click()
+    await expect(page).toHaveURL(/\/quotations\/add$/)
+    await expect(sales).toHaveAttribute("aria-expanded", "true")
+  })
+
+  test.describe("as finance input", () => {
+    test.use({ session: "finance_input" })
+
+    test("only the groups the role opens are listed", async ({ page }) => {
+      await page.goto("/invoices")
+      const nav = page.locator("aside nav")
+      await expect(nav.getByRole("button", { name: "Keuangan", exact: true })).toBeVisible()
+      await expect(nav.getByRole("link", { name: "Kas Lain" })).toBeVisible()
+      await expect(nav.getByRole("button", { name: "Pembelian", exact: true })).toHaveCount(0)
+      await expect(nav.getByRole("link", { name: "Laporan Laba" })).toHaveCount(0)
+      await expect(nav.getByRole("link", { name: "Stok Barang" })).toHaveCount(0)
+    })
+  })
+})

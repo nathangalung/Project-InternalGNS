@@ -11,7 +11,8 @@ charge and 12% PPN. Quotation Q-00001/GNS/XII/2026 is sent and accepted, the PO
 gets its file and the client's PO number, goes to ON_PROGRESS and
 DELIVERED, one Surat Jalan row gets a note and the line going elsewhere
 says where, and invoice INV-00001/GNS/XII/2026 is sent. Kas Lain holds one Masuk and
-one Keluar entry.
+one Keluar entry. No purchase is recorded, so Laporan Laba shows the PO
+as Estimasi at its planned harga beli.
 
 | File | Route | What it is |
 | --- | --- | --- |
@@ -25,6 +26,7 @@ one Keluar entry.
 | `coretax-export.xlsx` | `GET /api/v1/invoices/coretax.xlsx` | Coretax bulk import workbook |
 | `dashboard-export.xlsx` | `GET /api/v1/dashboard/export.xlsx` | Financial dashboard (Ekspor Excel) |
 | `kas-lain.xlsx` | `GET /api/v1/cash-entries/export.xlsx` | Kas Lain (Ekspor Excel) |
+| `laporan-laba.xlsx` | `GET /api/v1/profit/report/export.xlsx` | Laporan Laba (Ekspor Excel), profit per PO |
 
 Regenerate after a template or export change with `make examples`
 (needs `make deps-up` and lualatex). The dates are the day it ran.

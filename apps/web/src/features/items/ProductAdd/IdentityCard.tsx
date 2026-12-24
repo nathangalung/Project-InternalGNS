@@ -53,6 +53,8 @@ type IdentityCardProps = {
   // PO prints its own code
   offerCodeEditable?: boolean
   offerCodeError?: string | null
+  // Offer stock and purchase
+  offerHint?: string
 }
 
 // One catalog row, code apart from name.
@@ -71,6 +73,11 @@ function CatalogOption({
         {impaLabel(item.kode)}
       </span>
       <span className={`min-w-0 flex-1 ${dropdownLabel(active)}`}>{item.nama}</span>
+      {item.stock && (
+        <span className="flex-shrink-0 text-xs font-semibold text-[#15803D]">
+          Stok {item.stock}
+        </span>
+      )}
       {active && <CheckIcon />}
     </AutocompleteItem>
   )
@@ -149,6 +156,7 @@ export default function IdentityCard({
   requestImpaError = null,
   offerCodeEditable = false,
   offerCodeError = null,
+  offerHint = "",
 }: IdentityCardProps) {
   const requestId = useId()
   const offerId = useId()
@@ -323,6 +331,11 @@ export default function IdentityCard({
             </Autocomplete>
           </div>
         </div>
+        {offerHint && (
+          <p role="status" className="m-0 mt-1 text-[12px] text-[#15803D]">
+            {offerHint}
+          </p>
+        )}
 
         <div className={ui.row2}>
           <div className={ui.field}>

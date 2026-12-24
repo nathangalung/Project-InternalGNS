@@ -13,7 +13,7 @@ import { useNavTrail } from "@/hooks/useNavTrail"
 import { downloadFile } from "@/lib/api-client"
 import { formatDate, toNum } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
-import { canWriteCatalog, managesPOs, seesPoFile } from "@/lib/rbac"
+import { canWriteCatalog, managesPOs, roleCanAccess, seesCost, seesPoFile } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { PoCompletenessIssue, PoTransition, PurchaseOrderRow } from "@/types/api"
@@ -33,6 +33,7 @@ import {
 import type { PoStatus } from "../types"
 import UploadPoModal from "../UploadPoModal"
 import CompletenessModal from "./CompletenessModal"
+import CostSection from "./CostSection"
 import DeliveryNoteModal from "./DeliveryNoteModal"
 import FileCard from "./FileCard"
 import FilePreviewModal from "./FilePreviewModal"
@@ -49,6 +50,7 @@ import {
   previewKind,
   uploadRules,
 } from "./helpers"
+import ProfitCard from "./ProfitCard"
 import ReasonModal from "./ReasonModal"
 import StatusBar from "./StatusBar"
 
@@ -327,6 +329,10 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
             grandTotal={figures.grandTotal}
           />
         )}
+        {seesCost(me?.role) && (
+          <CostSection poId={po.id} cancelled={po.status === "CANCELLED"} writes={editsLines} />
+        )}
+        {roleCanAccess(me?.role, "profit-report") && <ProfitCard poId={po.id} />}
         <HistoryCard entries={history} isLoading={historyLoading} />
       </div>
 

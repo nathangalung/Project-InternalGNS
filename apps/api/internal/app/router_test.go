@@ -269,6 +269,7 @@ func TestRouter_RenderRoutesClassified(t *testing.T) {
 		"/api/v1/invoices/coretax.xlsx",
 		"/api/v1/invoices/export.xlsx",
 		"/api/v1/invoices/{id}/pdf",
+		"/api/v1/profit/report/export.xlsx",
 		"/api/v1/purchase-orders/export.xlsx",
 		"/api/v1/purchase-orders/{id}/delivery-note.pdf",
 		"/api/v1/quotations/export.xlsx",

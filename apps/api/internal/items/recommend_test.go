@@ -89,7 +89,8 @@ func newRecFixture(t *testing.T) (context.Context, recFixture) {
 	f.clientB = insertClient(t, ctx, tx, "REC CLIENT B")
 	f.clientC = insertClient(t, ctx, tx, "REC CLIENT C")
 
-	base := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	// Deals stay inside the limit.
+	base := time.Now().AddDate(0, -4, 0)
 	quote(t, ctx, tx, f.clientA, f.item, f.priceyLink, "150000", "sent", base)
 	quote(t, ctx, tx, f.clientB, f.item, f.cheapLink, "170000", "accepted", base.AddDate(0, 1, 0))
 	// Drafts and rejected offers are no deal.
@@ -232,7 +233,7 @@ func TestRepo_Recommend_PrefersPricedLinks(t *testing.T) {
 	require.NoError(t, err)
 	// Client's newest deal used unpriced link.
 	quote(t, ctx, f.tx, f.clientA, f.item, link.VendorProductID, "160000", "sent",
-		time.Date(2026, 9, 1, 9, 0, 0, 0, time.UTC))
+		time.Now().AddDate(0, -1, 0))
 
 	cases := []struct {
 		name     string

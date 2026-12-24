@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
   applyUntouched,
+  expiredNote,
+  linkedVendorOption,
   mergeVendorOptions,
+  offerHint,
   recommendationFields,
+  stockText,
   withSavedVendors,
 } from "./autofill"
 import type { VendorOption } from "./helpers"
@@ -153,5 +157,89 @@ describe("applyUntouched", () => {
     const out = applyUntouched(form, base, { hargaBeli: "100" })
     expect([out.form.namaVendor, out.form.hargaBeli, out.form.hargaJual]).toEqual(["", "100", ""])
     expect(out.applied).toEqual({ beli: true, jual: false })
+  })
+})
+
+describe("six month price limit", () => {
+  it("leaves an expired price empty but keeps the vendor", () => {
+    expect(
+      recommendationFields({
+        itemId: 1,
+        vendorId: 4,
+        vendorName: "PT Lama",
+        vendorProductId: 9,
+        costExpiredOn: "2026-01-02",
+        sellingExpiredOn: "2026-01-03",
+      }),
+    ).toEqual({
+      namaVendor: "PT Lama",
+      vendorId: 4,
+      vendorProductId: 9,
+      hargaBeli: "",
+      hargaJual: "",
+    })
+  })
+
+  it("marks an expired priced link and drops its price", () => {
+    const row = {
+      vendorProductId: 9,
+      vendorId: 4,
+      vendorName: "PT Lama",
+      costPrice: "1000.00",
+      productUrl: "https://toko.example/a",
+      lastQuotedAt: "2026-01-02T03:00:00Z",
+      priceExpired: true,
+    }
+    expect(linkedVendorOption(row)).toEqual({
+      nama: "PT Lama",
+      harga: 0,
+      vendorId: 4,
+      vendorProductId: 9,
+      storeUrl: "https://toko.example/a",
+      expiredOn: "2026-01-02T03:00:00Z",
+    })
+    expect(linkedVendorOption({ ...row, priceExpired: false })).toEqual({
+      nama: "PT Lama",
+      harga: 1000,
+      vendorId: 4,
+      vendorProductId: 9,
+      storeUrl: "https://toko.example/a",
+    })
+    // No price is never expired.
+    expect(linkedVendorOption({ ...row, costPrice: undefined }).expiredOn).toBeUndefined()
+  })
+
+  it("explains the empty field", () => {
+    expect(expiredNote("2026-01-02")).toBe(
+      "Harga terakhir 02 Jan 2026 sudah lewat 6 bulan. Isi harga baru.",
+    )
+    expect(expiredNote("")).toBe("Harga terakhir sudah lewat 6 bulan. Isi harga baru.")
+  })
+})
+
+describe("offer hint", () => {
+  it("lists stock per unit", () => {
+    expect(stockText(undefined)).toBe("")
+    expect(
+      stockText([
+        { unitId: 1, unitCode: "PCS", qty: "50.000" },
+        { unitId: 2, unitCode: "BOX", qty: "2.5" },
+      ]),
+    ).toBe("50 PCS, 2,5 BOX")
+  })
+
+  it("names stock, average and purchase date", () => {
+    expect(offerHint(undefined)).toBe("")
+    expect(offerHint({ itemId: 1 })).toBe("")
+    expect(
+      offerHint({
+        itemId: 1,
+        purchasedOn: "2026-12-03",
+        stock: [
+          { unitId: 1, unitCode: "PCS", qty: "50", avgCost: "10400.00" },
+          { unitId: 2, unitCode: "BOX", qty: "1" },
+        ],
+      }),
+    ).toBe("Stok: 50 PCS, rata-rata Rp10.400. Stok: 1 BOX. Harga beli dari pembelian 03 Des 2026.")
   })
 })

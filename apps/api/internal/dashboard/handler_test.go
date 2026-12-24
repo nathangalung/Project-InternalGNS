@@ -141,7 +141,7 @@ func TestHandler_Summary_OperationalStripsFinancial(t *testing.T) {
 
 func TestHandler_Timeseries_OperationalForbidsFinancial(t *testing.T) {
 	srv := testutil.DashboardServerAs(t, "operational")
-	for _, m := range []string{"revenue", "profit", "ppn", "invoice"} {
+	for _, m := range []string{"revenue", "profit", "profit_delivered", "ppn", "invoice"} {
 		t.Run(m, func(t *testing.T) {
 			res, err := srv.Client().Get(srv.URL + "/dashboard/timeseries?metric=" + m)
 			require.NoError(t, err)

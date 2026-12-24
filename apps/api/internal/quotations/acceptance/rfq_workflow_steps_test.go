@@ -83,8 +83,8 @@ func (s *scenarioState) lastDealSoldBearing() error {
 	s.clean.Item(s.flow.stocked)
 	var link int64
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO vendor_products (vendor_id, item_id, cost_price, created_by, updated_by)
-		VALUES ($1, $2, $3, 1, 1) RETURNING id`, testutil.SeedVendorID, s.flow.stocked, lastDealCost).Scan(&link); err != nil {
+		INSERT INTO vendor_products (vendor_id, item_id, cost_price, last_quoted_at, created_by, updated_by)
+		VALUES ($1, $2, $3, NOW(), 1, 1) RETURNING id`, testutil.SeedVendorID, s.flow.stocked, lastDealCost).Scan(&link); err != nil {
 		return fmt.Errorf("link vendor: %w", err)
 	}
 	cost := lastDealCost

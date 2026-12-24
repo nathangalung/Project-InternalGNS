@@ -165,7 +165,8 @@ SELECT
     WHERE vp.vendor_id = $1) AS quotations,
   (SELECT COUNT(DISTINCT poi.po_id) FROM purchase_order_items poi
      JOIN vendor_products vp ON vp.id = poi.vendor_product_id
-    WHERE vp.vendor_id = $1) AS purchase_orders;
+    WHERE vp.vendor_id = $1) AS purchase_orders,
+  (SELECT COUNT(*) FROM purchases WHERE vendor_id = $1) AS purchases;
 
 -- name: vendors.delete_links
 DELETE FROM vendor_products WHERE vendor_id = $1;

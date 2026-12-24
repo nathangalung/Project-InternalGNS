@@ -104,12 +104,13 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 	}
 	months := []string{"2026-01", "2026-02"}
 	series := map[string]map[string]string{
-		"quotation": {"2026-01": "5", "2026-02": "7"},
-		"invoice":   {"2026-01": "2", "2026-02": "4"},
-		"revenue":   {"2026-01": "1000000", "2026-02": "500000"},
-		"profit":    {"2026-01": "400000"},
-		"ppn":       {"2026-02": "60000"},
-		"expenses":  {"2026-01": "600000"},
+		"quotation":        {"2026-01": "5", "2026-02": "7"},
+		"invoice":          {"2026-01": "2", "2026-02": "4"},
+		"revenue":          {"2026-01": "1000000", "2026-02": "500000"},
+		"profit":           {"2026-01": "400000"},
+		"ppn":              {"2026-02": "60000"},
+		"expenses":         {"2026-01": "600000"},
+		"profit_delivered": {"2026-02": "450000"},
 	}
 
 	var buf bytes.Buffer
@@ -145,6 +146,10 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 	// Product cost, apart from profit.
 	if rows[0][6] != "Pengeluaran" || rows[1][6] != "600000" {
 		t.Errorf("Bulanan Pengeluaran = %q %q", rows[0][6], rows[1][6])
+	}
+	// Delivered POs ride beside paid.
+	if rows[0][7] != "Laba Bersih + PO Terkirim" || rows[1][7] != "0" || rows[2][7] != "450000" {
+		t.Errorf("Bulanan Laba Bersih + PO Terkirim = %q %q %q", rows[0][7], rows[1][7], rows[2][7])
 	}
 }
 

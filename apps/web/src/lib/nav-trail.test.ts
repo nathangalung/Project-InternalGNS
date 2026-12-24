@@ -147,6 +147,10 @@ describe("listCrumb and pageLabel", () => {
     ["/vendors", "Daftar Vendor"],
     ["/clients", "Daftar Klien"],
     ["/users", "Manajemen Pengguna"],
+    ["/purchases", "Daftar Pembelian"],
+    ["/purchase-needs", "Perlu Dibeli"],
+    ["/stock", "Stok Barang"],
+    ["/profit-report", "Laporan Laba"],
   ])("%s reads as %s", (path, label) => {
     expect(pageLabel(path)).toBe(label)
   })
