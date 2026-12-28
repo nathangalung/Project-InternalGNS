@@ -41,7 +41,6 @@ func Routes(d deps.Deps) chi.Router {
 	r.With(header).Patch("/{id}/status", h.ChangeStatus)
 	r.With(header).Patch("/{id}/file", h.UpdateFile)
 	r.With(header).Delete("/{id}/file", h.RemoveFile)
-	r.With(header).Patch("/{id}/notes", h.UpdateNotes)
 	r.With(header).Patch("/{id}/details", h.UpdateDetails)
 	// Another client of the holding.
 	r.With(header).Patch("/{id}/client", h.ChangeClient)

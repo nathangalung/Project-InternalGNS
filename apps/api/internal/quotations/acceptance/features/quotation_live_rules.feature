@@ -45,7 +45,7 @@ Feature: Draft editing rules
     Then the response status is 409
     And the problem code is "edit_locked"
 
-  Scenario Outline: A whole save and leaving draft wait while another user holds a part
+  Scenario Outline: Leaving draft waits while another user holds a part
     Given an existing draft quotation
     And a "operational" user claims <part>
     When <action>
@@ -56,8 +56,6 @@ Feature: Draft editing rules
 
     Examples:
       | part           | action                                                         |
-      | the header     | the user saves the whole draft                                 |
-      | product line 1 | the user saves the whole draft                                 |
       | the header     | the user sends the quotation                                   |
       | product line 1 | the user tries to transition the quotation to "cancelled" giving a reason |
 
@@ -337,7 +335,7 @@ Feature: Draft editing rules
 
   # If-Match
 
-  Scenario Outline: Moves and the whole save carry the version the owner saw
+  Scenario Outline: Moves carry the version the owner saw
     Given an existing draft quotation
     And the user transitions the quotation through "<setup>" giving a reason
     When the user <action> the quotation with If-Match "<header>"
@@ -353,6 +351,4 @@ Feature: Draft editing rules
       | none  | cancels | stale  | 409  | draft  |
       | sent  | revises | none   | 400  | sent   |
       | sent  | revises | stale  | 409  | sent   |
-      | none  | saves   | none   | 400  | draft  |
-      | none  | saves   | stale  | 409  | draft  |
       | sent  | cancels | stale  | 409  | sent   |

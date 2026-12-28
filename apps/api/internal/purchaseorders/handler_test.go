@@ -173,22 +173,6 @@ func TestHandler_UpdateFile_AcceptsTheCap(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 }
 
-func TestHandler_UpdateNotes_BadID(t *testing.T) {
-	srv := newSrv(t)
-	res := doJSON(t, srv, http.MethodPatch, "/purchase-orders/abc/notes",
-		purchaseorders.UpdateNotesRequest{Notes: "x"})
-	defer res.Body.Close()
-	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
-}
-
-func TestHandler_UpdateNotes_NotFound(t *testing.T) {
-	srv := newSrv(t)
-	res := testutil.DoJSON(t, srv, http.MethodPatch, "/purchase-orders/99999999/notes",
-		purchaseorders.UpdateNotesRequest{Notes: "x"}, map[string]string{"If-Match": "1"})
-	defer res.Body.Close()
-	assert.Equal(t, http.StatusNotFound, res.StatusCode)
-}
-
 func TestHandler_ListItems_BadID(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodGet, "/purchase-orders/abc/items", nil)
@@ -231,19 +215,6 @@ func TestHandler_UpdateFile_BadJSON(t *testing.T) {
 		bytes.NewReader([]byte("not-json")))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
-	res, err := srv.Client().Do(req)
-	require.NoError(t, err)
-	defer res.Body.Close()
-	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
-}
-
-func TestHandler_UpdateNotes_BadJSON(t *testing.T) {
-	srv := newSrv(t)
-	req, err := http.NewRequest(http.MethodPatch, srv.URL+"/purchase-orders/1/notes",
-		bytes.NewReader([]byte("not-json")))
-	require.NoError(t, err)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("If-Match", "1")
 	res, err := srv.Client().Do(req)
 	require.NoError(t, err)
 	defer res.Body.Close()

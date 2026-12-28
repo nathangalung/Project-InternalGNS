@@ -184,8 +184,6 @@ func registerCrossRulesSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the user saves the line of another draft through this quotation$`, func() error { return s.saveOtherLine(1) })
 	sc.Step(`^the user saves the shipping line as a product line$`, s.saveShippingAsLine)
 	sc.Step(`^the quotation lists no claims$`, s.noClaims)
-	sc.Step(`^the user saves the whole draft priced "([^"]+)" with discount steps "([^"]+)"$`, s.putPriced)
-	sc.Step(`^the user saves the whole draft resending the shipping$`, s.putKeepingShipping)
 	sc.Step(`^the user saves the header resending the shipping$`, s.headerKeepingShipping)
 	sc.Step(`^the quotation export row reads "([^"]+)"$`, s.exportRowReads)
 	sc.Step(`^the quotation was sent on "([^"]+)" WIB$`, s.backdateSend)
@@ -238,25 +236,6 @@ func (s *scenarioState) exportRowReads(want string) error {
 
 func (s *scenarioState) createWithPct(pct string) error {
 	return s.sendRequest(http.MethodPost, "/quotations/", s.buildCreate(pct, 1))
-}
-
-// putPriced is a full save.
-func (s *scenarioState) putPriced(prices, spec string) error {
-	req := s.pricedCreate(prices)
-	body := quotations.UpdateRequest{ValidityDays: testutil.Validity(), DiscountPct: "0", Items: req.Items}
-	if spec != "none" {
-		body.DiscountSteps = parseSteps(spec)
-	}
-	return s.sendRequestWith(http.MethodPut, idPath(s.lastID, ""), body, testutil.QuotationIfMatch(s.t, s.lastID))
-}
-
-// putKeepingShipping omits PPN keys.
-func (s *scenarioState) putKeepingShipping() error {
-	cost, addr := "50000", "Tanjung Priok"
-	return s.sendRequestWith(http.MethodPut, idPath(s.lastID, ""), quotations.UpdateRequest{
-		ValidityDays: testutil.Validity(), DiscountPct: "0", ShippingCost: &cost, ShippingAddress: &addr,
-		Items: []quotations.CreateItem{offeredLine("ITEM 1", "1", "10000")},
-	}, testutil.QuotationIfMatch(s.t, s.lastID))
 }
 
 // headerKeepingShipping omits PPN keys.

@@ -141,10 +141,6 @@ type UpdateFileRequest struct {
 	ObjectKey string `json:"objectKey"`
 }
 
-type UpdateNotesRequest struct {
-	Notes string `json:"notes"`
-}
-
 // UpdateDeliveryNoteRequest changes only the rows sent.
 type UpdateDeliveryNoteRequest struct {
 	Notes []DeliveryNoteLineNote `json:"notes"`

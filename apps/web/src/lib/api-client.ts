@@ -300,9 +300,7 @@ export async function fetchObjectUrl(path: string): Promise<string> {
 
 // Picked file, link download, or cancelled.
 type SaveTarget =
-  | { kind: "picked"; handle: FileSystemFileHandle }
-  | { kind: "link" }
-  | { kind: "cancelled" }
+  { kind: "picked"; handle: FileSystemFileHandle } | { kind: "link" } | { kind: "cancelled" }
 
 type SavePicker = (opts: {
   suggestedName: string

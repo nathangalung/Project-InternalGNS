@@ -2,7 +2,7 @@
         db-up db-down db-logs db-shell db-ui db-ui-down deps-up local-db \
         stack-up stack-down stack-logs ps reset \
         migrate migrate-up migrate-status migrate-down migrate-new \
-        seed seed-build seed-sql seed-dev reimport-dev check-reconcile db-erd db-functions-dump \
+        seed seed-build seed-sql seed-dev reimport-dev db-functions-dump \
         api web dev build \
         test test-db-reset test-api test-api-ci test-web \
         cover cover-api cover-web mutation e2e e2e-csp examples \
@@ -18,7 +18,7 @@ DATABASE_URL ?= postgres://gns_app:gns_app@localhost:5432/gns_quotation?sslmode=
 COMPOSE_DEV  := podman compose -f compose.dev.yml
 
 # Tests never read the dev volume.
-GREMLINS     := github.com/go-gremlins/gremlins/cmd/gremlins@v0.9.2
+GREMLINS     := github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2
 CI_TEST_DB   := gns_citest
 CI_TEST_DSN  := postgres://gns_app:gns_app@localhost:5432/$(CI_TEST_DB)?sslmode=disable
 # Recursive, keeps the shell default.
@@ -30,7 +30,6 @@ API_DIR      := apps/api
 WEB_DIR      := apps/web
 MIG_DIR      := $(API_DIR)/db/migrations
 SEED_DIR     := $(API_DIR)/db/seeds
-CHECK_DIR    := $(API_DIR)/db/checks
 IMPORT_DIR   := $(API_DIR)/db/import
 
 help: ## Show available targets
@@ -147,20 +146,10 @@ reimport-dev: local-db ## Replace business data with historical seed
 	  -f $(IMPORT_DIR)/replace_business_data.sql
 	cd $(IMPORT_DIR) && uv run verify_seed.py "$(DATABASE_URL)"
 
-check-reconcile: ## Run reconciliation / verification queries
-	psql "$(DATABASE_URL)" -f $(CHECK_DIR)/01_verify_advanced.sql
-
 # Reads the dev DB, never truncates it.
 db-functions-dump: db-up ## Regenerate db/functions from the live DB
 	cd $(API_DIR) && TEST_DATABASE_URL="$(DATABASE_URL)" GNS_UPDATE_FUNCTIONS=1 \
 	  go test ./db/functions -run TestFunctionBodiesMatchDatabase -count=1
-
-db-erd: db-up ## Regenerate docs/erd from dev DB (tbls)
-	@command -v tbls >/dev/null 2>&1 || { \
-	  echo "installing tbls..."; \
-	  go install github.com/k1LoW/tbls@v1.97.0; \
-	}
-	tbls doc --force
 
 # Local dev servers.
 api: deps-up ## Run API on host

@@ -317,15 +317,48 @@ func (s *state) problemCode(code string) error {
 	return nil
 }
 
-func (s *state) storedField(field, want string) error {
-	if err := s.send(http.MethodGet, "/cash-entries/"+strconv.FormatInt(s.current.id, 10), nil, nil); err != nil {
-		return err
+// listed finds the current entry, nil when gone.
+func (s *state) listed() (json.RawMessage, error) {
+	if err := s.list("limit=200"); err != nil {
+		return nil, err
 	}
 	if err := s.expect(http.StatusOK); err != nil {
+		return nil, err
+	}
+	var rows []json.RawMessage
+	if err := json.Unmarshal(s.body, &rows); err != nil {
+		return nil, err
+	}
+	for _, raw := range rows {
+		var e cashentries.Entry
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return nil, err
+		}
+		if e.ID == s.current.id {
+			return raw, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *state) entryGone() error {
+	raw, err := s.listed()
+	if err == nil && raw != nil {
+		return fmt.Errorf("the book still lists %s", raw)
+	}
+	return err
+}
+
+func (s *state) storedField(field, want string) error {
+	raw, err := s.listed()
+	if err != nil {
 		return err
 	}
+	if raw == nil {
+		return fmt.Errorf("the book misses entry %d", s.current.id)
+	}
 	var e map[string]any
-	if err := json.Unmarshal(s.body, &e); err != nil {
+	if err := json.Unmarshal(raw, &e); err != nil {
 		return err
 	}
 	if got := fmt.Sprint(e[field]); got != want {
@@ -358,13 +391,15 @@ func (s *state) path() string { return "/cash-entries/" + strconv.FormatInt(s.cu
 
 // edit sends one field change.
 func (s *state) edit(field, value, ifMatch string) error {
-	if err := s.send(http.MethodGet, s.path(), nil, nil); err != nil {
+	raw, err := s.listed()
+	// A refused reader edits blind.
+	if err != nil && s.status != http.StatusForbidden {
 		return err
 	}
 	in := validInput()
-	if s.status == http.StatusOK {
+	if raw != nil {
 		var e cashentries.Entry
-		if err := json.Unmarshal(s.body, &e); err != nil {
+		if err := json.Unmarshal(raw, &e); err != nil {
 			return err
 		}
 		in = map[string]string{
@@ -426,8 +461,6 @@ func (s *state) othersEdit(field, value string) error {
 }
 
 func (s *state) deleteEntry() error { return s.send(http.MethodDelete, s.path(), nil, nil) }
-
-func (s *state) readEntry() error { return s.send(http.MethodGet, s.path(), nil, nil) }
 
 func (s *state) list(query string) error {
 	return s.send(http.MethodGet, "/cash-entries/?"+query, nil, nil)
@@ -601,14 +634,15 @@ func (s *state) historyBy(n int, role string) error {
 }
 
 func (s *state) createdBy(role string) error {
-	if err := s.readEntry(); err != nil {
+	raw, err := s.listed()
+	if err != nil {
 		return err
 	}
-	if err := s.expect(http.StatusOK); err != nil {
-		return err
+	if raw == nil {
+		return fmt.Errorf("the book misses entry %d", s.current.id)
 	}
 	var e cashentries.Entry
-	if err := json.Unmarshal(s.body, &e); err != nil {
+	if err := json.Unmarshal(raw, &e); err != nil {
 		return err
 	}
 	u, err := s.user(role)
@@ -706,7 +740,7 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 		sc.Step(`^someone else edits "(\w+)" to "([^"]*)"$`, s.othersEdit)
 		sc.Step(`^I delete the entry$`, s.deleteEntry)
 		sc.Step(`^I delete the entries "([^"]*)"$`, s.deleteEach)
-		sc.Step(`^I read the entry$`, s.readEntry)
+		sc.Step(`^the book no longer lists the entry$`, s.entryGone)
 		sc.Step(`^I list entries with "([^"]*)"$`, s.list)
 		sc.Step(`^X-Total-Count is (\d+)$`, s.totalHeader)
 		sc.Step(`^the list shows "([^"]*)"$`, s.listShows)

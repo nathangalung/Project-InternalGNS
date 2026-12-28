@@ -60,7 +60,6 @@ func TestRouter_RoutePolicy(t *testing.T) {
 		{"GET", "/quotations/export.xlsx", []string{s, o, f}},
 		{"GET", "/quotations/999999999", []string{s, o, oi, f}},
 		{"POST", "/quotations", []string{s, o, oi}},
-		{"PUT", "/quotations/999999999", []string{s, o}},
 		{"PATCH", "/quotations/999999999/status", []string{s}},
 		{"POST", "/quotations/999999999/send", []string{s}},
 		{"POST", "/quotations/999999999/revise", []string{s}},

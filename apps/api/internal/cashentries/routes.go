@@ -20,7 +20,6 @@ func Routes(d deps.Deps) chi.Router {
 	r.Get("/categories", h.Categories)
 	r.With(headOnly).Get("/export.xlsx", h.Export)
 	r.With(headOnly).Get("/deleted", h.Deleted)
-	r.Get("/{id}", h.Get)
 	r.Put("/{id}", h.Update)
 	r.With(headOnly).Delete("/{id}", h.Delete)
 	r.With(headOnly).Get("/{id}/history", h.History)

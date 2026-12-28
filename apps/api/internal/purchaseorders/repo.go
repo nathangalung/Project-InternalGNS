@@ -162,13 +162,6 @@ func (r *Repo) History(ctx context.Context, id int64) ([]StatusHistoryEntry, err
 	return out, nil
 }
 
-// UpdateNotes rewrites the internal note.
-func (r *Repo) UpdateNotes(ctx context.Context, id int64, notes string, actorID int64, ifMatch *int32) error {
-	_, err := r.db.Exec(ctx, r.store.Get("purchase_orders.update_notes"),
-		id, ifMatch, notes, actorID)
-	return classifyPgErr(err)
-}
-
 // UpdateDetails rewrites the PO number and date.
 func (r *Repo) UpdateDetails(
 	ctx context.Context, id int64, poNumber string, poDate time.Time, actorID int64, ifMatch *int32,

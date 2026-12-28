@@ -142,11 +142,6 @@ Feature: Purchase order lifecycle
     When the user edits PO details with a stale If-Match
     Then the response status is 409
 
-  Scenario: A stale If-Match on PO notes returns 409
-    Given an accepted quotation
-    When the user edits PO notes with a stale If-Match
-    Then the response status is 409
-
   Scenario: Work cannot start while the client master data is incomplete
     Given an accepted quotation for a client with missing data
     And the PO has reached "UPLOADED"

@@ -200,26 +200,6 @@ type CreateRequest struct {
 	ShippingPPN *bool `json:"shippingPpn,omitempty"`
 }
 
-// Update quotation body.
-type UpdateRequest struct {
-	ClientRefNo  *string `json:"clientRefNo,omitempty"`
-	VesselName   *string `json:"vesselName,omitempty"`
-	PaymentTerms *string `json:"paymentTerms,omitempty"`
-	ValidityDays *int    `json:"validityDays,omitempty"`
-	DiscountPct  string  `json:"discountPct"`
-	// Absent means percent mode
-	DiscountSteps   []validate.DiscountStep `json:"discountSteps,omitempty"`
-	ShippingAddress *string                 `json:"shippingAddress,omitempty"`
-	ShippingDays    *int                    `json:"shippingDays,omitempty"`
-	ShippingCost    *string                 `json:"shippingCost,omitempty"`
-	Items           []CreateItem            `json:"items"`
-	Notes           *string                 `json:"notes,omitempty"`
-	// Absent keeps the stored choice
-	PPNEnabled *bool `json:"ppnEnabled,omitempty"`
-	// Absent keeps the stored choice
-	ShippingPPN *bool `json:"shippingPpn,omitempty"`
-}
-
 // Change status body.
 type ChangeStatusRequest struct {
 	Status Status  `json:"status"` // a key of Transitions
@@ -279,12 +259,6 @@ func itemsToJSONB(items []CreateItem) ([]byte, error) {
 // CreatedResponse names the new quotation.
 type CreatedResponse struct {
 	ID int64 `json:"id"`
-}
-
-// UpdatedResponse carries the new version.
-type UpdatedResponse struct {
-	ID         int64 `json:"id"`
-	RowVersion int32 `json:"rowVersion"`
 }
 
 // EditLock is one claimed part.

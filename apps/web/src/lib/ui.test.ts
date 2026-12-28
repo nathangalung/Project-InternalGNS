@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-import { legacyClasses } from "@/test/uiLegacyClasses"
 import {
   button,
   chip,
@@ -19,29 +18,11 @@ function classSet(value: string): string[] {
   return [...new Set(value.split(/\s+/).filter(Boolean))].sort()
 }
 
-// Recipe output by legacy key.
-function current(key: string): string {
-  const call = /^(\w+)\((true|false)\)$/.exec(key)
-  if (call) return toggles[call[1] as keyof typeof toggles](call[2] === "true")
-  return ui[key as keyof typeof ui]
-}
-
 // All classes of part present.
 function containsAll(value: string, part: string): boolean {
   const have = new Set(classSet(value))
   return classSet(part).every((c) => have.has(c))
 }
-
-describe("ui recipe parity", () => {
-  it("covers every legacy entry and nothing more", () => {
-    const toggleKeys = Object.keys(toggles).flatMap((n) => [`${n}(true)`, `${n}(false)`])
-    expect([...Object.keys(ui), ...toggleKeys].sort()).toEqual(Object.keys(legacyClasses).sort())
-  })
-
-  it.each(Object.entries(legacyClasses))("%s keeps its exact class set", (key, legacy) => {
-    expect(classSet(current(key))).toEqual(classSet(legacy))
-  })
-})
 
 describe("ui recipes", () => {
   it("lets a caller override replace the conflicting utility", () => {

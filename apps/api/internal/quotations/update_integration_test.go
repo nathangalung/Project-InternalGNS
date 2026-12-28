@@ -18,8 +18,38 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 )
 
+// saveHeader claims the header, then saves.
+func saveHeader(t *testing.T, ctx context.Context, repo *quotations.Repo, id int64, req quotations.HeaderRequest) error {
+	t.Helper()
+	_, err := repo.Lock(ctx, id, quotations.HeaderPart, seedUserID)
+	require.NoError(t, err)
+	return repo.UpdateHeader(ctx, id, req, seedUserID)
+}
+
+// saveLine claims a line, then saves.
+func saveLine(t *testing.T, ctx context.Context, repo *quotations.Repo, id, lineID int64, item quotations.CreateItem) error {
+	t.Helper()
+	_, err := repo.Lock(ctx, id, part(lineID), seedUserID)
+	require.NoError(t, err)
+	return repo.UpdateLine(ctx, id, lineID, item, seedUserID)
+}
+
+// Header and line saves bump versions.
+func TestLiveSaves_BumpTheVersion(t *testing.T) {
+	ctx, repo, _ := newRepo(t)
+	q := newLiveDraft(t, ctx, repo)
+	before := version(t, ctx, repo, q.id)
+	require.NoError(t, saveHeader(t, ctx, repo, q.id, quotations.HeaderRequest{DiscountPct: "5"}))
+	header := version(t, ctx, repo, q.id)
+	assert.Greater(t, header, before)
+	line := offered()
+	line.Qty = "9"
+	require.NoError(t, saveLine(t, ctx, repo, q.id, q.lines[0], line))
+	assert.Greater(t, version(t, ctx, repo, q.id), header)
+}
+
 // DB refuses out-of-range discounts.
-func TestUpdate_DiscountOutOfRangeIsTyped(t *testing.T) {
+func TestUpdateHeader_DiscountOutOfRangeIsTyped(t *testing.T) {
 	cases := []struct {
 		name     string
 		discount string
@@ -32,9 +62,7 @@ func TestUpdate_DiscountOutOfRangeIsTyped(t *testing.T) {
 			ctx, repo, _ := newRepo(t)
 			id, err := repo.Create(ctx, sampleCreate(), seedUserID)
 			require.NoError(t, err)
-			_, err = repo.Update(ctx, id, quotations.UpdateRequest{
-				DiscountPct: c.discount, Items: sampleCreate().Items,
-			}, seedUserID, version(t, ctx, repo, id))
+			err = saveHeader(t, ctx, repo, id, quotations.HeaderRequest{DiscountPct: c.discount})
 
 			var pgErr *pgconn.PgError
 			require.True(t, errors.As(err, &pgErr), "want a pg error, got %v", err)
@@ -79,84 +107,53 @@ func insertItem(t *testing.T, ctx context.Context, tx pgx.Tx, name string) int64
 }
 
 // Only new matches learn.
-func TestUpdate_ResaveLearnsOnlyNewMatches(t *testing.T) {
+func TestLiveSaves_LearnOnlyNewMatches(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	stamp := time.Now().UnixNano()
 	a := fmt.Sprintf("RESAVE LEARN A %d", stamp)
 	b := fmt.Sprintf("RESAVE LEARN B %d", stamp)
 	alt := insertItem(t, ctx, tx, a+" ALT")
 
-	first := sampleCreate()
-	first.Items = []quotations.CreateItem{learnLine(a, seedItemID, "1")}
-	id, err := repo.Create(ctx, first, seedUserID)
-	require.NoError(t, err)
+	id := createWith(t, ctx, repo, learnLine(a, seedItemID, "1"))
 	count, _ := matchCount(t, ctx, tx, a)
 	require.Equal(t, 1, count)
+	d, err := repo.GetDetail(ctx, id)
+	require.NoError(t, err)
+	first := d.Items[0].ID
 
+	save := func(item quotations.CreateItem) func() error {
+		return func() error { return saveLine(t, ctx, repo, id, first, item) }
+	}
+	add := func(item quotations.CreateItem) func() error {
+		return func() error {
+			_, err := repo.AddLines(ctx, id, []quotations.CreateItem{item}, seedUserID)
+			return err
+		}
+	}
 	steps := []struct {
 		name  string
-		items []quotations.CreateItem
+		write func() error
 		wantA int
 		itemA int64
 		wantB int
 	}{
-		{"unchanged resave", []quotations.CreateItem{learnLine(a, seedItemID, "1")}, 1, seedItemID, 0},
-		{"quantity edit only", []quotations.CreateItem{learnLine(a, seedItemID, "4")}, 1, seedItemID, 0},
-		{"case and spacing only", []quotations.CreateItem{
-			learnLine("  "+strings.ToLower(a)+" ", seedItemID, "4"),
+		{"unchanged resave", save(learnLine(a, seedItemID, "1")), 1, seedItemID, 0},
+		{"quantity edit only", save(learnLine(a, seedItemID, "4")), 1, seedItemID, 0},
+		{"case and spacing only", save(learnLine("  "+strings.ToLower(a)+" ", seedItemID, "4")), 1, seedItemID, 0},
+		{"header save", func() error {
+			return saveHeader(t, ctx, repo, id, quotations.HeaderRequest{DiscountPct: "5"})
 		}, 1, seedItemID, 0},
-		{"new line learns", []quotations.CreateItem{
-			learnLine(a, seedItemID, "4"), learnLine(b, seedItemID, "1"),
-		}, 1, seedItemID, 1},
-		{"added duplicate learns", []quotations.CreateItem{
-			learnLine(a, seedItemID, "4"), learnLine(a, seedItemID, "2"), learnLine(b, seedItemID, "1"),
-		}, 2, seedItemID, 1},
-		{"remap learns and moves the mapping", []quotations.CreateItem{
-			learnLine(a, alt, "4"), learnLine(a, seedItemID, "2"), learnLine(b, seedItemID, "1"),
-		}, 3, alt, 1},
-		{"remapped resave", []quotations.CreateItem{
-			learnLine(a, alt, "4"), learnLine(a, seedItemID, "2"), learnLine(b, seedItemID, "1"),
-		}, 3, alt, 1},
+		{"new line learns", add(learnLine(b, seedItemID, "1")), 1, seedItemID, 1},
+		{"added duplicate learns", add(learnLine(a, seedItemID, "2")), 2, seedItemID, 1},
+		{"remap learns and moves the mapping", save(learnLine(a, alt, "4")), 3, alt, 1},
+		{"remapped resave", save(learnLine(a, alt, "4")), 3, alt, 1},
 	}
 	for _, s := range steps {
-		_, err := repo.Update(ctx, id, quotations.UpdateRequest{
-			DiscountPct: "0", Items: s.items,
-		}, seedUserID, version(t, ctx, repo, id))
-		require.NoError(t, err, s.name)
+		require.NoError(t, s.write(), s.name)
 		count, item := matchCount(t, ctx, tx, a)
 		assert.Equal(t, s.wantA, count, s.name)
 		assert.Equal(t, s.itemA, item, s.name)
 		count, _ = matchCount(t, ctx, tx, b)
 		assert.Equal(t, s.wantB, count, s.name)
 	}
-
-	// The caller's setting is restored.
-	c := fmt.Sprintf("RESAVE LEARN C %d", stamp)
-	later := sampleCreate()
-	later.Items = []quotations.CreateItem{learnLine(c, seedItemID, "1")}
-	_, err = repo.Create(ctx, later, seedUserID)
-	require.NoError(t, err)
-	count, _ = matchCount(t, ctx, tx, c)
-	assert.Equal(t, 1, count, "a later insert in the same transaction still learns")
-}
-
-// Outer off switch wins.
-func TestUpdate_KeepsCallerLearningOff(t *testing.T) {
-	ctx, repo, tx := newRepo(t)
-	text := fmt.Sprintf("RESAVE LEARN OFF %d", time.Now().UnixNano())
-	id, err := repo.Create(ctx, sampleCreate(), seedUserID)
-	require.NoError(t, err)
-
-	_, err = tx.Exec(ctx, `SELECT set_config('gns.learn_match', 'off', true)`)
-	require.NoError(t, err)
-	_, err = repo.Update(ctx, id, quotations.UpdateRequest{
-		DiscountPct: "0", Items: []quotations.CreateItem{learnLine(text, seedItemID, "1")},
-	}, seedUserID, version(t, ctx, repo, id))
-	require.NoError(t, err)
-
-	count, _ := matchCount(t, ctx, tx, text)
-	assert.Equal(t, 0, count)
-	var setting string
-	require.NoError(t, tx.QueryRow(ctx, `SELECT current_setting('gns.learn_match', true)`).Scan(&setting))
-	assert.Equal(t, "off", setting)
 }

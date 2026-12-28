@@ -62,17 +62,23 @@ func TestQuotationTax_PerLine(t *testing.T) {
 	assert.Equal(t, quotationTax{"8853.79", "8115.98", "973.91", "9827.70"}, storedTax(t, ctx, tx, id))
 	assert.Equal(t, lineTax(t, ctx, tx, id), storedTax(t, ctx, tx, id), "create")
 
-	t.Run("whole save", func(t *testing.T) {
-		upd := quotations.UpdateRequest{
-			ValidityDays:    new(30),
-			DiscountPct:     "2.5",
-			ShippingAddress: centsCreate().ShippingAddress,
-			ShippingCost:    centsCreate().ShippingCost,
-			Items:           centsCreate().Items[1:],
-		}
-		_, err := repo.Update(ctx, id, upd, seedUserID, version(t, ctx, repo, id))
+	t.Run("deleted line", func(t *testing.T) {
+		d, err := repo.GetDetail(ctx, id)
 		require.NoError(t, err)
+		require.NoError(t, repo.DeleteLine(ctx, id, d.Items[0].ID, seedUserID))
 		assert.Equal(t, lineTax(t, ctx, tx, id), storedTax(t, ctx, tx, id))
+	})
+
+	t.Run("header save", func(t *testing.T) {
+		save := func(pct string) {
+			require.NoError(t, saveHeader(t, ctx, repo, id, quotations.HeaderRequest{
+				ValidityDays: new(30), DiscountPct: pct,
+				ShippingAddress: centsCreate().ShippingAddress, ShippingCost: centsCreate().ShippingCost,
+			}))
+			assert.Equal(t, lineTax(t, ctx, tx, id), storedTax(t, ctx, tx, id))
+		}
+		save("7.5")
+		save("2.5")
 	})
 
 	t.Run("added line", func(t *testing.T) {

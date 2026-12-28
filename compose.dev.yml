@@ -3,7 +3,7 @@ name: internalgns-dev
 # Loopback, ports skip firewall.
 services:
   postgres:
-    image: docker.io/library/postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+    image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_DB: gns_quotation
       POSTGRES_USER: gns_app
@@ -32,7 +32,7 @@ services:
 
   minio:
     # Silo, the maintained MinIO fork.
-    image: docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z@sha256:03a0c8c46c8d171499b7a7765aaea4e868b1efa6c2706b792f863ceffcf3a293
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: minioadmin

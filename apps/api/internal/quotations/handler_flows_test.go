@@ -279,12 +279,11 @@ func TestHandler_Revise_BadInput(t *testing.T) {
 	}
 }
 
-func TestHandler_Update_MalformedIfMatch(t *testing.T) {
+func TestHandler_Send_MalformedIfMatch(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 
-	res := testutil.DoJSON(t, srv, http.MethodPut, idPath(id, ""),
-		quotations.UpdateRequest{DiscountPct: "0", Items: sampleCreate().Items},
+	res := testutil.DoJSON(t, srv, http.MethodPost, idPath(id, "/send"), nil,
 		map[string]string{"If-Match": `"v1"`})
 	e := problemOf(t, res)
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
@@ -331,40 +330,29 @@ func TestHandler_Send_KeepsTheNote(t *testing.T) {
 	}
 }
 
-func TestHandler_Update_Refusals(t *testing.T) {
+func TestHandler_UpdateHeader_Refusals(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
-	zeroQty := sampleCreate().Items
-	zeroQty[0].Qty = "0"
 
 	cases := []struct {
-		name      string
-		path      string
-		discount  string
-		items     []quotations.CreateItem
-		want      int
-		wantField string
-		wantMsg   string
+		name     string
+		path     string
+		discount string
+		want     int
+		wantMsg  string
 	}{
-		{"zero quantity line", idPath(id, ""), "0", zeroQty, http.StatusUnprocessableEntity,
-			"items[0].qty", "Jumlah harus berupa angka lebih dari 0."},
-		{"discount above 100", idPath(id, ""), "150", sampleCreate().Items, http.StatusUnprocessableEntity,
-			"discountPct", discountMsg},
-		{"negative discount", idPath(id, ""), "-1", sampleCreate().Items, http.StatusUnprocessableEntity,
-			"discountPct", discountMsg},
-		{"blank discount", idPath(id, ""), "", sampleCreate().Items, http.StatusUnprocessableEntity,
-			"discountPct", discountMsg},
-		{"unknown quotation", "/quotations/9999999", "0", sampleCreate().Items, http.StatusNotFound, "", ""},
+		{"discount above 100", idPath(id, "/header"), "150", http.StatusUnprocessableEntity, discountMsg},
+		{"negative discount", idPath(id, "/header"), "-1", http.StatusUnprocessableEntity, discountMsg},
+		{"blank discount", idPath(id, "/header"), "", http.StatusUnprocessableEntity, discountMsg},
+		{"unknown quotation", "/quotations/9999999/header", "0", http.StatusNotFound, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := testutil.DoJSON(t, srv, http.MethodPut, c.path,
-				quotations.UpdateRequest{DiscountPct: c.discount, Items: c.items},
-				map[string]string{"If-Match": "0"})
+			res := doJSON(t, srv, http.MethodPut, c.path, quotations.HeaderRequest{DiscountPct: c.discount})
 			e := problemOf(t, res)
 			assert.Equal(t, c.want, res.StatusCode)
-			if c.wantField != "" {
-				assert.Equal(t, c.wantMsg, e.Fields[c.wantField])
+			if c.wantMsg != "" {
+				assert.Equal(t, c.wantMsg, e.Fields["discountPct"])
 				assert.Equal(t, c.wantMsg, e.Detail)
 			}
 		})

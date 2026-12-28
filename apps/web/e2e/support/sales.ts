@@ -1,7 +1,12 @@
 import { execFileSync } from "node:child_process"
 import { randomBytes, randomInt } from "node:crypto"
 import { readFileSync } from "node:fs"
-import type { InvoiceDetail, PurchaseOrderRow, QuotationDetail } from "../../src/types/generated"
+import type {
+  InvoiceDetail,
+  PurchaseOrderItemRow,
+  PurchaseOrderRow,
+  QuotationDetail,
+} from "../../src/types/generated"
 import type { Tokens } from "./api"
 import { apiURL, authFile } from "./env"
 
@@ -53,7 +58,7 @@ function adminToken(): string {
 }
 
 // Unique run-safe name prefix.
-export function uniquePrefix(): string {
+function uniquePrefix(): string {
   return `E2E${randomBytes(4).toString("hex").toUpperCase()}`
 }
 
@@ -308,16 +313,13 @@ export class SalesSeed {
     return this.getQuotation(created.id)
   }
 
-  // Bumps rowVersion, leaving editors stale.
-  async updateQuotation(q: QuotationDetail, opts: QuotationOpts): Promise<void> {
-    await api(
-      "PUT",
-      `/quotations/${q.id}`,
-      await quotationBody(opts, await this.fallbackVendorFor(opts)),
-      {
-        "If-Match": String(q.rowVersion),
-      },
-    )
+  // Adds lines and saves the header.
+  async extendQuotation(id: number, opts: QuotationOpts): Promise<void> {
+    const { items, ...header } = await quotationBody(opts, await this.fallbackVendorFor(opts))
+    await api("POST", `/quotations/${id}/lines`, { items })
+    await api("POST", `/quotations/${id}/locks`, { part: "header" })
+    await api("PUT", `/quotations/${id}/header`, header)
+    await api("DELETE", `/quotations/${id}/locks/header`)
   }
 
   getQuotation(id: number): Promise<QuotationDetail> {
@@ -388,14 +390,21 @@ export class SalesSeed {
     return api("GET", `/invoices/by-quotation/${po.quotationId}`)
   }
 
-  async setPoNotes(poId: number, notes: string): Promise<void> {
-    const po = await api<PurchaseOrder>("GET", `/purchase-orders/${poId}`)
-    await api(
-      "PATCH",
-      `/purchase-orders/${poId}/notes`,
-      { notes },
-      { "If-Match": String(po.rowVersion) },
-    )
+  // Ubah PO is what stores notes.
+  async setPoNotes(po: PurchaseOrder, notes: string): Promise<PurchaseOrder> {
+    const path = `/purchase-orders/${po.id}/items`
+    const lines = await api<PurchaseOrderItemRow[]>("GET", path)
+    const ship = lines.find((l) => l.itemType === "shipping")
+    const body = {
+      discountPct: po.discountPct,
+      notes,
+      shippingAddress: ship?.shipDestination,
+      shippingDays: ship?.shippingDays,
+      shippingCost: ship?.sellingPrice,
+      items: lines.filter((l) => l.itemType === "product"),
+    }
+    await api("PUT", path, body, { "If-Match": String(po.rowVersion) })
+    return this.poByQuotation(po.quotationId)
   }
 
   async setPoStatus(poId: number, status: string, note?: string): Promise<void> {

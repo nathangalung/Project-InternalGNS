@@ -1,8 +1,6 @@
 # Architecture
 
-See also: the schema reference in [`erd/`](./erd/) (regenerate with
-`make db-erd`), ADRs in [`decisions/`](./decisions/), and `CLAUDE.md` for the
-conventions and the status model.
+See `CLAUDE.md` for the conventions and the status model.
 
 ## Context
 
@@ -46,10 +44,14 @@ the quotation change listener. Both stop with the server.
 | `quotations` | Quotation header and lines, status machine, revisions, item requests, live editing, PDF. |
 | `purchaseorders` | PO lines, file upload, status machine and history, delivery-note PDF. |
 | `invoices` | Invoice lines, status machine and history, payment proof, replacement, Coretax export, PDF. |
+| `purchases` | Purchases from vendors, Perlu Dibeli, cost spread, stock moves. |
+| `stock` | Stock ledger, opening, adjustments and stock takes. |
+| `profit` | Actual and estimated profit per PO, the report and its export. |
+| `cashentries` | Kas Lain entries and their history. |
 | `dashboard` | Summary, time series and XLSX export, with financial gating. |
 | `pdfgen` | lualatex rendering of the LaTeX templates. |
 | `storage` | MinIO client, bucket policy, object proxy. |
-| `shared/*` | `db` (pool, migrations, tx, SQLSTATEs), `httperr` (RFC 7807), `httpx`, `paginate`, `listq`, `assetproxy`, `sheet`, `tz`, `deps`. |
+| `shared/*` | `db` (pool, migrations, tx, SQLSTATEs), `httperr` (RFC 7807), `httpx`, `paginate`, `listq`, `assetproxy`, `sheet`, `tz`, `deps`, `live`, `roles`, `rolegate`, `session`, `validate`. |
 | `testutil` | Test server, pool, cleanup and seed helpers. |
 
 Each feature package holds `routes.go`, `handler.go`, `repo.go` and `dto.go`,
@@ -61,7 +63,7 @@ at startup; `db/queries/required.go` lists every key a repo reads.
 
 1. `PATCH /api/v1/quotations/{id}/status` with `{"status":"accepted"}`
    reaches `quotations.Handler.ChangeStatus` behind
-   `requireRole("superadmin","operational")`.
+   `rolegate.Deny`, which leaves it to superadmin.
 2. The repo calls `fn_change_quotation_status`. The function locks the row,
    checks the move against its transition table (mirrored by
    `quotations.Transitions`), refuses unpriced product lines, updates the
@@ -91,8 +93,6 @@ the current body of each one, checked against the database by a drift test.
 - **History:** status changes are recorded in `quotation_status_history`,
   `po_status_history` and `invoice_status_history`. There is no generic audit
   log.
-- **Reconciliation:** the `quotation_reconciliation` view compares line sums
-  with header totals; `make check-reconcile` runs the checks.
 
 ## Deploy
 

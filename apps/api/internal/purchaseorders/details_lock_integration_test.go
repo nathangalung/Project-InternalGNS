@@ -86,33 +86,3 @@ func TestRepo_UpdateDetails_NotFound(t *testing.T) {
 	err := repo.UpdateDetails(ctx, 99999999, "PO/X", poDateFixture(), seedUserID, nil)
 	assert.ErrorIs(t, err, purchaseorders.ErrNotFound)
 }
-
-// If-Match guards notes edits.
-func TestRepo_UpdateNotes_IfMatch(t *testing.T) {
-	ctx, tx := testutil.BeginTx(t)
-	_, poID := acceptedQuotationWithPO(t, tx)
-	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
-
-	po, err := repo.GetByID(ctx, poID)
-	require.NoError(t, err)
-	current := po.RowVersion
-
-	require.NoError(t, repo.UpdateNotes(ctx, poID, "first", seedUserID, &current))
-
-	got, err := repo.GetByID(ctx, poID)
-	require.NoError(t, err)
-	require.NotNil(t, got.Notes)
-	assert.Equal(t, "first", *got.Notes)
-
-	// The raise aborts the tx, so last.
-	err = repo.UpdateNotes(ctx, poID, "second", seedUserID, &current)
-	assert.ErrorIs(t, err, purchaseorders.ErrVersionMismatch)
-}
-
-func TestRepo_UpdateNotes_NotFound(t *testing.T) {
-	ctx, tx := testutil.BeginTx(t)
-	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
-
-	err := repo.UpdateNotes(ctx, 99999999, "x", seedUserID, nil)
-	assert.ErrorIs(t, err, purchaseorders.ErrNotFound)
-}

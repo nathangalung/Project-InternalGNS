@@ -17,7 +17,7 @@ Feature: Role gates at the router mounts
     Examples: the finance head reads quotations and POs but changes neither
       | role    | method | path                                      |
       | finance | POST   | /api/v1/quotations/                       |
-      | finance | PUT    | /api/v1/quotations/999999                 |
+      | finance | PUT    | /api/v1/quotations/999999/header          |
       | finance | PATCH  | /api/v1/quotations/999999/status          |
       | finance | POST   | /api/v1/quotations/999999/send            |
       | finance | PATCH  | /api/v1/purchase-orders/999999/status     |
@@ -27,7 +27,6 @@ Feature: Role gates at the router mounts
     Examples: operational input stays off quotation moves and selling exports
       | role              | method | path                                |
       | operational_input | GET    | /api/v1/quotations/export.xlsx      |
-      | operational_input | PUT    | /api/v1/quotations/999999           |
       | operational_input | PATCH  | /api/v1/quotations/999999/status    |
       | operational_input | POST   | /api/v1/quotations/999999/send      |
       | operational_input | POST   | /api/v1/quotations/999999/revise    |

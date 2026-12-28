@@ -71,15 +71,6 @@ func (h *Handler) Categories(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
-// Get handles GET /cash-entries/{id}.
-func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	h.writeEntry(w, r, id, http.StatusOK)
-}
-
 // Create handles POST /cash-entries.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var in EntryInput

@@ -316,8 +316,7 @@ const SERVER_FIELD: Record<string, LineField> = {
   poItemId: "target",
 }
 
-export const STALE_PURCHASE =
-  "Pembelian ini baru saja diubah orang lain. Muat ulang halaman lalu ulangi."
+const STALE_PURCHASE = "Pembelian ini baru saja diubah orang lain. Muat ulang halaman lalu ulangi."
 // Shown once fresh data is in
 export const REFRESHED_PURCHASE =
   "Pembelian ini baru saja berubah. Datanya sudah diperbarui, periksa lalu ulangi."

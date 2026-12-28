@@ -88,7 +88,7 @@ export function isLineComplete(p: ProductItem, pricing = true): boolean {
 }
 
 // Send refuses an unchecked line.
-export const UNCHECKED = "belum dicek"
+const UNCHECKED = "belum dicek"
 
 // A line short of data
 export type LineProblem = {

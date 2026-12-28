@@ -12,8 +12,7 @@ db/
 ├── migrations/     00001_baseline_schema.sql, then NNNNN_<name>.sql
 ├── functions/      current body of every function, generated and drift-tested
 ├── queries/        named SQL the repos run
-├── seeds/          master and historical data, loaded by make seed-dev (dev only)
-└── checks/         verification queries for make check-reconcile
+└── seeds/          master and historical data, loaded by make seed-dev (dev only)
 ```
 
 ## Rules
@@ -31,7 +30,7 @@ db/
   refreshed `db/functions/<name>.sql` with the migration. The drift test fails
   when the two disagree.
 - **A new query key goes into `db/queries/required.go`** in the same commit.
-- Seeds and checks are not goose migrations and never run in production.
+- Seeds are not goose migrations and never run in production.
 
 ## Commands
 
@@ -45,7 +44,6 @@ make migrate-down             # roll back the last one (dev only)
 make migrate-new NAME=add_x   # next numbered file
 make db-functions-dump        # refresh db/functions from the dev database
 make seed-dev                 # migrate, then load every seed (dev only)
-make check-reconcile          # run checks/01_verify_advanced.sql
 ```
 
 The goose targets use `DATABASE_URL`, which defaults to the dev database.
@@ -65,8 +63,6 @@ Rollback and the pre-deploy checks are in `docs/deploy_vps.md`.
 - `row_version` triggers for optimistic locking.
 - CHECK constraints on status and role columns, kept in step with the Go
   status lists.
-- The `quotation_reconciliation` view, which compares line sums with header
-  totals.
 - Snapshot columns (`company_client_name`, `invoice_items.item_name`, ...)
   that are deliberately not foreign keys, so filed documents never change
   when master data does.

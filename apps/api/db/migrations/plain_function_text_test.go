@@ -16,8 +16,11 @@ const plainTextMigration = "00103_plain_function_text.sql"
 // Shipping names and raises read plainly.
 func TestMigration00103_PlainText(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
+	// 00148 dropped functions it replaces.
+	_, err := tx.Exec(ctx, downSQL(t, dropWritePathsMigration))
+	require.NoError(t, err)
 	// 00134 replaced fn_create_quotation.
-	_, err := tx.Exec(ctx, downSQL(t, discountStepsMigration))
+	_, err = tx.Exec(ctx, downSQL(t, discountStepsMigration))
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, plainTextMigration))
 	require.NoError(t, err)

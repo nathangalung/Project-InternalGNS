@@ -15,27 +15,6 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Notes save and read back.
-func TestHandler_UpdateNotes_RoundTrip(t *testing.T) {
-	ctx, tx, srv := txServer(t)
-	_, poID := acceptedQuotationWithPO(t, tx)
-	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
-	before, err := repo.GetByID(ctx, poID)
-	require.NoError(t, err)
-
-	res := testutil.DoJSON(t, srv, http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/notes", poID),
-		purchaseorders.UpdateNotesRequest{Notes: "Kirim sebelum kapal sandar"},
-		map[string]string{"If-Match": strconv.Itoa(int(before.RowVersion))})
-	defer res.Body.Close()
-	require.Equal(t, http.StatusNoContent, res.StatusCode)
-
-	after, err := repo.GetByID(ctx, poID)
-	require.NoError(t, err)
-	require.NotNil(t, after.Notes)
-	assert.Equal(t, "Kirim sebelum kapal sandar", *after.Notes)
-	assert.Greater(t, after.RowVersion, before.RowVersion)
-}
-
 // Bad If-Match refused before writing.
 func TestHandler_IfMatchRefusals(t *testing.T) {
 	tests := []struct {
@@ -48,16 +27,10 @@ func TestHandler_IfMatchRefusals(t *testing.T) {
 		detail  string
 		code    string
 	}{
-		{"notes malformed", http.MethodPatch, "/notes", purchaseorders.UpdateNotesRequest{Notes: "x"},
-			"abc", http.StatusBadRequest, "invalid If-Match header", ""},
 		{"items malformed", http.MethodPut, "/items", itemsAt("1000"),
 			"abc", http.StatusBadRequest, "invalid If-Match header", ""},
-		{"notes stale", http.MethodPatch, "/notes", purchaseorders.UpdateNotesRequest{Notes: "x"},
-			"stale", http.StatusConflict, httperr.VersionConflict().Detail, httperr.VersionConflictCode},
 		{"items stale", http.MethodPut, "/items", itemsAt("1000"),
 			"stale", http.StatusConflict, httperr.VersionConflict().Detail, httperr.VersionConflictCode},
-		{"notes missing", http.MethodPatch, "/notes", purchaseorders.UpdateNotesRequest{Notes: "x"},
-			"", http.StatusBadRequest, "Versi data tidak terkirim. Muat ulang lalu coba lagi.", ""},
 		{"details missing", http.MethodPatch, "/details",
 			purchaseorders.UpdateDetailsRequest{PoNumber: "PO/KLIEN/1", PoDate: "2026-01-15"},
 			"", http.StatusBadRequest, "Versi data tidak terkirim. Muat ulang lalu coba lagi.", ""},
@@ -216,7 +189,6 @@ func TestHandler_DatabaseFaults(t *testing.T) {
 		{"history", http.MethodGet, "/purchase-orders/1/history", nil},
 		{"readiness", http.MethodGet, "/purchase-orders/1/readiness", nil},
 		{"remove file", http.MethodDelete, "/purchase-orders/1/file", nil},
-		{"notes", http.MethodPatch, "/purchase-orders/1/notes", purchaseorders.UpdateNotesRequest{Notes: "x"}},
 		{"details", http.MethodPatch, "/purchase-orders/1/details",
 			purchaseorders.UpdateDetailsRequest{PoNumber: "PO/1", PoDate: "2026-01-15"}},
 		{"items", http.MethodPut, "/purchase-orders/1/items", itemsAt("1000")},

@@ -6,7 +6,6 @@ import { cn, type WithClassName } from "@/lib/utils"
 
 const Autocomplete = AutocompletePrimitive.Root
 const AutocompleteList = AutocompletePrimitive.List
-const AutocompleteGroup = AutocompletePrimitive.Group
 
 function AutocompleteInput({
   className,
@@ -76,29 +75,4 @@ function AutocompleteItem({
   )
 }
 
-// Catalog-style group heading.
-function AutocompleteGroupLabel({
-  className,
-  ...props
-}: WithClassName<AutocompletePrimitive.GroupLabel.Props>) {
-  return (
-    <AutocompletePrimitive.GroupLabel
-      data-slot="autocomplete-label"
-      className={cn(
-        "px-5 pb-1 pt-1.5 text-[10px] font-bold uppercase tracking-[0.6px] text-[#9CA3AF]",
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-
-export {
-  Autocomplete,
-  AutocompleteContent,
-  AutocompleteGroup,
-  AutocompleteGroupLabel,
-  AutocompleteInput,
-  AutocompleteItem,
-  AutocompleteList,
-}
+export { Autocomplete, AutocompleteContent, AutocompleteInput, AutocompleteItem, AutocompleteList }

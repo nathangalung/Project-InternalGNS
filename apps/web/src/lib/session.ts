@@ -8,7 +8,7 @@ const CHANNEL_NAME = "gns-session"
 // Keys an older build kept in sessionStorage.
 const LEGACY_KEYS = ["gns_token", "gns_refresh_token", "gns_auth"]
 // API needs it on refresh and logout.
-export const CSRF_HEADER = "X-GNS-CSRF"
+const CSRF_HEADER = "X-GNS-CSRF"
 // A rate-limited refresh waits once.
 const DEFAULT_RETRY_WAIT_MS = 1_000
 const MAX_RETRY_WAIT_MS = 60_000

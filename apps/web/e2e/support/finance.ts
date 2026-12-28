@@ -156,7 +156,7 @@ export async function deliveredInvoice(token: string, client: SeedClient): Promi
 }
 
 // Newest invoice of a quotation.
-export async function invoiceOfQuotation(token: string, quotationId: number): Promise<SeedInvoice> {
+async function invoiceOfQuotation(token: string, quotationId: number): Promise<SeedInvoice> {
   const inv = await json<InvoiceDetail>(
     call(`/invoices/by-quotation/${quotationId}`, { token }),
     "get invoice",

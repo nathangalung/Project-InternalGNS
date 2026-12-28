@@ -52,7 +52,6 @@ func TestWriteResponses_MatchLegacyMaps(t *testing.T) {
 		want any
 	}{
 		{"create and revise", CreatedResponse{ID: 7}, map[string]int64{"id": 7}},
-		{"update", UpdatedResponse{ID: 7, RowVersion: 3}, map[string]any{"id": int64(7), "rowVersion": int32(3)}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

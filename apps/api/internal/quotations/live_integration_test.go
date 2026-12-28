@@ -431,58 +431,48 @@ func TestUpdateContact_AcceptedIgnoresClaims(t *testing.T) {
 	assert.Equal(t, alt, *d.ContactID)
 }
 
-// Live totals equal a whole save.
-func TestRecompute_MatchesWholeSave(t *testing.T) {
+// Live totals equal a fresh create.
+func TestRecompute_MatchesCreate(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
 	frac := offered()
 	frac.Qty, frac.SellingPrice = "2.35", "1333.33"
 	_, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{frac}, seedUserID)
 	require.NoError(t, err)
-	_, err = repo.Lock(ctx, q.id, "header", seedUserID)
-	require.NoError(t, err)
-	require.NoError(t, repo.UpdateHeader(ctx, q.id, quotations.HeaderRequest{DiscountPct: "7.5"}, seedUserID))
+	require.NoError(t, saveHeader(t, ctx, repo, q.id, quotations.HeaderRequest{DiscountPct: "7.5"}))
 	live, err := repo.GetDetail(ctx, q.id)
 	require.NoError(t, err)
 
-	whole := createWith(t, ctx, repo, offered(), offered(), offered(), frac)
-	_, err = repo.Update(ctx, whole, quotations.UpdateRequest{
-		DiscountPct: "7.5",
-		Items:       []quotations.CreateItem{offered(), offered(), offered(), frac},
-	}, seedUserID, version(t, ctx, repo, whole))
+	fresh, err := repo.Create(ctx, quotations.CreateRequest{
+		CompanyClientID: seedCompanyID, DiscountPct: "7.5",
+		Items: []quotations.CreateItem{offered(), offered(), offered(), frac},
+	}, seedUserID)
 	require.NoError(t, err)
-	saved, err := repo.GetDetail(ctx, whole)
+	made, err := repo.GetDetail(ctx, fresh)
 	require.NoError(t, err)
 
-	assert.Equal(t, saved.TotalProduk, live.TotalProduk)
-	assert.Equal(t, saved.TotalDiscount, live.TotalDiscount)
-	assert.Equal(t, saved.Total, live.Total)
+	assert.Equal(t, made.TotalProduk, live.TotalProduk)
+	assert.Equal(t, made.TotalDiscount, live.TotalDiscount)
+	assert.Equal(t, made.Total, live.Total)
+	assert.Equal(t, made.GrandTotal, live.GrandTotal)
 }
 
-// Whole saves wait for other editors.
-func TestWholeSave_WaitsForOtherEditors(t *testing.T) {
+// Sending waits for other editors.
+func TestSend_WaitsForOtherEditors(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
 	budi := newEditor(t, ctx, tx, "Budi")
 	_, err := repo.Lock(ctx, q.id, part(q.lines[0]), budi)
 	require.NoError(t, err)
 
-	req := quotations.UpdateRequest{DiscountPct: "0", Items: []quotations.CreateItem{offered()}}
-	err = attempt(t, ctx, tx, func() error {
-		_, e := repo.Update(ctx, q.id, req, seedUserID, version(t, ctx, repo, q.id))
-		return e
-	})
+	err = attempt(t, ctx, tx, func() error { return repo.ChangeStatus(ctx, q.id, quotations.StatusSent, nil, seedUserID) })
 	_, code, detail := errCode(err)
 	assert.Equal(t, httperr.EditLockedCode, code)
 	assert.Equal(t, "Quotation sedang diubah oleh Budi. Tunggu sampai selesai.", detail)
-
-	err = attempt(t, ctx, tx, func() error { return repo.ChangeStatus(ctx, q.id, quotations.StatusSent, nil, seedUserID) })
-	_, code, _ = errCode(err)
-	assert.Equal(t, httperr.EditLockedCode, code, "sending waits too")
 }
 
-// Own locks clear on save, send.
-func TestWholeSave_ClearsOwnLineLocks(t *testing.T) {
+// Own locks clear on send.
+func TestSend_ClearsOwnLocks(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
 	_, err := repo.Lock(ctx, q.id, part(q.lines[0]), seedUserID)
@@ -490,18 +480,8 @@ func TestWholeSave_ClearsOwnLineLocks(t *testing.T) {
 	_, err = repo.Lock(ctx, q.id, "header", seedUserID)
 	require.NoError(t, err)
 
-	req := quotations.UpdateRequest{
-		ValidityDays: new(30), DiscountPct: "0", Items: []quotations.CreateItem{offered()},
-	}
-	_, err = repo.Update(ctx, q.id, req, seedUserID, version(t, ctx, repo, q.id))
-	require.NoError(t, err)
-	locks, err := repo.EditLocks(ctx, q.id)
-	require.NoError(t, err)
-	require.Len(t, locks, 1, "line ids changed, so only the header lock is left")
-	assert.Equal(t, "header", locks[0].Part)
-
 	require.NoError(t, repo.ChangeStatus(ctx, q.id, quotations.StatusSent, nil, seedUserID))
-	locks, err = repo.EditLocks(ctx, q.id)
+	locks, err := repo.EditLocks(ctx, q.id)
 	require.NoError(t, err)
 	assert.Empty(t, locks, "a sent quotation has nothing to edit")
 }

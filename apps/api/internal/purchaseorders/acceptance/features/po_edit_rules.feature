@@ -176,7 +176,6 @@ Feature: Ubah PO rules
       | write         | header | status |
       | items         | none   | 400    |
       | details       | none   | 400    |
-      | notes         | none   | 400    |
       | delivery note | none   | 400    |
       | client        | none   | 400    |
       | items         | abc    | 400    |

@@ -84,8 +84,9 @@ test.describe("purchase order detail", () => {
   })
 
   test("Ubah edits the same PO and saving keeps its discount and notes", async ({ page, seed }) => {
-    const { q, po } = await acceptedPo(seed, { discountPct: 5 })
-    await seed.setPoNotes(po.id, "Kirim lewat pelabuhan Tanjung Priok")
+    const { q, po: accepted } = await acceptedPo(seed, { discountPct: 5 })
+    const po = await seed.setPoNotes(accepted, "Kirim lewat pelabuhan Tanjung Priok")
+    expect(po.poGrandTotal).toBe(accepted.poGrandTotal)
 
     await page.goto(`/purchase-orders/${q.id}`)
     await page.getByRole("button", { name: "Ubah", exact: true }).click()
@@ -749,7 +750,7 @@ test.describe("purchase order delivery note", () => {
     await page.getByRole("button", { name: "Unduh Surat Jalan" }).click()
     const dialog = page.getByRole("dialog", { name: "Unduh Surat Jalan" })
     await dialog.getByRole("textbox").nth(0).fill("Serahkan ke mualim")
-    await seed.setPoNotes(po.id, "Diubah di tab lain")
+    await seed.setPoNumber(await seed.poByQuotation(q.id), `${po.poNumber}-B`)
     await dialog.getByRole("button", { name: "Simpan dan Unduh" }).click()
     await expect(dialog.getByRole("alert")).toHaveText(
       "Data PO sudah diubah pengguna lain. Halaman dimuat ulang, periksa lalu simpan kembali.",

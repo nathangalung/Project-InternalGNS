@@ -33,12 +33,7 @@ func TestRepo_ErrorPaths(t *testing.T) {
 	}, 1)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
-	_, err = r.Update(ctx, 1, quotations.UpdateRequest{
-		DiscountPct: "0",
-		Items: []quotations.CreateItem{
-			{RequestedName: "X", Qty: "1", UnitID: 19, SellingPrice: "1"},
-		},
-	}, 1, 0)
+	err = r.UpdateHeader(ctx, 1, quotations.HeaderRequest{DiscountPct: "0"}, 1)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
 	err = r.ChangeStatus(ctx, 1, "sent", nil, 1)

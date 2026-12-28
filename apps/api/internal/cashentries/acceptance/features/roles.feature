@@ -21,7 +21,6 @@ Feature: Who reaches Kas Lain
       | finance_input | POST   | /cash-entries/            | 201    |
       | finance_input | GET    | /cash-entries/summary     | 200    |
       | finance_input | GET    | /cash-entries/categories  | 200    |
-      | finance_input | GET    | /cash-entries/{id}        | 200    |
       | finance_input | PUT    | /cash-entries/{id}        | 200    |
       | finance_input | DELETE | /cash-entries/{id}        | 403    |
       | finance_input | GET    | /cash-entries/export.xlsx | 403    |

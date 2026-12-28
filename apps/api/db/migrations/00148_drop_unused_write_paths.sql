@@ -1,4 +1,63 @@
--- Canonical current body of fn_update_quotation (deployed by migration 00137).
+-- +goose Up
+-- No screen calls these write paths.
+DROP FUNCTION fn_update_quotation_versioned(bigint, integer, text, text, text, integer, numeric, text, integer, numeric, jsonb, bigint, text, boolean, boolean, jsonb);
+DROP FUNCTION fn_update_quotation(bigint, text, text, text, integer, numeric, text, integer, numeric, jsonb, bigint, text, boolean, boolean, jsonb);
+DROP FUNCTION fn_update_po_notes(bigint, integer, text, bigint);
+-- Nothing reads this view.
+DROP VIEW quotation_reconciliation;
+
+-- +goose Down
+CREATE VIEW quotation_reconciliation AS
+SELECT
+  q.id, q.quotation_no,
+  q.total AS header_total,
+  COALESCE(SUM(qi.total_selling), 0) AS items_total,
+  q.total - COALESCE(SUM(qi.total_selling), 0) AS diff,
+  q.total_discount AS header_discount,
+  COALESCE(SUM(qi.discount_amount), 0) AS items_discount
+FROM quotations q
+LEFT JOIN quotation_items qi ON qi.quotation_id = q.id
+GROUP BY q.id, q.quotation_no, q.total, q.total_discount;
+
+COMMENT ON VIEW quotation_reconciliation IS
+  'Reconciliation check: header total vs SUM items. Non-zero diff = inconsistency.';
+
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION public.fn_update_po_notes(p_po_id bigint, p_if_match integer, p_notes text, p_user_id bigint)
+ RETURNS integer
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+  v_current INT;
+  v_new     INT;
+BEGIN
+  SELECT row_version INTO v_current
+  FROM purchase_orders
+  WHERE id = p_po_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'PO tidak ditemukan. Muat ulang halaman.'
+      USING ERRCODE = 'P0011';
+  END IF;
+
+  IF p_if_match IS NOT NULL AND v_current <> p_if_match THEN
+    RAISE EXCEPTION 'Data ini baru saja diubah pengguna lain. Muat ulang lalu coba lagi.'
+      USING ERRCODE = 'P0010';
+  END IF;
+
+  UPDATE purchase_orders
+  SET notes      = p_notes,
+      updated_by = p_user_id
+  WHERE id = p_po_id
+  RETURNING row_version INTO v_new;
+
+  RETURN v_new;
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.fn_update_quotation(p_id bigint, p_client_ref_no text, p_vessel_name text, p_payment_terms text, p_validity_days integer, p_discount_pct numeric, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_user_id bigint, p_notes text DEFAULT NULL::text, p_ppn_enabled boolean DEFAULT NULL::boolean, p_shipping_ppn boolean DEFAULT NULL::boolean, p_discount_steps jsonb DEFAULT NULL::jsonb)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -206,4 +265,41 @@ BEGIN
 
   RETURN p_id;
 END;
-$function$
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION public.fn_update_quotation_versioned(p_id bigint, p_if_match integer, p_client_ref_no text, p_vessel_name text, p_payment_terms text, p_validity_days integer, p_discount_pct numeric, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_user_id bigint, p_notes text DEFAULT NULL::text, p_ppn_enabled boolean DEFAULT NULL::boolean, p_shipping_ppn boolean DEFAULT NULL::boolean, p_discount_steps jsonb DEFAULT NULL::jsonb)
+ RETURNS integer
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+  v_current INT;
+  v_new     INT;
+BEGIN
+  SELECT row_version INTO v_current
+  FROM quotations
+  WHERE id = p_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Quotation tidak ditemukan. Muat ulang halaman.' USING ERRCODE = 'P0011';
+  END IF;
+
+  IF v_current <> p_if_match THEN
+    RAISE EXCEPTION 'Data ini baru saja diubah pengguna lain. Muat ulang lalu coba lagi.'
+      USING ERRCODE = 'P0010';
+  END IF;
+
+  PERFORM fn_update_quotation(
+    p_id, p_client_ref_no, p_vessel_name, p_payment_terms,
+    p_validity_days, p_discount_pct, p_shipping_address,
+    p_shipping_days, p_shipping_cost, p_items, p_user_id, p_notes, p_ppn_enabled, p_shipping_ppn,
+    p_discount_steps
+  );
+
+  SELECT row_version INTO v_new FROM quotations WHERE id = p_id;
+  RETURN v_new;
+END;
+$function$;
+-- +goose StatementEnd

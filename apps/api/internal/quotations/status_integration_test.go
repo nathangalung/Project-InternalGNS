@@ -203,15 +203,10 @@ func TestRevise_ClonesSentIntoDraft(t *testing.T) {
 	require.Len(t, revs, 2)
 
 	// The new draft edits like any draft.
-	d, err := repo.GetDetail(ctx, child)
-	require.NoError(t, err)
-	_, err = repo.Update(ctx, child, quotations.UpdateRequest{
-		DiscountPct: "5",
-		Items: []quotations.CreateItem{{
-			RequestedName: "BOLT M8", Qty: "10", UnitID: seedUnitID, SellingPrice: "20000",
-		}},
-	}, seedUserID, d.RowVersion)
-	require.NoError(t, err)
+	require.NoError(t, saveHeader(t, ctx, repo, child, quotations.HeaderRequest{DiscountPct: "5"}))
+	require.NoError(t, saveLine(t, ctx, repo, child, c.Items[0].ID, quotations.CreateItem{
+		RequestedName: "BOLT M8", Qty: "10", UnitID: seedUnitID, SellingPrice: "20000",
+	}))
 
 	// The superseded original can still close.
 	require.NoError(t, repo.ChangeStatus(ctx, orig, quotations.StatusCancelled, &note, seedUserID))
@@ -225,15 +220,8 @@ func TestRevise_OriginalIsFrozen(t *testing.T) {
 	require.NoError(t, repo.ChangeStatus(ctx, orig, quotations.StatusSent, nil, seedUserID))
 	_, err = repo.Revise(ctx, orig, nil, seedUserID)
 	require.NoError(t, err)
-	o, err := repo.GetDetail(ctx, orig)
-	require.NoError(t, err)
 
-	_, err = repo.Update(ctx, orig, quotations.UpdateRequest{
-		DiscountPct: "5",
-		Items: []quotations.CreateItem{{
-			RequestedName: "BOLT M8", Qty: "10", UnitID: seedUnitID, SellingPrice: "20000",
-		}},
-	}, seedUserID, o.RowVersion)
+	err = repo.UpdateHeader(ctx, orig, quotations.HeaderRequest{DiscountPct: "5"}, seedUserID)
 	require.Error(t, err)
 	assert.Equal(t, "P0013", sqlState(err), "a locked status is a conflict: %v", err)
 	assert.Contains(t, err.Error(), "Hanya quotation berstatus Draf yang dapat diubah. Status saat ini Revisi.")
@@ -284,15 +272,7 @@ func TestRevise_DoesNotRelearnMatches(t *testing.T) {
 	assert.Equal(t, remapped, item, "the clone keeps the newer mapping")
 
 	// Learning resumes after the clone.
-	d, err := repo.GetDetail(ctx, child)
-	require.NoError(t, err)
-	_, err = repo.Update(ctx, child, quotations.UpdateRequest{
-		DiscountPct: "0",
-		Items: []quotations.CreateItem{{
-			RequestedItemID: new(remapped), RequestedName: text,
-			Qty: "1", UnitID: seedUnitID, SellingPrice: "1000",
-		}},
-	}, seedUserID, d.RowVersion)
+	_, err = repo.AddLines(ctx, child, []quotations.CreateItem{learnLine(text, remapped, "1")}, seedUserID)
 	require.NoError(t, err)
 	count, item = learnedMatch(t, ctx, tx, text)
 	assert.Equal(t, 3, count, "an edit in the same transaction still learns")

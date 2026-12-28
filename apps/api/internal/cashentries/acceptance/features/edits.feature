@@ -81,11 +81,9 @@ Feature: Editing a Kas Lain entry
     When I read the entry history
     Then the history actions are "create, delete"
 
-  Scenario: An entry that never existed is a 404 on read, edit and delete
+  Scenario: An entry that never existed is a 404 on edit and delete
     Given I act as finance
     And I pick an entry that does not exist
-    When I read the entry
-    Then the response status is 404
     When I edit "amount" to "1" with If-Match "0"
     Then the response status is 404
     When I delete the entry
@@ -100,8 +98,7 @@ Feature: Editing a Kas Lain entry
   Scenario: An edit racing a delete never resurrects the entry
     Given I act as finance
     When an edit and a delete race on the version I saw
-    And I read the entry
-    Then the response status is 404
+    Then the book no longer lists the entry
     When I read the entry history
     Then the last history action is "delete"
 

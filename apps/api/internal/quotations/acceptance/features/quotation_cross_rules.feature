@@ -153,10 +153,11 @@ Feature: Quotation rules across parts and versions
 
   # Discount edits
 
-  Scenario: The whole draft save without steps returns to percent mode
+  Scenario: The header save without steps returns to percent mode
     When the user creates a quotation priced "10000" with discount steps "pct:5,pct:5"
-    And the user saves the whole draft
-    Then the response status is 200
+    And the user claims the header
+    And the user saves the header
+    Then the response status is 204
     And the step amounts are "none"
     And the total discount is "0"
 
@@ -260,10 +261,12 @@ Feature: Quotation rules across parts and versions
     Then the response contains a quotation id
     And the quotation stores DPP "17416.66", PPN "2090.00" and grand total "21090.00"
 
-  Scenario Outline: The whole save stores what create stores
-    When the user creates a quotation priced "10000" with discount steps "pct:1"
-    And the user saves the whole draft priced "10000,10000" with discount steps "<steps>"
-    Then the response status is 200
+  Scenario Outline: The header save stores what create stores
+    Given the user creates a quotation with discount 0 percent and 2 product lines
+    And the response contains a quotation id
+    And the user claims the header
+    When the user saves the header with discount steps "<steps>"
+    Then the response status is 204
     And the quotation stores DPP "<dpp>", PPN "<tax>" and grand total "<grand>"
 
     Examples:
@@ -271,26 +274,12 @@ Feature: Quotation rules across parts and versions
       | nominal:1 | 18332.42 | 2199.90 | 22198.90 |
       | pct:5     | 17416.66 | 2090.00 | 21090.00 |
 
-  Scenario: The header save stores what create stores
-    Given the user creates a quotation with discount 0 percent and 2 product lines
-    And the response contains a quotation id
-    And the user claims the header
-    When the user saves the header with discount steps "nominal:1"
-    Then the response status is 204
-    And the quotation stores DPP "18332.42", PPN "2199.90" and grand total "22198.90"
-
   Scenario: A line save stores what create stores
     When the user creates a quotation priced "10000,5000" with discount steps "nominal:1"
     And the user claims product line 2
     And the user saves product line 2 at harga jual "10000"
     Then the response status is 204
     And the quotation stores DPP "18332.42", PPN "2199.90" and grand total "22198.90"
-
-  Scenario: The whole save keeps untaxed shipping when it does not say
-    When the user creates a quotation of one line at 10000 with shipping 50000, PPN on and shipping PPN off
-    And the user saves the whole draft resending the shipping
-    Then the response status is 200
-    And the quotation stores DPP "9166.67", PPN "1100.00" and grand total "61100.00"
 
   Scenario: The header save keeps untaxed shipping when it does not say
     When the user creates a quotation of one line at 10000 with shipping 50000, PPN on and shipping PPN off

@@ -1,11 +1,6 @@
 // Per-asset upload policy.
 export type AssetKind =
-  | "clientLogo"
-  | "vendorLogo"
-  | "itemImage"
-  | "invoiceAttachment"
-  | "paymentProof"
-  | "poDoc"
+  "clientLogo" | "vendorLogo" | "itemImage" | "invoiceAttachment" | "paymentProof" | "poDoc"
 
 type Policy = {
   maxBytes: number

@@ -31,8 +31,11 @@ func TestMigration00131_BackfillsPOTermsRef(t *testing.T) {
 	both := po("both", str(" 14 days "), str("RFQ-9"))
 	blank := po("blank", str("  "), nil)
 
+	// 00148 dropped functions it replaces.
+	_, err := tx.Exec(ctx, downSQL(t, dropWritePathsMigration))
+	require.NoError(t, err)
 	// 00134 replaced its PO functions.
-	_, err := tx.Exec(ctx, downSQL(t, discountStepsMigration))
+	_, err = tx.Exec(ctx, downSQL(t, discountStepsMigration))
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, poTermsRefMigration))
 	require.NoError(t, err)
