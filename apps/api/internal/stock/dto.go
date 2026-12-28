@@ -64,7 +64,7 @@ type OpeningInput struct {
 	MovementDate *string `json:"movementDate,omitempty"`
 }
 
-// AdjustInput is Opname.
+// AdjustInput is Sesuaikan.
 type AdjustInput struct {
 	ItemID      int64   `json:"itemId"`
 	UnitID      int16   `json:"unitId"`

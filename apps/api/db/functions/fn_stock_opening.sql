@@ -31,9 +31,13 @@ BEGIN
     RAISE EXCEPTION 'Tanggal stok awal tidak boleh setelah hari ini.'
       USING ERRCODE = 'P0014', COLUMN = 'movementDate';
   END IF;
+  IF p_date < DATE '2000-01-01' THEN
+    RAISE EXCEPTION 'Tanggal stok awal terlalu lama. Cek tahunnya.'
+      USING ERRCODE = 'P0014', COLUMN = 'movementDate';
+  END IF;
   -- Opening starts a balance once.
   IF EXISTS (SELECT 1 FROM stock_movements WHERE item_id = p_item AND unit_id = p_unit) THEN
-    RAISE EXCEPTION 'Stok awal % (%) sudah tercatat atau stoknya sudah bergerak.', v_name, v_unit
+    RAISE EXCEPTION 'Stok awal % (%) sudah tercatat atau stoknya sudah bergerak. Pakai Sesuaikan untuk mengubah jumlahnya.', v_name, v_unit
       USING ERRCODE = 'P0013';
   END IF;
   RETURN fn_stock_post(p_item, p_unit, 'opening', p_qty, ROUND(p_qty * p_unit_cost, 2), p_date,

@@ -13,6 +13,8 @@ type POProfit struct {
 	IsActual        bool    `db:"is_actual"        json:"isActual"`
 	LinesTotal      int     `db:"lines_total"      json:"linesTotal"`
 	LinesCovered    int     `db:"lines_covered"    json:"linesCovered"`
+	// Planned Jasa not bought yet
+	ServiceUncounted bool `db:"service_uncounted" json:"serviceUncounted"`
 }
 
 // ReportRow is a report row.

@@ -772,6 +772,7 @@ export type PoProfit = {
     isActual: boolean;
     linesTotal: number;
     linesCovered: number;
+    serviceUncounted: boolean;
 };
 
 // From purchaseorders/completeness.go
@@ -792,6 +793,7 @@ export type PoStatusEvent = {
     toStatus: PoBackendStatus;
     note?: string;
     changedBy: number;
+    changedByName: string;
     changedAt: string;
 };
 

@@ -215,3 +215,15 @@ func TestMutation_StockOut(t *testing.T) {
 		return runScript(ctx, sp, newItem(t, ctx, sp, "goods")) != ""
 	})
 }
+
+// Messages print Indonesian numbers.
+func TestQtyText(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	for in, want := range map[string]string{
+		"0": "0", "0.5": "0,5", "1.50": "1,5", "10": "10", "1450": "1.450", "-3": "-3", "9999999999.99": "9.999.999.999,99",
+	} {
+		var got string
+		require.NoError(t, tx.QueryRow(ctx, `SELECT fn_qty_text($1::numeric)`, in).Scan(&got))
+		assert.Equal(t, want, got, in)
+	}
+}

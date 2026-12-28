@@ -8,6 +8,7 @@ DECLARE
   l           RECORD;
   v_po_status TEXT;
   v_new       NUMERIC;
+  v_note      TEXT;
   v_version   INT;
 BEGIN
   SELECT * INTO v_p FROM purchases WHERE id = p_id FOR UPDATE;
@@ -23,7 +24,7 @@ BEGIN
     RAISE EXCEPTION 'Pembelian yang dibatalkan tidak dapat diubah.'
       USING ERRCODE = 'P0013';
   END IF;
-  SELECT pl.id, pl.item_id, pl.unit_id, pl.qty, pl.line_total, pl.shipping_share, pl.po_qty,
+  SELECT pl.id, pl.item_id, pl.unit_id, pl.qty, pl.unit_price, pl.line_total, pl.shipping_share, pl.po_qty,
          pi.po_id, it.name AS item_name, it.kind, u.code AS unit_code
     INTO l
   FROM purchase_lines pl
@@ -36,7 +37,7 @@ BEGIN
       USING ERRCODE = 'P0011';
   END IF;
   IF p_qty IS NULL OR p_qty <= 0 OR p_qty > COALESCE(l.po_qty, 0) THEN
-    RAISE EXCEPTION 'Jumlah harus antara 0 dan % %.', trim_scale(COALESCE(l.po_qty, 0)), l.unit_code
+    RAISE EXCEPTION 'Jumlah harus lebih dari 0 dan paling banyak % %.', fn_qty_text(COALESCE(l.po_qty, 0)), l.unit_code
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   IF l.kind <> 'goods' THEN
@@ -51,14 +52,27 @@ BEGIN
       fn_purchase_line_po_cost(l.line_total, l.shipping_share, l.qty, l.po_qty)
         - fn_purchase_line_po_cost(l.line_total, l.shipping_share, l.qty, v_new),
       NULL, l.id, NULL, NULL, NULL, p_user_id);
+    UPDATE purchase_lines SET po_qty = v_new WHERE id = l.id;
+  ELSIF v_new = 0 THEN
+    UPDATE purchase_lines SET po_item_id = NULL, po_qty = NULL WHERE id = l.id;
+  ELSE
+    -- Moved part gets own line.
+    UPDATE purchase_lines SET qty = v_new, po_qty = v_new WHERE id = l.id;
+    INSERT INTO purchase_lines (purchase_id, item_id, unit_id, qty, unit_price)
+    VALUES (p_id, l.item_id, l.unit_id, p_qty, l.unit_price);
+    PERFORM fn_purchase_spread_shipping(p_id);
   END IF;
-  UPDATE purchase_lines SET po_qty = v_new WHERE id = l.id;
+  v_note := CASE v_p.status WHEN 'received' THEN 'dipindahkan ke stok'
+                            ELSE 'dialihkan ke stok, masuk saat barang diterima' END;
   -- The trigger bumps row_version.
   UPDATE purchases SET updated_by = p_user_id WHERE id = p_id RETURNING row_version INTO v_version;
   INSERT INTO po_status_history (po_id, from_status, to_status, note, changed_by)
   VALUES (l.po_id, v_po_status, v_po_status,
-          format('%s %s %s dari %s dipindahkan ke stok', trim_scale(p_qty), l.unit_code, l.item_name, v_p.purchase_no),
+          format('%s %s %s dari %s %s', fn_qty_text(p_qty), l.unit_code, l.item_name, v_p.purchase_no, v_note),
           p_user_id);
+  INSERT INTO purchase_status_history (purchase_id, from_status, to_status, note, changed_by)
+  VALUES (p_id, v_p.status, v_p.status,
+          format('%s %s %s %s', fn_qty_text(p_qty), l.unit_code, l.item_name, v_note), p_user_id);
   RETURN v_version;
 END;
 $function$

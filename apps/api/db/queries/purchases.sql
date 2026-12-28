@@ -75,7 +75,8 @@ SELECT c.line_id AS po_item_id, po.id AS po_id, po.quotation_id, po.po_number,
        pi.item_code, c.unit_id, un.code AS unit_code, c.qty::text AS qty,
        (c.received_qty + c.taken_qty)::text AS covered_qty, c.ordered_qty::text AS ordered_qty,
        GREATEST(c.open_qty - c.ordered_qty, 0)::text AS need_qty, COALESCE(sb.qty, 0)::text AS stock_qty,
-       rec.vendor_id, rec.vendor_name::text AS vendor_name, rec.cost_price::text AS unit_cost
+       rec.vendor_id, rec.vendor_name::text AS vendor_name,
+       COALESCE(nota.unit_price, rec.cost_price)::text AS unit_cost
 FROM purchase_orders po
 CROSS JOIN LATERAL fn_po_line_coverage(po.id) c
 JOIN purchase_order_items pi ON pi.id = c.line_id
@@ -84,9 +85,18 @@ JOIN units un ON un.id = c.unit_id
 JOIN company_client cc ON cc.id = po.company_client_id
 LEFT JOIN v_stock_balances sb ON sb.item_id = c.item_id AND sb.unit_id = c.unit_id
 LEFT JOIN LATERAL (
-  SELECT r.vendor_id, r.vendor_name, r.cost_price
+  SELECT r.vendor_id, r.vendor_name, r.cost_price, r.purchased_on
   FROM fn_recommend_lines(po.company_client_id, ARRAY[c.item_id]) r
 ) rec ON TRUE
+-- Nota price, ongkir left out.
+LEFT JOIN LATERAL (
+  SELECT pl.unit_price
+  FROM purchase_lines pl
+  JOIN purchases p ON p.id = pl.purchase_id AND p.status <> 'cancelled'
+  WHERE pl.item_id = c.item_id AND pl.unit_id = COALESCE(it.default_unit_id, pl.unit_id)
+    AND p.vendor_id = rec.vendor_id AND p.purchase_date = rec.purchased_on
+  ORDER BY p.id DESC, pl.id DESC LIMIT 1
+) nota ON TRUE
 WHERE c.billed AND c.open_qty > 0;
 
 -- name: purchases.needs_count_base

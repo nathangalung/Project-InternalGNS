@@ -213,7 +213,7 @@ func TestHandler_Export(t *testing.T) {
 
 // One PO, cancelled ones too.
 func TestHandler_PO(t *testing.T) {
-	_, _, f := newReportFixture(t)
+	ctx, tx, f := newReportFixture(t)
 	code, body, _ := get(t, f.srv, "/profit/purchase-orders/"+strconv.FormatInt(f.actual, 10))
 	require.Equal(t, http.StatusOK, code, string(body))
 	var p profit.POProfit
@@ -221,6 +221,20 @@ func TestHandler_PO(t *testing.T) {
 	assert.Equal(t, f.actual, p.PoID)
 	assert.True(t, p.IsActual)
 	assert.Equal(t, "51800.00", p.Profit)
+	assert.False(t, p.ServiceUncounted)
+
+	// Planned Jasa says it waits.
+	po, lines := testutil.AcceptedPO(t, ctx, tx, goodsAndJasa, "")
+	uncounted := func() bool {
+		code, body, _ := get(t, f.srv, "/profit/purchase-orders/"+strconv.FormatInt(po, 10))
+		require.Equal(t, http.StatusOK, code, string(body))
+		var got profit.POProfit
+		require.NoError(t, json.Unmarshal(body, &got))
+		return got.ServiceUncounted
+	}
+	assert.True(t, uncounted())
+	receive(t, ctx, tx, "received", lines[1], "1", "8000", "0", "1")
+	assert.False(t, uncounted())
 
 	code, body, _ = get(t, f.srv, "/profit/purchase-orders/"+strconv.FormatInt(f.cancelled, 10))
 	require.Equal(t, http.StatusOK, code, string(body))

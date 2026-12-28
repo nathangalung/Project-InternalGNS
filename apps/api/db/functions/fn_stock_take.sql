@@ -34,14 +34,14 @@ BEGIN
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   IF p_qty > v_line.open_qty THEN
-    RAISE EXCEPTION 'Jumlah melebihi sisa kebutuhan baris ini (% %).', trim_scale(v_line.open_qty), v_line.unit_code
+    RAISE EXCEPTION 'Jumlah melebihi sisa kebutuhan baris ini (% %).', fn_qty_text(v_line.open_qty), v_line.unit_code
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   v_id := fn_stock_post(v_line.item_id, v_line.unit_id, 'take', -p_qty, NULL, CURRENT_DATE,
                         NULL, v_po, p_po_item_id, NULL, p_user_id);
   INSERT INTO po_status_history (po_id, from_status, to_status, note, changed_by)
   VALUES (v_po, v_status, v_status,
-          format('Ambil dari stok %s %s %s', trim_scale(p_qty), v_line.unit_code, v_line.item_name), p_user_id);
+          format('Ambil dari stok %s %s %s', fn_qty_text(p_qty), v_line.unit_code, v_line.item_name), p_user_id);
   RETURN v_id;
 END;
 $function$

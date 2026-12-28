@@ -20,7 +20,7 @@ Feature: Recorded costs survive Ubah PO
     Given an ordered purchase of 4 for "Baut Ongkos"
     When the user sends the PO lines in the order "Mur Ongkos"
     Then the response status is 422
-    And the problem detail mentions "Pindahkan ke stok dulu sebelum menghapus barisnya."
+    And the problem detail mentions "Pindahkan ke stok atau batalkan pembeliannya dulu sebelum menghapus barisnya."
     And the PO still has 2 lines
 
   Scenario: Dropping an uncovered line is allowed
@@ -46,6 +46,6 @@ Feature: Recorded costs survive Ubah PO
     Given an ordered purchase of 4 for "Baut Ongkos"
     When the user cancels the PO with reason "Klien batal"
     Then the response status is 409
-    And the problem detail mentions "Pindahkan semuanya ke stok dulu, lalu batalkan PO."
+    And the problem detail mentions "Pindahkan semuanya ke stok atau batalkan pembeliannya dulu, lalu batalkan PO."
     When the user reads the PO by quotation
     Then the PO status is "PENDING"

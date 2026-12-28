@@ -206,10 +206,11 @@ SELECT fn_attach_po_file($1::bigint, $2::text, $3::bigint, $4::text, $5::bigint)
 SELECT fn_detach_po_file($1::bigint, $2::bigint);
 
 -- name: purchase_orders.status_history
-SELECT id, from_status, to_status, note, changed_by, changed_at
-FROM po_status_history
-WHERE po_id = $1
-ORDER BY changed_at, id;
+SELECT h.id, h.from_status, h.to_status, h.note, h.changed_by, u.name AS changed_by_name, h.changed_at
+FROM po_status_history h
+JOIN users u ON u.id = h.changed_by
+WHERE h.po_id = $1
+ORDER BY h.changed_at, h.id;
 
 -- name: purchase_orders.update_notes
 -- $2 is If-Match, NULL only for seeding.

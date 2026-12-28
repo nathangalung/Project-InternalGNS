@@ -143,7 +143,7 @@ func TestCancel_RefusedWhenStockUsed(t *testing.T) {
 	code, prob = call(t, srv, http.MethodPatch, path(p.ID, "/status"), purchases.StatusInput{To: purchases.StatusCancelled, Reason: &reason}, &p.RowVersion, nil)
 	assert.Equal(t, http.StatusConflict, code)
 	u := p.Lines[0].UnitCode
-	assert.Contains(t, prob.Detail, "tinggal 2 "+u+", kurang dari 5 "+u+" yang masuk dari pembelian ini.")
+	assert.Contains(t, prob.Detail, "tinggal 2 "+u+", kurang dari 5 "+u+" yang masuk dari pembelian ini. Kembalikan dulu ke stok yang sudah diambil.")
 }
 
 func TestMoveToStock(t *testing.T) {
@@ -163,17 +163,19 @@ func TestMoveToStock(t *testing.T) {
 		return code, out, prob.Detail + prob.Fields["qty"]
 	}
 
-	// Dipesan only retargets.
+	// Dipesan splits the line.
 	code, got, msg := move(goods, "4", p.RowVersion)
 	require.Equal(t, http.StatusOK, code, msg)
 	assert.True(t, sameDec(*got.Lines[0].PoQty, "6"))
-	assert.True(t, sameDec(got.Lines[0].StockQty, "4"))
+	assert.True(t, sameDec(got.Lines[0].StockQty, "0"))
+	require.Len(t, got.Lines, 3)
+	assert.True(t, sameDec(got.Lines[2].StockQty, "4"))
 	stock, _, err := stockOf(ctx, tx, f.items[0])
 	require.NoError(t, err)
 	assert.True(t, sameDec(stock, "0"))
 	var note string
 	require.NoError(t, tx.QueryRow(ctx, `SELECT note FROM po_status_history WHERE po_id = $1 ORDER BY id DESC LIMIT 1`, f.po).Scan(&note))
-	assert.Regexp(t, `^4 \S+ .+ dari PB-\d{5}/GNS/[IVX]+/\d{4} dipindahkan ke stok$`, note)
+	assert.Regexp(t, `^4 \S+ .+ dari PB-\d{5}/GNS/[IVX]+/\d{4} dialihkan ke stok, masuk saat barang diterima$`, note)
 
 	for _, c := range []struct {
 		name, qty string
@@ -235,60 +237,47 @@ func TestChangeStatus_SameStatusKeepsVersion(t *testing.T) {
 	assert.True(t, errors.Is(err, purchases.ErrVersionMismatch))
 }
 
-// Edit keeps moved part.
-func TestSave_EditKeepsMovedToStock(t *testing.T) {
+// A moved part is a line.
+func TestMoveToStock_OrderedSplitsTheLine(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := newPO(t, ctx, tx, testutil.POLine{Name: "Selang Pindah Uji", Qty: "10", Price: "2000", Cost: "1000"})
 	r := repoOf(t, tx)
-	in := nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "10", "1000", f.lines[0]))
+	in := nota(testutil.SeedVendorID, "2026-12-01", "500", line(f.items[0], "10", "1000", f.lines[0]))
 	id, err := r.Save(ctx, 0, 0, in, seedUser)
 	require.NoError(t, err)
 	p, err := r.Get(ctx, id)
 	require.NoError(t, err)
 	require.NoError(t, r.MoveToStock(ctx, id, p.Lines[0].ID, p.RowVersion, "4", seedUser))
-	v, err := versionOf(ctx, tx, id)
-	require.NoError(t, err)
 
-	in.Lines[0].UnitPrice = "1100"
-	_, err = r.Save(ctx, id, v, in, seedUser)
+	got, err := r.Get(ctx, id)
 	require.NoError(t, err)
-	got, err := poQtys(ctx, tx, id)
+	require.Len(t, got.Lines, 2)
+	po, stock := got.Lines[0], got.Lines[1]
+	assert.True(t, sameDec(po.Qty, "6") && sameDec(*po.PoQty, "6") && sameDec(po.ShippingShare, "300"), "%+v", po)
+	assert.True(t, sameDec(stock.Qty, "4") && sameDec(stock.ShippingShare, "200"), "%+v", stock)
+	assert.Nil(t, stock.PoItemID)
+	assert.True(t, sameDec(got.Total, p.Total), got.Total)
+	history, err := r.History(ctx, id)
 	require.NoError(t, err)
-	assert.True(t, sameDec(got[0], "6"), got)
+	assert.Regexp(t, `^4 \S+ .+ dialihkan ke stok, masuk saat barang diterima$`, *history[len(history)-1].Note)
 
-	// Fewer than moved: all stock.
-	in.Lines[0].Qty = "3"
-	v, err = versionOf(ctx, tx, id)
+	// Picking the PO again works.
+	in.Lines = []purchases.LineInput{line(f.items[0], "6", "1000", f.lines[0]), line(f.items[0], "4", "1000", f.lines[0])}
+	_, err = r.Save(ctx, id, got.RowVersion, in, seedUser)
 	require.NoError(t, err)
-	_, err = r.Save(ctx, id, v, in, seedUser)
+	qtys, err := poQtys(ctx, tx, id)
 	require.NoError(t, err)
-	got, err = poQtys(ctx, tx, id)
-	require.NoError(t, err)
-	assert.True(t, sameDec(got[0], "0"), got)
-}
+	assert.True(t, sameDec(qtys[0], "6") && sameDec(qtys[1], "4"), qtys)
 
-// Moved part stays per line.
-func TestSave_EditKeepsMovedPartPerLine(t *testing.T) {
-	ctx, tx := testutil.BeginTx(t)
-	f := newPO(t, ctx, tx, testutil.POLine{Name: "Selang Dua Baris Uji", Qty: "15", Price: "2000", Cost: "1000"})
-	r := repoOf(t, tx)
-	in := nota(testutil.SeedVendorID, "2026-12-01", "0",
-		line(f.items[0], "10", "1000", f.lines[0]), line(f.items[0], "5", "1000", f.lines[0]))
-	id, err := r.Save(ctx, 0, 0, in, seedUser)
+	// The whole line only retargets.
+	got, err = r.Get(ctx, id)
 	require.NoError(t, err)
-	p, err := r.Get(ctx, id)
+	require.NoError(t, r.MoveToStock(ctx, id, got.Lines[1].ID, got.RowVersion, "4", seedUser))
+	got, err = r.Get(ctx, id)
 	require.NoError(t, err)
-	require.NoError(t, r.MoveToStock(ctx, id, p.Lines[0].ID, p.RowVersion, "4", seedUser))
-	v, err := versionOf(ctx, tx, id)
-	require.NoError(t, err)
-
-	_, err = r.Save(ctx, id, v, in, seedUser)
-	require.NoError(t, err)
-	got, err := poQtys(ctx, tx, id)
-	require.NoError(t, err)
-	require.Len(t, got, 2)
-	assert.True(t, sameDec(got[0], "6"), got)
-	assert.True(t, sameDec(got[1], "5"), got)
+	require.Len(t, got.Lines, 2)
+	assert.Nil(t, got.Lines[1].PoItemID)
+	assert.True(t, sameDec(got.Lines[1].StockQty, "4"))
 }
 
 // Receive prices links, nota dated.

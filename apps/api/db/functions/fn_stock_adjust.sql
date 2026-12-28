@@ -8,7 +8,7 @@ DECLARE
   v_delta NUMERIC;
 BEGIN
   IF NULLIF(BTRIM(p_reason), '') IS NULL THEN
-    RAISE EXCEPTION 'Isi alasan opname.'
+    RAISE EXCEPTION 'Isi alasan penyesuaian.'
       USING ERRCODE = 'P0014', COLUMN = 'reason';
   END IF;
   IF p_counted IS NULL OR p_counted < 0 THEN

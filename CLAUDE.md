@@ -1301,12 +1301,27 @@ ledger, and turns a PO's planned harga beli into its actual cost
   changing its product or unit, and a qty under what is covered
   (`fn_po_line_cost_state`), and a PO with recorded costs is not cancelled
   (`fn_po_has_costs`).
+- Pindahkan ke Stok (`fn_purchase_move_to_stock`) works on a received and
+  on an ordered nota. On an ordered one it splits the line, so the moved
+  qty is a stock line of its own that arrives with the goods, and moving
+  all of it clears the PO link. Both are noted in the purchase history.
+- A qty is typed by the money rule (dots group, a comma starts the
+  decimals), and SQL messages print one through `fn_qty_text`. A purchase
+  or opening dated before 2000 is refused as a typo of the year.
+- A refused purchasing write (stale version, stock gone) reloads what the
+  page shows (`refreshRefused`), and dialogs read their line from the
+  fresh rows.
+- The purchase form and Ubah PO ask before typed input is lost
+  (`useUnsavedGuard`, `UnsavedDialog`), on a link, back or a closed tab,
+  never on a save or the way to `/login`.
 - Perlu Dibeli (`GET /purchases/needs`) lists a billed line of an open PO
-  until its open qty is ordered. `linkable=1`, sent by the nota form,
+  until its open qty is ordered. Its last price is the nota's own, without
+  ongkir, since it prefills the next nota. `linkable=1`, sent by the nota form,
   lists every line still not covered on any PO not cancelled, ordered
   elsewhere or delivered included, so another vendor can still fill it.
 - Cancelling a received nota takes its goods out of stock at the value they
-  came in with, or the whole remaining value when nothing else is left.
+  came in with, the whole remaining value when nothing else is left, or
+  the average when the stock left is worth no more than they were.
 - Every purchasing write locks in one order: the purchase, its POs by id,
   its items by id, then the counters and vendor links.
 - Terkini (Biaya, Laba) is the best known cost, planned where goods are not

@@ -106,12 +106,13 @@ BEGIN
         SELECT COALESCE(SUM(qty), 0), COALESCE(SUM(amount), 0) INTO v_have, v_value
         FROM stock_movements WHERE item_id = l.item_id AND unit_id = l.unit_id;
         IF v_have < l.qty THEN
-          RAISE EXCEPTION 'Stok % tinggal % %, kurang dari % % yang masuk dari pembelian ini. Pembelian tidak bisa dibatalkan.',
-            l.item_name, trim_scale(v_have), l.unit_code, trim_scale(l.qty), l.unit_code
+          RAISE EXCEPTION 'Stok % tinggal % %, kurang dari % % yang masuk dari pembelian ini. Kembalikan dulu ke stok yang sudah diambil.',
+            l.item_name, fn_qty_text(v_have), l.unit_code, fn_qty_text(l.qty), l.unit_code
             USING ERRCODE = 'P0013';
         END IF;
         PERFORM fn_stock_post(l.item_id, l.unit_id, 'purchase_cancel', -l.qty,
-          -CASE WHEN v_have = l.qty THEN v_value ELSE LEAST(l.amount, v_value) END, NULL, l.id, NULL, NULL, NULL, p_user_id);
+          -- No rest is worth nothing.
+          -CASE WHEN v_have = l.qty THEN v_value WHEN l.amount < v_value THEN l.amount END, NULL, l.id, NULL, NULL, NULL, p_user_id);
       END LOOP;
     END IF;
     UPDATE purchases SET status = 'cancelled', cancel_reason = v_reason, updated_by = p_user_id

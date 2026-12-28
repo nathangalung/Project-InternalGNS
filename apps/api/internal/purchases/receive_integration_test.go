@@ -163,8 +163,10 @@ func cancelValues(t testing.TB, ctx context.Context, q pgx.Tx) error {
 		{"cheaper nota", "1000", "50", "0", "10", "1000"},
 		// 3000 less 5 at 150.
 		{"part used", "1000", "200", "5", "5", "250"},
-		// 3000 less 8 at 150.
-		{"value capped", "1000", "200", "8", "2", "0"},
+		// 1800 left, 10 at 150.
+		{"dearer than the balance", "1000", "200", "8", "2", "300"},
+		// 3000 left, 10 at 200.
+		{"exactly the balance", "1000", "300", "5", "5", "1000"},
 		{"balance emptied", "1000", "50", "10", "0", "0"},
 	} {
 		item := newItem(t, ctx, q, "goods")
@@ -268,8 +270,9 @@ func TestMutation_Receive(t *testing.T) {
 		{"own lines not counted", "SET po_qty = 0 WHERE purchase_id", "SET po_qty = po_qty WHERE purchase_id"},
 		{"surplus not posted", "IF v_stock > 0 THEN", "IF FALSE THEN"},
 		{"service surplus allowed", "IF l.kind <> 'goods' THEN", "IF FALSE THEN"},
-		{"cancel at the average", "-CASE WHEN v_have = l.qty THEN v_value ELSE LEAST(l.amount, v_value) END", "NULL"},
+		{"cancel at the average", "-CASE WHEN v_have = l.qty THEN v_value WHEN l.amount < v_value THEN l.amount END", "NULL"},
 		{"cancel leaves a residue", "WHEN v_have = l.qty THEN v_value", "WHEN FALSE THEN v_value"},
-		{"cancel above the balance value", "LEAST(l.amount, v_value)", "l.amount"},
+		{"cancel above the balance value", "WHEN l.amount < v_value THEN l.amount", "ELSE l.amount"},
+		{"cancel leaves goods worth nothing", "l.amount < v_value", "l.amount <= v_value"},
 	}, killed)
 }

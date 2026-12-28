@@ -56,7 +56,7 @@ BEGIN
 
   -- Recorded goods block cancel.
   IF p_new_status = 'CANCELLED' AND fn_po_has_costs(p_po_id) THEN
-    RAISE EXCEPTION 'PO ini sudah punya pembelian atau stok yang diambil. Pindahkan semuanya ke stok dulu, lalu batalkan PO.'
+    RAISE EXCEPTION 'PO ini sudah punya pembelian atau stok yang diambil. Pindahkan semuanya ke stok atau batalkan pembeliannya dulu, lalu batalkan PO.'
       USING ERRCODE = 'P0013';
   END IF;
 

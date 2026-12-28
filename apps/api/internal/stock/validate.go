@@ -62,7 +62,7 @@ func adjustErrors(in *AdjustInput) map[string]string {
 	}
 	switch {
 	case in.Reason == "":
-		f.Add("reason", "Isi alasan opname.")
+		f.Add("reason", "Isi alasan penyesuaian.")
 	case utf8.RuneCountInString(in.Reason) > maxReason:
 		f.Add("reason", "Alasan paling banyak 500 karakter.")
 	}
