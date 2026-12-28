@@ -296,34 +296,6 @@ func (h *Handler) fileUploaded(w http.ResponseWriter, r *http.Request, key strin
 	return true
 }
 
-func (h *Handler) UpdateNotes(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r, "id", "invalid id")
-	if !ok {
-		return
-	}
-	ifMatch, ok := httpx.RequireIfMatch(w, r)
-	if !ok {
-		return
-	}
-	var req UpdateNotesRequest
-	if !httpx.DecodeJSON(w, r, &req) {
-		return
-	}
-	actor := deps.CurrentUserID(r.Context())
-	if err := h.repo.UpdateNotes(r.Context(), id, req.Notes, actor, &ifMatch); err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("purchase order not found"))
-		case errors.Is(err, ErrVersionMismatch):
-			httperr.Render(w, httperr.VersionConflict())
-		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
-		}
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func (h *Handler) UpdateDetails(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.PathID(w, r, "id", "invalid id")
 	if !ok {

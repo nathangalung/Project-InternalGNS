@@ -805,8 +805,6 @@ func (s *scenarioState) writeWithIfMatch(write, header string) error {
 		method, path, body = http.MethodPut, "/items", req
 	case "details":
 		method, path, body = http.MethodPatch, "/details", purchaseorders.UpdateDetailsRequest{PoNumber: "PO/IFMATCH", PoDate: "2026-02-01"}
-	case "notes":
-		method, path, body = http.MethodPatch, "/notes", purchaseorders.UpdateNotesRequest{Notes: "Catatan"}
 	case "delivery note":
 		method, path = http.MethodPatch, "/delivery-note"
 		body = purchaseorders.UpdateDeliveryNoteRequest{Notes: []purchaseorders.DeliveryNoteLineNote{{LineID: rows[0].ID, Note: "x"}}}

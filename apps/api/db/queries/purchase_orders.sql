@@ -215,10 +215,6 @@ JOIN users u ON u.id = h.changed_by
 WHERE h.po_id = $1
 ORDER BY h.changed_at, h.id;
 
--- name: purchase_orders.update_notes
--- $2 is If-Match, NULL only for seeding.
-SELECT fn_update_po_notes($1::bigint, $2::int, $3::text, $4::bigint);
-
 -- name: purchase_orders.update_details
 -- $2 is If-Match, NULL only for seeding.
 SELECT fn_update_po_details($1::bigint, $2::int, $3::text, $4::date, $5::bigint);

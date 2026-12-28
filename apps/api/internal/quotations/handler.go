@@ -258,56 +258,6 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, CreatedResponse{ID: id})
 }
 
-func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.PathID(w, r, "id", "invalid id")
-	if !ok {
-		return
-	}
-
-	ifMatch, ok := httpx.RequireIfMatch(w, r)
-	if !ok {
-		return
-	}
-
-	var req UpdateRequest
-	if !httpx.DecodeJSON(w, r, &req) {
-		return
-	}
-	if len(req.Items) == 0 {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"items": "at least 1 required"}))
-		return
-	}
-	if fields := resolveDiscount(&req.DiscountPct, &req.DiscountSteps); fields != nil {
-		httperr.Render(w, httperr.Unprocessable(fields))
-		return
-	}
-	if fields := validateLines(req.Items); fields != nil {
-		httperr.Render(w, httperr.Unprocessable(fields))
-		return
-	}
-	if fields := validateTerms(req.ValidityDays, req.ShippingDays, req.ShippingCost); fields != nil {
-		httperr.Render(w, httperr.Unprocessable(fields))
-		return
-	}
-
-	userID := deps.CurrentUserID(r.Context())
-	newVersion, err := h.repo.Update(r.Context(), id, req, userID, ifMatch)
-	if err != nil {
-		// Stale version is a 409.
-		if errors.Is(err, ErrVersionMismatch) {
-			httperr.Render(w, httperr.VersionConflict())
-			return
-		}
-		if errors.Is(err, ErrNotFound) {
-			httperr.Render(w, httperr.NotFound("quotation not found"))
-			return
-		}
-		httperr.RenderDBErrCtx(r.Context(), w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, UpdatedResponse{ID: id, RowVersion: newVersion})
-}
-
 func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.PathID(w, r, "id", "invalid id")
 	if !ok {

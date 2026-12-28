@@ -24,7 +24,7 @@ func TestRepo_HeaderDiscount_QuotationMatchesPO(t *testing.T) {
 
 	tests := []struct {
 		name         string
-		update       bool
+		header       bool
 		pct          string
 		qty          string
 		price        string
@@ -33,9 +33,9 @@ func TestRepo_HeaderDiscount_QuotationMatchesPO(t *testing.T) {
 		wantGrand    string
 	}{
 		{"half cent on create", false, "10", "3", "1000.55", "300.16", "102701.49", "113998.65"},
-		{"half cent on update", true, "10", "3", "1000.55", "300.16", "102701.49", "113998.65"},
+		{"half cent on header save", true, "10", "3", "1000.55", "300.16", "102701.49", "113998.65"},
 		{"pct past scale on create", false, "7.125", "1", "1000", "71.30", "100928.70", "112030.86"},
-		{"pct past scale on update", true, "7.125", "1", "1000", "71.30", "100928.70", "112030.86"},
+		{"pct past scale on header save", true, "7.125", "1", "1000", "71.30", "100928.70", "112030.86"},
 	}
 
 	for _, tc := range tests {
@@ -43,21 +43,19 @@ func TestRepo_HeaderDiscount_QuotationMatchesPO(t *testing.T) {
 			ctx, repo, tx := newRepo(t)
 			want := build(tc.pct, tc.qty, tc.price)
 			req := want
-			if tc.update {
-				req = sampleCreate()
+			if tc.header {
+				req = build("0", tc.qty, tc.price)
 			}
 			id, err := repo.Create(ctx, req, seedUserID)
 			require.NoError(t, err)
-			if tc.update {
-				_, err = repo.Update(ctx, id, quotations.UpdateRequest{
+			if tc.header {
+				require.NoError(t, saveHeader(t, ctx, repo, id, quotations.HeaderRequest{
 					ValidityDays:    want.ValidityDays,
 					DiscountPct:     want.DiscountPct,
 					ShippingAddress: want.ShippingAddress,
 					ShippingDays:    want.ShippingDays,
 					ShippingCost:    want.ShippingCost,
-					Items:           want.Items,
-				}, seedUserID, version(t, ctx, repo, id))
-				require.NoError(t, err)
+				}))
 			}
 
 			d, err := repo.GetDetail(ctx, id)

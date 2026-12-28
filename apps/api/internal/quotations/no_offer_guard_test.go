@@ -14,7 +14,6 @@ import (
 
 	"github.com/nathangalung/internalgns/apps/api/internal/quotations"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/live"
-	"github.com/nathangalung/internalgns/apps/api/internal/shared/rolegate"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
@@ -168,13 +167,6 @@ func TestHandler_InputNewNoOfferLines(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 2, unoffered)
-
-	res = testutil.DoJSON(t, srv, http.MethodPut, base,
-		quotations.UpdateRequest{DiscountPct: "0", Items: []quotations.CreateItem{marked}}, in)
-	defer res.Body.Close()
-	p := problemOf(t, res)
-	assert.Equal(t, http.StatusForbidden, p.Status)
-	assert.Equal(t, rolegate.RefusedDetail, p.Detail)
 }
 
 // A sent quotation keeps its draft rule.

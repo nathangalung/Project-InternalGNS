@@ -93,8 +93,6 @@ the current body of each one, checked against the database by a drift test.
 - **History:** status changes are recorded in `quotation_status_history`,
   `po_status_history` and `invoice_status_history`. There is no generic audit
   log.
-- **Reconciliation:** the `quotation_reconciliation` view compares line sums
-  with header totals; `make check-reconcile` runs the checks.
 
 ## Deploy
 

@@ -89,10 +89,6 @@ func (s *scenarioState) saveHeader() error {
 	})
 }
 
-func (s *scenarioState) saveWholeDraft() error {
-	return s.putDraft([]quotations.CreateItem{offeredLine("ITEM 1", "1", "10000")})
-}
-
 func (s *scenarioState) deleteLineAs(role string, n int) error {
 	l, err := s.productLine(n)
 	if err != nil {
@@ -542,11 +538,6 @@ func (s *scenarioState) moveWithIfMatch(action, header string) error {
 			quotations.ChangeStatusRequest{Status: quotations.StatusCancelled, Note: &reason}, h)
 	case "revises":
 		return s.sendRequestWith(http.MethodPost, idPath(s.lastID, "/revise"), nil, h)
-	case "saves":
-		return s.sendRequestWith(http.MethodPut, idPath(s.lastID, ""), quotations.UpdateRequest{
-			ValidityDays: testutil.Validity(), DiscountPct: "0",
-			Items: []quotations.CreateItem{offeredLine("ITEM 1", "1", "10000")},
-		}, h)
 	}
 	return fmt.Errorf("unknown action %q", action)
 }
@@ -556,7 +547,6 @@ func registerLiveRulesSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the renewed claim runs out no earlier than the first$`, s.renewedNoEarlier)
 	sc.Step(`^the user tries to claim part "([^"]*)"$`, s.tryClaim)
 	sc.Step(`^the user saves the header$`, s.saveHeader)
-	sc.Step(`^the user saves the whole draft$`, s.saveWholeDraft)
 	sc.Step(`^the user deletes product line (\d+)$`, func(n int) error { return s.deleteLineAs("", n) })
 	sc.Step(`^a "([^"]+)" user deletes product line (\d+)$`, s.deleteLineAs)
 	sc.Step(`^the quotation has (\d+) product lines?$`, s.productLineCount)

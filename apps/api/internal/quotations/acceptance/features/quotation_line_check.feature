@@ -124,13 +124,6 @@ Feature: Sudah Dicek on every product line
     Then the response status is 204
     And product line 1 is checked
 
-  Scenario: The whole draft save stores what each line sends
-    Given an existing draft quotation
-    When the user saves the whole draft with a line marked unchecked and a line without a check
-    Then the response status is 200
-    And product line 1 is unchecked
-    And product line 2 is checked
-
   Scenario: Tidak Ditawarkan leaves the line waiting for its check
     Given a draft with two unchecked lines
     When the user marks product line 2 Tidak Ditawarkan

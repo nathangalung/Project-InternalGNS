@@ -406,7 +406,7 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   has no link to it yet, and refuses a `vendorProductId` that names another
   product (P0014), and a vendor on a line with no offered product. The
   product dialog opens Nama Vendor only once the line has a catalog offer
-  (`canPickVendor`), so it never sends that. A save of a draft, the full `PUT` included, runs it only
+  (`canPickVendor`), so it never sends that. A save of a draft runs it only
   after locking the quotation row and passing the status checks, so a
   vendor link never locks before the quotation; a create runs it after the
   client checks.
@@ -522,8 +522,8 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   Tidak Ditawarkan toggle and a contact change
   (`fn_quotation_update_contact`) need the part free; the edit page claims
   the header when a contact is picked and sends it while holding the
-  header. The full-draft `PUT` and
-  leaving draft are refused while another user holds a part. The client's
+  header. Leaving
+  draft is refused while another user holds a part. The client's
   requests (Permintaan, `/quotations/{id}/requests`) follow the same
   contract (`fn_quotation_request_*`): adding one needs only the draft, a
   save needs `If-Match` with the request's `rowVersion`, and a delete needs
@@ -1827,14 +1827,14 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
    share in `discount_share`, which the generated `discount_amount` and
    `subtotal` read, so DPP Nilai Lain and PPN follow per line as above
    and Coretax files gross less each share. Every writer spreads it
-   again: `fn_recompute_quotation_totals` (so the create, full save,
+   again: `fn_recompute_quotation_totals` (so the create,
    header save and every line add, save, offer toggle and delete),
    `fn_create_purchase_order` and `fn_update_po_items`
    (`fn_quotation_spread_discount`, `fn_po_spread_discount`), and Buat
    Revisi and the PO on acceptance copy the steps as stored. A total
    above the product gross is a 422 on `discountSteps`, and a line change
    that leaves the gross below it is refused the same way rather than
-   changing the steps. The header saves, the full save and Ubah PO take
+   changing the steps. The header save and Ubah PO take
    `discountSteps` beside `discountPct` (absent means percent mode), the
    input roles keep the stored mode and steps, and the reads omit them
    for them. The reads give each step's `amount`, worked out on the

@@ -262,19 +262,6 @@ func TestRepo_ChangeStatus_NotFound(t *testing.T) {
 	assert.ErrorIs(t, err, purchaseorders.ErrNotFound)
 }
 
-func TestRepo_UpdateNotes(t *testing.T) {
-	ctx, tx := testutil.BeginTx(t)
-	_, poID := acceptedQuotationWithPO(t, tx)
-
-	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
-	require.NoError(t, repo.UpdateNotes(ctx, poID, "added by test", seedUserID, nil))
-
-	po, err := repo.GetByID(ctx, poID)
-	require.NoError(t, err)
-	require.NotNil(t, po.Notes)
-	assert.Equal(t, "added by test", *po.Notes)
-}
-
 func TestRepo_UpdateFile_AdvancesPendingToUploaded(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -333,6 +320,10 @@ func TestRepo_UpdateItems_ReplacesAndUpdatesDiscount(t *testing.T) {
 	require.Len(t, items, 2)
 	assert.Equal(t, "Edited Item", items[0].ItemName)
 	assert.Equal(t, "shipping", items[1].ItemType)
+	po, err := repo.GetByID(ctx, poID)
+	require.NoError(t, err)
+	require.NotNil(t, po.Notes)
+	assert.Equal(t, notes, *po.Notes)
 }
 
 func TestRepo_UpdateItems_LockedWhenDelivered(t *testing.T) {

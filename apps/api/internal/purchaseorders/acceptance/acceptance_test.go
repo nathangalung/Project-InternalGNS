@@ -572,16 +572,6 @@ func (s *scenarioState) editPODetailsStaleVersion() error {
 	)
 }
 
-func (s *scenarioState) editPONotesStaleVersion() error {
-	body := purchaseorders.UpdateNotesRequest{Notes: "stale"}
-	return s.sendRequestWithHeaders(
-		http.MethodPatch,
-		"/purchase-orders/"+strconv.FormatInt(s.poID, 10)+"/notes",
-		body,
-		map[string]string{"If-Match": "999"},
-	)
-}
-
 // Send the PO's invoice.
 func (s *scenarioState) sendInvoice() error {
 	if err := s.readInvoiceByQuotation(); err != nil {
@@ -716,7 +706,6 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the user lists invoice items by quotation$`, state.listInvoiceItems)
 		sc.Step(`^the user edits PO details with number "([^"]+)"$`, state.editPODetails)
 		sc.Step(`^the user edits PO details with a stale If-Match$`, state.editPODetailsStaleVersion)
-		sc.Step(`^the user edits PO notes with a stale If-Match$`, state.editPONotesStaleVersion)
 		sc.Step(`^the user sends the invoice$`, state.sendInvoice)
 		sc.Step(`^an invoice product line has unit price "([^"]+)"$`, state.invoiceProductLineUnitPriceEquals)
 		sc.Step(`^the user downloads the delivery note$`, state.downloadDeliveryNote)

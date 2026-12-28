@@ -288,19 +288,6 @@ func (s *scenarioState) saveLineCheck(n int, how string) error {
 	return s.saveLine("", n, item)
 }
 
-// putDraft is the full save.
-func (s *scenarioState) putDraft(items []quotations.CreateItem) error {
-	return s.sendRequestWith(http.MethodPut, idPath(s.lastID, ""), quotations.UpdateRequest{
-		ValidityDays: testutil.Validity(), DiscountPct: "0", Items: items,
-	}, testutil.QuotationIfMatch(s.t, s.lastID))
-}
-
-func (s *scenarioState) putMixedChecks() error {
-	items := []quotations.CreateItem{offeredLine("ITEM 1", "1", "10000"), offeredLine("ITEM 2", "1", "10000")}
-	items[0].IsChecked = boolRef(false)
-	return s.putDraft(items)
-}
-
 func (s *scenarioState) markLineNoOffer(n int) error {
 	l, err := s.productLine(n)
 	if err != nil {
@@ -352,7 +339,6 @@ func registerLineCheckSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the user sends the quotation at the noted version$`, s.sendAtNotedVersion)
 	sc.Step(`^a "([^"]+)" user adds a line without a check and a line marked unchecked$`, s.addLinesAs)
 	sc.Step(`^the user saves product line (\d+) (without a check|marked checked)$`, s.saveLineCheck)
-	sc.Step(`^the user saves the whole draft with a line marked unchecked and a line without a check$`, s.putMixedChecks)
 	sc.Step(`^the user marks product line (\d+) Tidak Ditawarkan$`, s.markLineNoOffer)
 	sc.Step(`^the user works on the new revision$`, s.workOnNewRevision)
 	sc.Step(`^every product line is checked$`, s.everyLineChecked)

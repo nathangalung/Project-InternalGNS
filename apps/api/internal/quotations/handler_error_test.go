@@ -45,12 +45,8 @@ func TestHandler_ErrorPaths(t *testing.T) {
 				{RequestedName: "X", Qty: "1", UnitID: 19, SellingPrice: "1"},
 			},
 		}, nil, http.StatusInternalServerError},
-		{"update", http.MethodPut, "/quotations/1", quotations.UpdateRequest{
-			DiscountPct: "0",
-			Items: []quotations.CreateItem{
-				{RequestedName: "X", Qty: "1", UnitID: 19, SellingPrice: "1"},
-			},
-		}, map[string]string{"If-Match": "0"}, http.StatusInternalServerError},
+		{"header", http.MethodPut, "/quotations/1/header",
+			quotations.HeaderRequest{DiscountPct: "0"}, nil, http.StatusInternalServerError},
 		{"status", http.MethodPatch, "/quotations/1/status",
 			quotations.ChangeStatusRequest{Status: "sent"}, ifMatch, http.StatusInternalServerError},
 		{"send", http.MethodPost, "/quotations/1/send", nil, ifMatch, http.StatusInternalServerError},

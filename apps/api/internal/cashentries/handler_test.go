@@ -117,9 +117,7 @@ func TestHandler_CreateAndEdit(t *testing.T) {
 
 	code, _, _ = call(t, srv, http.MethodPut, "/cash-entries/999999999", edit, version)
 	assert.Equal(t, http.StatusNotFound, code)
-	code, _, _ = call(t, srv, http.MethodGet, "/cash-entries/999999999", nil, nil)
-	assert.Equal(t, http.StatusNotFound, code)
-	code, _, _ = call(t, srv, http.MethodGet, "/cash-entries/x", nil, nil)
+	code, _, _ = call(t, srv, http.MethodPut, "/cash-entries/x", edit, version)
 	assert.Equal(t, http.StatusBadRequest, code)
 }
 

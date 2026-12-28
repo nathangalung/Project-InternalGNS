@@ -220,35 +220,6 @@ func (r *Repo) Create(ctx context.Context, req CreateRequest, userID int64) (int
 	return id, err
 }
 
-// Update saves a draft, guarded by ifMatch.
-func (r *Repo) Update(
-	ctx context.Context, id int64, req UpdateRequest, userID int64, ifMatch int32,
-) (int32, error) {
-	itemsJSON, err := itemsToJSONB(req.Items)
-	if err != nil {
-		return 0, err
-	}
-
-	var newVersion int32
-	err = r.db.QueryRow(ctx, r.store.Get("quotations.fn_update_versioned"),
-		id, ifMatch, req.ClientRefNo, req.VesselName, req.PaymentTerms, req.ValidityDays,
-		req.DiscountPct, req.ShippingAddress, req.ShippingDays, req.ShippingCost,
-		itemsJSON, userID, req.Notes, req.PPNEnabled, req.ShippingPPN, req.DiscountSteps,
-	).Scan(&newVersion)
-	if err != nil {
-		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
-			switch pgErr.Code {
-			case dbpkg.SQLStateVersionMismatch:
-				return 0, ErrVersionMismatch
-			case dbpkg.SQLStateNotFound:
-				return 0, ErrNotFound
-			}
-		}
-		return 0, err
-	}
-	return newVersion, nil
-}
-
 // ChangeStatus calls fn_change_quotation_status.
 func (r *Repo) ChangeStatus(ctx context.Context, id int64, status Status, note *string, userID int64) error {
 	_, err := r.db.Exec(ctx, r.store.Get("quotations.fn_change_status"),

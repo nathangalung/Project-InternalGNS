@@ -99,7 +99,6 @@ func TestHandler_LineNumbersRefused(t *testing.T) {
 	id, lines := liveDraftOver(t, srv)
 	base := "/quotations/" + strconv.FormatInt(id, 10)
 	line := base + "/lines/" + strconv.FormatInt(lines[0], 10)
-	ifMatch := map[string]string{"If-Match": "0"}
 
 	for _, c := range lineCases {
 		item := offered()
@@ -109,8 +108,6 @@ func TestHandler_LineNumbersRefused(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			assertRefused(t, srv, []writeCall{
 				{"create", http.MethodPost, "/quotations/", create, nil},
-				{"update", http.MethodPut, base,
-					quotations.UpdateRequest{DiscountPct: "0", Items: []quotations.CreateItem{item}}, ifMatch},
 				{"add lines", http.MethodPost, base + "/lines",
 					quotations.AddLinesRequest{Items: []quotations.CreateItem{item}}, nil},
 				{"update line", http.MethodPut, line, item, nil},
@@ -124,7 +121,6 @@ func TestHandler_TermNumbersRefused(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	id, _ := liveDraftOver(t, srv)
 	base := "/quotations/" + strconv.FormatInt(id, 10)
-	ifMatch := map[string]string{"If-Match": "0"}
 
 	for _, c := range termsCases {
 		create := sampleCreate()
@@ -132,10 +128,6 @@ func TestHandler_TermNumbersRefused(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			assertRefused(t, srv, []writeCall{
 				{"create", http.MethodPost, "/quotations/", create, nil},
-				{"update", http.MethodPut, base, quotations.UpdateRequest{
-					DiscountPct: "0", Items: []quotations.CreateItem{offered()},
-					ValidityDays: c.validity, ShippingDays: c.shipDays, ShippingCost: c.shipCost,
-				}, ifMatch},
 				{"header", http.MethodPut, base + "/header", quotations.HeaderRequest{
 					DiscountPct: "0", ValidityDays: c.validity, ShippingDays: c.shipDays, ShippingCost: c.shipCost,
 				}, nil},

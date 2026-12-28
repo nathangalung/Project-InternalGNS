@@ -142,7 +142,6 @@ keeps its password.
 | `make db-functions-dump` | Refresh `db/functions` after a function change |
 | `make seed` / `make seed-dev` | Master data only / migrate plus every seed |
 | `make seed-build` / `make seed-sql` | Rebuild the historical seed from `Data/` and `db/import/local/` / only rewrite its SQL |
-| `make check-reconcile` | Run the verification queries in `db/checks` |
 | `make api` / `make web` / `make dev` | API, SPA, or both |
 | `make stack-up` / `stack-down` / `stack-logs` / `ps` | Containerized dev stack |
 | `make reset` | Remove the dev stack and its volumes |

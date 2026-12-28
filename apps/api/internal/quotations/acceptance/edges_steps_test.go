@@ -22,11 +22,6 @@ func idPath(id int64, suffix string) string {
 	return "/quotations/" + strconv.FormatInt(id, 10) + suffix
 }
 
-// deliveryLine is the fixture product.
-func deliveryLine() []quotations.CreateItem {
-	return []quotations.CreateItem{offeredLine("ITEM 1", "1", "10000")}
-}
-
 func (s *scenarioState) createForVessel(vessel string, days int) error {
 	cost, addr, notes := "50000", "Tanjung Priok", fixtureNotes
 	req := s.buildCreate("0", 1)
@@ -53,24 +48,25 @@ func (s *scenarioState) pdfPrints(want string) error {
 	return nil
 }
 
-// editVesselAndNotes sends a full PUT.
+// editVesselAndNotes saves the header.
 func (s *scenarioState) editVesselAndNotes(sending string) error {
 	d, err := s.readByID(s.lastID)
 	if err != nil {
 		return err
 	}
-	req := quotations.UpdateRequest{
+	if err := s.claimHeaderOf(s.lastID); err != nil {
+		return err
+	}
+	req := quotations.HeaderRequest{
 		DiscountPct:     "0",
 		ShippingAddress: d.Items[len(d.Items)-1].ShipDestination,
 		ShippingDays:    d.Items[len(d.Items)-1].ShippingDays,
 		ShippingCost:    &d.Items[len(d.Items)-1].SellingPrice,
-		Items:           deliveryLine(),
 	}
 	if sending == "resending" {
 		req.VesselName, req.Notes = d.VesselName, d.Notes
 	}
-	return s.sendRequestWith(http.MethodPut, idPath(s.lastID, ""), req,
-		map[string]string{"If-Match": strconv.Itoa(int(d.RowVersion))})
+	return s.sendRequest(http.MethodPut, idPath(s.lastID, "/header"), req)
 }
 
 func deref(p *string) string {

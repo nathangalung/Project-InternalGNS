@@ -27,9 +27,6 @@ func TestRepo_ErrorPaths(t *testing.T) {
 	err = r.Transition(ctx, 1, purchaseorders.StatusUploaded, "", 1)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
-	err = r.UpdateNotes(ctx, 1, "x", 1, nil)
-	assert.ErrorIs(t, err, testutil.ErrFake)
-
 	err = r.UpdateFile(ctx, 1, purchaseorders.UpdateFileRequest{
 		FileName: "x.pdf", FileSize: 1, ObjectKey: "x",
 	}, 1)

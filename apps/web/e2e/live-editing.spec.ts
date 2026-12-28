@@ -292,13 +292,10 @@ test.describe("live quotation editing", () => {
     await page.goto(`/quotations/${q.id}/edit`)
     await toStep(page, 2)
     await expect(page.locator("main")).toContainText("PRODUK 1")
-    // Another user saves the whole draft.
-    await seed.updateQuotation(q, {
+    // A second line and new terms.
+    await seed.extendQuotation(q.id, {
       client,
-      lines: [
-        { item, qty: 1, price: 25_000 },
-        { item, qty: 3, price: 30_000 },
-      ],
+      lines: [{ item, qty: 3, price: 30_000 }],
       validityDays: 45,
     })
     await expect(page.locator("main")).toContainText("PRODUK 2")

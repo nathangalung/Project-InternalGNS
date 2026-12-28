@@ -47,8 +47,7 @@ Feature: Kas Lain history
     Given I act as finance
     And I record a Keluar entry of "125000" on "2026-10-01" in "ATK" noted "Kertas dan tinta"
     And I delete the entry
-    When I read the entry
-    Then the response status is 404
+    Then the book no longer lists the entry
     When I read the entry history
     Then the history actions are "create, delete"
 

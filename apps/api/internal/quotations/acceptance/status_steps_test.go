@@ -358,29 +358,11 @@ func (s *scenarioState) chainHolds(n int) error {
 }
 
 func (s *scenarioState) editRevision() error {
-	rev, err := s.readByID(s.newID)
-	if err != nil {
+	if err := s.claimHeaderOf(s.newID); err != nil {
 		return err
 	}
-	req, err := http.NewRequest(http.MethodPut, s.srv.URL+"/quotations/"+strconv.FormatInt(s.newID, 10),
-		bytes.NewReader(mustJSON(quotations.UpdateRequest{
-			ValidityDays: testutil.Validity(),
-			DiscountPct:  "5",
-			Items:        []quotations.CreateItem{offeredLine("BOLT M8", "10", "20000")},
-		})))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("If-Match", strconv.Itoa(int(rev.RowVersion)))
-	res, err := s.srv.Client().Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	s.body, err = io.ReadAll(res.Body)
-	s.last = res
-	return err
+	return s.sendRequest(http.MethodPut, idPath(s.newID, "/header"),
+		quotations.HeaderRequest{ValidityDays: testutil.Validity(), DiscountPct: "5"})
 }
 
 func mustJSON(v any) []byte {

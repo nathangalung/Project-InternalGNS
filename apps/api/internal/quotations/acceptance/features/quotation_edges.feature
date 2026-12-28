@@ -16,11 +16,11 @@ Feature: Quotation edges and access
     Then the PDF prints "DELIVERY PLACE : Tanjung Priok"
     And the PDF prints "DELIVERY TIME : 5 days"
 
-  # PUT clears any header field left out.
+  # A save clears fields left out.
   Scenario Outline: An edit keeps only the vessel and notes it sends
     Given a draft quotation for vessel "MV GLOBAL STAR" shipped in 5 days
     When the user edits the quotation <sending> vessel and notes
-    Then the response status is 200
+    Then the response status is 204
     And the quotation vessel is "<vessel>" and its notes are "<notes>"
 
     Examples:
@@ -97,14 +97,13 @@ Feature: Quotation edges and access
       | finance     | GET    | /quotations/{id}/revisions     | 200  |
       | finance     | GET    | /quotations/{id}/requests      | 200  |
       | finance     | POST   | /quotations                    | 403  |
-      | finance     | PUT    | /quotations/{id}               | 403  |
+      | finance     | PUT    | /quotations/{id}/header        | 403  |
       | finance     | POST   | /quotations/{id}/send          | 403  |
       | finance     | PATCH  | /quotations/{id}/contact       | 403  |
       | finance     | POST   | /quotations/rfq                | 403  |
       | finance_input | GET  | /quotations                    | 403  |
       | operational_input | GET | /quotations/{id}            | 200  |
       | operational_input | GET | /quotations/export.xlsx     | 403  |
-      | operational_input | PUT | /quotations/{id}            | 403  |
       | operational_input | POST | /quotations/{id}/send      | 403  |
       | operational | GET    | /quotations                    | 200  |
       | operational | GET    | /quotations/{id}               | 200  |

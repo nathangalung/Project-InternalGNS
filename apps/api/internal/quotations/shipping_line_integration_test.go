@@ -73,22 +73,6 @@ func TestRepo_ShippingLine_AddressWithoutCost(t *testing.T) {
 			check(t, ctx, repo, id, tc)
 		})
 
-		t.Run("update/"+tc.name, func(t *testing.T) {
-			ctx, repo, _ := newRepo(t)
-			id, err := repo.Create(ctx, sampleCreate(), seedUserID)
-			require.NoError(t, err)
-			base := sampleCreate()
-			_, err = repo.Update(ctx, id, quotations.UpdateRequest{
-				DiscountPct:     base.DiscountPct,
-				ShippingAddress: tc.address,
-				ShippingDays:    tc.days,
-				ShippingCost:    tc.cost,
-				Items:           base.Items,
-			}, seedUserID, version(t, ctx, repo, id))
-			require.NoError(t, err)
-			check(t, ctx, repo, id, tc)
-		})
-
 		t.Run("header/"+tc.name, func(t *testing.T) {
 			ctx, repo, _ := newRepo(t)
 			id, err := repo.Create(ctx, sampleCreate(), seedUserID)

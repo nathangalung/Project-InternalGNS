@@ -25,7 +25,6 @@ func Routes(d deps.Deps) chi.Router {
 	r.With(opsInput).Get("/export.xlsx", h.Export)
 	r.Post("/rfq", h.UploadRFQ)
 	r.Get("/{id}", h.Get)
-	r.With(opsInput).Put("/{id}", h.Update)
 	// Only the owner moves or revises.
 	ownerOnly := rolegate.Deny(roles.Operational, roles.OperationalInput)
 	r.With(ownerOnly).Patch("/{id}/status", h.ChangeStatus)

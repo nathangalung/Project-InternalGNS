@@ -27,7 +27,10 @@ func TestMigration00146_PurchaseRecommendation(t *testing.T) {
 	require.Equal(t, 9, cols)
 	require.True(t, series)
 
-	_, err := tx.Exec(ctx, downSQL(t, recommendationMigration))
+	// 00148 dropped functions it replaces.
+	_, err := tx.Exec(ctx, downSQL(t, dropWritePathsMigration))
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, downSQL(t, recommendationMigration))
 	require.NoError(t, err)
 	cols, series = shape()
 	assert.Equal(t, 6, cols, "the old recommendation is back")

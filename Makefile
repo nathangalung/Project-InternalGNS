@@ -2,7 +2,7 @@
         db-up db-down db-logs db-shell db-ui db-ui-down deps-up local-db \
         stack-up stack-down stack-logs ps reset \
         migrate migrate-up migrate-status migrate-down migrate-new \
-        seed seed-build seed-sql seed-dev reimport-dev check-reconcile db-functions-dump \
+        seed seed-build seed-sql seed-dev reimport-dev db-functions-dump \
         api web dev build \
         test test-db-reset test-api test-api-ci test-web \
         cover cover-api cover-web mutation e2e e2e-csp examples \
@@ -30,7 +30,6 @@ API_DIR      := apps/api
 WEB_DIR      := apps/web
 MIG_DIR      := $(API_DIR)/db/migrations
 SEED_DIR     := $(API_DIR)/db/seeds
-CHECK_DIR    := $(API_DIR)/db/checks
 IMPORT_DIR   := $(API_DIR)/db/import
 
 help: ## Show available targets
@@ -146,9 +145,6 @@ reimport-dev: local-db ## Replace business data with historical seed
 	@PGCLIENTENCODING=UTF8 psql "$(DATABASE_URL)" -X -q -v ON_ERROR_STOP=1 \
 	  -f $(IMPORT_DIR)/replace_business_data.sql
 	cd $(IMPORT_DIR) && uv run verify_seed.py "$(DATABASE_URL)"
-
-check-reconcile: ## Run reconciliation / verification queries
-	psql "$(DATABASE_URL)" -f $(CHECK_DIR)/01_verify_advanced.sql
 
 # Reads the dev DB, never truncates it.
 db-functions-dump: db-up ## Regenerate db/functions from the live DB

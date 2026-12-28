@@ -23,8 +23,11 @@ func TestMigration00130_ShippingPPN(t *testing.T) {
 	}
 	require.Equal(t, 3, columns())
 
+	// 00148 dropped functions it replaces.
+	_, err := tx.Exec(ctx, downSQL(t, dropWritePathsMigration))
+	require.NoError(t, err)
 	// 00131 and 00134 replaced its PO functions.
-	_, err := tx.Exec(ctx, downSQL(t, discountStepsMigration))
+	_, err = tx.Exec(ctx, downSQL(t, discountStepsMigration))
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, poTermsRefMigration))
 	require.NoError(t, err)

@@ -290,19 +290,6 @@ func TestDiscountSteps_QuotationWriters(t *testing.T) {
 	require.NoError(t, repo.DeleteLine(ctx, id, d.Items[0].ID, seedUserID))
 	got = readSteps(t, ctx, repo, id)
 	assert.Equal(t, []string{"1100.01", "0.00"}, got.shares)
-
-	// Full save sets mode too.
-	require.NoError(t, repo.Unlock(ctx, id, "header", seedUserID))
-	_, err = repo.Update(ctx, id, quotations.UpdateRequest{
-		DiscountPct: "0", DiscountSteps: tenThenNominal(), ShippingCost: &cost, Items: stepLines(),
-	}, seedUserID, version(t, ctx, repo, id))
-	require.NoError(t, err)
-	assert.Equal(t, stepsWant, readSteps(t, ctx, repo, id))
-	_, err = repo.Update(ctx, id, quotations.UpdateRequest{
-		DiscountPct: "10", ShippingCost: &cost, Items: stepLines(),
-	}, seedUserID, version(t, ctx, repo, id))
-	require.NoError(t, err)
-	assert.Nil(t, readSteps(t, ctx, repo, id).steps, "absent means percent")
 }
 
 // One pct step reads unchanged.

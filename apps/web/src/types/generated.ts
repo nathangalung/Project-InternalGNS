@@ -756,11 +756,6 @@ export type PoLineCoverage = {
     sources: PoCostSource[];
 };
 
-// From purchaseorders/dto.go
-export type PoNotesInput = {
-    notes: string;
-};
-
 // From profit/dto.go
 export type PoProfit = {
     poId: number;
@@ -1364,12 +1359,6 @@ export type QuotationRfqRows = {
 };
 
 // From quotations/dto.go
-export type QuotationSaved = {
-    id: number;
-    rowVersion: number;
-};
-
-// From quotations/dto.go
 export type QuotationSendInput = {
     note?: string;
 };
@@ -1405,23 +1394,6 @@ export type QuotationTransition = {
     to: QuotationStatus;
     label: string;
     requiresNote: boolean;
-};
-
-// From quotations/dto.go
-export type QuotationUpdateInput = {
-    clientRefNo?: string;
-    vesselName?: string;
-    paymentTerms?: string;
-    validityDays?: number;
-    discountPct: string;
-    discountSteps?: DiscountStep[];
-    shippingAddress?: string;
-    shippingDays?: number;
-    shippingCost?: string;
-    items: QuotationItemInput[];
-    notes?: string;
-    ppnEnabled?: boolean;
-    shippingPpn?: boolean;
 };
 
 // From items/dto.go

@@ -127,15 +127,25 @@ func TestSave_ChecksQuotationBeforeLines(t *testing.T) {
 		return l
 	}
 
-	t.Run("update of a sent quotation", func(t *testing.T) {
+	t.Run("writes to a sent quotation", func(t *testing.T) {
 		ctx, repo, tx := newRepo(t)
 		id := sentWithValidity(t, ctx, repo, new(30))
-		req := quotations.UpdateRequest{
-			ValidityDays: new(30), DiscountPct: "0",
-			Items: []quotations.CreateItem{vendorOnly(newVendor(t, ctx, tx, true))},
+		d, err := repo.GetDetail(ctx, id)
+		require.NoError(t, err)
+		bad := vendorOnly(newVendor(t, ctx, tx, true))
+		writes := map[string]func() error{
+			"add": func() error {
+				_, err := repo.AddLines(ctx, id, []quotations.CreateItem{bad}, seedUserID)
+				return err
+			},
+			"line": func() error { return repo.UpdateLine(ctx, id, d.Items[0].ID, bad, seedUserID) },
+			"header": func() error {
+				return repo.UpdateHeader(ctx, id, quotations.HeaderRequest{DiscountPct: "150"}, seedUserID)
+			},
 		}
-		_, err := repo.Update(ctx, id, req, seedUserID, version(t, ctx, repo, id))
-		assert.Equal(t, "P0013", sqlState(err))
+		for name, write := range writes {
+			assert.Equal(t, "P0013", sqlState(attempt(t, ctx, tx, write)), name)
+		}
 	})
 
 	t.Run("create for an inactive client", func(t *testing.T) {

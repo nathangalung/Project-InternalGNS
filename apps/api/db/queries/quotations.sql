@@ -97,13 +97,6 @@ SELECT fn_create_quotation(
     $17::jsonb
 );
 
--- name: quotations.fn_update_versioned
-SELECT fn_update_quotation_versioned(
-    $1, $2, $3, $4, $5, $6, $7::numeric(5,2),
-    $8, $9, $10::numeric(15,2),
-    $11::jsonb, $12, $13, $14::boolean, $15::boolean, $16::jsonb
-);
-
 -- name: quotations.row_version
 SELECT row_version FROM quotations WHERE id = $1;
 

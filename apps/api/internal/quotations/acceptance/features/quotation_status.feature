@@ -86,7 +86,7 @@ Feature: Quotation status model
     And the user transitions the quotation through "sent" giving a reason
     When the user revises the quotation
     And the user edits the new revision
-    Then the response status is 200
+    Then the response status is 204
     When the user sends the new revision
     Then the response status is 204
 
