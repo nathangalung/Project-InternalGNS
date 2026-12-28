@@ -288,6 +288,14 @@ describe("storedLineGaps", () => {
     ])
   })
 
+  it("lets only a Pengiriman cost nothing", () => {
+    const free = { ...done, costPrice: "0.00" }
+    expect(storedLineGaps([{ ...free, offeredKind: "delivery" }])).toEqual([])
+    expect(storedLineGaps([{ ...free, offeredKind: "service" }])[0].problems).toEqual([
+      "harga beli",
+    ])
+  })
+
   it("reads as a sentence part", () => {
     expect(
       describeLine({ id: 1, position: 2, name: "Tali Tambat", problems: ["vendor", "harga beli"] }),

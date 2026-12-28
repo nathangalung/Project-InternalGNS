@@ -1,5 +1,5 @@
 import { API_BASE } from "@/lib/api-base"
-import { endSession, getAccessToken, refreshSession } from "@/lib/session"
+import { getAccessToken, isExpired, refreshSession, renewSession, sameOwner } from "@/lib/session"
 import type { ProblemDetail } from "@/types/api"
 
 export class ApiError extends Error {
@@ -34,19 +34,23 @@ function send(path: string, init: FetchInit, token: string | null): Promise<Resp
   return fetch(`${API_BASE}${path}`, { ...init, headers, credentials: "include" })
 }
 
+function sessionOver(): ApiError {
+  return new ApiError(401, null, "Sesi berakhir, silakan masuk kembali.")
+}
+
 // Refreshes once on 401, then replays once.
+// An ended session waits for its login.
 async function fetchAuthed(path: string, init: FetchInit): Promise<Response> {
-  const sent = init.authed === false ? null : getAccessToken()
+  const waited = init.authed !== false && isExpired()
+  const sent = init.authed === false ? null : waited ? await renewSession(null) : getAccessToken()
+  if (waited && sent === null) throw sessionOver()
   const res = await send(path, init, sent)
   if (res.status !== 401 || init.authed === false) return res
   // Drain body so connection is reused.
   void res.body?.cancel()
-  const token = await refreshSession(sent)
-  if (!token) {
-    endSession()
-    // Drained body cannot be read again.
-    throw new ApiError(401, null, "Sesi berakhir, silakan masuk kembali.")
-  }
+  const token = (await refreshSession(sent)) ?? (await renewSession(sent))
+  // Never replay under another user's login.
+  if (!token || (sent !== null && !sameOwner(sent, token))) throw sessionOver()
   return send(path, init, token)
 }
 

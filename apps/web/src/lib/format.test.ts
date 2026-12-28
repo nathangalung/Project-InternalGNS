@@ -36,6 +36,7 @@ describe("formatRupiahAxis", () => {
   it("returns the raw value below one thousand", () => {
     expect(formatRupiahAxis(0)).toBe("Rp0")
     expect(formatRupiahAxis(750)).toBe("Rp750")
+    expect(formatRupiahAxis(-7_600_000)).toBe("-Rp7,6Jt")
   })
 
   it("suffixes thousands with K", () => {
@@ -157,7 +158,7 @@ describe("formatRupiah fallbacks", () => {
   })
 
   it("keeps the minus sign on a negative amount", () => {
-    expect(formatRupiah(-2500)).toBe("Rp-2.500")
+    expect(formatRupiah(-2500)).toBe("-Rp2.500")
   })
 })
 

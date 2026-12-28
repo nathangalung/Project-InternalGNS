@@ -113,6 +113,8 @@ type PurchaseOrderItem struct {
 	VendorStoreURL *string `db:"vendor_store_url" json:"vendorStoreUrl,omitempty"`
 	// The client's request, as on its PO.
 	RequestedName *string `db:"requested_name" json:"requestedName,omitempty"`
+	// Pengiriman may cost 0.
+	OfferedKind   *string `db:"offered_kind" json:"offeredKind,omitempty"`
 	RequestedImpa *string `db:"requested_impa" json:"requestedImpa,omitempty"`
 }
 
@@ -124,12 +126,13 @@ type ChangeStatusRequest struct {
 
 // StatusHistoryEntry mirrors po_status_history.
 type StatusHistoryEntry struct {
-	ID         int64     `db:"id"          json:"id"`
-	FromStatus *Status   `db:"from_status" json:"fromStatus,omitempty"`
-	ToStatus   Status    `db:"to_status"   json:"toStatus"`
-	Note       *string   `db:"note"        json:"note,omitempty"`
-	ChangedBy  int64     `db:"changed_by"  json:"changedBy"`
-	ChangedAt  time.Time `db:"changed_at"  json:"changedAt"`
+	ID            int64     `db:"id"          json:"id"`
+	FromStatus    *Status   `db:"from_status" json:"fromStatus,omitempty"`
+	ToStatus      Status    `db:"to_status"   json:"toStatus"`
+	Note          *string   `db:"note"        json:"note,omitempty"`
+	ChangedBy     int64     `db:"changed_by"  json:"changedBy"`
+	ChangedByName string    `db:"changed_by_name" json:"changedByName"`
+	ChangedAt     time.Time `db:"changed_at"  json:"changedAt"`
 }
 
 type UpdateFileRequest struct {

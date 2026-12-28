@@ -189,6 +189,9 @@ func TestRepo_ChangeClient_CarriesClient(t *testing.T) {
 	require.NotNil(t, h.Note)
 	assert.Equal(t, "Klien diganti dari PT. IMC Ship Management menjadi PT Saudara Holding", *h.Note)
 	assert.Equal(t, seedUserID, h.ChangedBy)
+	var actor string
+	require.NoError(t, tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, seedUserID).Scan(&actor))
+	assert.Equal(t, actor, h.ChangedByName)
 
 	addr, err := repo.ClientAddress(ctx, poID)
 	require.NoError(t, err)

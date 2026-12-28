@@ -56,7 +56,7 @@ BEGIN
 
   -- Recorded goods block cancel.
   IF p_new_status = 'CANCELLED' AND fn_po_has_costs(p_po_id) THEN
-    RAISE EXCEPTION 'PO ini sudah punya pembelian atau stok yang diambil. Pindahkan semuanya ke stok dulu, lalu batalkan PO.'
+    RAISE EXCEPTION 'PO ini sudah punya pembelian atau stok yang diambil. Pindahkan semuanya ke stok atau batalkan pembeliannya dulu, lalu batalkan PO.'
       USING ERRCODE = 'P0013';
   END IF;
 
@@ -91,7 +91,7 @@ BEGIN
   IF p_new_status IN ('ON_PROGRESS', 'DELIVERED') AND EXISTS (
     SELECT 1 FROM purchase_order_items
     WHERE po_id = p_po_id AND item_type = 'product'
-      AND (vendor_product_id IS NULL OR cost_price IS NULL OR cost_price <= 0)
+      AND (vendor_product_id IS NULL OR fn_cost_missing(offered_item_id, cost_price))
   ) THEN
     RAISE EXCEPTION 'Setiap baris produk harus memiliki vendor dan harga beli. Lengkapi melalui Ubah PO.'
       USING ERRCODE = 'P0012';

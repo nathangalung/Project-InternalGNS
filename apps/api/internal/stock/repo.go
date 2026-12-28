@@ -136,7 +136,7 @@ func (r *Repo) Opening(ctx context.Context, in OpeningInput, userID int64) (Move
 	return r.write(ctx, "stock.opening", in.ItemID, in.UnitID, in.Qty, in.UnitCost, in.MovementDate, userID)
 }
 
-// Adjust records Opname.
+// Adjust records Sesuaikan.
 func (r *Repo) Adjust(ctx context.Context, in AdjustInput, userID int64) (Movement, error) {
 	return r.write(ctx, "stock.adjust", in.ItemID, in.UnitID, in.CountedQty, in.ExpectedQty, in.Reason, in.UnitCost, userID)
 }

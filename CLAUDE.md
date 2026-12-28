@@ -130,6 +130,15 @@ quotation, `poGrandTotal` on a PO, `hasCost` for profit). A total filter or
 sort on a figure the role cannot see is a 403, so it cannot be probed. The
 dashboard overview is open to everyone with financial fields zeroed;
 financial figures reach only superadmin and the finance head.
+`GET /dashboard/summary?from=&to=` cuts every card to that period (a
+quotation by the day it was made, a PO by its date, an invoice by its
+date, revenue and PPN by the paid invoice's date, cost by the first paid
+invoice's), and without them counts everything. The cards of the three
+dashboards follow the page's period, and a card that links to a list opens
+it with the same status and period. The invoice alerts (`InvoiceAlerts`:
+due soon and overdue) and Menunggu Pengganti are always all-time, since
+they are work to do, and each Tinjau opens the invoice list filtered to
+what it counts.
 Laba Bersih on the dashboard (`totalProfit`, the profit series) is paid
 product DPP minus product cost, like Laba on the PO and invoice pages:
 a paid invoice's DPP less its shipping lines' DPP. Pendapatan
@@ -172,9 +181,20 @@ restores the session with a credentialed refresh, and a refused restore is
 not retried until the session changes. The tabs of a browser share the one
 cookie, so every rotation and the logout run under one Web Lock, and the
 rotating tab hands the new access token to the others on a
-BroadcastChannel; a logout or a login in one tab ends the session in the
-others. A 401 refreshes once and replays the request once; a failed refresh
-ends the session and the authed shell leaves for `/login`.
+BroadcastChannel; a logout in one tab ends the session in the others, and a
+login hands them its token (a tab at `/login` stays there). A 401 refreshes
+once and replays the request once.
+
+A failed refresh under the authed shell never drops the page: the session
+is `expired` (`renewSession`), the page stays mounted with its input, and
+`SessionExpired` asks for the login in a dialog (Sesi Berakhir) over it.
+Every request that met the ended session waits and is replayed after the
+login, a later one too, and the edit locks are claimed again. The replay
+runs only for the same user and role (`sameOwner`): another user's login
+clears the query cache, drops the waiting requests and opens `/`. Closing
+the dialog asks once, then leaves for `/login`. A login in another tab
+resumes the page too, and a logout there leaves it waiting. Without the
+shell a failed refresh just ends the session.
 
 ## Essential Commands
 
@@ -359,7 +379,7 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   destination.
   A draft may keep unfinished product lines, but sending refuses (with the
   count) while any offered product line lacks its product, unit, vendor,
-  harga beli or harga jual, and while `validity_days` is empty, since the
+  harga beli (see Harga beli below) or harga jual, and while `validity_days` is empty, since the
   PDF prints the Validity (a draft without one can still be cancelled). The web sends any typed validity, 0 included, so the
   server answers it with a field error instead of storing none. A line
   marked Tidak Ditawarkan (`is_available`
@@ -560,7 +580,7 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   moves also pass the completeness gate (the client's PO number, client
   and shipping-address data, a way to reach each line vendor, and the lines:
   a product line with no
-  harga jual, no vendor or no harga beli above zero is named by its place
+  harga jual, no vendor or no harga beli is named by its place
   and name with each gap, and every quantity at zero or no product line at
   all is keyed by the PO), a 422 `po_incomplete`;
   delivery runs it again, since ON_PROGRESS edits and client edits can
@@ -984,6 +1004,14 @@ read the link live. Every other role only sees it.
 each offer on the quotation and PO detail, and beside the picked vendor in
 the quotation product dialog.
 
+Harga beli on a product line is never blank, and only a Pengiriman product
+may cost 0: a Barang or Jasa line needs more than 0. `fn_cost_missing(item,
+cost)` is the one rule, read by the quotation send, the PO gate, Ubah PO and
+the two PO moves (00147), and `costMissing` in `features/items/helpers`
+mirrors it from the product's `kind`. A stored 0 on any other kind shows as
+blank, and the product dialog refuses a typed 0 with the reason under the
+field. Harga jual stays above 0 on every offered line, Pengiriman included.
+
 One IMPA code belongs to one active product (`uq_items_impa_code_active`).
 The import and Salin ke Offer match the code first, so a row whose code an
 active product holds reuses it whatever its name, and only an unknown code
@@ -1301,12 +1329,27 @@ ledger, and turns a PO's planned harga beli into its actual cost
   changing its product or unit, and a qty under what is covered
   (`fn_po_line_cost_state`), and a PO with recorded costs is not cancelled
   (`fn_po_has_costs`).
+- Pindahkan ke Stok (`fn_purchase_move_to_stock`) works on a received and
+  on an ordered nota. On an ordered one it splits the line, so the moved
+  qty is a stock line of its own that arrives with the goods, and moving
+  all of it clears the PO link. Both are noted in the purchase history.
+- A qty is typed by the money rule (dots group, a comma starts the
+  decimals), and SQL messages print one through `fn_qty_text`. A purchase
+  or opening dated before 2000 is refused as a typo of the year.
+- A refused purchasing write (stale version, stock gone) reloads what the
+  page shows (`refreshRefused`), and dialogs read their line from the
+  fresh rows.
+- The purchase form and Ubah PO ask before typed input is lost
+  (`useUnsavedGuard`, `UnsavedDialog`), on a link, back or a closed tab,
+  never on a save or the way to `/login`.
 - Perlu Dibeli (`GET /purchases/needs`) lists a billed line of an open PO
-  until its open qty is ordered. `linkable=1`, sent by the nota form,
+  until its open qty is ordered. Its last price is the nota's own, without
+  ongkir, since it prefills the next nota. `linkable=1`, sent by the nota form,
   lists every line still not covered on any PO not cancelled, ordered
   elsewhere or delivered included, so another vendor can still fill it.
 - Cancelling a received nota takes its goods out of stock at the value they
-  came in with, or the whole remaining value when nothing else is left.
+  came in with, the whole remaining value when nothing else is left, or
+  the average when the stock left is worth no more than they were.
 - Every purchasing write locks in one order: the purchase, its POs by id,
   its items by id, then the counters and vendor links.
 - Terkini (Biaya, Laba) is the best known cost, planned where goods are not

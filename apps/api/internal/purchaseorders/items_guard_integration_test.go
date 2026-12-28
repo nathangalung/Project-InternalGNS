@@ -163,3 +163,67 @@ func TestRepo_ChangeStatus_RequiresVendorAndCost(t *testing.T) {
 		}
 	}
 }
+
+// Only Pengiriman may cost nothing.
+func TestRepo_DeliveryLineMayCostZero(t *testing.T) {
+	cases := []struct {
+		kind string
+		cost *string
+		pass bool
+	}{
+		{"delivery", new("0"), true},
+		{"delivery", nil, false},
+		{"service", new("0"), false},
+		{"goods", new("0"), false},
+	}
+	for _, tc := range cases {
+		cost := "blank"
+		if tc.cost != nil {
+			cost = *tc.cost
+		}
+		t.Run(tc.kind+" at "+cost, func(t *testing.T) {
+			ctx, tx := testutil.BeginTx(t)
+			_, poID := poAt(t, tx, purchaseorders.StatusUploaded)
+			_, err := tx.Exec(ctx, `
+				WITH it AS (
+				  INSERT INTO items (name, kind, created_by, updated_by) VALUES ('Baris uji biaya', $2, $4, $4) RETURNING id)
+				UPDATE purchase_order_items SET offered_item_id = (SELECT id FROM it), cost_price = $3::numeric
+				WHERE po_id = $1 AND item_type = 'product'`, poID, tc.kind, tc.cost, seedUserID)
+			require.NoError(t, err)
+
+			repo := purchaseorders.NewRepo(tx, testutil.Store(t))
+			issues, err := repo.Completeness(ctx, poID)
+			require.NoError(t, err)
+			assert.Equal(t, tc.pass, len(issues) == 0, "%v", issues)
+			err = repo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID)
+			assert.Equal(t, tc.pass, err == nil, "%v", err)
+			if !tc.pass {
+				return
+			}
+			assert.NoError(t, repo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
+		})
+	}
+}
+
+// Ubah PO past the gate, same rule.
+func TestRepo_UpdateItems_ZeroCostOnlyForDelivery(t *testing.T) {
+	for kind, pass := range map[string]bool{"delivery": true, "service": false, "goods": false} {
+		t.Run(kind, func(t *testing.T) {
+			ctx, tx := testutil.BeginTx(t)
+			_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
+			_, err := tx.Exec(ctx, `UPDATE items SET kind = $1 WHERE id = 1`, kind)
+			require.NoError(t, err)
+			repo := purchaseorders.NewRepo(tx, testutil.Store(t))
+			po, err := repo.GetByID(ctx, poID)
+			require.NoError(t, err)
+			req := itemsWith(sourced(purchaseorders.UpdateItemsLine{}, "0"))
+			req.ShippingAddress = new("Jl. Pelabuhan 1, Jakarta")
+			_, err = repo.UpdateItems(ctx, poID, req, seedUserID, po.RowVersion)
+			if pass {
+				require.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, "wajib memiliki vendor dan harga beli")
+		})
+	}
+}

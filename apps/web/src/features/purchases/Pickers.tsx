@@ -92,8 +92,10 @@ export function UnitPicker({
   onPick,
   inputId,
   ariaLabel,
+  invalid,
+  describedBy,
   className,
-}: Omit<Aria, "invalid" | "describedBy"> & {
+}: Aria & {
   unitId: number | null
   onPick: (unit: { id: number; code: string } | null) => void
 }) {
@@ -101,6 +103,12 @@ export function UnitPicker({
   const code = units?.find((u) => u.id === unitId)?.code ?? ""
   // Null shows the picked code
   const [typed, setTyped] = useState<string | null>(null)
+  // A set unit replaces typed text
+  const [seen, setSeen] = useState(unitId)
+  if (seen !== unitId) {
+    setSeen(unitId)
+    if (unitId !== null) setTyped(null)
+  }
   const labelId = useId()
   return (
     <>
@@ -120,6 +128,8 @@ export function UnitPicker({
         inputId={inputId}
         placeholder="Satuan"
         aria-labelledby={ariaLabel ? labelId : undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         inputClassName={className}
       />
     </>

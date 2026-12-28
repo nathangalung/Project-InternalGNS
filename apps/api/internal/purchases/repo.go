@@ -78,7 +78,7 @@ func listConditions(f ListFilter) *listq.Conditions {
 		p := c.Arg(listq.Contains(f.Q))
 		c.And("(p.purchase_no ILIKE " + p + " OR p.receipt_no ILIKE " + p + " OR v.name ILIKE " + p +
 			" OR EXISTS (SELECT 1 FROM purchase_lines ql JOIN items qi ON qi.id = ql.item_id" +
-			" WHERE ql.purchase_id = p.id AND qi.name ILIKE " + p + "))")
+			" WHERE ql.purchase_id = p.id AND (qi.name ILIKE " + p + " OR qi.impa_code ILIKE " + p + ")))")
 	}
 	if len(f.Statuses) > 0 {
 		c.And("p.status = ANY(" + c.Arg(f.Statuses) + "::text[])")
@@ -209,7 +209,7 @@ func (r *Repo) Needs(ctx context.Context, f NeedFilter) ([]Need, int64, error) {
 	}
 	if f.Q != "" {
 		p := c.Arg(listq.Contains(f.Q))
-		c.And("(COALESCE(pi.item_name, it.name) ILIKE " + p + " OR po.po_number ILIKE " + p + " OR cc.name ILIKE " + p + ")")
+		c.And("(COALESCE(pi.item_name, it.name) ILIKE " + p + " OR po.po_number ILIKE " + p + " OR cc.name ILIKE " + p + " OR pi.item_code ILIKE " + p + ")")
 	}
 	if f.ClientID != nil {
 		c.And("po.company_client_id = " + c.Arg(*f.ClientID))

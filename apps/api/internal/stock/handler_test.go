@@ -158,7 +158,7 @@ func TestHandler_OpeningOnce(t *testing.T) {
 	assert.NotEmpty(t, m.CreatedByName)
 
 	p := refused(t, srv, "/stock/opening", opening(item, "1", "1"), http.StatusConflict)
-	assert.Equal(t, "Stok awal Stok Awal Tali ("+unitCode(t, ctx, tx)+") sudah tercatat atau stoknya sudah bergerak.", p.Detail)
+	assert.Equal(t, "Stok awal Stok Awal Tali ("+unitCode(t, ctx, tx)+") sudah tercatat atau stoknya sudah bergerak. Pakai Sesuaikan untuk mengubah jumlahnya.", p.Detail)
 
 	code, raw, _ := call(t, srv, http.MethodGet, fmt.Sprintf("/stock/%d/%d", item, unit), nil)
 	require.Equal(t, http.StatusOK, code, string(raw))
@@ -182,7 +182,7 @@ func TestHandler_OpeningRefusals(t *testing.T) {
 	require.NoError(t, tx.QueryRow(ctx, `INSERT INTO units (code, name, is_active)
 		VALUES ('UJIRT', 'Uji Pensiun', FALSE) RETURNING id`).Scan(&retired))
 	future := time.Now().AddDate(0, 0, 2).Format(time.DateOnly)
-	bad := "15/12/2026"
+	bad, typo := "15/12/2026", "0026-12-15"
 
 	cases := []struct {
 		name  string
@@ -199,6 +199,8 @@ func TestHandler_OpeningRefusals(t *testing.T) {
 			"movementDate", "Tanggal wajib diisi dengan format yang benar."},
 		{"future date", stock.OpeningInput{ItemID: goods, UnitID: unit, Qty: "1", UnitCost: "1", MovementDate: &future},
 			"movementDate", "Tanggal stok awal tidak boleh setelah hari ini."},
+		{"year typo", stock.OpeningInput{ItemID: goods, UnitID: unit, Qty: "1", UnitCost: "1", MovementDate: &typo},
+			"movementDate", "Tanggal stok awal terlalu lama. Cek tahunnya."},
 		{"service", opening(service, "1", "1"), "itemId", "Stok hanya untuk produk jenis Barang."},
 		{"inactive", opening(inactive, "1", "1"), "itemId", "Produk tidak ditemukan atau sudah nonaktif."},
 		{"missing unit", stock.OpeningInput{ItemID: goods, UnitID: 32000, Qty: "1", UnitCost: "1"}, "unitId", "Satuan tidak ditemukan."},
@@ -215,10 +217,10 @@ func TestHandler_OpeningRefusals(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, code)
 }
 
-// Opname values at average.
+// Adjust values at average.
 func TestHandler_Adjust(t *testing.T) {
 	srv, ctx, tx := server(t)
-	item := named(t, ctx, tx, "Stok Opname Kabel", "goods")
+	item := named(t, ctx, tx, "Stok Penyesuaian Kabel", "goods")
 	write(t, srv, "/stock/opening", opening(item, "3", "33.33"))
 	cost := " 40 "
 	adjust := func(expected, counted string, unitCost *string) stock.AdjustInput {
@@ -228,7 +230,7 @@ func TestHandler_Adjust(t *testing.T) {
 
 	m := write(t, srv, "/stock/adjustments", adjust("3", "1", &cost))
 	assert.Equal(t, stock.KindAdjust, m.Kind)
-	assert.Equal(t, "Opname", m.KindLabel)
+	assert.Equal(t, "Penyesuaian", m.KindLabel)
 	assert.Equal(t, "-2.00", m.Qty)
 	assert.Equal(t, "-66.66", m.Amount)
 	require.NotNil(t, m.Reason)
@@ -244,7 +246,7 @@ func TestHandler_Adjust(t *testing.T) {
 	assert.Equal(t, "33.33", m.Amount)
 
 	// Empty stock needs cost.
-	empty := named(t, ctx, tx, "Stok Opname Kosong", "goods")
+	empty := named(t, ctx, tx, "Stok Penyesuaian Kosong", "goods")
 	in := adjust("0", "2", nil)
 	in.ItemID = empty
 	p = refused(t, srv, "/stock/adjustments", in, http.StatusUnprocessableEntity)
@@ -267,7 +269,7 @@ func TestHandler_Adjust(t *testing.T) {
 		field string
 		msg   string
 	}{
-		{"blank reason", stock.AdjustInput{ItemID: item, UnitID: unit, ExpectedQty: "2", CountedQty: "1"}, "reason", "Isi alasan opname."},
+		{"blank reason", stock.AdjustInput{ItemID: item, UnitID: unit, ExpectedQty: "2", CountedQty: "1"}, "reason", "Isi alasan penyesuaian."},
 		{"long reason", stock.AdjustInput{ItemID: item, UnitID: unit, ExpectedQty: "2", CountedQty: "1", Reason: long}, "reason",
 			"Alasan paling banyak 500 karakter."},
 		{"bad count", adjust("2", "x", nil), "countedQty", "Jumlah fisik harus berupa angka 0 atau lebih."},

@@ -1,6 +1,8 @@
 import { act } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { ApiError } from "@/lib/api-client"
 import { queryKeys } from "@/lib/query-keys"
+import { problem } from "@/test/problem"
 import { invalidated, renderQueryHook, seed, until } from "@/test/query"
 import type { PurchaseInput } from "@/types/api"
 import * as api from "./api"
@@ -103,6 +105,16 @@ describe("purchase writes", () => {
     seed(mv.qc, moved)
     await act(() => mv.result.current.mutateAsync({ id: 1, lineId: 4, qty: "2", rowVersion: 3 }))
     expect(m.moveToStock).toHaveBeenCalledWith(1, 4, { qty: "2" }, 3)
+    expect(invalidated(mv.qc, moved)).toEqual(moved)
+
+    // A refusal reloads the figures.
+    seed(mv.qc, moved)
+    m.moveToStock.mockRejectedValueOnce(new ApiError(409, problem(409), "x"))
+    await act(() =>
+      mv.result.current
+        .mutateAsync({ id: 1, lineId: 4, qty: "2", rowVersion: 3 })
+        .catch(() => undefined),
+    )
     expect(invalidated(mv.qc, moved)).toEqual(moved)
   })
 })

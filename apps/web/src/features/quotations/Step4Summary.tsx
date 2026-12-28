@@ -5,7 +5,7 @@ import { optionalCls } from "@/features/clients/ClientAdd/helpers"
 import CountryName from "@/features/countries/CountryName"
 import { formatAddress, formatPercent } from "@/lib/format"
 import { clampPage, pageCount } from "@/lib/pagination"
-import { entityLink, ui } from "@/lib/ui"
+import { entityLink, totalFigure, ui } from "@/lib/ui"
 import { isValidAddress, optionalAddressError } from "@/lib/validation"
 import type { DiscountLine } from "./discount"
 import LineProblemList from "./LineProblemList"
@@ -533,10 +533,9 @@ export default function Step4Summary({
                 <div className="flex flex-col gap-4">
                   {pageSlice.map((p, i) => {
                     const globalIndex = (page - 1) * PAGE_SIZE + i + 1
-                    const profit = p.hargaJual - p.hargaBeli
-                    const profitPct = formatPercent(
-                      p.hargaBeli > 0 ? (profit / p.hargaBeli) * 100 : 0,
-                    )
+                    const cost = p.hargaBeli ?? 0
+                    const profit = p.hargaJual - cost
+                    const profitPct = formatPercent(cost > 0 ? (profit / cost) * 100 : 0)
                     const requestNama = p.requestedNama || p.nama
                     const requestKode = requestedCode(p)
                     const isDifferent = requestDiffers(p)
@@ -570,7 +569,9 @@ export default function Step4Summary({
                           <div className={qep.col}>
                             <div className={qep.field}>
                               <span className={qep.fieldLabel}>HARGA BELI SATUAN</span>
-                              <div className={qep.fieldInput}>{formatRp(p.hargaBeli)}</div>
+                              <div className={qep.fieldInput}>
+                                {p.hargaBeli === null ? "-" : formatRp(p.hargaBeli)}
+                              </div>
                             </div>
                             {pricing && (
                               <>
@@ -669,9 +670,7 @@ export default function Step4Summary({
                 <span className="text-[11px] font-bold uppercase tracking-[1px] text-[#6B7280]">
                   Grand Total
                 </span>
-                <span className="text-[28px] font-extrabold tracking-[-0.5px] text-primary-700">
-                  {formatRp(summaryGrandTotal)}
-                </span>
+                <span className={totalFigure}>{formatRp(summaryGrandTotal)}</span>
               </div>
             </>
           )}

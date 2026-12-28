@@ -19,6 +19,9 @@ describe("money input", () => {
     ["0", "0", "0"],
     ["Rp 1a2", "12", "12"],
     ["", "", ""],
+    // Pasted from an English sheet.
+    ["1250000.50", "1250000.50", "1.250.000,50"],
+    ["Rp 1000.5", "1000.5", "1.000,5"],
   ])("%s", (raw, canonical, shown) => {
     expect(moneyTyped(raw)).toBe(canonical)
     expect(moneyShown(canonical)).toBe(shown)

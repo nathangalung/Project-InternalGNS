@@ -72,9 +72,13 @@ BEGIN
     RAISE EXCEPTION 'Tanggal stok awal tidak boleh setelah hari ini.'
       USING ERRCODE = 'P0014', COLUMN = 'movementDate';
   END IF;
+  IF p_date < DATE '2000-01-01' THEN
+    RAISE EXCEPTION 'Tanggal stok awal terlalu lama. Cek tahunnya.'
+      USING ERRCODE = 'P0014', COLUMN = 'movementDate';
+  END IF;
   -- Opening starts a balance once.
   IF EXISTS (SELECT 1 FROM stock_movements WHERE item_id = p_item AND unit_id = p_unit) THEN
-    RAISE EXCEPTION 'Stok awal % (%) sudah tercatat atau stoknya sudah bergerak.', v_name, v_unit
+    RAISE EXCEPTION 'Stok awal % (%) sudah tercatat atau stoknya sudah bergerak. Pakai Sesuaikan untuk mengubah jumlahnya.', v_name, v_unit
       USING ERRCODE = 'P0013';
   END IF;
   RETURN fn_stock_post(p_item, p_unit, 'opening', p_qty, ROUND(p_qty * p_unit_cost, 2), p_date,
@@ -93,7 +97,7 @@ DECLARE
   v_delta NUMERIC;
 BEGIN
   IF NULLIF(BTRIM(p_reason), '') IS NULL THEN
-    RAISE EXCEPTION 'Isi alasan opname.'
+    RAISE EXCEPTION 'Isi alasan penyesuaian.'
       USING ERRCODE = 'P0014', COLUMN = 'reason';
   END IF;
   IF p_counted IS NULL OR p_counted < 0 THEN
@@ -168,14 +172,14 @@ BEGIN
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   IF p_qty > v_line.open_qty THEN
-    RAISE EXCEPTION 'Jumlah melebihi sisa kebutuhan baris ini (% %).', trim_scale(v_line.open_qty), v_line.unit_code
+    RAISE EXCEPTION 'Jumlah melebihi sisa kebutuhan baris ini (% %).', fn_qty_text(v_line.open_qty), v_line.unit_code
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   v_id := fn_stock_post(v_line.item_id, v_line.unit_id, 'take', -p_qty, NULL, CURRENT_DATE,
                         NULL, v_po, p_po_item_id, NULL, p_user_id);
   INSERT INTO po_status_history (po_id, from_status, to_status, note, changed_by)
   VALUES (v_po, v_status, v_status,
-          format('Ambil dari stok %s %s %s', trim_scale(p_qty), v_line.unit_code, v_line.item_name), p_user_id);
+          format('Ambil dari stok %s %s %s', fn_qty_text(p_qty), v_line.unit_code, v_line.item_name), p_user_id);
   RETURN v_id;
 END;
 $function$;
@@ -209,7 +213,7 @@ BEGIN
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   IF p_qty > v_line.taken_qty THEN
-    RAISE EXCEPTION 'Jumlah melebihi yang diambil dari stok (% %).', trim_scale(v_line.taken_qty), v_line.unit_code
+    RAISE EXCEPTION 'Jumlah melebihi yang diambil dari stok (% %).', fn_qty_text(v_line.taken_qty), v_line.unit_code
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   -- Back at take cost.
@@ -218,7 +222,7 @@ BEGIN
                         NULL, v_po, p_po_item_id, NULL, p_user_id);
   INSERT INTO po_status_history (po_id, from_status, to_status, note, changed_by)
   VALUES (v_po, v_status, v_status,
-          format('%s %s %s dikembalikan ke stok', trim_scale(p_qty), v_line.unit_code, v_line.item_name), p_user_id);
+          format('%s %s %s dikembalikan ke stok', fn_qty_text(p_qty), v_line.unit_code, v_line.item_name), p_user_id);
   RETURN v_id;
 END;
 $function$;
@@ -465,12 +469,12 @@ BEGIN
       SELECT * INTO v_cov FROM fn_po_line_cost_state(v_new_id);
       IF v_cov.live AND ((v_prev->>'item')::BIGINT IS DISTINCT FROM v_offered
            OR (v_prev->>'unit')::SMALLINT IS DISTINCT FROM NULLIF(it->>'unitId','')::SMALLINT) THEN
-        RAISE EXCEPTION 'Produk atau satuan baris % tidak bisa diganti karena sudah punya pembelian atau stok yang diambil. Pindahkan ke stok dulu.', v_line
+        RAISE EXCEPTION 'Produk atau satuan baris % tidak bisa diganti karena sudah punya pembelian atau stok yang diambil. Pindahkan ke stok atau batalkan pembeliannya dulu.', v_line
           USING ERRCODE = 'P0014', COLUMN = format('items[%s].offeredItemId', v_line - 1);
       END IF;
       IF COALESCE(NULLIF(it->>'qty','')::NUMERIC, 0) < v_cov.covered_qty THEN
         RAISE EXCEPTION 'Jumlah baris % tidak boleh kurang dari yang sudah dibeli atau diambil dari stok (% %).',
-          v_line, trim_scale(v_cov.covered_qty), v_cov.unit_code
+          v_line, fn_qty_text(v_cov.covered_qty), v_cov.unit_code
           USING ERRCODE = 'P0014', COLUMN = format('items[%s].qty', v_line - 1);
       END IF;
     END IF;
@@ -516,7 +520,7 @@ BEGIN
   -- Only kept ids left: drops.
   FOR v_key IN SELECT jsonb_object_keys(v_old_lines) LOOP
     IF (SELECT live FROM fn_po_line_cost_state(v_key::BIGINT)) THEN
-      RAISE EXCEPTION 'Baris % % sudah punya pembelian atau stok yang diambil. Pindahkan ke stok dulu sebelum menghapus barisnya.',
+      RAISE EXCEPTION 'Baris % % sudah punya pembelian atau stok yang diambil. Pindahkan ke stok atau batalkan pembeliannya dulu sebelum menghapus barisnya.',
         v_old_lines->v_key->>'no', v_old_lines->v_key->>'name'
         USING ERRCODE = 'P0014';
     END IF;
@@ -542,7 +546,7 @@ BEGIN
     IF EXISTS (
       SELECT 1 FROM purchase_order_items
       WHERE po_id = p_po_id AND item_type = 'product'
-        AND (vendor_product_id IS NULL OR cost_price IS NULL OR cost_price <= 0)
+        AND (vendor_product_id IS NULL OR fn_cost_missing(offered_item_id, cost_price))
     ) THEN
       RAISE EXCEPTION 'Setiap baris produk wajib memiliki vendor dan harga beli.'
         USING ERRCODE = 'P0014';
@@ -618,7 +622,7 @@ BEGIN
 
   -- Recorded goods block cancel.
   IF p_new_status = 'CANCELLED' AND fn_po_has_costs(p_po_id) THEN
-    RAISE EXCEPTION 'PO ini sudah punya pembelian atau stok yang diambil. Pindahkan semuanya ke stok dulu, lalu batalkan PO.'
+    RAISE EXCEPTION 'PO ini sudah punya pembelian atau stok yang diambil. Pindahkan semuanya ke stok atau batalkan pembeliannya dulu, lalu batalkan PO.'
       USING ERRCODE = 'P0013';
   END IF;
 
@@ -653,7 +657,7 @@ BEGIN
   IF p_new_status IN ('ON_PROGRESS', 'DELIVERED') AND EXISTS (
     SELECT 1 FROM purchase_order_items
     WHERE po_id = p_po_id AND item_type = 'product'
-      AND (vendor_product_id IS NULL OR cost_price IS NULL OR cost_price <= 0)
+      AND (vendor_product_id IS NULL OR fn_cost_missing(offered_item_id, cost_price))
   ) THEN
     RAISE EXCEPTION 'Setiap baris produk harus memiliki vendor dan harga beli. Lengkapi melalui Ubah PO.'
       USING ERRCODE = 'P0012';

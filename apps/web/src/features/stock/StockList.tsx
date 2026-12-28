@@ -9,7 +9,7 @@ import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { filterChips } from "@/lib/filter-chips"
-import { formatDate, formatNumber, formatRupiah } from "@/lib/format"
+import { formatDate, formatNumber, formatRupiah, PENDING_FIGURE } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
 import { canWriteCatalog } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
@@ -75,15 +75,15 @@ export default function StockList() {
           )}
         </div>
 
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
           <StatCard
             label="Total Nilai Stok"
-            value={formatRupiah(summary?.totalValue)}
+            value={summary ? formatRupiah(summary.totalValue) : PENDING_FIGURE}
             tone="violet"
           />
           <StatCard
             label="Jumlah Produk"
-            value={formatNumber(summary?.productCount)}
+            value={summary ? formatNumber(summary.productCount) : PENDING_FIGURE}
             tone="green"
           />
         </div>
@@ -176,10 +176,10 @@ export default function StockList() {
                         <button
                           type="button"
                           className={`rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
-                          aria-label={`Opname ${b.itemName} ${b.unitCode}`}
+                          aria-label={`Sesuaikan ${b.itemName} ${b.unitCode}`}
                           onClick={() => setAdjusting(b)}
                         >
-                          Opname
+                          Sesuaikan
                         </button>
                       </td>
                     )}

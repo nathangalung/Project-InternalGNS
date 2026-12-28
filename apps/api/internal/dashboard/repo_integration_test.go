@@ -16,7 +16,7 @@ func TestRepo_Summary(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := dashboard.NewRepo(tx, testutil.Store(t))
 
-	s, err := repo.Summary(ctx)
+	s, err := repo.Summary(ctx, nil, nil)
 	require.NoError(t, err)
 	assert.NotNil(t, s)
 }

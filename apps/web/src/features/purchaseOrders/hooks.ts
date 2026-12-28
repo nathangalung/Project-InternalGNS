@@ -3,7 +3,6 @@ import {
   type QueryClient,
   skipToken,
   useMutation,
-  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
@@ -13,8 +12,7 @@ import * as invoicesApi from "@/features/invoices/api"
 import { profitKey } from "@/features/profit/hooks"
 import * as poApi from "@/features/purchaseOrders/api"
 import { purchaseKeys } from "@/features/purchases/api"
-import { invalidatePurchasing } from "@/features/purchases/hooks"
-import * as usersApi from "@/features/users/api"
+import { invalidatePurchasing, refreshRefused } from "@/features/purchases/hooks"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { queryKeys } from "@/lib/query-keys"
 import { roleCanAccess } from "@/lib/rbac"
@@ -102,18 +100,6 @@ export function usePoHistory(id: number | undefined) {
   return useQuery({
     queryKey: id ? historyKey(id) : queryKeys.purchaseOrders.all,
     queryFn: id !== undefined && id > 0 ? () => poApi.listHistory(id) : skipToken,
-  })
-}
-
-// Only superadmin may read user names.
-export function useActorNames(ids: number[], enabled: boolean): Map<number, string> {
-  return useQueries({
-    queries: [...new Set(ids)].map((id) => ({
-      queryKey: queryKeys.users.detail(id),
-      queryFn: enabled ? () => usersApi.get(id) : skipToken,
-    })),
-    combine: (results) =>
-      new Map(results.flatMap((r) => (r.data ? [[r.data.id, r.data.name] as const] : []))),
   })
 }
 
@@ -353,5 +339,6 @@ export function useReturnToStock() {
   return useMutation({
     mutationFn: (input: StockTakeInput) => poApi.returnToStock(input),
     onSuccess: () => invalidatePurchasing(qc),
+    onError: (err) => refreshRefused(qc, err),
   })
 }

@@ -1226,7 +1226,7 @@ test.describe("purchase order costs", () => {
     const profit = page.getByRole("region", { name: "Laba PO" })
     const badge = page.getByRole("heading", { name: "Laba PO" }).locator("xpath=..")
     await expect(badge).toHaveText(/Laba PO\s*Estimasi/)
-    await expect(profit).toContainText("memakai harga beli rencana untuk sisa yang belum dibeli")
+    await expect(profit).toContainText("memakai harga beli rencana untuk barang yang belum dibeli")
   })
 
   test("Ambil dari Stok covers the line and Laba PO turns Aktual", async ({ page, seed, buy }) => {
@@ -1254,6 +1254,46 @@ test.describe("purchase order costs", () => {
     await expect(profit).not.toContainText("memakai harga beli rencana")
   })
 
+  test("Kembalikan ke Stok undoes a take", async ({ page, seed, buy }) => {
+    const client = await seed.client()
+    const vendor = await seed.vendor()
+    const item = await seed.item({ vendor, cost: 10_000 })
+    const q = await seed.quotation({ client, lines: [{ item, qty: 5, price: 15_000 }] })
+    const po = await seed.accept(q.id)
+    await buy.opening(item, 5, 9_000)
+    const [line] = await buy.poLines(po.id)
+    await buy.take(po.id, line.id, 5)
+    await page.goto(`/purchase-orders/${q.id}`)
+    await page.getByRole("button", { name: `Kembalikan ${item.name} ke stok` }).click()
+    const dialog = page.getByRole("dialog", { name: "Kembalikan ke Stok" })
+    await dialog.getByLabel(/^Jumlah/).fill("6")
+    await dialog.getByRole("button", { name: "Kembalikan" }).click()
+    await expect(dialog.getByText("Paling banyak 5 sesuai yang diambil dari stok.")).toBeVisible()
+    await dialog.getByLabel(/^Jumlah/).fill("2")
+    await dialog.getByRole("button", { name: "Kembalikan" }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText(/Dikembalikan ke stok 2 PCS, Rp18\.000/)).toBeVisible()
+  })
+
+  test("Ubah PO asks before typed changes are lost", async ({ page, seed }) => {
+    const client = await seed.client()
+    const item = await seed.item()
+    const q = await seed.quotation({ client, lines: [{ item, qty: 5, price: 15_000 }] })
+    await seed.accept(q.id)
+    const menu = page.getByRole("navigation").getByRole("link", { name: "Stok Barang" })
+    await page.goto(`/purchase-orders/${q.id}/edit?step=2`)
+    await page.getByLabel(/^Alamat Lengkap/).fill("Dermaga 7, Pelabuhan Contoh")
+    await menu.click()
+    const dialog = page.getByRole("dialog", { name: "Tinggalkan Halaman Ini?" })
+    await dialog.getByRole("button", { name: "Tetap di Sini" }).click()
+    await expect(page.getByLabel(/^Alamat Lengkap/)).toHaveValue("Dermaga 7, Pelabuhan Contoh")
+    // A save leaves without asking.
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByRole("button", { name: "Simpan", exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/purchase-orders/${q.id}$`))
+    await expect(dialog).toHaveCount(0)
+  })
+
   test("Ubah PO names a bought line cut below what was bought", async ({ page, seed, buy }) => {
     const { vendor, item, q, po } = await acceptedPo(seed)
     const [line] = await buy.poLines(po.id)
@@ -1275,8 +1315,28 @@ test.describe("purchase order costs", () => {
     ).toBeVisible()
     await expect(page.getByRole("button", { name: "Simpan", exact: true })).toBeDisabled()
     await page.getByRole("button", { name: "Ke Pembelian dan Stok" }).click()
+    // The typed qty is given up.
+    await page.getByRole("button", { name: "Tinggalkan" }).click()
     await expect(page).toHaveURL(new RegExp(`/purchase-orders/${q.id}#pembelian-stok$`))
     await expect(page.getByRole("heading", { name: "Pembelian dan Stok" })).toBeInViewport()
     expect(Number((await buy.poLines(po.id))[0].qty)).toBe(3)
   })
+})
+
+test("a total in the trillions never scrolls a small phone sideways", async ({ page, seed }) => {
+  const client = await seed.client()
+  const item = await seed.item({ vendor: await seed.vendor(), cost: 987_654_321 })
+  const q = await seed.quotation({ client, lines: [{ item, qty: 1234, price: 999_999_999 }] })
+  await seed.accept(q.id)
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const path of [
+    `/purchase-orders/${q.id}`,
+    `/purchase-orders/${q.id}/edit`,
+    `/quotations/${q.id}`,
+  ]) {
+    await page.goto(path)
+    await expect(page.getByText(/^Rp1\.369\./)).toBeVisible()
+    const over = await page.locator("main").evaluate((m) => m.scrollWidth - m.clientWidth)
+    expect(over, path).toBe(0)
+  }
 })

@@ -158,7 +158,7 @@ func runCosts(t *testing.T, ctx context.Context, tx pgx.Tx, s costScenario) erro
 			err = step(ctx, sp, nil, `SELECT fn_stock_opening($1, $2, 1 + $3::int % 10, 500 + 10 * $4::int, CURRENT_DATE, 1)`,
 				items[o.A%len(items)], testutil.FixtureUnitID, o.B, o.C)
 		case 6: // opname count
-			err = step(ctx, sp, nil, `SELECT fn_stock_adjust($1, $2, GREATEST(c.qty + $3::int % 7 - 3, 0), c.qty, 'Opname uji', 700, 1)
+			err = step(ctx, sp, nil, `SELECT fn_stock_adjust($1, $2, GREATEST(c.qty + $3::int % 7 - 3, 0), c.qty, 'Penyesuaian uji', 700, 1)
 				FROM (SELECT COALESCE((SELECT qty FROM v_stock_balances WHERE item_id = $1 AND unit_id = $2), 0) AS qty) c`,
 				items[o.A%len(items)], testutil.FixtureUnitID, o.B)
 		}

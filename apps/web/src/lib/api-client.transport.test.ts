@@ -15,7 +15,7 @@ import {
   postForm,
   uploadAsset,
 } from "./api-client"
-import { endSession, getAccessToken, isSignedIn, signIn } from "./session"
+import { endSession, getAccessToken, isExpired, isSignedIn, offerResume, signIn } from "./session"
 
 type Call = { path: string; init: RequestInit }
 type Handler = (path: string, init: RequestInit) => Response | Promise<Response>
@@ -188,6 +188,56 @@ describe("session refresh", () => {
     expect(err).toMatchObject({ status: 401, message: "Sesi berakhir, silakan masuk kembali." })
     expect(isSignedIn()).toBe(false)
     expect(calls.filter((c) => c.path === "/users")).toHaveLength(1)
+  })
+
+  describe("with a page that can ask again", () => {
+    const jwt = (sub: string, n = 1) => `h.${btoa(JSON.stringify({ sub, role: "finance", n }))}.s`
+    let leave = () => {}
+    const accept =
+      (token: string): Handler =>
+      (path, init) =>
+        path !== "/auth/refresh" &&
+        new Headers(init.headers).get("authorization") === `Bearer ${token}`
+          ? json(path)
+          : refused()
+    beforeEach(() => {
+      leave = offerResume()
+      signIn(jwt("7"))
+    })
+    afterEach(() => leave())
+
+    it("waits for the login, then replays every request", async () => {
+      const calls = serve(accept(jwt("7", 2)))
+      const save = apiRequest({ path: "/save", method: "POST", body: { a: 1 } })
+      await vi.waitFor(() => expect(isExpired()).toBe(true))
+      // Nothing is sent while the page waits.
+      const later = apiRequest({ path: "/later" })
+      expect(calls.map((c) => c.path)).toEqual(["/save", "/auth/refresh"])
+      signIn(jwt("7", 2))
+      await expect(save).resolves.toBe("/save")
+      await expect(later).resolves.toBe("/later")
+      expect(calls.filter((c) => c.path === "/save")[1].init.body).toBe('{"a":1}')
+    })
+
+    it("never replays under another user", async () => {
+      const calls = serve(accept(jwt("8")))
+      const save = apiRequest({ path: "/save", method: "POST" })
+      await vi.waitFor(() => expect(isExpired()).toBe(true))
+      const later = apiRequest({ path: "/later" })
+      signIn(jwt("8"))
+      await expect(save).rejects.toMatchObject({ status: 401 })
+      await expect(later).rejects.toMatchObject({ status: 401 })
+      expect(calls.map((c) => c.path)).toEqual(["/save", "/auth/refresh"])
+    })
+
+    it("refuses a replay when another user signed in mid-request", async () => {
+      const calls = serve(() => {
+        signIn(jwt("8"))
+        return refused()
+      })
+      await expect(apiRequest({ path: "/save" })).rejects.toMatchObject({ status: 401 })
+      expect(calls).toHaveLength(1)
+    })
   })
 
   it("never refreshes a credential call's 401", async () => {

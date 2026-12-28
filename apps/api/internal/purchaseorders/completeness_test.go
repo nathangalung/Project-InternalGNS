@@ -212,7 +212,7 @@ func TestLineIssues(t *testing.T) {
 	product := func(id int64, n, qty, price string) LineCompleteness {
 		return LineCompleteness{
 			ID: id, ItemType: "product", ItemName: new(n), Qty: qty, SellingPrice: price,
-			CostPrice: new("500.00"), VendorProductID: &link,
+			VendorProductID: &link,
 		}
 	}
 	shipping := LineCompleteness{ID: 99, ItemType: "shipping", Qty: "1", SellingPrice: "0"}
@@ -255,14 +255,14 @@ func TestLineIssues(t *testing.T) {
 		},
 		{
 			name:  "a line with no name",
-			input: []LineCompleteness{{ID: 3, ItemType: "product", Qty: "1", SellingPrice: "", CostPrice: new("1"), VendorProductID: &link}},
+			input: []LineCompleteness{{ID: 3, ItemType: "product", Qty: "1", SellingPrice: "", VendorProductID: &link}},
 			want:  []CompletenessIssue{unpriced(3, 1, "")},
 		},
 		{
 			name: "a line with no vendor and no harga beli",
 			input: []LineCompleteness{
-				{ID: 4, ItemType: "product", ItemName: new("Tali"), Qty: "1", SellingPrice: "5"},
-				{ID: 5, ItemType: "product", ItemName: new("Cat"), Qty: "1", SellingPrice: "0", CostPrice: new("0.00"), VendorProductID: &link},
+				{ID: 4, ItemType: "product", ItemName: new("Tali"), Qty: "1", SellingPrice: "5", CostMissing: true},
+				{ID: 5, ItemType: "product", ItemName: new("Cat"), Qty: "1", SellingPrice: "0", CostMissing: true, VendorProductID: &link},
 			},
 			want: []CompletenessIssue{
 				{

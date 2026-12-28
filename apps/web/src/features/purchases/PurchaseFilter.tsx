@@ -1,6 +1,8 @@
 import { useId, useState } from "react"
 import FilterFooter from "@/components/shared/FilterFooter"
 import Modal from "@/components/shared/Modal"
+import { rangeError } from "@/lib/date-range"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { chip, ui } from "@/lib/ui"
 import { PURCHASE_STATUS_LABEL } from "./helpers"
 import { PURCHASE_FILTERS, PURCHASE_STATUSES, type PurchaseFilterValues } from "./list-search"
@@ -25,6 +27,8 @@ export default function PurchaseFilter({
   const [vendor, setVendor] = useState(
     initialValues.vendorId ? { id: initialValues.vendorId, name: vendorName } : null,
   )
+  const [tried, setTried] = useState(false)
+  const range = tried ? rangeError(f.dateFrom, f.dateTo) : null
   const id = useId()
   const dirty = JSON.stringify(f) !== JSON.stringify(PURCHASE_FILTERS)
 
@@ -41,6 +45,8 @@ export default function PurchaseFilter({
           canReset={dirty}
           onCancel={onClose}
           onApply={() => {
+            setTried(true)
+            if (rangeError(f.dateFrom, f.dateTo)) return focusInvalid()
             onApply(f)
             onClose()
           }}
@@ -89,7 +95,7 @@ export default function PurchaseFilter({
               setF((p) => ({ ...p, vendorId: v?.id ?? null }))
             }}
             inputId={`${id}-vendor`}
-            className={`${ui.fieldInput} font-sans`}
+            className={`${ui.fieldInput} pr-9! font-sans`}
           />
         </div>
       </div>
@@ -104,7 +110,10 @@ export default function PurchaseFilter({
             type="date"
             className={`${ui.fieldInput} font-sans`}
             value={f.dateFrom}
-            onChange={(e) => setF((p) => ({ ...p, dateFrom: e.target.value }))}
+            onChange={(e) => {
+              setF((p) => ({ ...p, dateFrom: e.target.value }))
+              setTried(false)
+            }}
           />
         </div>
         <div className={ui.field}>
@@ -116,8 +125,18 @@ export default function PurchaseFilter({
             type="date"
             className={`${ui.fieldInput} font-sans`}
             value={f.dateTo}
-            onChange={(e) => setF((p) => ({ ...p, dateTo: e.target.value }))}
+            aria-invalid={range ? true : undefined}
+            aria-describedby={range ? `${id}-range` : undefined}
+            onChange={(e) => {
+              setF((p) => ({ ...p, dateTo: e.target.value }))
+              setTried(false)
+            }}
           />
+          {range && (
+            <p id={`${id}-range`} role="alert" className={`m-0 ${ui.fieldError}`}>
+              {range}
+            </p>
+          )}
         </div>
       </div>
     </Modal>

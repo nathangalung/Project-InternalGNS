@@ -99,7 +99,11 @@ export default function StatCard({
       <div className={`relative text-caption font-semibold uppercase tracking-[0.05em] ${t.label}`}>
         {label}
       </div>
-      <div className={`relative mt-auto pt-2 text-xl font-bold ${t.value}`}>{value}</div>
+      <div
+        className={`relative mt-auto pt-2 text-xl font-bold [overflow-wrap:anywhere] ${t.value}`}
+      >
+        {value}
+      </div>
     </div>
   )
 }

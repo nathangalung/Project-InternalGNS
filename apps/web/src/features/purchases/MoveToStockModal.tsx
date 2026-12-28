@@ -1,11 +1,20 @@
 import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
 import { isVersionConflict } from "@/lib/errors"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { formErrors } from "@/lib/form-errors"
 import { formatNumber } from "@/lib/format"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
-import { moveError, qtyFromStored, qtyShown, qtyTyped, STALE_PURCHASE } from "./helpers"
+import type { PurchaseStatus } from "@/types/api"
+import {
+  movedText,
+  moveError,
+  qtyFromStored,
+  qtyShown,
+  qtyTyped,
+  REFRESHED_PURCHASE,
+} from "./helpers"
 import { useMoveToStock } from "./hooks"
 
 // Allocated line on a purchase.
@@ -21,6 +30,7 @@ export type MoveToStockModalProps = {
   purchaseId: number
   // Sent as If-Match
   rowVersion: number
+  status: PurchaseStatus
   line: MoveToStockLine
   onClose: () => void
 }
@@ -29,6 +39,7 @@ export type MoveToStockModalProps = {
 export default function MoveToStockModal({
   purchaseId,
   rowVersion,
+  status,
   line,
   onClose,
 }: MoveToStockModalProps) {
@@ -42,14 +53,14 @@ export default function MoveToStockModal({
     const found = moveError(qty, line.qty)
     setError(found)
     setBanner(null)
-    if (found) return
+    if (found) return focusInvalid()
     try {
       await move.mutateAsync({ id: purchaseId, lineId: line.id, qty, rowVersion })
-      toast.success("Barang dipindahkan ke stok.")
+      toast.success(movedText(status))
       onClose()
     } catch (err) {
       if (isVersionConflict(err)) {
-        setBanner(STALE_PURCHASE)
+        setBanner(REFRESHED_PURCHASE)
         return
       }
       const split = formErrors(err, ["qty"] as const, "Gagal memindahkan ke stok.")
@@ -92,8 +103,10 @@ export default function MoveToStockModal({
     >
       <div className={ui.modalSection}>
         <p className="m-0 text-sm text-[#4A4455]">
-          {line.itemName}, bagian PO {formatNumber(line.qty)} {line.unitCode}. Jumlah yang
-          dipindahkan masuk stok dengan harga modal baris ini.
+          {line.itemName}, bagian PO {formatNumber(line.qty)} {line.unitCode}.{" "}
+          {status === "ordered"
+            ? "Barangnya belum diterima. Jumlah ini dialihkan dari PO dan masuk stok saat barang diterima."
+            : "Jumlah yang dipindahkan masuk stok dengan harga modal baris ini."}
         </p>
       </div>
       <div className={ui.modalSection}>

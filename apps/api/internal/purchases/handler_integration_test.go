@@ -322,6 +322,9 @@ func TestSave_Refusals(t *testing.T) {
 		{"future date", func(fixture, int64) purchases.Input {
 			return nota(testutil.SeedVendorID, "2999-01-01", "0", line(other, "1", "1", 0))
 		}, "purchaseDate", ""},
+		{"year typo", func(fixture, int64) purchases.Input {
+			return nota(testutil.SeedVendorID, "0002-12-28", "0", line(other, "1", "1", 0))
+		}, "purchaseDate", "Tanggal pembelian terlalu lama. Cek tahunnya."},
 		{"ongkir on free goods", func(fixture, int64) purchases.Input {
 			return nota(testutil.SeedVendorID, "2026-12-01", "100", line(other, "1", "0", 0))
 		}, "shippingCost", ""},
@@ -330,7 +333,8 @@ func TestSave_Refusals(t *testing.T) {
 		{"retired unit", at(purchases.LineInput{ItemID: other, UnitID: retired, Qty: "1", UnitPrice: "1"}), "lines[0].unitId", "Satuan OTH sudah tidak dipakai. Pilih satuan lain."},
 		{"service to stock", at(line(f.items[1], "1", "1", 0)), "lines[0].poItemId", ""},
 		{"unknown PO line", at(line(other, "1", "1", 999999999)), "lines[0].poItemId", ""},
-		{"cancelled PO", at(line(cancelled.items[0], "1", "1", cancelled.lines[0])), "lines[0].poItemId", ""},
+		{"cancelled PO", at(line(cancelled.items[0], "1", "1", cancelled.lines[0])), "lines[0].poItemId",
+			"PO ini sudah dibatalkan atau barisnya sudah dihapus. Pilih Stok atau baris PO lain."},
 		{"PO line without unit", at(line(noUnit.items[0], "1", "1", noUnit.lines[0])), "lines[0].poItemId", ""},
 		{"other product", at(line(other, "1", "1", f.lines[0])), "lines[0].poItemId", ""},
 		{"other unit", at(purchases.LineInput{ItemID: f.items[0], UnitID: otherUnit, Qty: "1", UnitPrice: "1", PoItemID: &f.lines[0]}),

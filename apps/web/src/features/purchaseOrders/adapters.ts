@@ -1,10 +1,11 @@
+import { costMissing, storedCost } from "@/features/items/helpers"
 import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
 import { type LineProblem, qtyIssue } from "@/features/quotations/lines"
 import { lineUnitProfit } from "@/features/quotations/QuotationDetail/helpers"
 import type { ProductRow, ShippingRow } from "@/features/quotations/types"
 import { nextLineId, type ProductItem, productFields } from "@/features/quotations/wizard"
 import { resolveUnit, type UnitIndex } from "@/features/units/match"
-import { formatDateTime, formatRupiah, toNum } from "@/lib/format"
+import { formatDateTime, formatRupiah, poName, toNum } from "@/lib/format"
 import type {
   PoItemInput,
   PoStatusEvent,
@@ -143,8 +144,9 @@ export function poLinesToEdit(
         vendor: it.vendorName ?? "",
         jumlah: toNum(it.qty),
         satuan: it.unitCode ?? unitCode(it.unitId),
-        // Unknown cost shows 0, never sent
-        hargaBeli: toNum(it.costPrice),
+        // Unknown cost stays blank, never sent
+        hargaBeli: storedCost(it.costPrice, it.offeredKind),
+        kind: it.offeredKind,
         hargaJual: sell,
         source: {
           quotationItemId: it.quotationItemId,
@@ -189,7 +191,6 @@ export function lineToInput(line: PoEditLine, unitByText: UnitIndex): PoItemInpu
   // Line id keeps the stored harga jual
   const id = s ? line.id : undefined
   if (s && !line.touched) return { ...s, id }
-  const costUnknown = s !== undefined && s.costPrice === undefined && line.hargaBeli === 0
   const sellingHidden = s !== undefined && s.sellingPrice === undefined
   return {
     id,
@@ -203,7 +204,7 @@ export function lineToInput(line: PoEditLine, unitByText: UnitIndex): PoItemInpu
     qty: String(line.jumlah),
     unitId: unitIdOf(line, unitByText),
     sellingPrice: sellingHidden ? undefined : String(line.hargaJual),
-    costPrice: costUnknown ? undefined : String(line.hargaBeli),
+    costPrice: line.hargaBeli === null ? undefined : String(line.hargaBeli),
     isAvailable: s?.isAvailable,
     shipDestination: s?.shipDestination,
     vendorProductId: line.vendorProductId,
@@ -241,7 +242,7 @@ export function poLinesToFix(
     if (sourced && l.vendorProductId === undefined && l.vendorId === undefined) {
       problems.push("vendor")
     }
-    if (sourced && !(l.hargaBeli > 0)) problems.push("harga beli")
+    if (sourced && costMissing(l.hargaBeli, l.kind)) problems.push("harga beli")
     if (problems.length === 0) return []
     return [{ id: l.id, position: i + 1, name: name || "Tanpa nama", problems }]
   })
@@ -296,10 +297,7 @@ export function poNeedsAddress(status: PurchaseOrderRow["status"], lines: PoEdit
 const CREATED_NOTE = "PO dibuat"
 
 // Actor name when readable, else id.
-export function poHistoryEntry(
-  ev: PoStatusEvent,
-  actorName?: string,
-): { date: string; action: string } {
+export function poHistoryEntry(ev: PoStatusEvent): { date: string; action: string } {
   const to = PO_LABEL[ev.toStatus]
   const note = ev.note?.trim()
   let action: string
@@ -312,8 +310,7 @@ export function poHistoryEntry(
   } else {
     action = note && note !== CREATED_NOTE ? `${to}: ${note}` : `Dibuat sebagai ${to}`
   }
-  const who = actorName ?? `Pengguna #${ev.changedBy}`
-  return { date: `${formatDateTime(ev.changedAt)} · ${who}`, action }
+  return { date: `${formatDateTime(ev.changedAt)} · ${ev.changedByName}`, action }
 }
 
 // Why the edit form waits.
@@ -330,5 +327,5 @@ export function loadFailureMessage(unitsFailed: boolean, itemsFailed: boolean): 
 // Client PO number, else its quotation.
 export function poCrumbLabel(poNumber: string | undefined, quotationNo: string): string {
   const no = poNumber?.trim()
-  return no ? `PO ${no}` : `PO dari ${quotationNo}`
+  return no ? poName(no) : `PO dari ${quotationNo}`
 }

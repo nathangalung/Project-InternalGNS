@@ -2,6 +2,7 @@ import { act } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api-client"
 import { queryKeys } from "@/lib/query-keys"
+import { endSession, offerResume, renewSession, signIn } from "@/lib/session"
 import { toast } from "@/lib/toast"
 import { problem } from "@/test/problem"
 import { invalidated, renderQueryHook, seed, settle, until } from "@/test/query"
@@ -466,6 +467,30 @@ describe("useEditLocks", () => {
 
     unmount()
     expect(m.unlockPart).toHaveBeenCalledWith(5, "header", false)
+    vi.useRealTimers()
+  })
+
+  it("rests while the session has ended and claims again at once", async () => {
+    vi.useFakeTimers()
+    m.lockPart.mockResolvedValue({ part: "header", expiresAt: "" })
+    m.unlockPart.mockResolvedValue(undefined)
+    const leave = offerResume()
+    signIn("a1")
+    const { result, unmount } = renderQueryHook(() => useEditLocks(5))
+    await act(async () => {
+      await result.current.acquire("header")
+    })
+    void renewSession("a1")
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS * 5)
+    })
+    expect(m.lockPart).toHaveBeenCalledTimes(1)
+    await act(async () => signIn("a2"))
+    expect(m.lockPart).toHaveBeenCalledTimes(2)
+    expect(result.current.holds("header")).toBe(true)
+    unmount()
+    leave()
+    endSession()
     vi.useRealTimers()
   })
 

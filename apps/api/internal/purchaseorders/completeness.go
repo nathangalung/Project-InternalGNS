@@ -48,7 +48,7 @@ type LineCompleteness struct {
 	ItemName        *string `db:"item_name"`
 	Qty             string  `db:"qty"`
 	SellingPrice    string  `db:"selling_price"`
-	CostPrice       *string `db:"cost_price"`
+	CostMissing     bool    `db:"cost_missing"`
 	VendorProductID *int64  `db:"vendor_product_id"`
 	ShipDestination *string `db:"ship_destination"`
 }
@@ -267,7 +267,7 @@ func lineGaps(l LineCompleteness) ([]CompletenessGap, []string) {
 		missing = append(missing, CompletenessGap{GapLineVendor, "Vendor"})
 		words = append(words, "vendor belum dipilih")
 	}
-	if l.CostPrice == nil || !positive(*l.CostPrice) {
+	if l.CostMissing {
 		missing = append(missing, CompletenessGap{GapLineCost, "Harga Beli"})
 		words = append(words, "harga beli belum diisi")
 	}

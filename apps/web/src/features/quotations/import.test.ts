@@ -33,6 +33,7 @@ const matched = (i: number, itemId: number): MatchRowResult =>
 describe("importedLines", () => {
   const recs: LineRecommendation[] = [
     {
+      kind: "goods",
       itemId: 11,
       vendorProductId: 501,
       vendorId: 51,
@@ -41,6 +42,7 @@ describe("importedLines", () => {
       sellingPrice: "150000.00",
     },
     {
+      kind: "goods",
       itemId: 12,
       vendorProductId: 502,
       vendorId: 52,
@@ -64,6 +66,7 @@ describe("importedLines", () => {
       jumlah: 2,
       satuan: "SET",
       hargaBeli: 120000,
+      kind: "goods",
       hargaJual: 150000,
       checked: false,
     } satisfies ProductItem)
@@ -84,7 +87,7 @@ describe("importedLines", () => {
     const [line] = importedLines([matched(0, 13)], recs, 0)
     expect(line.itemId).toBe(13)
     expect([line.vendor, line.vendorId, line.vendorProductId]).toEqual(["", undefined, undefined])
-    expect([line.hargaBeli, line.hargaJual]).toEqual([0, 0])
+    expect([line.hargaBeli, line.hargaJual]).toEqual([null, 0])
   })
 
   it("keeps an unmatched request as asked and offers nothing", () => {
@@ -102,7 +105,7 @@ describe("importedLines", () => {
       satuan: "ROLL",
       jumlah: 0,
       vendor: "",
-      hargaBeli: 0,
+      hargaBeli: null,
       hargaJual: 0,
     })
   })
@@ -133,6 +136,7 @@ describe("importSummary", () => {
     review: "Nama offer hanya mirip dengan request. Periksa lagi sebelum dikirim.",
   })
   const filled: LineRecommendation = {
+    kind: "goods",
     itemId: 11,
     vendorProductId: 1,
     vendorId: 1,
@@ -234,7 +238,11 @@ describe("quotation import", () => {
     const rows = [matched(0, 11)]
     expect(
       importSummary(
-        importedLines(rows, [{ itemId: 11, vendorId: 1, vendorName: "V", costPrice: "1" }], 0),
+        importedLines(
+          rows,
+          [{ kind: "goods", itemId: 11, vendorId: 1, vendorName: "V", costPrice: "1" }],
+          0,
+        ),
         rows,
         0,
         false,

@@ -17,9 +17,6 @@ DECLARE
   v_price   NUMERIC;
   v_po_item BIGINT;
   v_kind    TEXT;
-  v_moved   JSONB := '{}';
-  v_keep    NUMERIC;
-  v_po_qty  NUMERIC;
   r         RECORD;
 BEGIN
   IF v_id IS NOT NULL THEN
@@ -50,6 +47,10 @@ BEGIN
   END IF;
   IF p_date IS NULL OR p_date > CURRENT_DATE THEN
     RAISE EXCEPTION 'Tanggal pembelian tidak boleh setelah hari ini.'
+      USING ERRCODE = 'P0014', COLUMN = 'purchaseDate';
+  END IF;
+  IF p_date < DATE '2000-01-01' THEN
+    RAISE EXCEPTION 'Tanggal pembelian terlalu lama. Cek tahunnya.'
       USING ERRCODE = 'P0014', COLUMN = 'purchaseDate';
   END IF;
   IF COALESCE(p_shipping_cost, 0) < 0 THEN
@@ -93,10 +94,6 @@ BEGIN
            shipping_cost = COALESCE(p_shipping_cost, 0), notes = NULLIF(BTRIM(p_notes), ''),
            updated_by = p_user_id
      WHERE id = v_id;
-    -- Keep parts moved to stock.
-    SELECT COALESCE(jsonb_object_agg(po_item_id, moved), '{}') INTO v_moved
-    FROM (SELECT po_item_id, SUM(qty - po_qty) AS moved FROM purchase_lines
-          WHERE purchase_id = v_id AND po_item_id IS NOT NULL GROUP BY po_item_id) m;
     DELETE FROM purchase_lines WHERE purchase_id = v_id;
   END IF;
 
@@ -139,7 +136,7 @@ BEGIN
       LEFT JOIN units u ON u.id = pi.unit_id
       WHERE pi.id = v_po_item;
       IF NOT FOUND OR r.item_type <> 'product' OR r.status = 'CANCELLED' THEN
-        RAISE EXCEPTION 'Baris PO tidak ditemukan atau PO-nya sudah dibatalkan.'
+        RAISE EXCEPTION 'PO ini sudah dibatalkan atau barisnya sudah dihapus. Pilih Stok atau baris PO lain.'
           USING ERRCODE = 'P0014', COLUMN = format('lines[%s].poItemId', v_i);
       END IF;
       IF r.unit_id IS NULL OR r.offered_item_id IS NULL THEN
@@ -155,14 +152,8 @@ BEGIN
           USING ERRCODE = 'P0014', COLUMN = format('lines[%s].poItemId', v_i);
       END IF;
     END IF;
-    v_po_qty := NULL;
-    IF v_po_item IS NOT NULL THEN
-      v_keep := COALESCE((v_moved->>v_po_item::TEXT)::NUMERIC, 0);
-      v_po_qty := GREATEST(v_qty - v_keep, 0);
-      v_moved := v_moved || jsonb_build_object(v_po_item::TEXT, v_keep - (v_qty - v_po_qty));
-    END IF;
     INSERT INTO purchase_lines (purchase_id, item_id, unit_id, qty, unit_price, po_item_id, po_qty)
-    VALUES (v_id, v_item, v_unit, v_qty, v_price, v_po_item, v_po_qty);
+    VALUES (v_id, v_item, v_unit, v_qty, v_price, v_po_item, CASE WHEN v_po_item IS NOT NULL THEN v_qty END);
   END LOOP;
 
   -- Link only, receive prices.

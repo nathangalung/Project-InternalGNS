@@ -149,7 +149,7 @@ func runLedger(ctx context.Context, tx pgx.Tx, t *testing.T, run ledgerRun) erro
 		default:
 			_, err = inner.Exec(ctx, `SELECT fn_stock_adjust($1, $2, $3::numeric,
 				COALESCE((SELECT SUM(qty) FROM stock_movements WHERE item_id = $1 AND unit_id = $2), 0),
-				'Opname acak', $4::numeric, 1)`, item, unit, counted.FloatString(2), p)
+				'Penyesuaian acak', $4::numeric, 1)`, item, unit, counted.FloatString(2), p)
 		}
 		if (err == nil) != want {
 			_ = inner.Rollback(ctx)

@@ -197,6 +197,27 @@ func TestChangeStatus_SendNeedsCompleteLines(t *testing.T) {
 		})
 	}
 
+	// Only Pengiriman may cost nothing.
+	for kind, wants := range map[string]map[string]bool{
+		"goods": {"0": false}, "service": {"0": false}, "delivery": {"0": true, "": false},
+	} {
+		for cost, sent := range wants {
+			t.Run("harga beli "+cost+" on "+kind, func(t *testing.T) {
+				ctx, repo, tx := newRepo(t)
+				l := offered()
+				l.CostPrice = nil
+				if cost != "" {
+					l.CostPrice = &cost
+				}
+				_, err := tx.Exec(ctx, `UPDATE items SET kind = $1 WHERE id = $2`, kind, *l.OfferedItemID)
+				require.NoError(t, err)
+				id := createWith(t, ctx, repo, l)
+				err = repo.ChangeStatus(ctx, id, quotations.StatusSent, nil, seedUserID)
+				assert.Equal(t, sent, err == nil, "%v", err)
+			})
+		}
+	}
+
 	// An imported line may lack its unit.
 	t.Run("no unit", func(t *testing.T) {
 		ctx, repo, _ := newRepo(t)

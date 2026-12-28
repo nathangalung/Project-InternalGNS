@@ -203,16 +203,18 @@ describe("across tabs", () => {
     expect(second.isSignedIn()).toBe(false)
   })
 
-  it("ends the other tabs when one signs in", async () => {
+  it("hands a login to the other signed-in tabs only", async () => {
     installBrowser()
     const first = await openTab()
     const second = await openTab()
+    const third = await openTab()
     second.signIn("x1")
     await flush()
     first.signIn("y1")
     await flush()
-    expect(second.isSignedIn()).toBe(false)
+    expect(second.getAccessToken()).toBe("y1")
     expect(first.getAccessToken()).toBe("y1")
+    expect(third.isSignedIn()).toBe(false)
   })
 
   it("ignores a message that is not a session message", async () => {
@@ -224,6 +226,85 @@ describe("across tabs", () => {
       channel.onmessage?.({ data } as MessageEvent)
     }
     expect(tab.getAccessToken()).toBe("a1")
+  })
+})
+
+describe("an expired session", () => {
+  const jwt = (sub: string, role = "finance", n = 1) =>
+    `h.${btoa(JSON.stringify({ sub, role, n }))}.s`
+
+  async function expiredTab() {
+    installBrowser()
+    const server = fakeAuthServer()
+    server.state.cookie = null
+    const tab = await openTab()
+    const leave = tab.offerResume()
+    tab.signIn(jwt("7"))
+    const renewed = tab.renewSession(jwt("7"))
+    return { tab, server, leave, renewed }
+  }
+
+  it("ends at once when no page can ask again", async () => {
+    installBrowser()
+    const tab = await openTab()
+    tab.signIn("a1")
+    await expect(tab.renewSession("a1")).resolves.toBeNull()
+    expect(tab.isExpired()).toBe(false)
+    expect(tab.sessionOwner()).toBeNull()
+  })
+
+  it("resumes on the same user's login", async () => {
+    const { tab, server, renewed } = await expiredTab()
+    expect([tab.isSignedIn(), tab.isExpired(), tab.sessionOwner()]).toEqual([
+      false,
+      true,
+      "7:finance",
+    ])
+    // A navigation waits with the page.
+    const restored = tab.restoreSession()
+    expect(tab.renewSession(null)).toBe(tab.renewSession(jwt("7")))
+    tab.signIn(jwt("7", "finance", 2))
+    await expect(renewed).resolves.toBe(jwt("7", "finance", 2))
+    await expect(restored).resolves.toBe(true)
+    expect(tab.isExpired()).toBe(false)
+    expect(server.refreshes()).toHaveLength(0)
+  })
+
+  it.each([
+    ["another user", jwt("8")],
+    ["another role", jwt("7", "superadmin")],
+  ])("hands nothing over to %s", async (_name, token) => {
+    const { tab, renewed } = await expiredTab()
+    tab.signIn(token)
+    await expect(renewed).resolves.toBeNull()
+    expect(tab.getAccessToken()).toBe(token)
+  })
+
+  it.each([
+    ["the user leaves", (t: Session) => t.endSession()],
+    ["the page closes", (_t: Session, leave: () => void) => leave()],
+  ])("is over when %s", async (_name, act) => {
+    const { tab, renewed, leave } = await expiredTab()
+    act(tab, leave)
+    await expect(renewed).resolves.toBeNull()
+    expect(tab.sessionOwner()).toBeNull()
+  })
+
+  it("resumes from another tab's login, and outlives its logout", async () => {
+    const { tab, renewed } = await expiredTab()
+    const other = await openTab()
+    await other.signOut()
+    await flush()
+    expect(tab.isExpired()).toBe(true)
+    other.signIn(jwt("7", "finance", 3))
+    await flush()
+    await expect(renewed).resolves.toBe(jwt("7", "finance", 3))
+  })
+
+  it("answers with a login that already replaced the token", async () => {
+    const { tab } = await expiredTab()
+    tab.signIn(jwt("7", "finance", 4))
+    await expect(tab.renewSession(jwt("7"))).resolves.toBe(jwt("7", "finance", 4))
   })
 })
 

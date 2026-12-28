@@ -15,7 +15,7 @@ func TestRepo_ErrorPaths(t *testing.T) {
 	r := dashboard.NewRepo(testutil.FakeExec{}, testutil.Store(t))
 	ctx := context.Background()
 
-	_, err := r.Summary(ctx)
+	_, err := r.Summary(ctx, nil, nil)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
 	from := time.Now().AddDate(0, -3, 0)

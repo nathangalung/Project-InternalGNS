@@ -239,12 +239,12 @@ BEGIN
       SELECT * INTO v_cov FROM fn_po_line_cost_state(v_new_id);
       IF v_cov.live AND ((v_prev->>'item')::BIGINT IS DISTINCT FROM v_offered
            OR (v_prev->>'unit')::SMALLINT IS DISTINCT FROM NULLIF(it->>'unitId','')::SMALLINT) THEN
-        RAISE EXCEPTION 'Produk atau satuan baris % tidak bisa diganti karena sudah punya pembelian atau stok yang diambil. Pindahkan ke stok dulu.', v_line
+        RAISE EXCEPTION 'Produk atau satuan baris % tidak bisa diganti karena sudah punya pembelian atau stok yang diambil. Pindahkan ke stok atau batalkan pembeliannya dulu.', v_line
           USING ERRCODE = 'P0014', COLUMN = format('items[%s].offeredItemId', v_line - 1);
       END IF;
       IF COALESCE(NULLIF(it->>'qty','')::NUMERIC, 0) < v_cov.covered_qty THEN
         RAISE EXCEPTION 'Jumlah baris % tidak boleh kurang dari yang sudah dibeli atau diambil dari stok (% %).',
-          v_line, trim_scale(v_cov.covered_qty), v_cov.unit_code
+          v_line, fn_qty_text(v_cov.covered_qty), v_cov.unit_code
           USING ERRCODE = 'P0014', COLUMN = format('items[%s].qty', v_line - 1);
       END IF;
     END IF;
@@ -290,7 +290,7 @@ BEGIN
   -- Only kept ids left: drops.
   FOR v_key IN SELECT jsonb_object_keys(v_old_lines) LOOP
     IF (SELECT live FROM fn_po_line_cost_state(v_key::BIGINT)) THEN
-      RAISE EXCEPTION 'Baris % % sudah punya pembelian atau stok yang diambil. Pindahkan ke stok dulu sebelum menghapus barisnya.',
+      RAISE EXCEPTION 'Baris % % sudah punya pembelian atau stok yang diambil. Pindahkan ke stok atau batalkan pembeliannya dulu sebelum menghapus barisnya.',
         v_old_lines->v_key->>'no', v_old_lines->v_key->>'name'
         USING ERRCODE = 'P0014';
     END IF;
@@ -316,7 +316,7 @@ BEGIN
     IF EXISTS (
       SELECT 1 FROM purchase_order_items
       WHERE po_id = p_po_id AND item_type = 'product'
-        AND (vendor_product_id IS NULL OR cost_price IS NULL OR cost_price <= 0)
+        AND (vendor_product_id IS NULL OR fn_cost_missing(offered_item_id, cost_price))
     ) THEN
       RAISE EXCEPTION 'Setiap baris produk wajib memiliki vendor dan harga beli.'
         USING ERRCODE = 'P0014';

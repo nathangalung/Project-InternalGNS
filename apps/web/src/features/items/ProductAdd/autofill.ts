@@ -48,9 +48,9 @@ export function recommendationFields(rec: LineRecommendation): Partial<ProductAd
     out.vendorId = rec.vendorId
     out.vendorProductId = rec.vendorProductId
   }
-  if (rec.costPrice) out.hargaBeli = rupiah(rec.costPrice)
-  // Expired prices never carry over.
-  else if (rec.costExpiredOn) out.hargaBeli = ""
+  if (Number(rec.costPrice) > 0) out.hargaBeli = rupiah(rec.costPrice ?? "")
+  // Unpriced or expired never carries over.
+  else if (rec.costPrice || rec.costExpiredOn) out.hargaBeli = ""
   if (rec.sellingPrice) out.hargaJual = rupiah(rec.sellingPrice)
   else if (rec.sellingExpiredOn) out.hargaJual = ""
   return out
@@ -102,12 +102,13 @@ export function stockText(stock: ItemStockHint[] | undefined): string {
   return (stock ?? []).map((s) => `${formatNumber(s.qty)} ${s.unitCode}`).join(", ")
 }
 
-// Stock hint under the offer.
-export function offerHint(rec: LineRecommendation | null | undefined): string {
+// Stock hint, purchase while its price stands.
+export function offerHint(rec: LineRecommendation | null | undefined, bought = true): string {
   const parts = (rec?.stock ?? []).map(
     (s) =>
       `Stok: ${formatNumber(s.qty)} ${s.unitCode}${s.avgCost ? `, rata-rata ${formatRupiah(s.avgCost)}` : ""}.`,
   )
-  if (rec?.purchasedOn) parts.push(`Harga beli dari pembelian ${formatDate(rec.purchasedOn)}.`)
+  if (bought && rec?.purchasedOn)
+    parts.push(`Harga beli dari pembelian ${formatDate(rec.purchasedOn)}.`)
   return parts.join(" ")
 }

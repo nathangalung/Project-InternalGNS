@@ -133,12 +133,13 @@ BEGIN
         SELECT COALESCE(SUM(qty), 0), COALESCE(SUM(amount), 0) INTO v_have, v_value
         FROM stock_movements WHERE item_id = l.item_id AND unit_id = l.unit_id;
         IF v_have < l.qty THEN
-          RAISE EXCEPTION 'Stok % tinggal % %, kurang dari % % yang masuk dari pembelian ini. Pembelian tidak bisa dibatalkan.',
-            l.item_name, trim_scale(v_have), l.unit_code, trim_scale(l.qty), l.unit_code
+          RAISE EXCEPTION 'Stok % tinggal % %, kurang dari % % yang masuk dari pembelian ini. Kembalikan dulu ke stok yang sudah diambil.',
+            l.item_name, fn_qty_text(v_have), l.unit_code, fn_qty_text(l.qty), l.unit_code
             USING ERRCODE = 'P0013';
         END IF;
         PERFORM fn_stock_post(l.item_id, l.unit_id, 'purchase_cancel', -l.qty,
-          -CASE WHEN v_have = l.qty THEN v_value ELSE LEAST(l.amount, v_value) END, NULL, l.id, NULL, NULL, NULL, p_user_id);
+          -- No rest is worth nothing.
+          -CASE WHEN v_have = l.qty THEN v_value WHEN l.amount < v_value THEN l.amount END, NULL, l.id, NULL, NULL, NULL, p_user_id);
       END LOOP;
     END IF;
     UPDATE purchases SET status = 'cancelled', cancel_reason = v_reason, updated_by = p_user_id
@@ -172,9 +173,6 @@ DECLARE
   v_price   NUMERIC;
   v_po_item BIGINT;
   v_kind    TEXT;
-  v_moved   JSONB := '{}';
-  v_keep    NUMERIC;
-  v_po_qty  NUMERIC;
   r         RECORD;
 BEGIN
   IF v_id IS NOT NULL THEN
@@ -205,6 +203,10 @@ BEGIN
   END IF;
   IF p_date IS NULL OR p_date > CURRENT_DATE THEN
     RAISE EXCEPTION 'Tanggal pembelian tidak boleh setelah hari ini.'
+      USING ERRCODE = 'P0014', COLUMN = 'purchaseDate';
+  END IF;
+  IF p_date < DATE '2000-01-01' THEN
+    RAISE EXCEPTION 'Tanggal pembelian terlalu lama. Cek tahunnya.'
       USING ERRCODE = 'P0014', COLUMN = 'purchaseDate';
   END IF;
   IF COALESCE(p_shipping_cost, 0) < 0 THEN
@@ -248,10 +250,6 @@ BEGIN
            shipping_cost = COALESCE(p_shipping_cost, 0), notes = NULLIF(BTRIM(p_notes), ''),
            updated_by = p_user_id
      WHERE id = v_id;
-    -- Keep parts moved to stock.
-    SELECT COALESCE(jsonb_object_agg(po_item_id, moved), '{}') INTO v_moved
-    FROM (SELECT po_item_id, SUM(qty - po_qty) AS moved FROM purchase_lines
-          WHERE purchase_id = v_id AND po_item_id IS NOT NULL GROUP BY po_item_id) m;
     DELETE FROM purchase_lines WHERE purchase_id = v_id;
   END IF;
 
@@ -294,7 +292,7 @@ BEGIN
       LEFT JOIN units u ON u.id = pi.unit_id
       WHERE pi.id = v_po_item;
       IF NOT FOUND OR r.item_type <> 'product' OR r.status = 'CANCELLED' THEN
-        RAISE EXCEPTION 'Baris PO tidak ditemukan atau PO-nya sudah dibatalkan.'
+        RAISE EXCEPTION 'PO ini sudah dibatalkan atau barisnya sudah dihapus. Pilih Stok atau baris PO lain.'
           USING ERRCODE = 'P0014', COLUMN = format('lines[%s].poItemId', v_i);
       END IF;
       IF r.unit_id IS NULL OR r.offered_item_id IS NULL THEN
@@ -310,14 +308,8 @@ BEGIN
           USING ERRCODE = 'P0014', COLUMN = format('lines[%s].poItemId', v_i);
       END IF;
     END IF;
-    v_po_qty := NULL;
-    IF v_po_item IS NOT NULL THEN
-      v_keep := COALESCE((v_moved->>v_po_item::TEXT)::NUMERIC, 0);
-      v_po_qty := GREATEST(v_qty - v_keep, 0);
-      v_moved := v_moved || jsonb_build_object(v_po_item::TEXT, v_keep - (v_qty - v_po_qty));
-    END IF;
     INSERT INTO purchase_lines (purchase_id, item_id, unit_id, qty, unit_price, po_item_id, po_qty)
-    VALUES (v_id, v_item, v_unit, v_qty, v_price, v_po_item, v_po_qty);
+    VALUES (v_id, v_item, v_unit, v_qty, v_price, v_po_item, CASE WHEN v_po_item IS NOT NULL THEN v_qty END);
   END LOOP;
 
   -- Link only, receive prices.
@@ -344,6 +336,7 @@ DECLARE
   l           RECORD;
   v_po_status TEXT;
   v_new       NUMERIC;
+  v_note      TEXT;
   v_version   INT;
 BEGIN
   SELECT * INTO v_p FROM purchases WHERE id = p_id FOR UPDATE;
@@ -359,7 +352,7 @@ BEGIN
     RAISE EXCEPTION 'Pembelian yang dibatalkan tidak dapat diubah.'
       USING ERRCODE = 'P0013';
   END IF;
-  SELECT pl.id, pl.item_id, pl.unit_id, pl.qty, pl.line_total, pl.shipping_share, pl.po_qty,
+  SELECT pl.id, pl.item_id, pl.unit_id, pl.qty, pl.unit_price, pl.line_total, pl.shipping_share, pl.po_qty,
          pi.po_id, it.name AS item_name, it.kind, u.code AS unit_code
     INTO l
   FROM purchase_lines pl
@@ -372,7 +365,7 @@ BEGIN
       USING ERRCODE = 'P0011';
   END IF;
   IF p_qty IS NULL OR p_qty <= 0 OR p_qty > COALESCE(l.po_qty, 0) THEN
-    RAISE EXCEPTION 'Jumlah harus antara 0 dan % %.', trim_scale(COALESCE(l.po_qty, 0)), l.unit_code
+    RAISE EXCEPTION 'Jumlah harus lebih dari 0 dan paling banyak % %.', fn_qty_text(COALESCE(l.po_qty, 0)), l.unit_code
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   IF l.kind <> 'goods' THEN
@@ -387,14 +380,27 @@ BEGIN
       fn_purchase_line_po_cost(l.line_total, l.shipping_share, l.qty, l.po_qty)
         - fn_purchase_line_po_cost(l.line_total, l.shipping_share, l.qty, v_new),
       NULL, l.id, NULL, NULL, NULL, p_user_id);
+    UPDATE purchase_lines SET po_qty = v_new WHERE id = l.id;
+  ELSIF v_new = 0 THEN
+    UPDATE purchase_lines SET po_item_id = NULL, po_qty = NULL WHERE id = l.id;
+  ELSE
+    -- Moved part gets own line.
+    UPDATE purchase_lines SET qty = v_new, po_qty = v_new WHERE id = l.id;
+    INSERT INTO purchase_lines (purchase_id, item_id, unit_id, qty, unit_price)
+    VALUES (p_id, l.item_id, l.unit_id, p_qty, l.unit_price);
+    PERFORM fn_purchase_spread_shipping(p_id);
   END IF;
-  UPDATE purchase_lines SET po_qty = v_new WHERE id = l.id;
+  v_note := CASE v_p.status WHEN 'received' THEN 'dipindahkan ke stok'
+                            ELSE 'dialihkan ke stok, masuk saat barang diterima' END;
   -- The trigger bumps row_version.
   UPDATE purchases SET updated_by = p_user_id WHERE id = p_id RETURNING row_version INTO v_version;
   INSERT INTO po_status_history (po_id, from_status, to_status, note, changed_by)
   VALUES (l.po_id, v_po_status, v_po_status,
-          format('%s %s %s dari %s dipindahkan ke stok', trim_scale(p_qty), l.unit_code, l.item_name, v_p.purchase_no),
+          format('%s %s %s dari %s %s', fn_qty_text(p_qty), l.unit_code, l.item_name, v_p.purchase_no, v_note),
           p_user_id);
+  INSERT INTO purchase_status_history (purchase_id, from_status, to_status, note, changed_by)
+  VALUES (p_id, v_p.status, v_p.status,
+          format('%s %s %s %s', fn_qty_text(p_qty), l.unit_code, l.item_name, v_note), p_user_id);
   RETURN v_version;
 END;
 $function$;

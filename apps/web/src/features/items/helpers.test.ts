@@ -12,6 +12,7 @@ import type {
 import {
   addVendorError,
   apiFieldError,
+  costMissing,
   findVendorByName,
   IMPA_TAKEN_CODE,
   impaTakenHolder,
@@ -21,6 +22,7 @@ import {
   katalogSearchView,
   katalogSource,
   productInitials,
+  storedCost,
   storeLinkBody,
   storeLinkError,
   vendorInitials,
@@ -307,5 +309,28 @@ describe("impaTakenHolder", () => {
     ["a network error", new TypeError("Failed to fetch"), null],
   ])("%s", (_name, err, want) => {
     expect(impaTakenHolder(err)).toEqual(want)
+  })
+})
+
+describe("costMissing", () => {
+  it.each<[string, number | null, string | undefined, boolean]>([
+    ["a blank Pengiriman", null, "delivery", true],
+    ["a free Pengiriman", 0, "delivery", false],
+    ["a free Jasa", 0, "service", true],
+    ["a free Barang", 0, "goods", true],
+    ["zero with no product", 0, undefined, true],
+    ["a negative Pengiriman", -1, "delivery", true],
+    ["a priced Barang", 5, "goods", false],
+  ])("%s", (_name, cost, kind, want) => {
+    expect(costMissing(cost, kind)).toBe(want)
+  })
+
+  it("reads a refused stored zero as blank", () => {
+    expect(storedCost("0.00", "goods")).toBeNull()
+    expect(storedCost("0.00", "delivery")).toBe(0)
+    expect(storedCost(undefined, "delivery")).toBeNull()
+    expect(storedCost("", "delivery")).toBeNull()
+    expect(storedCost("x", "goods")).toBeNull()
+    expect(storedCost("12.50", "goods")).toBe(12.5)
   })
 })

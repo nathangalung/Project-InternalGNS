@@ -4,6 +4,8 @@ import Modal from "@/components/shared/Modal"
 import SearchCombobox, { messageCls } from "@/components/shared/SearchCombobox"
 import { useClientSearch } from "@/features/clients/hooks"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
+import { rangeError } from "@/lib/date-range"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { INLINE_LOOKUP } from "@/lib/query-client"
 import { chip, ui } from "@/lib/ui"
 import type { ClientSearchHit } from "@/types/api"
@@ -39,6 +41,9 @@ export default function ProfitFilter({
   const [query, setQuery] = useState(client?.companyName ?? "")
   const debounced = useDebouncedValue(query.trim(), 250)
   const { data: hits } = useClientSearch(debounced, { limit: 10 }, INLINE_LOOKUP)
+  const [tried, setTried] = useState(false)
+  const unpicked = query.trim() !== "" && client === null
+  const range = tried ? rangeError(f.dateFrom, f.dateTo) : null
   const id = useId()
   const dirty = JSON.stringify(f) !== JSON.stringify(PROFIT_FILTERS)
 
@@ -53,9 +58,12 @@ export default function ProfitFilter({
             setClient(null)
             setQuery("")
           }}
-          canReset={dirty}
+          canReset={dirty || query !== ""}
           onCancel={onClose}
           onApply={() => {
+            setTried(true)
+            // Typed text alone filters nothing
+            if (unpicked || rangeError(f.dateFrom, f.dateTo)) return focusInvalid()
             onApply(f)
             onClose()
           }}
@@ -72,7 +80,10 @@ export default function ProfitFilter({
             type="date"
             className={`${ui.fieldInput} font-sans`}
             value={f.dateFrom}
-            onChange={(e) => setF((p) => ({ ...p, dateFrom: e.target.value }))}
+            onChange={(e) => {
+              setF((p) => ({ ...p, dateFrom: e.target.value }))
+              setTried(false)
+            }}
           />
         </div>
         <div className={ui.field}>
@@ -84,8 +95,18 @@ export default function ProfitFilter({
             type="date"
             className={`${ui.fieldInput} font-sans`}
             value={f.dateTo}
-            onChange={(e) => setF((p) => ({ ...p, dateTo: e.target.value }))}
+            aria-invalid={range ? true : undefined}
+            aria-describedby={range ? `${id}-range` : undefined}
+            onChange={(e) => {
+              setF((p) => ({ ...p, dateTo: e.target.value }))
+              setTried(false)
+            }}
           />
+          {range && (
+            <p id={`${id}-range`} role="alert" className={`m-0 ${ui.fieldError}`}>
+              {range}
+            </p>
+          )}
         </div>
       </div>
 
@@ -107,10 +128,17 @@ export default function ProfitFilter({
           inputId={`${id}-client`}
           placeholder="Ketik nama klien..."
           clearLabel="Bersihkan klien"
-          inputClassName={`${ui.fieldInput} font-sans`}
+          aria-invalid={(tried && unpicked) || undefined}
+          aria-describedby={tried && unpicked ? `${id}-client-error` : undefined}
+          inputClassName={`${ui.fieldInput} pr-9! font-sans`}
           panelClassName="max-h-[200px] border-[rgba(204,195,216,0.4)] py-1"
           empty={<div className={messageCls}>Tidak ada hasil</div>}
         />
+        {tried && unpicked && (
+          <p id={`${id}-client-error`} role="alert" className={`mt-1 mb-0 ${ui.fieldError}`}>
+            Pilih klien dari daftar.
+          </p>
+        )}
       </div>
 
       <div className={ui.modalSection}>

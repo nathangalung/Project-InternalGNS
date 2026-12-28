@@ -33,7 +33,7 @@ SELECT m.* FROM (
   SELECT sm.id, sm.kind,
          CASE sm.kind WHEN 'opening' THEN 'Stok Awal' WHEN 'purchase' THEN 'Pembelian'
            WHEN 'purchase_cancel' THEN 'Pembelian Dibatalkan' WHEN 'take' THEN 'Ambil untuk PO'
-           WHEN 'return' THEN 'Kembali dari PO' ELSE 'Opname' END AS kind_label,
+           WHEN 'return' THEN 'Kembali dari PO' ELSE 'Penyesuaian' END AS kind_label,
          sm.movement_date::text AS movement_date, sm.qty::text AS qty, sm.amount::text AS amount,
          (SUM(sm.qty) OVER w)::text AS balance_qty, (SUM(sm.amount) OVER w)::text AS balance_value,
          sm.reason, pl.purchase_id, p.purchase_no, sm.po_id, po.quotation_id, po.po_number,

@@ -269,6 +269,17 @@ $function$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
+CREATE OR REPLACE FUNCTION public.fn_qty_text(p_qty numeric)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  -- Indonesian, as the web shows.
+  SELECT rtrim(translate(to_char(p_qty, 'FM9,999,999,999,990.99'), ',.', '.,'), ',');
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.fn_stock_out_amount(p_item bigint, p_unit smallint, p_qty numeric)
  RETURNS numeric
  LANGUAGE plpgsql
@@ -282,7 +293,7 @@ BEGIN
   FROM stock_movements WHERE item_id = p_item AND unit_id = p_unit;
   IF p_qty > v_qty THEN
     RAISE EXCEPTION 'Stok % tidak cukup. Tersedia % %.',
-      (SELECT name FROM items WHERE id = p_item), trim_scale(v_qty), (SELECT code FROM units WHERE id = p_unit)
+      (SELECT name FROM items WHERE id = p_item), fn_qty_text(v_qty), (SELECT code FROM units WHERE id = p_unit)
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   -- Last unit takes all value.
@@ -431,14 +442,30 @@ AS $function$
 $function$;
 -- +goose StatementEnd
 
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION public.fn_cost_missing(p_item_id bigint, p_cost numeric)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+AS $function$
+  -- Only Pengiriman may cost nothing.
+  SELECT CASE WHEN p_cost > 0 THEN FALSE
+              WHEN p_cost = 0 THEN NOT EXISTS (
+                SELECT 1 FROM items WHERE id = p_item_id AND kind = 'delivery')
+              ELSE TRUE END;
+$function$;
+-- +goose StatementEnd
+
 -- +goose Down
 DROP VIEW v_po_profit;
 DROP VIEW v_stock_balances;
 DROP FUNCTION fn_po_profit(bigint);
 DROP FUNCTION fn_po_line_coverage(bigint);
 DROP FUNCTION fn_price_is_fresh(date);
+DROP FUNCTION fn_cost_missing(bigint, numeric);
 DROP FUNCTION fn_stock_post(bigint, smallint, text, numeric, numeric, date, bigint, bigint, bigint, text, bigint);
 DROP FUNCTION fn_stock_out_amount(bigint, smallint, numeric);
+DROP FUNCTION fn_qty_text(numeric);
 DROP FUNCTION fn_stock_lock(bigint[]);
 DROP FUNCTION fn_purchase_line_po_cost(numeric, numeric, numeric, numeric);
 DROP TABLE stock_movements;

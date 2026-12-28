@@ -66,7 +66,7 @@ function Ledger({ balance: b }: { balance: StockBalance }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
         <StatCard label="Jumlah" value={`${formatNumber(b.qty)} ${b.unitCode}`} tone="green" />
         <StatCard label="Harga Rata-Rata" value={b.avgCost ? formatRupiah(b.avgCost) : "-"} />
         <StatCard label="Nilai Stok" value={formatRupiah(b.value)} tone="violet" />

@@ -197,6 +197,100 @@ test.describe("as the operational head", () => {
       "Masuk stok 4 PCS",
     )
   })
+
+  test("Alihkan pesanan ke stok sebelum diterima", async ({ page, seed }) => {
+    const { vendor, item, need } = await orderWithNeed(seed)
+    const p = await apiPurchase(seed, vendor, item, { qty: 10, poItemId: need.poItemId })
+    await page.goto(`/purchases/${p.id}`)
+    await page.getByRole("button", { name: `Pindahkan ${item.name} ke stok` }).click()
+    const dialog = page.getByRole("dialog", { name: "Pindahkan ke Stok" })
+    await expect(dialog).toContainText("Barangnya belum diterima.")
+    await dialog.getByLabel(/^Jumlah/).fill("4")
+    await dialog.getByRole("button", { name: "Pindahkan" }).click()
+    await expect(
+      page.getByText("Barang dialihkan ke stok, masuk saat barang diterima."),
+    ).toBeVisible()
+    // The nota splits, nothing arrives yet.
+    await expect(page.getByRole("row").filter({ hasText: item.name })).toHaveCount(2)
+    await page.getByRole("button", { name: "Terima Barang" }).click()
+    await expect(page.getByText("Barang diterima.")).toBeVisible()
+    await expect(page.getByRole("cell", { name: "Stok", exact: true })).toBeVisible()
+  })
+
+  test("Nota yang berubah di tempat lain dimuat ulang", async ({ page, seed }) => {
+    const vendor = await seed.vendor()
+    const item = await seed.item()
+    const p = await apiPurchase(seed, vendor, item)
+    await page.goto(`/purchases/${p.id}`)
+    await expect(page.getByRole("button", { name: "Terima Barang" })).toBeVisible()
+    await api(
+      "PATCH",
+      `/purchases/${p.id}/status`,
+      { to: "received" },
+      { "If-Match": String(p.rowVersion) },
+    )
+    await page.getByRole("button", { name: "Terima Barang" }).click()
+    await expect(page.getByText(/^Pembelian ini baru saja berubah\./)).toBeVisible()
+    await expect(page.getByText("Diterima", { exact: true }).first()).toBeVisible()
+  })
+
+  test("Form yang belum disimpan bertanya sebelum ditinggalkan", async ({ page, seed }) => {
+    const { po } = await orderWithNeed(seed)
+    await page.goto(`/purchases/add?po=${po.id}`)
+    await expect(page.getByRole("combobox", { name: "Produk baris 1" })).not.toHaveValue("")
+    const menu = page.getByRole("navigation").getByRole("link", { name: "Stok Barang" })
+    await page.getByLabel("No. Nota").fill("N-1")
+    await menu.click()
+    const dialog = page.getByRole("dialog", { name: "Tinggalkan Halaman Ini?" })
+    await dialog.getByRole("button", { name: "Tetap di Sini" }).click()
+    await expect(page.getByLabel("No. Nota")).toHaveValue("N-1")
+    await menu.click()
+    await dialog.getByRole("button", { name: "Tinggalkan" }).click()
+    await expect(page).toHaveURL(/\/stock$/)
+  })
+
+  test("Baris tetap untuk PO selama produk dan satuannya sama", async ({ page, seed }) => {
+    const { item, po, need } = await orderWithNeed(seed)
+    const other = await seed.item()
+    await page.goto(`/purchases/add?po=${po.id}`)
+    const target = page.getByLabel("Untuk baris 1")
+    await expect(target).toHaveValue(String(need.poItemId))
+    await pick(page, "Produk baris 1", other.name)
+    await expect(target).toHaveValue("")
+    await expect(page.getByText(/^Tidak lagi untuk /)).toBeVisible()
+    await pick(page, "Produk baris 1", item.name)
+    await expect(target).toHaveValue(String(need.poItemId))
+    await expect(page.getByText(/^Tidak lagi untuk /)).toHaveCount(0)
+
+    const unit = page.getByRole("combobox", { name: "Satuan baris 1" })
+    await unit.fill("BOX")
+    await page.getByRole("option", { name: /^BOX/ }).first().click()
+    await expect(unit).toHaveValue("BOX")
+    await expect(target).toHaveValue("")
+    await unit.fill("PCS")
+    await page.getByRole("option", { name: /^PCS/ }).first().click()
+    await expect(target).toHaveValue(String(need.poItemId))
+  })
+
+  test("Simpan yang ditolak menunjuk isian yang salah", async ({ page }) => {
+    // A malformed PO opens blank.
+    await page.goto("/purchases/add?po=abc")
+    await expect(page.getByRole("combobox", { name: "Produk baris 1" })).toHaveValue("")
+    await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
+    await expect(page.getByRole("combobox", { name: /^Vendor/ })).toBeFocused()
+    await expect(
+      page.getByRole("combobox", { name: "Produk baris 1" }),
+    ).toHaveAccessibleDescription(/Pilih produk/)
+  })
+
+  test("Perlu Dibeli yang gagal dimuat bilang gagal", async ({ page }) => {
+    await page.route("**/purchases/needs?**", (r) => r.fulfill({ status: 500, body: "{}" }))
+    await page.goto("/purchase-needs")
+    await expect(page.getByText("Gagal memuat kebutuhan PO.")).toBeVisible({ timeout: 20_000 })
+    await page.unroute("**/purchases/needs?**")
+    await page.getByRole("button", { name: "Coba Lagi" }).click()
+    await expect(page.getByText("Gagal memuat kebutuhan PO.")).toHaveCount(0)
+  })
 })
 
 test.describe("as the finance head", () => {

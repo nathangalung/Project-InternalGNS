@@ -55,6 +55,8 @@ type QuotationItem struct {
 	OfferedItemID   *int64  `db:"offered_item_id"     json:"offeredItemId,omitempty"`
 	OfferedName     *string `db:"offered_name"        json:"offeredName,omitempty"`
 	OfferedImpa     *string `db:"offered_impa"        json:"offeredImpa,omitempty"`
+	// Pengiriman may cost 0.
+	OfferedKind     *string `db:"offered_kind" json:"offeredKind,omitempty"`
 	VendorProductID *int64  `db:"vendor_product_id"   json:"vendorProductId,omitempty"`
 	VendorID        *int64  `db:"vendor_id"           json:"vendorId,omitempty"`
 	VendorName      *string `db:"vendor_name"         json:"vendorName,omitempty"`

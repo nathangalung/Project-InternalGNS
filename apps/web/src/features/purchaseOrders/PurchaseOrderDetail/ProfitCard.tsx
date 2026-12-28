@@ -63,7 +63,10 @@ export default function ProfitCard({ poId }: { poId: number }) {
             <p className="m-0 px-5 py-3 text-xs text-dark-600">
               {coveredNote(p.linesCovered, p.linesTotal)}
               {!p.isActual &&
-                " Biaya terkini memakai harga beli rencana untuk sisa yang belum dibeli."}
+                " Biaya terkini memakai harga beli rencana untuk barang yang belum dibeli."}
+              {p.serviceUncounted &&
+                " Jasa di PO ini belum punya pembelian, jadi biayanya belum dihitung."}{" "}
+              Nilai penjualan tidak termasuk PPN dan ongkir ke klien.
             </p>
           </>
         )}

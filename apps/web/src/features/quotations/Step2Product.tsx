@@ -7,7 +7,7 @@ import type { UnitIndex } from "@/features/units/match"
 import { errorMessage } from "@/lib/errors"
 import { formatPercent, type StepValue } from "@/lib/format"
 import { clampPage, pageCount } from "@/lib/pagination"
-import { entityLink, ui } from "@/lib/ui"
+import { entityLink, totalFigure, ui } from "@/lib/ui"
 import { parseRfq } from "./api"
 import { type DiscountLine, discountButtonLabel } from "./discount"
 import { importedLines, importReview, importSummary } from "./import"
@@ -396,8 +396,9 @@ export default function Step2Product({
             ) : (
               products.slice(start, start + prodPageSize).map((p, i) => {
                 const globalIndex = start + i + 1
-                const profit = p.hargaJual - p.hargaBeli
-                const profitPct = formatPercent(p.hargaBeli > 0 ? (profit / p.hargaBeli) * 100 : 0)
+                const cost = p.hargaBeli ?? 0
+                const profit = p.hargaJual - cost
+                const profitPct = formatPercent(cost > 0 ? (profit / cost) * 100 : 0)
                 const requestNama = p.requestedNama || p.nama
                 const requestKode = requestedCode(p)
                 const isDifferent = requestDiffers(p)
@@ -558,7 +559,9 @@ export default function Step2Product({
                         <div className={qep.col}>
                           <div className={qep.field}>
                             <span className={qep.fieldLabel}>HARGA BELI SATUAN</span>
-                            <div className={qep.fieldInput}>{formatRp(p.hargaBeli)}</div>
+                            <div className={qep.fieldInput}>
+                              {p.hargaBeli === null ? "-" : formatRp(p.hargaBeli)}
+                            </div>
                           </div>
                           {pricing && (
                             <>
@@ -656,9 +659,7 @@ export default function Step2Product({
               <span className="text-[11px] font-bold uppercase tracking-[1px] text-[#6B7280]">
                 Grand Total
               </span>
-              <span className="text-[28px] font-extrabold tracking-[-0.5px] text-primary-700">
-                {formatRp(summaryGrandTotal)}
-              </span>
+              <span className={totalFigure}>{formatRp(summaryGrandTotal)}</span>
             </div>
           </>
         )}

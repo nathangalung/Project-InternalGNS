@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query"
 import { profitKey } from "@/features/profit/hooks"
 import { stockKeys } from "@/features/stock/api"
+import { ApiError } from "@/lib/api-client"
 import { queryKeys } from "@/lib/query-keys"
 import type { PurchaseInput, PurchaseStatusInput } from "@/types/api"
 import * as purchasesApi from "./api"
@@ -25,6 +26,14 @@ export function invalidatePurchasing(qc: QueryClient): Promise<void> {
     ].map((queryKey) => qc.invalidateQueries({ queryKey })),
   ).then(() => undefined)
 }
+
+// A refusal means stale figures.
+export function refreshRefused(qc: QueryClient, err: unknown): Promise<void> | undefined {
+  return err instanceof ApiError ? invalidatePurchasing(qc) : undefined
+}
+
+// Read fresh on open only.
+const ONCE = { gcTime: 0, staleTime: Number.POSITIVE_INFINITY, throwOnError: false } as const
 
 export function usePurchases(params: purchasesApi.PurchaseParams) {
   return useQuery({
@@ -84,12 +93,30 @@ export function useSavePurchase() {
   })
 }
 
+// Editor start, never replaced.
+export function usePurchaseStart(id: number | undefined) {
+  return useQuery({
+    queryKey: ["purchase-editor", "purchase", id ?? 0],
+    queryFn: id ? () => purchasesApi.get(id) : skipToken,
+    ...ONCE,
+  })
+}
+
+export function useNeedsStart(params: purchasesApi.NeedParams | null) {
+  return useQuery({
+    queryKey: ["purchase-editor", "needs", params ?? {}],
+    queryFn: params ? () => purchasesApi.needs(params) : skipToken,
+    ...ONCE,
+  })
+}
+
 export function useChangePurchaseStatus() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (args: { id: number; rowVersion: number; input: PurchaseStatusInput }) =>
       purchasesApi.changeStatus(args.id, args.input, args.rowVersion),
     onSuccess: () => invalidatePurchasing(qc),
+    onError: (err) => refreshRefused(qc, err),
   })
 }
 
@@ -99,5 +126,6 @@ export function useMoveToStock() {
     mutationFn: (args: { id: number; lineId: number; qty: string; rowVersion: number }) =>
       purchasesApi.moveToStock(args.id, args.lineId, { qty: args.qty }, args.rowVersion),
     onSuccess: () => invalidatePurchasing(qc),
+    onError: (err) => refreshRefused(qc, err),
   })
 }

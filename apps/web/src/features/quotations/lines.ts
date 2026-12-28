@@ -1,3 +1,4 @@
+import { costMissing, storedCost } from "@/features/items/helpers"
 import { ApiError } from "@/lib/api-client"
 import type { QuotationItemRow } from "@/types/api"
 import type { ProductItem } from "./wizard"
@@ -76,7 +77,7 @@ export function lineGaps(p: ProductItem, pricing = true): string[] {
   const gaps: string[] = []
   if (p.itemId === undefined) gaps.push("produk")
   if (p.vendorProductId === undefined && p.vendorId === undefined) gaps.push("vendor")
-  if (!(p.hargaBeli > 0)) gaps.push("harga beli")
+  if (costMissing(p.hargaBeli, p.kind)) gaps.push("harga beli")
   if (pricing && !(p.hargaJual > 0)) gaps.push("harga jual")
   return gaps
 }
@@ -128,6 +129,7 @@ export type StoredLine = Pick<
   | "unitId"
   | "vendorProductId"
   | "costPrice"
+  | "offeredKind"
   | "sellingPrice"
   | "requestedName"
   | "offeredName"
@@ -145,7 +147,7 @@ export function storedLineGaps(items: StoredLine[]): LineProblem[] {
       if (it.offeredItemId === undefined) problems.push("produk")
       if (it.unitId === undefined) problems.push("satuan")
       if (it.vendorProductId === undefined) problems.push("vendor")
-      if (!(Number(it.costPrice ?? 0) > 0)) problems.push("harga beli")
+      if (storedCost(it.costPrice, it.offeredKind) === null) problems.push("harga beli")
       if (it.sellingPrice !== undefined && !(Number(it.sellingPrice) > 0)) {
         problems.push("harga jual")
       }

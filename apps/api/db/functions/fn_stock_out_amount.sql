@@ -12,7 +12,7 @@ BEGIN
   FROM stock_movements WHERE item_id = p_item AND unit_id = p_unit;
   IF p_qty > v_qty THEN
     RAISE EXCEPTION 'Stok % tidak cukup. Tersedia % %.',
-      (SELECT name FROM items WHERE id = p_item), trim_scale(v_qty), (SELECT code FROM units WHERE id = p_unit)
+      (SELECT name FROM items WHERE id = p_item), fn_qty_text(v_qty), (SELECT code FROM units WHERE id = p_unit)
       USING ERRCODE = 'P0014', COLUMN = 'qty';
   END IF;
   -- Last unit takes all value.

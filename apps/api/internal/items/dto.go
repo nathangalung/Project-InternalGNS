@@ -240,6 +240,8 @@ type Recommendation struct {
 	CostExpiredOn    *string     `db:"cost_expired_on"    json:"costExpiredOn,omitempty"`
 	SellingExpiredOn *string     `db:"selling_expired_on" json:"sellingExpiredOn,omitempty"`
 	Stock            []StockHint `db:"stock"              json:"stock,omitempty"`
+	// Pengiriman may cost 0.
+	Kind string `db:"kind" json:"kind"`
 }
 
 // StockHint is a positive balance.

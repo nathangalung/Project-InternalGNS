@@ -4,6 +4,7 @@ import MoneyInput from "@/components/shared/MoneyInput"
 import { qtyShown, qtyTyped } from "@/features/purchases/helpers"
 import { ItemPicker, UnitPicker } from "@/features/purchases/Pickers"
 import { todayInJakarta } from "@/lib/date-range"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { formErrors } from "@/lib/form-errors"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
@@ -44,7 +45,7 @@ export default function OpeningModal({ onClose }: OpeningModalProps) {
     const found = openingErrors(form)
     setErrors(found)
     setBanner(null)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) return focusInvalid()
     try {
       await save.mutateAsync(openingInput(form))
       toast.success("Stok awal dicatat.")
@@ -55,6 +56,7 @@ export default function OpeningModal({ onClose }: OpeningModalProps) {
       for (const [k, msg] of Object.entries(split.fields)) fields[SERVER[k]] = msg
       setErrors(fields)
       setBanner(split.banner)
+      if (Object.keys(fields).length > 0) focusInvalid()
     }
   }
 
@@ -133,10 +135,11 @@ export default function OpeningModal({ onClose }: OpeningModalProps) {
             Satuan <span className="text-primary-700">*</span>
           </label>
           <UnitPicker
-            key={form.unitId ?? 0}
             unitId={form.unitId}
             onPick={(u) => set({ unitId: u?.id ?? null }, ["unit"])}
             inputId={`${id}-unit`}
+            invalid={!!errors.unit}
+            describedBy={errors.unit ? `${id}-unit-error` : undefined}
             className={`${ui.fieldInput} font-sans`}
           />
           {error("unit")}

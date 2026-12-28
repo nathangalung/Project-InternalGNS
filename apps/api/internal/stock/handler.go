@@ -116,7 +116,7 @@ func (h *Handler) Opening(w http.ResponseWriter, r *http.Request) {
 	created(w, r, m, err)
 }
 
-// Adjust handles Opname.
+// Adjust handles Sesuaikan.
 func (h *Handler) Adjust(w http.ResponseWriter, r *http.Request) {
 	var in AdjustInput
 	if !decode(w, r, &in, func() map[string]string { return adjustErrors(&in) }) {

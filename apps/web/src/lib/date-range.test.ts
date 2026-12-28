@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { type DatePreset, presetRange, resolveRange, yearInJakarta } from "./date-range"
+import { type DatePreset, presetRange, rangeError, resolveRange, yearInJakarta } from "./date-range"
 
 describe("resolveRange", () => {
   afterEach(() => vi.useRealTimers())
@@ -66,5 +66,16 @@ describe("presetRange", () => {
   it("reads the WIB year", () => {
     vi.setSystemTime(new Date("2027-01-01T00:30:00+07:00"))
     expect(yearInJakarta()).toBe(2027)
+  })
+})
+
+describe("rangeError", () => {
+  it.each([
+    ["2026-12-02", "2026-12-01", "Tanggal akhir tidak boleh sebelum tanggal awal."],
+    ["2026-12-01", "2026-12-01", null],
+    ["", "2026-12-01", null],
+    ["2026-12-01", "", null],
+  ])("%s to %s", (from, to, want) => {
+    expect(rangeError(from, to)).toBe(want)
   })
 })

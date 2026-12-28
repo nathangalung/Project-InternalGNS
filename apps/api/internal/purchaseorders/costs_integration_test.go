@@ -136,7 +136,7 @@ func TestRegression_UbahPODropsCoveredLine(t *testing.T) {
 	pg := pgErr(err)
 	assert.Equal(t, "P0014", pg.Code)
 	assert.Equal(t, "Baris 1 Biaya Uji Baut A sudah punya pembelian atau stok yang diambil. "+
-		"Pindahkan ke stok dulu sebelum menghapus barisnya.", pg.Message)
+		"Pindahkan ke stok atau batalkan pembeliannya dulu sebelum menghapus barisnya.", pg.Message)
 
 	after := costLines(t, ctx, tx, po)
 	require.Len(t, after, 2)
@@ -165,7 +165,7 @@ func TestRegression_CancelPOWithPurchases(t *testing.T) {
 	require.NoError(t, sp.Rollback(ctx))
 	require.ErrorIs(t, err, purchaseorders.ErrLocked)
 	assert.Equal(t, "PO ini sudah punya pembelian atau stok yang diambil. "+
-		"Pindahkan semuanya ke stok dulu, lalu batalkan PO.", err.Error())
+		"Pindahkan semuanya ke stok atau batalkan pembeliannya dulu, lalu batalkan PO.", err.Error())
 
 	after, err := repo.GetByID(ctx, po)
 	require.NoError(t, err)
@@ -624,5 +624,5 @@ func TestHandler_CancelWithCostsConflicts(t *testing.T) {
 		purchaseorders.ChangeStatusRequest{Status: purchaseorders.StatusCancelled, Note: "Klien batal"}, nil)
 	defer res.Body.Close()
 	require.Equal(t, http.StatusConflict, res.StatusCode)
-	assert.Contains(t, readProblem(t, res).Detail, "Pindahkan semuanya ke stok dulu")
+	assert.Contains(t, readProblem(t, res).Detail, "Pindahkan semuanya ke stok atau batalkan pembeliannya dulu")
 }

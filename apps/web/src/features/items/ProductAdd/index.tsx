@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import Modal from "@/components/shared/Modal"
 import * as itemsApi from "@/features/items/api"
-import { findVendorByName } from "@/features/items/helpers"
+import { costMissing, findVendorByName, ZERO_COST_ERROR } from "@/features/items/helpers"
 import {
   useActiveVendorOptions,
   useItemPriceHistory,
@@ -116,7 +116,7 @@ function savedVendors(initialData: ProductAddInitialData | null | undefined): Ve
   return [
     {
       nama: initialData.vendor,
-      harga: initialData.hargaBeli,
+      harga: initialData.hargaBeli ?? 0,
       vendorId: initialData.vendorId,
       vendorProductId: initialData.vendorProductId,
     },
@@ -218,7 +218,20 @@ function ProductAddDialog({
   const recommendation = recommendationQuery.data
   // Offer stock and last purchase
   const hintRec = useLineRecommendation(form.itemId, clientId).data
-  const hint = hintRec?.itemId === form.itemId ? offerHint(hintRec) : ""
+  const hint =
+    hintRec?.itemId === form.itemId
+      ? offerHint(
+          hintRec,
+          form.namaVendor === hintRec?.vendorName &&
+            toNum(form.hargaBeli) === toNum(hintRec?.costPrice),
+        )
+      : ""
+  const savedKind = form.itemId === initialData?.itemId ? initialData?.kind : undefined
+  const kind = hintRec?.itemId === form.itemId ? hintRec?.kind : savedKind
+  // An unknown kind waits for the server.
+  const kindKnown = form.itemId === undefined || kind !== undefined
+  const zeroCost =
+    kindKnown && form.hargaBeli.trim() !== "" && costMissing(toNum(form.hargaBeli), kind)
   useEffect(() => {
     if (autofillFor === null || recommendation === undefined) return
     if (recommendation && recommendation.itemId === autofillFor) {
@@ -226,8 +239,8 @@ function ProductAddDialog({
       const { form: next, applied } = applyUntouched(form, autofillBase.current, fields)
       setForm(next)
       setInitialPrices((prev) => ({
-        beli: applied.beli ? Number(next.hargaBeli) : prev.beli,
-        jual: applied.jual ? Number(next.hargaJual) : prev.jual,
+        beli: applied.beli ? knownPrice(Number(next.hargaBeli)) : prev.beli,
+        jual: applied.jual ? knownPrice(Number(next.hargaJual)) : prev.jual,
       }))
       setExpired((prev) => ({
         beli: applied.beli ? recommendation.costExpiredOn : prev.beli,
@@ -284,6 +297,7 @@ function ProductAddDialog({
     requestImpaError === null &&
     offerCodeError === null &&
     linkValid &&
+    !zeroCost &&
     (allowIncomplete
       ? isNamed && isJumlahFilled && (!vendorTyped || (exactVendor !== undefined && hasOffer))
       : isNamed && isVendorFilled && isHargaJualValid)
@@ -344,7 +358,7 @@ function ProductAddDialog({
       storeLinks && exactVendor && typed !== undefined && typed !== (exactVendor.storeUrl ?? "")
         ? typed
         : undefined
-    const typedForm = { ...form, requestedNama: requestedText() }
+    const typedForm = { ...form, requestedNama: requestedText(), kind }
     const data = exactVendor
       ? {
           ...typedForm,
@@ -617,7 +631,8 @@ function ProductAddDialog({
               setNewVendorError(null)
               setShowVendorNew(true)
             }}
-            costExpiredOn={toNum(form.hargaBeli) === 0 ? expired.beli : undefined}
+            costError={zeroCost ? ZERO_COST_ERROR : undefined}
+            costExpiredOn={form.hargaBeli.trim() === "" ? expired.beli : undefined}
             sellingExpiredOn={toNum(form.hargaJual) === 0 ? expired.jual : undefined}
             linkUrl={linkUrl}
             onLinkChange={

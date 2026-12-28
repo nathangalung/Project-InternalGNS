@@ -2,16 +2,15 @@ import { expect, test } from "./fixtures"
 
 // Base UI menus by keyboard.
 
-test("the Grafik year menu picks a year by keyboard", async ({ page }) => {
+test("the Periode year menu picks a year by keyboard", async ({ page }) => {
   await page.goto("/")
-  const current = String(new Date().getFullYear())
-  const trigger = page.getByRole("main").getByRole("button", { name: `Grafik: ${current}` })
+  const trigger = page.getByRole("main").getByRole("button", { name: "Periode: Semua Tahun" })
 
   await trigger.focus()
   await page.keyboard.press("ArrowDown")
   const menu = page.getByRole("menu")
   await expect(menu).toBeVisible()
-  await expect(menu.getByRole("menuitemradio", { name: `Tahun ${current}` })).toHaveAttribute(
+  await expect(menu.getByRole("menuitemradio", { name: "Semua Tahun" })).toHaveAttribute(
     "aria-checked",
     "true",
   )
@@ -24,7 +23,7 @@ test("the Grafik year menu picks a year by keyboard", async ({ page }) => {
   await page.keyboard.press("End")
   await expect(menu.getByRole("menuitemradio", { name: "Tahun 2024" })).toBeFocused()
   await page.keyboard.press("Enter")
-  await expect(page.getByRole("main").getByRole("button", { name: "Grafik: 2024" })).toBeFocused()
+  await expect(page.getByRole("main").getByRole("button", { name: "Periode: 2024" })).toBeFocused()
 })
 
 // Closed drawer takes no focus.

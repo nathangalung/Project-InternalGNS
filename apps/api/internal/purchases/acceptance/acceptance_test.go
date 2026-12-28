@@ -459,6 +459,17 @@ func (s *state) keeps(alias string, n int, po, stock string) error {
 	return expectDec("stock qty", l.StockQty, stock)
 }
 
+func (s *state) stockLine(alias string, n int, qty string) error {
+	l, err := s.nthLine(alias, n)
+	if err != nil {
+		return err
+	}
+	if l.PoItemID != nil {
+		return fmt.Errorf("line %d still names a PO", n)
+	}
+	return expectDec("stock qty", l.StockQty, qty)
+}
+
 func (s *state) coverage(name string) (purchases.LineCoverage, error) {
 	l, err := s.line(name)
 	if err != nil {
@@ -676,6 +687,7 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 		sc.Step(`^I cancel purchase "([^"]*)" because "([^"]*)"$`, s.cancel)
 		sc.Step(`^purchase "([^"]*)" line (\d+) carries ongkir "([^"]*)" and harga modal "([^"]*)"$`, s.carries)
 		sc.Step(`^purchase "([^"]*)" line (\d+) keeps (\S+) for the PO and (\S+) for stock$`, s.keeps)
+		sc.Step(`^purchase "([^"]*)" line (\d+) is (\S+) for stock$`, s.stockLine)
 		sc.Step(`^the PO line of "([^"]*)" has (\S+) ordered and (\S+) received(?: at cost "([^"]*)")?$`, s.poLineHas)
 		sc.Step(`^stock of "([^"]*)" is (\S+) worth "([^"]*)"$`, s.stockIs)
 		sc.Step(`^the PO of "([^"]*)" is Aktual with profit "([^"]*)"$`, s.profitIs)

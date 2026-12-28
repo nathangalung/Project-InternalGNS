@@ -1,6 +1,7 @@
 import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
 import { qtyShown, qtyTyped } from "@/features/purchases/helpers"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { formErrors } from "@/lib/form-errors"
 import { formatNumber } from "@/lib/format"
 import { toast } from "@/lib/toast"
@@ -19,11 +20,12 @@ export type TakeStockNeed = {
 
 export type TakeStockModalProps = {
   need: TakeStockNeed
+  onTaken?: () => void
   onClose: () => void
 }
 
 // Ambil dari Stok dialog.
-export default function TakeStockModal({ need, onClose }: TakeStockModalProps) {
+export default function TakeStockModal({ need, onTaken, onClose }: TakeStockModalProps) {
   const [qty, setQty] = useState(() => takeDefault(need.openQty, need.stockQty))
   const [error, setError] = useState<string | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
@@ -34,15 +36,17 @@ export default function TakeStockModal({ need, onClose }: TakeStockModalProps) {
     const found = takeError(qty, need.openQty, need.stockQty)
     setError(found)
     setBanner(null)
-    if (found) return
+    if (found) return focusInvalid()
     try {
       await take.mutateAsync({ poItemId: need.poItemId, qty })
       toast.success("Stok diambil untuk PO.")
+      onTaken?.()
       onClose()
     } catch (err) {
       const split = formErrors(err, ["qty"] as const, "Gagal mengambil stok.")
       setError(split.fields.qty ?? null)
       setBanner(split.banner)
+      if (split.fields.qty) focusInvalid()
     }
   }
 

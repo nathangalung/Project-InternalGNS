@@ -36,13 +36,13 @@ func NewRepo(exec db.Executor, store queries.Store) *Repo {
 	return &Repo{db: exec, store: store}
 }
 
-// Summary returns all-time totals and tiles.
-func (r *Repo) Summary(ctx context.Context) (Summary, error) {
-	s, err := r.Totals(ctx, nil, nil)
+// Summary covers [from, to), nil is all-time.
+func (r *Repo) Summary(ctx context.Context, from, to *time.Time) (Summary, error) {
+	s, err := r.Totals(ctx, from, to)
 	if err != nil {
 		return Summary{}, err
 	}
-	counts, err := r.statusCounts(ctx)
+	counts, err := r.statusCounts(ctx, from, to)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -66,8 +66,8 @@ func (r *Repo) Totals(ctx context.Context, from, to *time.Time) (Summary, error)
 }
 
 // statusCounts groups counts by entity.
-func (r *Repo) statusCounts(ctx context.Context) (map[string]map[string]int64, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("dashboard.status_counts"))
+func (r *Repo) statusCounts(ctx context.Context, from, to *time.Time) (map[string]map[string]int64, error) {
+	rows, err := r.db.Query(ctx, r.store.Get("dashboard.status_counts"), from, to)
 	if err != nil {
 		return nil, fmt.Errorf("dashboard status counts: %w", err)
 	}

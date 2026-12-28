@@ -2,7 +2,6 @@ import { act } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { useMe } from "@/features/auth/hooks"
 import * as invoicesApi from "@/features/invoices/api"
-import * as usersApi from "@/features/users/api"
 import { ApiError } from "@/lib/api-client"
 import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
@@ -19,7 +18,6 @@ import type { PoIncompleteProblem, Role } from "@/types/api"
 import * as api from "./api"
 import {
   type PoSaveResult,
-  useActorNames,
   useChangePoClient,
   useChangePoStatus,
   useDeliveryNoteDownload,
@@ -167,25 +165,6 @@ describe("usePoFileUrl", () => {
     m.presignDownload.mockRejectedValue(new ApiError(404, problem(404), "gone"))
     const { result } = renderQueryHook(() => usePoFileUrl(3, "po/3/a.pdf"), throwingQueryClient())
     await until(() => expect(result.current.isError).toBe(true))
-  })
-})
-
-describe("useActorNames", () => {
-  it("looks each actor up once and maps id to name", async () => {
-    vi.mocked(usersApi.get).mockImplementation(async (id) => ({ id, name: `User ${id}` }) as never)
-    const { result } = renderQueryHook(() => useActorNames([1, 2, 1], true))
-    await until(() => expect(result.current.size).toBe(2))
-    expect(result.current.get(1)).toBe("User 1")
-    expect(result.current.get(2)).toBe("User 2")
-    expect(usersApi.get).toHaveBeenCalledTimes(2)
-  })
-
-  // Only superadmin may read users.
-  it("asks nothing when the reader cannot see users", async () => {
-    const { result } = renderQueryHook(() => useActorNames([1, 2], false))
-    await act(async () => {})
-    expect(result.current.size).toBe(0)
-    expect(usersApi.get).not.toHaveBeenCalled()
   })
 })
 

@@ -1,3 +1,4 @@
+import { storedCost } from "@/features/items/helpers"
 import type { ProductRow, QuotationData, ShippingRow } from "@/features/quotations/types"
 import { formatDate, formatDateTime, formatNumber, toNum } from "@/lib/format"
 import type {
@@ -44,7 +45,6 @@ export function toWizardProduct(
   unitName: string,
 ): ProductItem {
   const sell = Number(it.sellingPrice)
-  const cost = it.costPrice !== undefined ? Number(it.costPrice) : 0
   const { kode, nama } = offered(it)
   return {
     id: it.id ?? fallbackId,
@@ -59,7 +59,8 @@ export function toWizardProduct(
     vendor: it.vendorName ?? "",
     jumlah: parseQty(it.qty),
     satuan: unitName,
-    hargaBeli: Number.isFinite(cost) ? cost : 0,
+    hargaBeli: storedCost(it.costPrice, it.offeredKind),
+    kind: it.offeredKind,
     hargaJual: Number.isFinite(sell) ? sell : 0,
     noOffer: it.itemType === "product" && !it.isAvailable ? true : undefined,
     checked: it.isChecked,
@@ -83,7 +84,7 @@ export function toItemInput(p: ProductItem, unitId: number, pricing = true): Quo
     vendorProductId: p.vendorProductId,
     vendorId: p.vendorProductId === undefined ? p.vendorId : undefined,
     sellingPrice: pricing ? String(p.hargaJual) : undefined,
-    costPrice: String(p.hargaBeli),
+    costPrice: p.hargaBeli === null ? undefined : String(p.hargaBeli),
     productUrl: p.productUrl,
   }
 }

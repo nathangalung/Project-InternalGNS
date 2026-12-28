@@ -51,16 +51,16 @@ test.describe("as operational input", () => {
     await expect(row).toContainText("Rp4.500")
   })
 
-  test("Opname mengurangi stok", async ({ page, seed }) => {
+  test("Sesuaikan mengurangi stok", async ({ page, seed }) => {
     const item = await seed.item()
     await opening(item, 10, 1000)
     await page.goto("/stock")
     await page.getByPlaceholder("Cari produk atau kode IMPA...").fill(item.name)
     const row = page.getByRole("row").filter({ hasText: item.name })
     await expect(row).toContainText("Rp10.000")
-    await row.getByRole("button", { name: /^Opname/ }).click()
+    await row.getByRole("button", { name: /^Sesuaikan/ }).click()
 
-    const dialog = page.getByRole("dialog", { name: "Opname Stok" })
+    const dialog = page.getByRole("dialog", { name: "Sesuaikan Stok" })
     await expect(dialog).toContainText("Stok tercatat: 10 PCS")
     await dialog.getByLabel(/^Jumlah Fisik/).fill("10")
     await dialog.getByLabel(/^Alasan/).fill("Rusak saat penyimpanan")
@@ -90,7 +90,7 @@ test.describe("as operational input", () => {
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Stok Barang")
     const rows = page.getByRole("row")
     // Newest first.
-    await expect(rows.nth(1)).toContainText("Opname")
+    await expect(rows.nth(1)).toContainText("Penyesuaian")
     await expect(rows.nth(1)).toContainText("-3")
     await expect(rows.nth(1)).toContainText("7 PCS")
     await expect(rows.nth(1)).toContainText("Hilang")

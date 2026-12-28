@@ -166,3 +166,30 @@ func TestHandler_Export_OperationalForbidden(t *testing.T) {
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusForbidden, res.StatusCode)
 }
+
+func TestHandler_Summary_Period(t *testing.T) {
+	srv := newSrv(t)
+	for query, want := range map[string]int{
+		"from=2026-01-01&to=2027-01-01": http.StatusOK,
+		"from=2026-01-01":               http.StatusOK,
+		"from=junk":                     http.StatusBadRequest,
+		"to=2026-02-30":                 http.StatusBadRequest,
+		"from=2026-01-01&to=2026-01-01": http.StatusBadRequest,
+	} {
+		t.Run(query, func(t *testing.T) {
+			res, err := srv.Client().Get(srv.URL + "/dashboard/summary?" + query)
+			require.NoError(t, err)
+			defer res.Body.Close()
+			assert.Equal(t, want, res.StatusCode)
+		})
+	}
+}
+
+// Only from, past the default end.
+func TestHandler_Timeseries_FromAfterDefaultEnd(t *testing.T) {
+	srv := newSrv(t)
+	res, err := srv.Client().Get(srv.URL + "/dashboard/timeseries?metric=quotation&from=9999-01-01")
+	require.NoError(t, err)
+	defer res.Body.Close()
+	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+}

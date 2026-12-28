@@ -70,7 +70,12 @@ func TestHandler_List(t *testing.T) {
 	}
 
 	// Search spans vendor, item, number.
-	for _, q := range []string{itemName, a.VendorName, a.PurchaseNo} {
+	const code6 = "790269"
+	_, err := tx.Exec(ctx, `UPDATE items SET impa_code = NULL WHERE impa_code = $1`, code6)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE items SET impa_code = $1 WHERE id = $2`, code6, item)
+	require.NoError(t, err)
+	for _, q := range []string{itemName, a.VendorName, a.PurchaseNo, code6} {
 		var rows []purchases.Purchase
 		code, _ := call(t, srv, http.MethodGet, "/purchases?q="+urlQuery(q), nil, nil, &rows)
 		require.Equal(t, http.StatusOK, code)
@@ -156,6 +161,11 @@ func TestHandler_Needs(t *testing.T) {
 	assert.True(t, sameDec(needs[1].NeedQty, "2"), "an outsourced service is bought too")
 	needs, total = needsOf(t, srv, "q="+urlQuery(n.ItemName))
 	assert.Equal(t, "1", total)
+	assert.Equal(t, []int64{f.lines[0]}, needIDs(needs))
+
+	_, err = tx.Exec(ctx, `UPDATE purchase_order_items SET item_code = '790269' WHERE id = $1`, f.lines[0])
+	require.NoError(t, err)
+	needs, _ = needsOf(t, srv, fmt.Sprintf("q=790269&poId=%d", f.po))
 	assert.Equal(t, []int64{f.lines[0]}, needIDs(needs))
 
 	// One product and unit only.
@@ -251,3 +261,21 @@ func TestHandler_ByPO(t *testing.T) {
 func decode(res *http.Response, out any) error { return json.NewDecoder(res.Body).Decode(out) }
 
 func urlQuery(s string) string { return url.QueryEscape(s) }
+
+// Ongkir never enters a nota price.
+func TestRegression_NeedPriceLeavesOngkirOut(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx)
+	f := newPO(t, ctx, tx, testutil.POLine{Name: "Ongkir Ganda Uji", Qty: "10", Price: "20000", Cost: "1"})
+	r := repoOf(t, tx)
+	vendor := newVendor(t, ctx, tx, "Toko Ongkir")
+	for _, price := range []string{"9000", "10000"} {
+		_, err := r.Save(ctx, 0, 0, nota(vendor, "2026-12-01", "6000", line(f.items[0], "4", price, 0)), seedUser)
+		require.NoError(t, err)
+	}
+	needs, _ := needsOf(t, srv, fmt.Sprintf("poId=%d", f.po))
+	require.Len(t, needs, 1)
+	require.NotNil(t, needs[0].UnitCost)
+	assert.Equal(t, vendor, *needs[0].VendorID)
+	assert.True(t, sameDec(*needs[0].UnitCost, "10000"), *needs[0].UnitCost)
+}

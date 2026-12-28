@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router"
+import { useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import ActiveFilters from "@/components/shared/ActiveFilters"
 import StatCard from "@/components/shared/StatCard"
@@ -28,7 +28,15 @@ import { canViewFinancial } from "@/lib/rbac"
 import { pill, ui } from "@/lib/ui"
 import type { DashboardMetric } from "@/types/api"
 import { YEAR_OPTIONS } from "./DashboardFinancialFilter"
-import { type CardKey, cardRoute, REVENUE_LABEL, RP_AXIS_STEP, statusCount } from "./helpers"
+import {
+  ACTIVE_PO,
+  cardRoute,
+  documentSearch,
+  invoiceSearch,
+  REVENUE_LABEL,
+  RP_AXIS_STEP,
+} from "./helpers"
+import InvoiceAlerts from "./InvoiceAlerts"
 import SummaryError from "./SummaryError"
 import TrendChart from "./TrendChart"
 
@@ -49,6 +57,8 @@ function yearRow(active: boolean): string {
   }`
 }
 
+const ALL_YEARS = "Semua Tahun"
+
 const RP_METRICS: ReadonlyArray<string> = [REVENUE_LABEL, "Laba Bersih", "PPN"]
 
 export default function Dashboard() {
@@ -58,19 +68,28 @@ export default function Dashboard() {
   // Financial figures for superadmin and finance head
   const canFinance = canViewFinancial(me?.role)
   const visibleTabs = canFinance ? chartTabs : chartTabs.filter((tab) => tab.metric === "quotation")
-  const { data: summary, isError: summaryError } = useDashboardSummary()
   const { exporting, exportXlsx } = useDashboardExport()
 
-  // Click handler only when reachable
-  const cardLink = (key: CardKey) => {
-    const to = cardRoute(key, me?.role)
-    return to ? () => void navigate({ to }) : undefined
-  }
-
-  const thisYear = yearInJakarta()
-  const [baseYear, setBaseYear] = useState(thisYear)
-  const yearOptions = YEAR_OPTIONS
+  // Null counts every year.
+  const [year, setYear] = useState<number | null>(null)
+  const baseYear = year ?? yearInJakarta()
   const { from, to } = yearRange(baseYear)
+  const period = year === null ? null : { from, to }
+  const { data: summary, isError: summaryError } = useDashboardSummary(period)
+
+  // Each card opens the rows it counts.
+  const invoiceCard = (status?: string) =>
+    cardRoute("invoices", me?.role)
+      ? () => void navigate({ to: "/invoices", search: invoiceSearch(period, status) })
+      : undefined
+  const quotationCard = (status?: string) =>
+    cardRoute("quotations", me?.role)
+      ? () => void navigate({ to: "/quotations", search: documentSearch(period, status) })
+      : undefined
+  const poCard = (search = {}) =>
+    cardRoute("purchaseOrders", me?.role)
+      ? () => void navigate({ to: "/purchase-orders", search })
+      : undefined
 
   const tsQuotation = useDashboardTimeseries("quotation", from, to)
   const tsInvoice = useDashboardTimeseries("invoice", from, to, "month", canFinance)
@@ -98,9 +117,6 @@ export default function Dashboard() {
   const totalPo = summary?.totalPo ?? 0
   const totalInvoice = summary?.totalInvoices ?? 0
   const totalPaid = summary?.totalInvoicesPaid ?? 0
-  const dueSoon = summary?.invoicesDueSoon ?? 0
-  // Tile count, one Terlambat source
-  const overdue = statusCount(summary?.invoiceStatuses, "overdue") ?? summary?.invoicesOverdue ?? 0
   // Dash until the summary arrives
   const fig = (text: string) => (summary ? text : PENDING_FIGURE)
 
@@ -151,17 +167,25 @@ export default function Dashboard() {
                 <line x1="7" y1="12" x2="17" y2="12" />
                 <line x1="10" y1="18" x2="14" y2="18" />
               </svg>
-              Grafik: {baseYear}
+              Periode: {year ?? ALL_YEARS}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" sideOffset={4} className={yearPanel}>
-              <DropdownMenuRadioGroup value={baseYear}>
-                {yearOptions.map((y) => (
+              <DropdownMenuRadioGroup value={year ?? ALL_YEARS}>
+                <DropdownMenuRadioItem
+                  value={ALL_YEARS}
+                  indicator={false}
+                  onClick={() => setYear(null)}
+                  className={yearRow(year === null)}
+                >
+                  {ALL_YEARS}
+                </DropdownMenuRadioItem>
+                {YEAR_OPTIONS.map((y) => (
                   <DropdownMenuRadioItem
                     key={y}
                     value={y}
                     indicator={false}
-                    onClick={() => setBaseYear(y)}
-                    className={yearRow(y === baseYear)}
+                    onClick={() => setYear(y)}
+                    className={yearRow(y === year)}
                   >
                     Tahun {y}
                   </DropdownMenuRadioItem>
@@ -172,82 +196,78 @@ export default function Dashboard() {
         </div>
       </div>
       <SummaryError show={summaryError} />
+      {year !== null && (
+        <ActiveFilters
+          chips={[{ key: "year", label: `Tahun ${year}`, onRemove: () => setYear(null) }]}
+        />
+      )}
 
       {canFinance && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <StatCard
             label={`Total ${REVENUE_LABEL}`}
             value={fig(formatRp(totalRevenue))}
-            onClick={cardLink("invoices")}
+            onClick={invoiceCard("paid")}
           />
           <StatCard
             label="Total Pengeluaran"
             value={fig(formatRp(totalExpenses))}
-            onClick={cardLink("purchaseOrders")}
+            onClick={poCard()}
           />
         </div>
       )}
 
       {canFinance && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
           <StatCard
             label="Total Laba Bersih"
             value={fig(formatRp(totalProfit))}
-            onClick={cardLink("invoices")}
+            onClick={invoiceCard("paid")}
           />
           <StatCard
             label="Total PPN"
             value={fig(formatRp(totalPpn))}
-            onClick={cardLink("invoices")}
+            onClick={invoiceCard("paid")}
           />
           <StatCard
             label="Total Invoice"
             value={fig(formatId(totalInvoice))}
-            onClick={cardLink("invoices")}
+            onClick={invoiceCard()}
           />
         </div>
       )}
 
       <div
-        className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${canFinance ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
+        className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${canFinance ? "min-[1400px]:grid-cols-4" : "lg:grid-cols-3"}`}
       >
         <StatCard
           label="Total Quotation"
           value={fig(formatId(totalQuotation))}
-          onClick={cardLink("quotations")}
+          onClick={quotationCard()}
         />
         <StatCard
           label="Total Quotation Ditolak"
           value={fig(formatId(totalRejected))}
-          onClick={cardLink("quotations")}
+          onClick={quotationCard("rejected")}
         />
         <StatCard
           label="Total Purchase Order Aktif"
           value={fig(formatId(totalPo))}
-          onClick={cardLink("purchaseOrders")}
+          onClick={poCard(documentSearch(period, ACTIVE_PO))}
         />
         {canFinance && (
           <StatCard
             label="Total Invoice Dibayar"
             value={fig(formatId(totalPaid))}
-            onClick={cardLink("invoices")}
+            onClick={invoiceCard("paid")}
           />
         )}
       </div>
 
       {/* Chart */}
-      <ActiveFilters
-        chips={[
-          {
-            key: "year",
-            label: `Grafik: Tahun ${baseYear}`,
-            onRemove: baseYear !== thisYear ? () => setBaseYear(thisYear) : undefined,
-          },
-        ]}
-      />
       <div className={ui.panel}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className={ui.sectionTitle}>Tren Performa</h2>
+          <h2 className={ui.sectionTitle}>Tren Performa {baseYear}</h2>
           <div className="flex flex-wrap gap-2">
             {visibleTabs.map((tab) => (
               <button
@@ -277,34 +297,7 @@ export default function Dashboard() {
         />
       </div>
 
-      {canFinance && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-warning/30 bg-warning/10 px-6 py-6">
-            <div>
-              <h2 className="text-xl font-bold text-accent-900">
-                {fig(formatId(dueSoon))} Invoice
-              </h2>
-              <p className="mt-1 text-overline font-semibold uppercase tracking-[0.05em] text-accent-800/70">
-                Invoice segera jatuh tempo
-              </p>
-            </div>
-            <Link to="/invoices" className={`${ui.btnPrimary} no-underline`}>
-              Tinjau
-            </Link>
-          </div>
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-error/30 bg-error/10 px-6 py-6">
-            <div>
-              <h2 className="text-xl font-bold text-red-800">{fig(formatId(overdue))} Invoice</h2>
-              <p className="mt-1 text-overline font-semibold uppercase tracking-[0.05em] text-red-700/70">
-                Invoice terlambat
-              </p>
-            </div>
-            <Link to="/invoices" className={`${ui.btnPrimary} no-underline`}>
-              Tinjau
-            </Link>
-          </div>
-        </div>
-      )}
+      {canFinance && <InvoiceAlerts />}
     </div>
   )
 }

@@ -7,7 +7,12 @@ SELECT po.id                  AS po_id,
        p.estimated_profit::text AS estimated_profit,
        p.profit::text         AS profit,
        p.margin_pct::text     AS margin_pct,
-       p.is_actual, p.lines_total, p.lines_covered
+       p.is_actual, p.lines_total, p.lines_covered,
+       -- Planned Jasa not bought yet.
+       po.purchase_tracked AND EXISTS (
+         SELECT 1 FROM fn_po_line_coverage(po.id) c
+         JOIN items it ON it.id = c.item_id AND it.kind <> 'goods'
+         WHERE c.billed AND c.open_qty > 0 AND c.cost_price > 0) AS service_uncounted
 FROM purchase_orders po
 CROSS JOIN LATERAL fn_po_profit(po.id) p
 WHERE po.id = $1;
