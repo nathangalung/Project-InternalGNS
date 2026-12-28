@@ -2,14 +2,7 @@ import { roleCanAccess, type Section } from "@/lib/rbac"
 import type { Role } from "@/types/api"
 
 export type EntityKind =
-  | "client"
-  | "vendor"
-  | "product"
-  | "quotation"
-  | "purchaseOrder"
-  | "invoice"
-  | "user"
-  | "purchase"
+  "client" | "vendor" | "product" | "quotation" | "purchaseOrder" | "invoice" | "user" | "purchase"
 
 // Detail route and gating section.
 const ENTITY_ROUTES = {

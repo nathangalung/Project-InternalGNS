@@ -150,11 +150,7 @@ export type RefreshResponse = G.LoginResponse
 
 // Tier labels from items/merge.go.
 export type AdvancedSearchTier =
-  | "ITEM_AUTO"
-  | "VENDOR_OFFER"
-  | "ITEM_SUGGESTED"
-  | "REQUEST_HISTORY"
-  | "ITEM_FUZZY"
+  "ITEM_AUTO" | "VENDOR_OFFER" | "ITEM_SUGGESTED" | "REQUEST_HISTORY" | "ITEM_FUZZY"
 
 export type AdvancedSearchHit = Narrow<
   G.AdvancedSearchHit,
@@ -201,13 +197,7 @@ export type QuotationListParams = {
 }
 
 export type DashboardMetric =
-  | "quotation"
-  | "invoice"
-  | "revenue"
-  | "expenses"
-  | "profit"
-  | "profit_delivered"
-  | "ppn"
+  "quotation" | "invoice" | "revenue" | "expenses" | "profit" | "profit_delivered" | "ppn"
 
 // Newest quotations of a record.
 type QuotationStatusField = { status: G.QuotationStatus }

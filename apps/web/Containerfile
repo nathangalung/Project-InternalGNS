@@ -1,5 +1,5 @@
 # Build stage uses bun.
-FROM docker.io/oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS build
+FROM docker.io/oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS build
 WORKDIR /src
 
 COPY package.json bun.lock ./
@@ -12,7 +12,7 @@ ENV VITE_API_URL=${VITE_API_URL}
 RUN bun run build
 
 # Serve stage uses nginx.
-FROM docker.io/library/nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 AS runtime
+FROM docker.io/library/nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce AS runtime
 
 # Alpine patches the base lacks.
 RUN apk upgrade --no-cache

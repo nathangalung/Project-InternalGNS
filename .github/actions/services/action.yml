@@ -25,7 +25,7 @@ runs:
       run: |
         podman run -d --name postgres -p 5432:5432 \
           -e POSTGRES_DB="$DB" -e POSTGRES_USER -e POSTGRES_HOST_AUTH_METHOD=trust -e TZ=Asia/Jakarta \
-          docker.io/library/postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+          docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         for _ in $(seq 1 60); do
           podman exec postgres pg_isready -q -h 127.0.0.1 -U gns_app -d "$DB" && exit 0
           sleep 1
@@ -39,7 +39,7 @@ runs:
       run: |
         podman run -d --name minio -p 9000:9000 \
           -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
-          docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z@sha256:03a0c8c46c8d171499b7a7765aaea4e868b1efa6c2706b792f863ceffcf3a293 server /data
+          docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f server /data
         for _ in $(seq 1 30); do
           curl -fsS http://127.0.0.1:9000/minio/health/live && exit 0
           sleep 1

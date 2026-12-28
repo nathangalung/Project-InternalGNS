@@ -374,12 +374,10 @@ export const ui = {
   // Status bar
   statusBar: sm.bar(),
   statusTrigger: sm.trigger(),
-  statusDropdown: sm.panel(),
   statusOption: sm.option(),
 
   // Dropdown panel and rows
   dropdownPanel: dd.panel(),
-  dropdownPanelCompact: dd.panel({ density: "compact" }),
   dropdownItem: dd.item(),
 }
 

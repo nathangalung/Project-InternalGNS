@@ -2,7 +2,7 @@ import { vi } from "vitest"
 
 // One profile, each module instance a tab.
 
-export class FakeLocks {
+class FakeLocks {
   private tails = new Map<string, Promise<unknown>>()
   held = 0
   maxHeld = 0

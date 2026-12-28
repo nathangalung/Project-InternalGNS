@@ -108,8 +108,7 @@ export function historyDelta(
 }
 
 export type CrumbTarget =
-  | { kind: "history"; delta: number }
-  | { kind: "open"; href: string; trail: Crumb[] }
+  { kind: "history"; delta: number } | { kind: "open"; href: string; trail: Crumb[] }
 
 // How to reach a crumb.
 export function crumbTarget(

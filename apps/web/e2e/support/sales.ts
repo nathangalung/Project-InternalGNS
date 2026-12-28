@@ -53,7 +53,7 @@ function adminToken(): string {
 }
 
 // Unique run-safe name prefix.
-export function uniquePrefix(): string {
+function uniquePrefix(): string {
   return `E2E${randomBytes(4).toString("hex").toUpperCase()}`
 }
 

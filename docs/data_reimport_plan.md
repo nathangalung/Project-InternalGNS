@@ -28,17 +28,6 @@ documents, and clean the product master. Owner decisions, October 2026.
 | PO lines | Positions a client PO lists at Rp 0 (never offered, delivered or billed) are left out of the PO, its delivery note and invoice, and named in the PO notes. The vessel the client PO names replaces a contradicting quotation vessel, which is noted. |
 | Products, vendors and contacts | Option and heading rows are never products; a client's request IMPA code that does not fit the offered product stays on the request only. Duplicates merge only by rule (spacing, case, legal form, Tehnik/Teknik, place or marketplace suffix) or by a recorded owner decision with its reason; the rest are review rows. Two people in one ATTN are two contacts, same-person spellings merge, and only a plain client mailbox is kept. |
 
-## Why the current data cannot stay
-
-- Seeds 05 and 06 attach POs and invoices to quotations three ids away from
-  their real source (03_historical was regenerated and its ids moved), so
-  most POs and invoices sit on the wrong quotation and carry wrong totals.
-- 120 workbooks (most of 2026) were never parsed, and 309 files lost their
-  offer text, 14 their sell prices, and 6 lines ended at a "Total" in an
-  item name.
-- The product master holds header residue, 271 IMPA codes with conflicting
-  names, and typo duplicates.
-
 ## Pipeline (`apps/api/db/import`)
 
 1. `parse.py` (rewritten for `Data/Data`): recursive scan, skip lock files,
@@ -72,14 +61,6 @@ documents, and clean the product master. Owner decisions, October 2026.
    `apps/api/db/import/README.md` lists every rule.
 6. `replace_business_data.sql` replaces the business tables with the seed
    in one transaction, and `verify_seed.py` checks the result.
-
-## App changes
-
-- `fn_next_doc_no`: `TYPE-NNNNN/GNS/<Roman>/<YYYY>`, one sequence per type and year (00101), Q and DN only since 00120; an invoice takes its delivery note's number.
-- PO number nullable until entered; the PO gate requires it.
-- Client number editable after use.
-- Search normalises `MM/YYYY` to the Roman form.
-- Tests, CLAUDE.md and docs updated.
 
 ## Verification
 
@@ -218,16 +199,6 @@ Photos, logos and PO files the carry-over could not place stay in MinIO
 without a row; `cmd/orphan-blobs` lists them (dry run first, after a
 fresh backup).
 
-### Databases loaded before the paid rule
-
-A database loaded with an older seed holds Kedaluwarsa quotations and
-imported invoices left Dikirim. Migration 00100 moves every expired
-quotation back to Dikirim on the api's first start. The invoices need
-the one-off `apps/api/db/import/fix_imported_invoices_paid.sql`, which
-holds no data, runs in one transaction, prints the counts before and
-after, and changes nothing on a second run. After a backup:
-
-```bash
 # dev
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f apps/api/db/import/fix_imported_invoices_paid.sql
 # prod, from a checkout of the deployed commit on the VPS
@@ -239,20 +210,6 @@ podman exec "$PG" rm /tmp/fix_imported_invoices_paid.sql
 ```
 
 `verify_seed.py` then passes as it does on a fresh load.
-
-### Databases loaded before yearly numbers
-
-A database loaded with a seed built before migration 00101 numbers each
-type with one counter across years (`Q-00462/GNS/I/2026` for the first
-quotation of 2026). Migration 00101 renumbers it on the api's first
-start, within each year in the old order, so it holds the same numbers a
-seed built now would load, and rewrites the notes that copy a number
-(Revisi dari, Direvisi menjadi, Dipesan bersama, berasal dari); the
-legacy numbers stay. Nothing needs running by hand: take the backup the
-deploy takes anyway, and `verify_seed.py` then passes as it does on a
-fresh load. Rebuild the seed (`make seed-build`) before any later
-reimport: a seed built before 00101 refuses nothing on a 00101 database
-but would load numbers the yearly counters do not know.
 
 ## Source and safety
 

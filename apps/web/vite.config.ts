@@ -3,7 +3,6 @@ import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import path from "node:path"
-import { visualizer } from "rollup-plugin-visualizer"
 
 const plugins = [
   tanstackRouter({
@@ -15,10 +14,6 @@ const plugins = [
   react(),
   tailwindcss(),
 ]
-
-if (process.env.ANALYZE === "true") {
-  plugins.push(visualizer({ open: true, gzipSize: true, brotliSize: true }))
-}
 
 export default defineConfig({
   plugins,
