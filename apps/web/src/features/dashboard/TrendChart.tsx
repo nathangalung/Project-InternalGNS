@@ -82,6 +82,7 @@ export default function TrendChart({
     () => niceTicks([...activeData, ...comparisonData], minStep),
     [activeData, comparisonData, minStep],
   )
+  const minVal = yTicks[0]
   const maxVal = yTicks[yTicks.length - 1]
 
   const cW = W - PAD.left - PAD.right
@@ -89,7 +90,7 @@ export default function TrendChart({
   const gx = (i: number) => PAD.left + (i / (monthLabels.length - 1)) * cW
   // Narrow charts skip months, latest kept.
   const labelEvery = Math.max(1, Math.ceil(LABEL_ROOM / (cW / Math.max(monthLabels.length - 1, 1))))
-  const gy = (v: number) => PAD.top + cH - (maxVal === 0 ? 0 : (v / maxVal) * cH)
+  const gy = (v: number) => PAD.top + cH - ((v - minVal) / (maxVal - minVal)) * cH
   const makePath = (data: number[]) =>
     data.map((v, i) => `${i === 0 ? "M" : "L"} ${gx(i).toFixed(1)} ${gy(v).toFixed(1)}`).join(" ")
 
@@ -173,7 +174,7 @@ export default function TrendChart({
                 y1={gy(tick)}
                 x2={W - PAD.right}
                 y2={gy(tick)}
-                stroke="#F1F5F9"
+                stroke={tick === 0 && minVal < 0 ? "#94A3B8" : "#F1F5F9"}
                 strokeWidth="1"
               />
               <text

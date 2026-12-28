@@ -20,7 +20,6 @@ import type { PoCompletenessIssue, PoTransition, PurchaseOrderRow } from "@/type
 import { poHistoryEntry, poItemsToProducts, poItemsToShipping, poRowFromBackend } from "../adapters"
 import * as poApi from "../api"
 import {
-  useActorNames,
   useChangePoClient,
   useChangePoStatus,
   useDeliveryNoteDownload,
@@ -69,10 +68,6 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
   const { data: me } = useMe()
   const { data: poItems } = usePoItems(po.id)
   const { data: events, isLoading: historyLoading } = usePoHistory(po.id)
-  const actorNames = useActorNames(
-    (events ?? []).map((ev) => ev.changedBy),
-    me?.role === "superadmin",
-  )
   const row = poRowFromBackend(po)
   const upload = usePoUpload(row)
   const changeStatus = useChangePoStatus()
@@ -112,10 +107,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
   const editsLines = canWriteCatalog(me?.role)
   // Operational input never opens the PO file
   const seesFile = seesPoFile(me?.role)
-  const history = useMemo(
-    () => (events ?? []).map((ev) => poHistoryEntry(ev, actorNames.get(ev.changedBy))),
-    [events, actorNames],
-  )
+  const history = useMemo(() => (events ?? []).map(poHistoryEntry), [events])
 
   const figures = poBreakdown(po)
   const totalShip = shipping.hargaSatuan
@@ -332,7 +324,10 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
         {seesCost(me?.role) && (
           <CostSection poId={po.id} cancelled={po.status === "CANCELLED"} writes={editsLines} />
         )}
-        {roleCanAccess(me?.role, "profit-report") && <ProfitCard poId={po.id} />}
+        {/* Nothing more is bought */}
+        {po.status !== "CANCELLED" && roleCanAccess(me?.role, "profit-report") && (
+          <ProfitCard poId={po.id} />
+        )}
         <HistoryCard entries={history} isLoading={historyLoading} />
       </div>
 

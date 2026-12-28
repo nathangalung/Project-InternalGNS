@@ -39,3 +39,8 @@ export function resolveRange(
   if (preset === "kustom") return { start: startIso, end: endIso }
   return presetRange(preset)
 }
+
+// Reversed bounds match nothing.
+export function rangeError(from: string, to: string): string | null {
+  return from && to && from > to ? "Tanggal akhir tidak boleh sebelum tanggal awal." : null
+}

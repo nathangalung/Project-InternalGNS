@@ -61,15 +61,17 @@ export function monthRange(year: number, month: number): { from: string; to: str
   return { from, to }
 }
 
-// Round axis ticks from 0 past the peak.
+// Round ticks holding 0 and every value.
 export function niceTicks(values: number[], minStep = 1): number[] {
   const peak = Math.max(...values, 0)
-  if (peak <= 0) return [0, 1, 2, 3, 4].map((i) => i * minStep)
+  const low = Math.min(...values, 0)
+  if (peak === low) return [0, 1, 2, 3, 4].map((i) => i * minStep)
   // About five steps of 1, 2 or 5.
-  const raw = peak / 5
+  const raw = (peak - low) / 5
   const mag = 10 ** Math.floor(Math.log10(raw))
   const unit = [1, 2, 5, 10].find((u) => u * mag >= raw) ?? 10
   const step = Math.max(unit * mag, minStep)
-  const n = Math.ceil(peak / step)
-  return Array.from({ length: n + 1 }, (_, i) => i * step)
+  const first = Math.floor(low / step)
+  const n = Math.ceil(peak / step) - first
+  return Array.from({ length: n + 1 }, (_, i) => (first + i) * step)
 }

@@ -2,18 +2,21 @@ import { useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import ActiveFilters from "@/components/shared/ActiveFilters"
 import EntityLink from "@/components/shared/EntityLink"
+import LoadError from "@/components/shared/LoadError"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
-import TakeStockModal, { type TakeStockNeed } from "@/features/stock/TakeStockModal"
+import TakeStockModal from "@/features/stock/TakeStockModal"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { filterChips } from "@/lib/filter-chips"
 import { formatNumber, formatRupiah } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
+import { lookupFailure } from "@/lib/lookup"
 import { canWriteCatalog } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
+import type { PurchaseNeedRow } from "@/types/api"
 import { needParts, poLabel } from "./helpers"
 import { useNeeds } from "./hooks"
 import { NEED_FILTERS, needListSchema } from "./list-search"
@@ -24,7 +27,7 @@ export default function NeedList() {
   const navigate = useNavigate()
   const trail = useTrailState()
   const [picked, setPicked] = useState<number[]>([])
-  const [taking, setTaking] = useState<TakeStockNeed | null>(null)
+  const [taking, setTaking] = useState<PurchaseNeedRow | null>(null)
   const list = useListScreen(needListSchema, "/purchase-needs")
   const { debouncedSearch, filters, itemsPerPage, startIndex } = list
   const params = useMemo(
@@ -37,11 +40,14 @@ export default function NeedList() {
     }),
     [debouncedSearch, filters, itemsPerPage, startIndex],
   )
-  const { data, isLoading } = useNeeds(params)
+  const query = useNeeds(params)
+  const { data, isLoading } = query
+  const failure = lookupFailure(query)
   const rows = data?.rows ?? []
   const totalItems = data?.total ?? 0
   usePageWithin(list, data?.total)
   const first = rows[0]
+  const takingNow = rows.find((n) => n.poItemId === taking?.poItemId)
 
   const chips = filterChips(
     { term: debouncedSearch, clear: list.clearSearch },
@@ -65,7 +71,9 @@ export default function NeedList() {
           <div>
             <h1 className={ui.pageTitle}>Perlu Dibeli</h1>
             <p className="m-0 mt-1 text-sm text-dark-500">
-              Baris PO yang belum terpenuhi oleh pembelian atau stok.
+              Baris PO yang masih berjalan dan belum terpenuhi oleh pembelian atau stok.
+              {canWrite && " Centang barisnya, lalu pilih Buat Pembelian."} Pembelian untuk PO yang
+              sudah dikirim dicatat dari halaman PO-nya.
             </p>
           </div>
           {canWrite && (
@@ -124,7 +132,14 @@ export default function NeedList() {
             </thead>
             <tbody>
               {isLoading && <TableLoadingRow colSpan={cols} />}
-              {!isLoading && rows.length === 0 && (
+              {failure && (
+                <tr>
+                  <td colSpan={cols} className={ui.td}>
+                    <LoadError message="Gagal memuat kebutuhan PO." {...failure} />
+                  </td>
+                </tr>
+              )}
+              {query.isSuccess && rows.length === 0 && (
                 <TableEmptyRow colSpan={cols}>
                   {emptyListText(list, "Semua kebutuhan PO sudah terpenuhi atau dipesan.")}
                 </TableEmptyRow>
@@ -190,15 +205,7 @@ export default function NeedList() {
                               type="button"
                               className={`rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
                               aria-label={`Ambil ${n.itemName} dari stok`}
-                              onClick={() =>
-                                setTaking({
-                                  poItemId: n.poItemId,
-                                  itemName: n.itemName,
-                                  unitCode: unit,
-                                  openQty: n.needQty,
-                                  stockQty: n.stockQty,
-                                })
-                              }
+                              onClick={() => setTaking(n)}
                             >
                               Ambil dari Stok
                             </button>
@@ -223,7 +230,20 @@ export default function NeedList() {
         </div>
       </div>
 
-      {taking && <TakeStockModal need={taking} onClose={() => setTaking(null)} />}
+      {taking && (
+        <TakeStockModal
+          need={{
+            poItemId: taking.poItemId,
+            itemName: taking.itemName,
+            unitCode: taking.unitCode,
+            // A refusal reloads both.
+            openQty: takingNow?.needQty ?? "0",
+            stockQty: takingNow?.stockQty ?? taking.stockQty,
+          }}
+          onTaken={() => setPicked((p) => p.filter((x) => x !== taking.poItemId))}
+          onClose={() => setTaking(null)}
+        />
+      )}
     </>
   )
 }

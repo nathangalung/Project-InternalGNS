@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { invalidatePurchasing } from "@/features/purchases/hooks"
+import { invalidatePurchasing, refreshRefused } from "@/features/purchases/hooks"
 import { isVersionConflict } from "@/lib/errors"
 import type { StockAdjustInput, StockOpeningInput, StockTakeInput } from "@/types/api"
 import * as stockApi from "./api"
@@ -62,5 +62,6 @@ export function useStockTake() {
   return useMutation({
     mutationFn: (input: StockTakeInput) => stockApi.take(input),
     onSuccess: () => invalidatePurchasing(qc),
+    onError: (err) => refreshRefused(qc, err),
   })
 }

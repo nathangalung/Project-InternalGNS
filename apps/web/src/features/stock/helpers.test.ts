@@ -77,7 +77,7 @@ describe("Stok Awal", () => {
   })
 })
 
-describe("Opname", () => {
+describe("Sesuaikan", () => {
   it("asks a unit cost only to fill empty stock", () => {
     expect(needsUnitCost("0.000", "5")).toBe(true)
     expect(needsUnitCost("0", "0")).toBe(false)

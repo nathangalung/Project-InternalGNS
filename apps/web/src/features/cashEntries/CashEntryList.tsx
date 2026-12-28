@@ -115,7 +115,7 @@ export default function CashEntryList() {
           </div>
         </div>
 
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
           <StatCard label="Total Masuk" value={formatRupiah(summary?.totalIn)} tone="green" />
           <StatCard label="Total Keluar" value={formatRupiah(summary?.totalOut)} tone="red" />
           <StatCard label="Selisih" value={formatRupiah(summary?.net)} tone="violet" />

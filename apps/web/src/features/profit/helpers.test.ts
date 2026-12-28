@@ -15,7 +15,8 @@ describe("profit helpers", () => {
     expect(profitLabel(false)).toBe("Estimasi")
     expect(profitBadge(true)).toEqual({ bg: "#DCFCE7", color: "#166534" })
     expect(profitBadge(false)).toEqual({ bg: "#FEF3C7", color: "#92400E" })
-    expect(coveredNote(2, 3)).toBe("2 dari 3 baris sudah tercatat.")
+    expect(coveredNote(2, 3)).toBe("2 dari 3 barang sudah lengkap tercatat.")
+    expect(coveredNote(0, 0)).toBe("PO ini tidak punya barang yang perlu dibeli.")
   })
 
   it("derives the planned margin", () => {

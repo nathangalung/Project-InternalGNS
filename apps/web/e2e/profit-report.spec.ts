@@ -78,3 +78,19 @@ test("Laporan Laba exports the filtered rows to Excel", async ({ page, seed, buy
   // XLSX is a zip.
   expect((await readFile(await file.path())).subarray(0, 2).toString()).toBe("PK")
 })
+
+test("Filter Laba refuses a typed client and reversed dates", async ({ page }) => {
+  await page.goto("/profit-report")
+  await page.getByRole("button", { name: "Filter", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Filter Laporan Laba" })
+  await dialog.getByLabel("Dari Tanggal PO").fill("2026-12-10")
+  await dialog.getByLabel("Sampai Tanggal PO").fill("2026-12-01")
+  await dialog.getByRole("combobox", { name: "Klien" }).fill("PT Tidak Dipilih")
+  await page.keyboard.press("Tab")
+  await dialog.getByRole("button", { name: "Terapkan" }).click()
+  await expect(dialog.getByText("Tanggal akhir tidak boleh sebelum tanggal awal.")).toBeVisible()
+  await expect(dialog.getByText("Pilih klien dari daftar.")).toBeVisible()
+  await dialog.getByRole("button", { name: "Hapus Filter" }).click()
+  await dialog.getByRole("button", { name: "Terapkan" }).click()
+  await expect(dialog).toBeHidden()
+})

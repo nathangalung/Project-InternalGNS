@@ -26,7 +26,7 @@ const STALE =
 const STALE_OFFLINE =
   "Stok ini baru saja berubah. Tutup lalu buka lagi untuk melihat jumlah terbaru."
 
-// Opname: physical count with reason.
+// Physical count with its reason.
 export default function AdjustModal({ balance, onClose }: AdjustModalProps) {
   const [b, setBalance] = useState(balance)
   const [form, setForm] = useState<AdjustForm>({ countedQty: "", reason: "", unitCost: "" })
@@ -48,7 +48,7 @@ export default function AdjustModal({ balance, onClose }: AdjustModalProps) {
     if (Object.keys(found).length > 0) return
     try {
       await save.mutateAsync(adjustInput(b, form))
-      toast.success("Opname dicatat.")
+      toast.success("Stok disesuaikan.")
       onClose()
     } catch (err) {
       if (isVersionConflict(err)) {
@@ -61,7 +61,7 @@ export default function AdjustModal({ balance, onClose }: AdjustModalProps) {
         }
         return
       }
-      const split = formErrors(err, FIELDS, "Gagal mencatat opname.")
+      const split = formErrors(err, FIELDS, "Gagal menyesuaikan stok.")
       setErrors(split.fields)
       setBanner(split.banner)
     }
@@ -77,7 +77,7 @@ export default function AdjustModal({ balance, onClose }: AdjustModalProps) {
 
   return (
     <Modal
-      title="Opname Stok"
+      title="Sesuaikan Stok"
       onClose={() => !save.isPending && onClose()}
       footer={
         <>

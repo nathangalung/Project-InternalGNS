@@ -5,16 +5,18 @@ import MoneyInput from "@/components/shared/MoneyInput"
 import NavTrail from "@/components/shared/NavTrail"
 import NotFoundState from "@/components/shared/NotFoundState"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
+import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useNavTrail } from "@/hooks/useNavTrail"
+import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
 import { todayInJakarta } from "@/lib/date-range"
 import { isMissing } from "@/lib/errors"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { formatRupiah } from "@/lib/format"
 import { listCrumb, pageCrumb } from "@/lib/nav-trail"
 import { ui } from "@/lib/ui"
 import type { PurchaseRow } from "@/types/api"
 import {
   emptyLine,
-  emptyPurchaseForm,
   formFromNeeds,
   formFromPurchase,
   hasErrors,
@@ -27,10 +29,12 @@ import {
   purchaseInput,
   qtyShown,
   qtyTyped,
+  relinkItem,
+  relinkUnit,
   serverErrors,
   untukOptions,
 } from "./helpers"
-import { useNeeds, usePurchase, useSavePurchase } from "./hooks"
+import { useNeeds, useNeedsStart, usePurchaseStart, useSavePurchase } from "./hooks"
 import { ItemPicker, UnitPicker, VendorPicker } from "./Pickers"
 
 export type PurchaseFormProps = {
@@ -46,8 +50,8 @@ const listFallback = [listCrumb("/purchases")]
 
 // Loads the editor's start.
 export default function PurchaseForm({ purchaseId, poId, needIds = [] }: PurchaseFormProps) {
-  const stored = usePurchase(purchaseId)
-  const prefill = useNeeds(
+  const stored = usePurchaseStart(purchaseId)
+  const prefill = useNeedsStart(
     !purchaseId && (poId || needIds.length > 0)
       ? poId
         ? { poId, linkable: 1, limit: 200 }
@@ -64,7 +68,7 @@ export default function PurchaseForm({ purchaseId, poId, needIds = [] }: Purchas
       }
       return <NotFoundState title="Pembelian Tidak Ditemukan" size="page" />
     }
-    return <Editor key={p.rowVersion} stored={p} initial={formFromPurchase(p)} />
+    return <Editor stored={p} initial={formFromPurchase(p)} />
   }
   if (poId || needIds.length > 0) {
     if (prefill.isLoading) return <LoadingState label="Memuat kebutuhan PO…" />
@@ -81,24 +85,40 @@ export default function PurchaseForm({ purchaseId, poId, needIds = [] }: Purchas
   const today = todayInJakarta()
   const needs = prefill.data?.rows ?? []
   return (
-    <Editor initial={needs.length > 0 ? formFromNeeds(needs, today) : emptyPurchaseForm(today)} />
+    <Editor
+      initial={formFromNeeds(needs, today)}
+      notice={
+        prefill.isSuccess && needs.length === 0
+          ? "Tidak ada baris PO yang perlu dibeli. PO-nya sudah dibatalkan atau barangnya sudah lengkap."
+          : undefined
+      }
+    />
   )
 }
 
-type EditorProps = { stored?: PurchaseRow; initial: PurchaseFormState }
+type EditorProps = {
+  stored?: PurchaseRow
+  initial: PurchaseFormState
+  // Why nothing was prefilled
+  notice?: string
+}
 
 const fieldError = "text-[12px] text-error"
-const cellInput = `${ui.fieldInput} min-h-10 font-sans text-sm`
+const cellInput = `${ui.fieldInput} min-h-10 px-3 font-sans text-sm`
+const caption = "mt-1 block text-[12px] text-dark-500 [overflow-wrap:anywhere]"
 // Room for the clear button
 const pickerInput = `${cellInput} pr-9!`
 
-function Editor({ stored, initial }: EditorProps) {
+function Editor({ stored, initial, notice }: EditorProps) {
   const id = useId()
   const nextKey = useRef(0)
-  const [form, setForm] = useState(initial)
+  const addRef = useRef<HTMLButtonElement>(null)
+  const [start] = useState(initial)
+  const [form, setForm] = useState(start)
   const [errors, setErrors] = useState<PurchaseErrors>({ fields: {}, lines: {} })
   const [banner, setBanner] = useState<string | null>(null)
   const save = useSavePurchase()
+  const { blocker, release } = useUnsavedGuard(form !== start)
   const detail = stored && pageCrumb(`/purchases/${stored.id}`, `Pembelian ${stored.purchaseNo}`)
   const fallback = detail ? [...listFallback, detail] : listFallback
   const nav = useNavTrail(fallback)
@@ -137,23 +157,27 @@ function Editor({ stored, initial }: EditorProps) {
   function removeLine(i: number) {
     setForm((f) => ({ ...f, lines: f.lines.filter((_, j) => j !== i) }))
     setErrors({ fields: {}, lines: {} })
+    // The pressed button is gone.
+    addRef.current?.focus()
   }
 
   async function submit(receive: boolean) {
     const found = purchaseErrors(form)
     setErrors(found)
     setBanner(null)
-    if (hasErrors(found)) return
+    if (hasErrors(found)) return focusInvalid()
     const input = purchaseInput(form, receive)
     try {
       const saved = await save.mutateAsync(
         stored ? { id: stored.id, rowVersion: stored.rowVersion, input } : { input },
       )
+      release()
       nav.leaveTo(pageCrumb(`/purchases/${saved.id}`, `Pembelian ${saved.purchaseNo}`))
     } catch (err) {
       const split = serverErrors(err)
       setErrors({ fields: split.fields, lines: split.lines })
       setBanner(split.banner)
+      if (hasErrors(split)) focusInvalid()
     }
   }
 
@@ -165,6 +189,11 @@ function Editor({ stored, initial }: EditorProps) {
     <div className={ui.pageContent}>
       <NavTrail current={title} fallback={fallback} />
       <h1 className={ui.pageTitle}>{title}</h1>
+      {notice && (
+        <p role="note" className="m-0 rounded-md bg-[#FEF3C7] p-4 text-sm text-[#92400E]">
+          {notice}
+        </p>
+      )}
 
       <section className={`${ui.panel} flex flex-col gap-4`} aria-label="Data Nota">
         <div className={ui.row2}>
@@ -181,7 +210,7 @@ function Editor({ stored, initial }: EditorProps) {
               inputId={`${id}-vendor`}
               invalid={!!err.vendorId}
               describedBy={described("vendor", err.vendorId)}
-              className={`${ui.fieldInput} font-sans`}
+              className={`${ui.fieldInput} pr-9! font-sans`}
             />
             {err.vendorId && (
               <p id={`${id}-vendor-error`} className={fieldError}>
@@ -272,14 +301,14 @@ function Editor({ stored, initial }: EditorProps) {
       <section className="flex flex-col gap-3" aria-label="Barang">
         <h2 className={ui.sectionTitle}>Barang</h2>
         <div className={ui.tableWrap}>
-          <table className="w-full min-w-[1060px] border-collapse">
+          <table className="w-full min-w-[1080px] border-collapse">
             <thead>
               <tr className={ui.theadRow}>
                 <th className={ui.thTight}>Produk</th>
                 <th className={`${ui.thTight} w-[110px]`}>Satuan</th>
-                <th className={`${ui.thTight} w-[90px]`}>Jumlah</th>
-                <th className={`${ui.thTight} w-[130px]`}>Harga Satuan</th>
-                <th className={`${ui.thTight} w-[210px]`}>Untuk</th>
+                <th className={`${ui.thTight} w-[100px]`}>Jumlah</th>
+                <th className={`${ui.thTight} w-[150px]`}>Harga Satuan</th>
+                <th className={`${ui.thTight} w-[190px]`}>Untuk PO atau Stok</th>
                 <th className={`${ui.thTight} w-[100px]`}>Bagian Ongkir</th>
                 <th className={`${ui.thTight} w-[110px]`}>Harga Modal Per Satuan</th>
                 <th className={`${ui.thTight} w-[70px]`}>Aksi</th>
@@ -289,6 +318,8 @@ function Editor({ stored, initial }: EditorProps) {
               {form.lines.map((line, i) => {
                 const le = errors.lines[i] ?? {}
                 const n = i + 1
+                const lineError = `${id}-line-${n}-error`
+                const problem = (on: unknown) => (on ? lineError : undefined)
                 return (
                   <tr key={line.key} className={ui.tr}>
                     <td className={ui.tdTight}>
@@ -299,42 +330,31 @@ function Editor({ stored, initial }: EditorProps) {
                             : null
                         }
                         onPick={(item) =>
-                          setLine(
-                            i,
-                            {
-                              itemId: item?.id ?? null,
-                              itemName: item?.name ?? "",
-                              itemCode: item?.code,
-                              unitId: item?.defaultUnitId ?? line.unitId,
-                              poItemId: null,
-                              poLabel: undefined,
-                            },
-                            ["item", "unit", "target"],
-                          )
+                          setLine(i, relinkItem(line, item), ["item", "unit", "target"])
                         }
                         inputId={`${id}-item-${n}`}
                         ariaLabel={`Produk baris ${n}`}
                         invalid={!!le.item}
+                        describedBy={problem(le.item)}
                         className={pickerInput}
                       />
+                      {/* The input clips long names */}
+                      {line.itemId !== null && (
+                        <span aria-hidden="true" className={caption}>
+                          {line.itemCode ? `${line.itemCode} - ${line.itemName}` : line.itemName}
+                        </span>
+                      )}
                     </td>
                     <td className={ui.tdTight}>
                       <UnitPicker
-                        key={`${line.itemId}-${line.unitId}`}
                         unitId={line.unitId}
                         onPick={(u) =>
-                          setLine(
-                            i,
-                            {
-                              unitId: u?.id ?? null,
-                              poItemId: null,
-                              poLabel: undefined,
-                            },
-                            ["unit", "target"],
-                          )
+                          setLine(i, relinkUnit(line, u?.id ?? null), ["unit", "target"])
                         }
                         inputId={`${id}-unit-${n}`}
                         ariaLabel={`Satuan baris ${n}`}
+                        invalid={!!le.unit}
+                        describedBy={problem(le.unit)}
                         className={pickerInput}
                       />
                     </td>
@@ -346,25 +366,30 @@ function Editor({ stored, initial }: EditorProps) {
                         value={qtyShown(line.qty)}
                         onChange={(e) => setLine(i, { qty: qtyTyped(e.target.value) }, ["qty"])}
                         aria-invalid={le.qty ? true : undefined}
+                        aria-describedby={problem(le.qty)}
                       />
                     </td>
                     <td className={ui.tdTight}>
                       <MoneyInput
                         aria-label={`Harga satuan baris ${n}`}
                         className={cellInput}
-                        placeholder="0"
                         value={line.unitPrice}
                         onValueChange={(v) => setLine(i, { unitPrice: v }, ["unitPrice"])}
                         aria-invalid={le.unitPrice ? true : undefined}
+                        aria-describedby={problem(le.unitPrice)}
                       />
+                      {line.unitPrice === "" && line.priceHint && (
+                        <span className={caption}>{line.priceHint}</span>
+                      )}
                     </td>
                     <td className={ui.tdTight}>
                       <UntukSelect
                         line={line}
                         n={n}
                         invalid={!!le.target}
+                        describedBy={problem(le.target)}
                         onPick={(poItemId, poLabel) =>
-                          setLine(i, { poItemId, poLabel }, ["target"])
+                          setLine(i, { poItemId, poLabel, link: undefined }, ["target"])
                         }
                       />
                     </td>
@@ -388,10 +413,10 @@ function Editor({ stored, initial }: EditorProps) {
             </tbody>
           </table>
         </div>
-        <LineErrors errors={errors} />
+        <LineErrors errors={errors} idFor={(n) => `${id}-line-${n}-error`} />
         {err.lines && <p className={fieldError}>{err.lines}</p>}
         <div>
-          <button type="button" className={ui.btnOutline} onClick={addLine}>
+          <button ref={addRef} type="button" className={ui.btnOutline} onClick={addLine}>
             Tambah Baris
           </button>
         </div>
@@ -434,6 +459,7 @@ function Editor({ stored, initial }: EditorProps) {
           {save.isPending ? "Menyimpan..." : "Simpan dan Terima Barang"}
         </button>
       </div>
+      <UnsavedDialog blocker={blocker} />
     </div>
   )
 }
@@ -443,11 +469,13 @@ function UntukSelect({
   line,
   n,
   invalid,
+  describedBy,
   onPick,
 }: {
   line: LineForm
   n: number
   invalid: boolean
+  describedBy?: string
   onPick: (poItemId: number | null, poLabel: string | undefined) => void
 }) {
   const needs = useNeeds(
@@ -456,29 +484,44 @@ function UntukSelect({
       : null,
   ).data
   const options = untukOptions(line, needs?.rows ?? [])
+  const chosen = options.find((o) => o.value === line.poItemId)?.label
   return (
-    <select
-      aria-label={`Untuk baris ${n}`}
-      className={cellInput}
-      value={line.poItemId ?? ""}
-      onChange={(e) => {
-        const picked = options.find((o) => String(o.value) === e.target.value)
-        onPick(picked?.value ?? null, picked?.label)
-      }}
-      aria-invalid={invalid ? true : undefined}
-    >
-      <option value="">Stok</option>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <>
+      <select
+        aria-label={`Untuk baris ${n}`}
+        className={cellInput}
+        value={line.poItemId ?? ""}
+        onChange={(e) => {
+          const picked = options.find((o) => String(o.value) === e.target.value)
+          onPick(picked?.value ?? null, picked?.label)
+        }}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={describedBy}
+      >
+        <option value="">Stok</option>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      {/* The select clips long names */}
+      {chosen && (
+        <span aria-hidden="true" className={caption}>
+          {chosen}
+        </span>
+      )}
+      {line.link?.poLabel && line.itemId !== null && line.unitId !== null && (
+        <span role="status" className={caption}>
+          Tidak lagi untuk {line.link.poLabel}, karena produk atau satuannya berbeda.
+        </span>
+      )}
+    </>
   )
 }
 
 // Line problems under the table.
-function LineErrors({ errors }: { errors: PurchaseErrors }) {
+function LineErrors({ errors, idFor }: { errors: PurchaseErrors; idFor: (n: number) => string }) {
   const rows = Object.entries(errors.lines)
     .map(([i, e]) => ({ n: Number(i) + 1, msgs: Object.values(e).filter(Boolean) }))
     .filter((r) => r.msgs.length > 0)
@@ -486,7 +529,7 @@ function LineErrors({ errors }: { errors: PurchaseErrors }) {
   return (
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {rows.map((r) => (
-        <li key={r.n} className={fieldError}>
+        <li key={r.n} id={idFor(r.n)} className={fieldError}>
           Baris {r.n}: {r.msgs.join(" ")}
         </li>
       ))}

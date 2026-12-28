@@ -102,12 +102,13 @@ export function stockText(stock: ItemStockHint[] | undefined): string {
   return (stock ?? []).map((s) => `${formatNumber(s.qty)} ${s.unitCode}`).join(", ")
 }
 
-// Stock hint under the offer.
-export function offerHint(rec: LineRecommendation | null | undefined): string {
+// Stock hint, purchase while its price stands.
+export function offerHint(rec: LineRecommendation | null | undefined, bought = true): string {
   const parts = (rec?.stock ?? []).map(
     (s) =>
       `Stok: ${formatNumber(s.qty)} ${s.unitCode}${s.avgCost ? `, rata-rata ${formatRupiah(s.avgCost)}` : ""}.`,
   )
-  if (rec?.purchasedOn) parts.push(`Harga beli dari pembelian ${formatDate(rec.purchasedOn)}.`)
+  if (bought && rec?.purchasedOn)
+    parts.push(`Harga beli dari pembelian ${formatDate(rec.purchasedOn)}.`)
   return parts.join(" ")
 }

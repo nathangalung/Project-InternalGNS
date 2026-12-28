@@ -231,6 +231,8 @@ describe("offer hint", () => {
   it("names stock, average and purchase date", () => {
     expect(offerHint(undefined)).toBe("")
     expect(offerHint({ itemId: 1 })).toBe("")
+    // Another price is not that purchase.
+    expect(offerHint({ itemId: 1, purchasedOn: "2026-12-03" }, false)).toBe("")
     expect(
       offerHint({
         itemId: 1,

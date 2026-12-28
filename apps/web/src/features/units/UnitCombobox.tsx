@@ -15,6 +15,8 @@ type UnitComboboxProps = {
   inputId?: string
   placeholder?: string
   "aria-labelledby"?: string
+  "aria-invalid"?: boolean
+  "aria-describedby"?: string
   readOnly?: boolean
   leading?: ReactNode
 }

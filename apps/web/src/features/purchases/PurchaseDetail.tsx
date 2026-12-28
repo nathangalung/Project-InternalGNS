@@ -16,8 +16,19 @@ import { listCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
-import type { PurchaseLineRow, PurchaseRow, PurchaseStatus } from "@/types/api"
-import { PURCHASE_BADGE, PURCHASE_STATUS_LABEL, poLabel, STALE_PURCHASE } from "./helpers"
+import type {
+  PurchaseHistoryEntry,
+  PurchaseLineRow,
+  PurchaseRow,
+  PurchaseStatus,
+} from "@/types/api"
+import {
+  PURCHASE_BADGE,
+  PURCHASE_STATUS_LABEL,
+  poLabel,
+  REFRESHED_PURCHASE,
+  receivedText,
+} from "./helpers"
 import { useChangePurchaseStatus, usePurchase, usePurchaseHistory } from "./hooks"
 import MoveToStockModal from "./MoveToStockModal"
 
@@ -40,26 +51,30 @@ export default function PurchaseDetail({ purchaseId }: PurchaseDetailProps) {
     }
     return <NotFoundState title="Pembelian Tidak Ditemukan" size="page" />
   }
-  return <Body p={data} onStale={() => void refetch()} />
+  return <Body p={data} />
 }
 
-function Body({ p, onStale }: { p: PurchaseRow; onStale: () => void }) {
+function Body({ p }: { p: PurchaseRow }) {
   const canWrite = canWriteCatalog(useMe().data?.role)
   const trail = useTrailState()
   const move = useChangePurchaseStatus()
   const [cancelling, setCancelling] = useState(false)
-  const [moving, setMoving] = useState<PurchaseLineRow | null>(null)
+  const [moving, setMoving] = useState<number | null>(null)
   const lines = p.lines ?? []
+  const movingLine = lines.find((l) => l.id === moving)
   const badge = PURCHASE_BADGE[p.status]
 
   async function receive() {
     try {
-      await move.mutateAsync({ id: p.id, rowVersion: p.rowVersion, input: { to: "received" } })
-      toast.success("Barang diterima.")
+      const done = await move.mutateAsync({
+        id: p.id,
+        rowVersion: p.rowVersion,
+        input: { to: "received" },
+      })
+      toast.success(receivedText(p, done))
     } catch (err) {
-      if (isVersionConflict(err)) onStale()
       toast.error(
-        isVersionConflict(err) ? STALE_PURCHASE : errorMessage(err, "Gagal menerima barang."),
+        isVersionConflict(err) ? REFRESHED_PURCHASE : errorMessage(err, "Gagal menerima barang."),
       )
     }
   }
@@ -165,7 +180,7 @@ function Body({ p, onStale }: { p: PurchaseRow; onStale: () => void }) {
                           type="button"
                           className={`rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
                           aria-label={`Pindahkan ${l.itemName} ke stok`}
-                          onClick={() => setMoving(l)}
+                          onClick={() => setMoving(l.id)}
                         >
                           Pindahkan ke Stok
                         </button>
@@ -187,22 +202,25 @@ function Body({ p, onStale }: { p: PurchaseRow; onStale: () => void }) {
       {p.notes && (
         <section className={ui.panel}>
           <h2 className={ui.sectionTitle}>Catatan</h2>
-          <p className="m-0 whitespace-pre-line text-sm text-dark-900">{p.notes}</p>
+          <p className="m-0 whitespace-pre-line text-sm text-dark-900 [overflow-wrap:anywhere]">
+            {p.notes}
+          </p>
         </section>
       )}
 
       <History id={p.id} />
 
-      {cancelling && <CancelModal p={p} onStale={onStale} onClose={() => setCancelling(false)} />}
-      {moving && (
+      {cancelling && <CancelModal p={p} onClose={() => setCancelling(false)} />}
+      {movingLine && (
         <MoveToStockModal
           purchaseId={p.id}
           rowVersion={p.rowVersion}
+          status={p.status}
           line={{
-            id: moving.id,
-            itemName: moving.itemName,
-            unitCode: moving.unitCode,
-            qty: moving.poQty ?? "0",
+            id: movingLine.id,
+            itemName: movingLine.itemName,
+            unitCode: movingLine.unitCode,
+            qty: movingLine.poQty ?? "0",
           }}
           onClose={() => setMoving(null)}
         />
@@ -246,18 +264,25 @@ function Amount({ label, value, strong }: { label: string; value: string; strong
   )
 }
 
+// Same status means a move.
+function historyAction(h: PurchaseHistoryEntry): string {
+  if (h.fromStatus === h.toStatus && h.note) return h.note
+  const label = PURCHASE_STATUS_LABEL[h.toStatus]
+  return h.fromStatus ? `Status menjadi ${label}` : `Dicatat sebagai ${label}`
+}
+
 function History({ id }: { id: number }) {
   const { data } = usePurchaseHistory(id)
   const entries = (data ?? []).map((h, i) => ({
     key: i,
     date: formatDateTime(h.changedAt),
-    action: h.fromStatus
-      ? `Status menjadi ${PURCHASE_STATUS_LABEL[h.toStatus]}`
-      : `Dicatat sebagai ${PURCHASE_STATUS_LABEL[h.toStatus]}`,
+    action: historyAction(h),
     extra: (
       <>
         <span className="text-sm text-[#4A4455]">Oleh {h.changedByName}</span>
-        {h.note && <span className="text-sm text-[#4A4455]">{h.note}</span>}
+        {h.note && h.fromStatus !== h.toStatus && (
+          <span className="text-sm text-[#4A4455]">{h.note}</span>
+        )}
       </>
     ),
   }))
@@ -265,15 +290,7 @@ function History({ id }: { id: number }) {
 }
 
 // Batalkan Pembelian with a reason.
-function CancelModal({
-  p,
-  onStale,
-  onClose,
-}: {
-  p: PurchaseRow
-  onStale: () => void
-  onClose: () => void
-}) {
+function CancelModal({ p, onClose }: { p: PurchaseRow; onClose: () => void }) {
   const [reason, setReason] = useState("")
   const [error, setError] = useState<string | null>(null)
   const move = useChangePurchaseStatus()
@@ -293,9 +310,10 @@ function CancelModal({
       toast.success("Pembelian dibatalkan.")
       onClose()
     } catch (err) {
-      if (isVersionConflict(err)) onStale()
       setError(
-        isVersionConflict(err) ? STALE_PURCHASE : errorMessage(err, "Gagal membatalkan pembelian."),
+        isVersionConflict(err)
+          ? REFRESHED_PURCHASE
+          : errorMessage(err, "Gagal membatalkan pembelian."),
       )
     }
   }
@@ -312,7 +330,7 @@ function CancelModal({
             onClick={onClose}
             disabled={move.isPending}
           >
-            Batal
+            Kembali
           </button>
           <button
             type="button"
@@ -327,7 +345,13 @@ function CancelModal({
     >
       <div className={ui.modalSection}>
         <p className="m-0 text-sm text-[#4A4455]">
-          Barang yang sudah masuk stok dari pembelian ini akan dikeluarkan lagi.
+          {p.status === "received"
+            ? (p.lines ?? []).some((l) => Number(l.stockQty) > 0)
+              ? "Barang yang sudah masuk stok dari pembelian ini akan dikeluarkan lagi."
+              : "Biaya pembelian ini tidak dihitung lagi."
+            : "Barang pesanan ini tidak jadi diterima."}
+          {(p.lines ?? []).some((l) => Number(l.poQty) > 0) &&
+            " Kebutuhan PO-nya muncul lagi sebagai belum dibeli."}
         </p>
       </div>
       <div className={ui.modalSection}>

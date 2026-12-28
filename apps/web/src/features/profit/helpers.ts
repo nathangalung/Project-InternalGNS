@@ -8,7 +8,8 @@ export function profitLabel(isActual: boolean): string {
 }
 
 export function coveredNote(covered: number, total: number): string {
-  return `${covered} dari ${total} baris sudah tercatat.`
+  if (total === 0) return "PO ini tidak punya barang yang perlu dibeli."
+  return `${covered} dari ${total} barang sudah lengkap tercatat.`
 }
 
 // Badge colours per profit label.

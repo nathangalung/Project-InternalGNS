@@ -1,10 +1,10 @@
 import { ApiError } from "@/lib/api-client"
 import { isVersionConflict } from "@/lib/errors"
 import { formErrors } from "@/lib/form-errors"
-import { formatNumber, toNum } from "@/lib/format"
+import { formatNumber, poName, toNum } from "@/lib/format"
 import { landedUnitCost, lineTotal, spreadShipping } from "@/lib/landed-cost"
 import type { ListSort } from "@/lib/list-search"
-import { moneyFromStored } from "@/lib/money-input"
+import { moneyFromStored, moneyShown, moneyTyped } from "@/lib/money-input"
 import type {
   PurchaseInput,
   PurchaseLineInput,
@@ -46,20 +46,9 @@ export function purchaseParams(
   }
 }
 
-// Comma or dot, two decimals.
-export function qtyTyped(raw: string): string {
-  const [whole, ...rest] = raw
-    .replace(/\./g, ",")
-    .replace(/[^\d,]/g, "")
-    .split(",")
-  const digits = whole.replace(/^0+(?=\d)/, "")
-  if (rest.length === 0) return digits
-  return `${digits || "0"}.${rest.join("").slice(0, 2)}`
-}
-
-export function qtyShown(value: string): string {
-  return value.replace(".", ",")
-}
+// Quantities read like rupiah.
+export const qtyTyped = moneyTyped
+export const qtyShown = moneyShown
 
 // "10.000" -> "10".
 export function qtyFromStored(stored: string | undefined): string {
@@ -80,6 +69,48 @@ export type LineForm = {
   poItemId: number | null
   // Kept link, may be filled
   poLabel?: string
+  // PO dropped by a changed product
+  link?: PoLink
+  // Why the price is blank
+  priceHint?: string
+}
+
+type PoLink = { itemId: number; unitId: number; poItemId: number; poLabel?: string }
+
+type LinkPatch = Pick<LineForm, "itemId" | "unitId" | "poItemId" | "poLabel" | "link">
+
+// Same product and unit keep PO.
+function relink(line: LineForm, itemId: number | null, unitId: number | null): LinkPatch {
+  const link =
+    line.itemId !== null && line.unitId !== null && line.poItemId !== null
+      ? {
+          itemId: line.itemId,
+          unitId: line.unitId,
+          poItemId: line.poItemId,
+          poLabel: line.poLabel,
+        }
+      : line.link
+  if (link && link.itemId === itemId && link.unitId === unitId) {
+    return { itemId, unitId, poItemId: link.poItemId, poLabel: link.poLabel, link: undefined }
+  }
+  return { itemId, unitId, poItemId: null, poLabel: undefined, link }
+}
+
+type ItemPick = { id: number; name: string; code?: string; defaultUnitId?: number }
+
+export function relinkItem(line: LineForm, item: ItemPick | null): Partial<LineForm> {
+  const poUnit = line.poItemId === null ? line.link?.unitId : line.unitId
+  const back = item !== null && item.id === (line.link?.itemId ?? line.itemId)
+  const unitId = back ? (poUnit ?? line.unitId) : (item?.defaultUnitId ?? line.unitId)
+  return {
+    ...relink(line, item?.id ?? null, unitId),
+    itemName: item?.name ?? "",
+    itemCode: item?.code,
+  }
+}
+
+export function relinkUnit(line: LineForm, unitId: number | null): LinkPatch {
+  return relink(line, line.itemId, unitId)
 }
 
 export type PurchaseForm = {
@@ -118,7 +149,7 @@ export function emptyPurchaseForm(today: string): PurchaseForm {
 
 // Client PO by number.
 export function poLabel(poNumber: string | undefined): string {
-  return poNumber ? `PO ${poNumber}` : "Belum ada No. PO"
+  return poNumber ? poName(poNumber) : "Belum ada No. PO"
 }
 
 // Untuk option text.
@@ -161,7 +192,12 @@ export function formFromNeeds(open: PurchaseNeedRow[], today: string): PurchaseF
       // Another vendor's price misleads
       unitPrice: n.vendorId === vendor?.vendorId ? moneyFromStored(n.unitCost) : "",
       poItemId: n.poItemId,
-      poLabel: `${poLabel(n.poNumber)}, ${n.clientName}`,
+      // Already ordered says how much.
+      poLabel: toNum(n.needQty) > 0 ? `${poLabel(n.poNumber)}, ${n.clientName}` : needLabel(n),
+      priceHint:
+        n.vendorId !== vendor?.vendorId && n.vendorName
+          ? `Vendor terakhirnya ${n.vendorName}. Isi harga vendor ini.`
+          : undefined,
     })),
   }
 }
@@ -231,9 +267,11 @@ function money(v: string): boolean {
 export function purchaseErrors(form: PurchaseForm): PurchaseErrors {
   const fields: PurchaseErrors["fields"] = {}
   const lines: PurchaseErrors["lines"] = {}
-  if (form.vendorId === null) fields.vendorId = "Pilih vendor."
+  if (form.vendorId === null) fields.vendorId = "Pilih vendor dari daftar."
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.purchaseDate)) {
     fields.purchaseDate = "Tanggal pembelian wajib diisi."
+  } else if (form.purchaseDate < "2000") {
+    fields.purchaseDate = "Tanggal pembelian terlalu lama. Cek tahunnya."
   }
   if (form.shippingCost.trim() !== "" && !money(form.shippingCost)) {
     fields.shippingCost = "Ongkir harus berupa angka 0 atau lebih."
@@ -243,8 +281,8 @@ export function purchaseErrors(form: PurchaseForm): PurchaseErrors {
   if (form.lines.length === 0) fields.lines = "Tambahkan minimal satu baris."
   form.lines.forEach((l, i) => {
     const e: Partial<Record<LineField, string>> = {}
-    if (l.itemId === null) e.item = "Pilih produk."
-    if (l.unitId === null) e.unit = "Pilih satuan."
+    if (l.itemId === null) e.item = "Pilih produk dari daftar."
+    if (l.unitId === null) e.unit = "Pilih satuan dari daftar."
     if (!(Number(l.qty) > 0)) e.qty = "Jumlah harus lebih dari 0."
     if (!money(l.unitPrice)) e.unitPrice = "Harga satuan harus berupa angka 0 atau lebih."
     if (Object.keys(e).length > 0) lines[i] = e
@@ -280,6 +318,9 @@ const SERVER_FIELD: Record<string, LineField> = {
 
 export const STALE_PURCHASE =
   "Pembelian ini baru saja diubah orang lain. Muat ulang halaman lalu ulangi."
+// Shown once fresh data is in
+export const REFRESHED_PURCHASE =
+  "Pembelian ini baru saja berubah. Datanya sudah diperbarui, periksa lalu ulangi."
 
 // 422 fields on their inputs.
 export function serverErrors(err: unknown): PurchaseErrors & { banner: string | null } {
@@ -343,6 +384,22 @@ export function untukOptions(
     out.push({ value: n.poItemId, label: needLabel(n) })
   }
   return out
+}
+
+// Goods a covered PO refused.
+export function receivedText(before: PurchaseRow, after: PurchaseRow): string {
+  const extra = (after.lines ?? []).flatMap((l, i) => {
+    const more = toNum(l.stockQty) - toNum(before.lines?.[i]?.stockQty)
+    return more > 0 ? [`${formatNumber(more)} ${l.unitCode} ${l.itemName}`] : []
+  })
+  if (extra.length === 0) return "Barang diterima."
+  return `Barang diterima. ${extra.join(", ")} masuk stok karena kebutuhan PO sudah terpenuhi.`
+}
+
+export function movedText(status: PurchaseStatus): string {
+  return status === "ordered"
+    ? "Barang dialihkan ke stok, masuk saat barang diterima."
+    : "Barang dipindahkan ke stok."
 }
 
 // Pindahkan ke Stok qty check.

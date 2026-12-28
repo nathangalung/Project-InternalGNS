@@ -502,19 +502,18 @@ describe("poHistoryEntry", () => {
     id: 1,
     toStatus: "PENDING",
     changedBy: 3,
+    changedByName: "Admin",
     changedAt: "2026-09-01T03:00:00Z",
   } as const
 
   it("names the creation row without its fixed note", () => {
-    expect(poHistoryEntry({ ...ev, note: "PO dibuat" }, "Admin").action).toBe(
-      "Dibuat sebagai Pending",
-    )
+    expect(poHistoryEntry({ ...ev, note: "PO dibuat" }).action).toBe("Dibuat sebagai Pending")
   })
 
   it("shows a client change by its note alone", () => {
     const note = "Klien diganti dari PT Lama menjadi PT Baru"
     const row = { ...ev, fromStatus: "UPLOADED", toStatus: "UPLOADED", note } as const
-    expect(poHistoryEntry(row, "Admin").action).toBe(note)
+    expect(poHistoryEntry(row).action).toBe(note)
   })
 
   it("names a same-status row without a note by its status", () => {
@@ -538,9 +537,8 @@ describe("poHistoryEntry", () => {
     expect(poHistoryEntry(cancel).action).toBe("PO Diunggah → Dibatalkan: Klien batal")
   })
 
-  it("falls back to the user id", () => {
-    expect(poHistoryEntry(ev).date).toMatch(/· Pengguna #3$/)
-    expect(poHistoryEntry(ev, "Admin").date).toMatch(/· Admin$/)
+  it("names the user", () => {
+    expect(poHistoryEntry(ev).date).toMatch(/· Admin$/)
   })
 })
 
@@ -610,6 +608,7 @@ describe("poHistoryEntry without a reason", () => {
       toStatus: "UPLOADED",
       note: "   ",
       changedBy: 3,
+      changedByName: "Admin",
       changedAt: "2026-09-01T03:00:00Z",
     } as const
     expect(poHistoryEntry(ev).action).toBe("Pending → PO Diunggah")
@@ -618,7 +617,8 @@ describe("poHistoryEntry without a reason", () => {
 
 describe("poCrumbLabel", () => {
   it("names a PO by its number", () => {
-    expect(poCrumbLabel("PO-77", "Q-00001/GNS/IX/2026")).toBe("PO PO-77")
+    expect(poCrumbLabel("PO-77", "Q-00001/GNS/IX/2026")).toBe("PO-77")
+    expect(poCrumbLabel("77", "Q-00001/GNS/IX/2026")).toBe("PO 77")
   })
 
   it("names a numberless PO by its quotation", () => {

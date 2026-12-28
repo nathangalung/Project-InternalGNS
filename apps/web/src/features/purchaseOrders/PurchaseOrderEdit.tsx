@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import NavTrail from "@/components/shared/NavTrail"
 import StateMessage from "@/components/shared/StateMessage"
+import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useMe } from "@/features/auth/hooks"
 import { documentContact } from "@/features/clients/clientCard"
 import { fromClientRow } from "@/features/clients/helpers"
@@ -17,6 +18,7 @@ import { wizardGates, wizardSummary } from "@/features/quotations/wizard"
 import { useUnits } from "@/features/units/hooks"
 import { unitIndex } from "@/features/units/match"
 import { useNavTrail, useTrailState } from "@/hooks/useNavTrail"
+import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
 import { isVersionConflict } from "@/lib/errors"
 import { formatRupiah as formatRp, type StepValue, toNum } from "@/lib/format"
 import { listCrumb, pageCrumb } from "@/lib/nav-trail"
@@ -124,6 +126,8 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   const [ppnEnabled, setPpnEnabled] = useState(true)
   const [paymentTerms, setPaymentTerms] = useState("")
   const [clientRefNo, setClientRefNo] = useState("")
+  // Form as loaded, to spot changes
+  const [base, setBase] = useState<string | null>(null)
 
   const unitNameById = useMemo(() => {
     const m = new Map<number, string>()
@@ -149,10 +153,26 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
       setShippingAddress(ship?.shipDestination ?? "")
       setShippingTime(ship?.shippingDays ? String(ship.shippingDays) : "")
       setShippingCost(ship ? String(toNum(ship.sellingPrice)) : "")
+      setBase(null)
       setHydrated(true)
     },
     [unitNameById],
   )
+
+  const typed = JSON.stringify([
+    products,
+    discountPct,
+    discountSteps,
+    shippingAddress,
+    shippingTime,
+    shippingCost,
+    shippingPpn,
+    ppnEnabled,
+    paymentTerms,
+    clientRefNo,
+  ])
+  if (hydrated && base === null) setBase(typed)
+  const { blocker, release } = useUnsavedGuard(base !== null && base !== typed)
 
   // Open the requested line once
   const started = useRef(false)
@@ -274,10 +294,12 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
     }
     try {
       await updateMutation.mutateAsync({ id: po.id, input, rowVersion: po.rowVersion })
+      release()
       nav.leaveTo(trailFallback[1])
     } catch (err) {
       // Locked meanwhile: nothing left to edit.
       if (isPoLockRefusal(err)) {
+        release()
         nav.leaveTo(trailFallback[1])
         return
       }
@@ -509,6 +531,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
           setEditingId(null)
         }}
       />
+      <UnsavedDialog blocker={blocker} />
     </>
   )
 }

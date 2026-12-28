@@ -159,14 +159,14 @@ export default function DashboardFinancial() {
         )}
 
         {/* Row 1 */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
           <StatCard label={`Total ${REVENUE_LABEL}`} value={fig(formatRp(totalRevenue))} />
           <StatCard label="Total Pengeluaran" value={fig(formatRp(totalExpenses))} />
           <StatCard label="Total Purchase Order Aktif" value={fig(formatId(totalPo))} />
         </div>
 
         {/* Row 2 */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 min-[1400px]:grid-cols-4">
           <StatCard label="Total Laba Bersih" value={fig(formatRp(totalProfit))} />
           <StatCard label="Total PPN" value={fig(formatRp(totalPpn))} />
           <StatCard label="Total Invoice" value={fig(formatId(totalInvoice))} />

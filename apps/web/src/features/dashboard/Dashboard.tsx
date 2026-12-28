@@ -189,7 +189,7 @@ export default function Dashboard() {
       )}
 
       {canFinance && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
           <StatCard
             label="Total Laba Bersih"
             value={fig(formatRp(totalProfit))}
@@ -209,7 +209,7 @@ export default function Dashboard() {
       )}
 
       <div
-        className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${canFinance ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
+        className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${canFinance ? "min-[1400px]:grid-cols-4" : "lg:grid-cols-3"}`}
       >
         <StatCard
           label="Total Quotation"

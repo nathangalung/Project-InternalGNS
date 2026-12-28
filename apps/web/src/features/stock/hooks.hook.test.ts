@@ -75,7 +75,21 @@ describe("stock writes", () => {
   })
 })
 
-describe("stale opname", () => {
+describe("refused take", () => {
+  it("reloads what another user changed", async () => {
+    const { qc, result } = renderQueryHook(() => useStockTake())
+    seed(qc, moved)
+    m.take.mockRejectedValueOnce(new ApiError(422, problem(422), "x"))
+    await act(() => result.current.mutateAsync({ poItemId: 9, qty: "1" }).catch(() => undefined))
+    expect(invalidated(qc, moved)).toEqual(moved)
+    seed(qc, moved)
+    m.take.mockRejectedValueOnce(new TypeError("offline"))
+    await act(() => result.current.mutateAsync({ poItemId: 9, qty: "1" }).catch(() => undefined))
+    expect(invalidated(qc, moved)).toEqual([])
+  })
+})
+
+describe("stale adjustment", () => {
   it("reloads stock on a version conflict only", async () => {
     const input = { itemId: 5, unitId: 2, expectedQty: "1", countedQty: "0", reason: "Rusak" }
     const { qc, result } = renderQueryHook(() => useStockAdjust())

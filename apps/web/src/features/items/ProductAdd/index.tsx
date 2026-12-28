@@ -218,7 +218,14 @@ function ProductAddDialog({
   const recommendation = recommendationQuery.data
   // Offer stock and last purchase
   const hintRec = useLineRecommendation(form.itemId, clientId).data
-  const hint = hintRec?.itemId === form.itemId ? offerHint(hintRec) : ""
+  const hint =
+    hintRec?.itemId === form.itemId
+      ? offerHint(
+          hintRec,
+          form.namaVendor === hintRec?.vendorName &&
+            toNum(form.hargaBeli) === toNum(hintRec?.costPrice),
+        )
+      : ""
   useEffect(() => {
     if (autofillFor === null || recommendation === undefined) return
     if (recommendation && recommendation.itemId === autofillFor) {

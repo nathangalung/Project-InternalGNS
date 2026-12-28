@@ -96,7 +96,7 @@ export default function ProfitReport() {
           </div>
         </div>
 
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
           <StatCard label="Total Penjualan" value={fig(formatRupiah(summary?.salesValue))} />
           <StatCard label="Total Laba" value={fig(formatRupiah(summary?.profit))} tone="green" />
           <StatCard label="Margin" value={fig(marginText(summary?.marginPct))} tone="violet" />
@@ -136,7 +136,7 @@ export default function ProfitReport() {
               {rows.map((r) => (
                 <tr key={r.poId} className={ui.tr}>
                   <td
-                    className={`${ui.tdTightCenter} whitespace-nowrap font-bold text-primary-700`}
+                    className={`${ui.tdTightCenter} font-bold text-primary-700 [overflow-wrap:anywhere]`}
                   >
                     <EntityLink kind="purchaseOrder" quotationId={r.quotationId}>
                       {r.poNumber ?? "Belum ada No. PO"}

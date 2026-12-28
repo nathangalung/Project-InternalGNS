@@ -16,7 +16,16 @@ export function formatRupiah(value: string | number | null | undefined, fallback
   const n = typeof value === "number" ? value : Number(value)
   if (!Number.isFinite(n) || n === 0) return fallback
   const sen = Math.round(n * 100) % 100 !== 0 ? 2 : 0
-  return `Rp${n.toLocaleString("id-ID", { minimumFractionDigits: sen, maximumFractionDigits: sen })}`
+  const text = Math.abs(n).toLocaleString("id-ID", {
+    minimumFractionDigits: sen,
+    maximumFractionDigits: sen,
+  })
+  return `${n < 0 ? "-" : ""}Rp${text}`
+}
+
+// Client numbers may start PO.
+export function poName(no: string): string {
+  return /^po(?![a-z])/i.test(no) ? no : `PO ${no}`
 }
 
 export function formatNumber(value: number | string | null | undefined, fallback = "0"): string {
@@ -36,6 +45,7 @@ export function formatPercent(value: string | number | null | undefined): string
 
 // Compact rupiah axis ticks.
 export function formatRupiahAxis(v: number): string {
+  if (v < 0) return `-${formatRupiahAxis(-v)}`
   const short = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 1 })
   if (v >= 1_000_000_000) return `Rp${short(v / 1_000_000_000)}M`
   if (v >= 1_000_000) return `Rp${short(v / 1_000_000)}Jt`

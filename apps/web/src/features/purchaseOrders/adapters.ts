@@ -4,7 +4,7 @@ import { lineUnitProfit } from "@/features/quotations/QuotationDetail/helpers"
 import type { ProductRow, ShippingRow } from "@/features/quotations/types"
 import { nextLineId, type ProductItem, productFields } from "@/features/quotations/wizard"
 import { resolveUnit, type UnitIndex } from "@/features/units/match"
-import { formatDateTime, formatRupiah, toNum } from "@/lib/format"
+import { formatDateTime, formatRupiah, poName, toNum } from "@/lib/format"
 import type {
   PoItemInput,
   PoStatusEvent,
@@ -296,10 +296,7 @@ export function poNeedsAddress(status: PurchaseOrderRow["status"], lines: PoEdit
 const CREATED_NOTE = "PO dibuat"
 
 // Actor name when readable, else id.
-export function poHistoryEntry(
-  ev: PoStatusEvent,
-  actorName?: string,
-): { date: string; action: string } {
+export function poHistoryEntry(ev: PoStatusEvent): { date: string; action: string } {
   const to = PO_LABEL[ev.toStatus]
   const note = ev.note?.trim()
   let action: string
@@ -312,8 +309,7 @@ export function poHistoryEntry(
   } else {
     action = note && note !== CREATED_NOTE ? `${to}: ${note}` : `Dibuat sebagai ${to}`
   }
-  const who = actorName ?? `Pengguna #${ev.changedBy}`
-  return { date: `${formatDateTime(ev.changedAt)} · ${who}`, action }
+  return { date: `${formatDateTime(ev.changedAt)} · ${ev.changedByName}`, action }
 }
 
 // Why the edit form waits.
@@ -330,5 +326,5 @@ export function loadFailureMessage(unitsFailed: boolean, itemsFailed: boolean): 
 // Client PO number, else its quotation.
 export function poCrumbLabel(poNumber: string | undefined, quotationNo: string): string {
   const no = poNumber?.trim()
-  return no ? `PO ${no}` : `PO dari ${quotationNo}`
+  return no ? poName(no) : `PO dari ${quotationNo}`
 }

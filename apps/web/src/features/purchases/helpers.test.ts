@@ -8,6 +8,7 @@ import {
   formFromNeeds,
   formFromPurchase,
   hasErrors,
+  movedText,
   moveError,
   needLabel,
   needParts,
@@ -20,6 +21,9 @@ import {
   qtyFromStored,
   qtyShown,
   qtyTyped,
+  receivedText,
+  relinkItem,
+  relinkUnit,
   serverErrors,
   untukOptions,
 } from "./helpers"
@@ -114,7 +118,9 @@ describe("qty text", () => {
   it.each([
     ["12", "12"],
     ["2,5", "2.5"],
-    ["2.5", "2.5"],
+    ["1.050", "1050"],
+    ["1.000,5", "1000.5"],
+    ["1250.5", "1250.5"],
     ["1,2345", "1.23"],
     ["0012", "12"],
     [",5", "0.5"],
@@ -126,6 +132,7 @@ describe("qty text", () => {
 
   it("shows a comma and reads stored decimals", () => {
     expect(qtyShown("2.5")).toBe("2,5")
+    expect(qtyShown("1450")).toBe("1.450")
     expect(qtyFromStored("10.000")).toBe("10")
     expect(qtyFromStored("2.500")).toBe("2.5")
     expect(qtyFromStored(undefined)).toBe("")
@@ -162,12 +169,14 @@ describe("form from records", () => {
         qty: "40",
         unitPrice: "11000",
         poItemId: 31,
-        poLabel: "PO PO-KLIEN-1, PT Samudra",
+        poLabel: "PO-KLIEN-1, PT Samudra",
+        priceHint: undefined,
       },
       expect.objectContaining({ key: "need-32", unitPrice: "", poItemId: 32 }),
     ])
     const mixed = formFromNeeds([need, { ...need, poItemId: 33, vendorId: 8 }], "2026-12-24")
     expect(mixed.lines.map((l) => l.unitPrice)).toEqual(["11000", ""])
+    expect(mixed.lines[1].priceHint).toBe("Vendor terakhirnya Toko Baut. Isi harga vendor ini.")
     expect(formFromNeeds([], "2026-12-24")).toEqual(emptyPurchaseForm("2026-12-24"))
     expect(formFromNeeds([{ ...need, vendorId: undefined }], "2026-12-24")).toMatchObject({
       vendorId: null,
@@ -180,7 +189,13 @@ describe("form from records", () => {
     const both = formFromNeeds([ordered, need], "2026-12-24")
     expect(both.lines.map((l) => l.poItemId)).toEqual([31])
     const all = formFromNeeds([ordered], "2026-12-24")
-    expect(all.lines).toEqual([expect.objectContaining({ poItemId: 40, qty: "" })])
+    expect(all.lines).toEqual([
+      expect.objectContaining({
+        poItemId: 40,
+        qty: "",
+        poLabel: "PO-KLIEN-1, PT Samudra, sisa 0 PCS, dipesan 50 PCS",
+      }),
+    ])
   })
 
   it("explains a need", () => {
@@ -230,7 +245,7 @@ describe("form from records", () => {
       qty: "2",
       unitPrice: "1000",
       poItemId: 31,
-      poLabel: "PO PO-1, PT Samudra",
+      poLabel: "PO-1, PT Samudra",
     })
     expect(form.lines[1]).toMatchObject({
       key: "line-12",
@@ -245,6 +260,63 @@ describe("form from records", () => {
       notes: "",
       lines: [],
     })
+  })
+})
+
+describe("PO link of a line", () => {
+  const line = {
+    ...emptyLine("a"),
+    itemId: 5,
+    itemName: "Tali",
+    unitId: 2,
+    poItemId: 31,
+    poLabel: "PO-1",
+  }
+  const item = { id: 5, name: "Tali", defaultUnitId: 9 }
+
+  it("comes back with the same product", () => {
+    const typing = { ...line, ...relinkItem(line, null) }
+    expect(typing).toMatchObject({ itemId: null, poItemId: null })
+    // The PO unit, not the default.
+    expect({ ...typing, ...relinkItem(typing, item) }).toMatchObject({
+      itemId: 5,
+      unitId: 2,
+      poItemId: 31,
+      poLabel: "PO-1",
+    })
+  })
+
+  it("comes back with the same unit", () => {
+    const other = { ...line, ...relinkUnit(line, 9) }
+    expect(other).toMatchObject({ unitId: 9, poItemId: null, link: { poLabel: "PO-1" } })
+    expect(relinkUnit(other, 2)).toMatchObject({ unitId: 2, poItemId: 31 })
+  })
+
+  it("is dropped for another product", () => {
+    expect(relinkItem(line, { id: 6, name: "Baut" })).toMatchObject({ itemId: 6, poItemId: null })
+    expect(relinkItem(emptyLine("b"), item)).toMatchObject({
+      itemId: 5,
+      unitId: 9,
+      poItemId: null,
+      link: undefined,
+    })
+  })
+})
+
+describe("stock messages", () => {
+  const at = (stockQty: string) =>
+    ({ lines: [{ stockQty, unitCode: "PCS", itemName: "Tali" }] }) as PurchaseRow
+
+  it("names goods a covered PO sends to stock", () => {
+    expect(receivedText(at("2"), at("2"))).toBe("Barang diterima.")
+    expect(receivedText(at("0"), at("1450.5"))).toBe(
+      "Barang diterima. 1.450,5 PCS Tali masuk stok karena kebutuhan PO sudah terpenuhi.",
+    )
+  })
+
+  it("says when moved goods arrive", () => {
+    expect(movedText("received")).toBe("Barang dipindahkan ke stok.")
+    expect(movedText("ordered")).toBe("Barang dialihkan ke stok, masuk saat barang diterima.")
   })
 })
 
@@ -283,17 +355,23 @@ describe("purchase checks", () => {
       lines: [{ ...emptyLine("a"), qty: "0", unitPrice: "abc" }],
     })
     expect(e.fields).toEqual({
-      vendorId: "Pilih vendor.",
+      vendorId: "Pilih vendor dari daftar.",
       purchaseDate: "Tanggal pembelian wajib diisi.",
       shippingCost: "Ongkir harus berupa angka 0 atau lebih.",
     })
     expect(e.lines[0]).toEqual({
-      item: "Pilih produk.",
-      unit: "Pilih satuan.",
+      item: "Pilih produk dari daftar.",
+      unit: "Pilih satuan dari daftar.",
       qty: "Jumlah harus lebih dari 0.",
       unitPrice: "Harga satuan harus berupa angka 0 atau lebih.",
     })
     expect(hasErrors(e)).toBe(true)
+  })
+
+  it("refuses a year typo", () => {
+    expect(purchaseErrors(filled({ purchaseDate: "0002-12-28" })).fields.purchaseDate).toBe(
+      "Tanggal pembelian terlalu lama. Cek tahunnya.",
+    )
   })
 
   it("needs a line and value for ongkir", () => {
@@ -373,7 +451,10 @@ describe("PO targets", () => {
   it("labels a PO and its need", () => {
     expect(poLabel(undefined)).toBe("Belum ada No. PO")
     expect(poLabel("A")).toBe("PO A")
-    expect(needLabel(need)).toBe("PO PO-KLIEN-1, PT Samudra, sisa 40 PCS, dipesan 10 PCS")
+    expect(poLabel("PO/SCN/0092")).toBe("PO/SCN/0092")
+    expect(poLabel("po 12")).toBe("po 12")
+    expect(poLabel("PORT-1")).toBe("PO PORT-1")
+    expect(needLabel(need)).toBe("PO-KLIEN-1, PT Samudra, sisa 40 PCS, dipesan 10 PCS")
   })
 
   it("offers needs of the same product and unit, the kept link first", () => {
@@ -381,11 +462,11 @@ describe("PO targets", () => {
     const other = { ...need, poItemId: 33, unitId: 3 }
     expect(untukOptions(line, [need, other, { ...need, poItemId: 77 }])).toEqual([
       { value: 77, label: "PO Lama, PT Lama" },
-      { value: 31, label: "PO PO-KLIEN-1, PT Samudra, sisa 40 PCS, dipesan 10 PCS" },
+      { value: 31, label: "PO-KLIEN-1, PT Samudra, sisa 40 PCS, dipesan 10 PCS" },
     ])
     expect(untukOptions(emptyLine("x"), [need])).toEqual([])
     expect(untukOptions({ ...line, poLabel: undefined }, [need])).toEqual([
-      { value: 31, label: "PO PO-KLIEN-1, PT Samudra, sisa 40 PCS, dipesan 10 PCS" },
+      { value: 31, label: "PO-KLIEN-1, PT Samudra, sisa 40 PCS, dipesan 10 PCS" },
     ])
   })
 })
@@ -404,9 +485,7 @@ describe("move to stock", () => {
 
 describe("Untuk lookup", () => {
   it("labels a need without an order", () => {
-    expect(needLabel({ ...need, orderedQty: "0.000" })).toBe(
-      "PO PO-KLIEN-1, PT Samudra, sisa 40 PCS",
-    )
+    expect(needLabel({ ...need, orderedQty: "0.000" })).toBe("PO-KLIEN-1, PT Samudra, sisa 40 PCS")
   })
 
   it("keeps a need whose PO name differs", () => {
