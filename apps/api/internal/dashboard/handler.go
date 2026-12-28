@@ -26,9 +26,15 @@ func NewHandler(repo *Repo) *Handler {
 	return &Handler{repo: repo, now: tz.Now}
 }
 
-// Summary returns aggregate KPIs.
+// Summary returns KPIs, optionally per period.
 func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
-	s, err := h.repo.Summary(r.Context())
+	q := r.URL.Query()
+	from, to, err := parsePeriod(q.Get("from"), q.Get("to"))
+	if err != nil {
+		httperr.Render(w, httperr.BadRequest(err.Error()))
+		return
+	}
+	s, err := h.repo.Summary(r.Context(), from, to)
 	if err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
@@ -82,22 +88,42 @@ func parseRange(now time.Time, rawFrom, rawTo string) (time.Time, time.Time, err
 	to := firstOfNextMonth(now.In(tz.Jakarta()))
 	from := to.AddDate(0, -defaultMonths, 0)
 
+	f, t, err := parsePeriod(rawFrom, rawTo)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if f != nil {
+		from = *f
+	}
+	if t != nil {
+		to = *t
+	}
+	if !to.After(from) {
+		return time.Time{}, time.Time{}, errRange
+	}
+	return from, to, nil
+}
+
+var errRange = errors.New("to must be after from")
+
+// parsePeriod reads open bounds as nil.
+func parsePeriod(rawFrom, rawTo string) (from, to *time.Time, err error) {
 	if rawFrom != "" {
 		t, err := time.Parse("2006-01-02", rawFrom)
 		if err != nil {
-			return time.Time{}, time.Time{}, errors.New("invalid from date")
+			return nil, nil, errors.New("invalid from date")
 		}
-		from = t
+		from = &t
 	}
 	if rawTo != "" {
 		t, err := time.Parse("2006-01-02", rawTo)
 		if err != nil {
-			return time.Time{}, time.Time{}, errors.New("invalid to date")
+			return nil, nil, errors.New("invalid to date")
 		}
-		to = t
+		to = &t
 	}
-	if !to.After(from) {
-		return time.Time{}, time.Time{}, errors.New("to must be after from")
+	if from != nil && to != nil && !to.After(*from) {
+		return nil, nil, errRange
 	}
 	return from, to, nil
 }

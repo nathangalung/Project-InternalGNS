@@ -1,4 +1,4 @@
--- Canonical current body of fn_change_quotation_status (deployed by migration 00137).
+-- Canonical current body of fn_change_quotation_status (deployed by migration 00147).
 -- Validates the transition under a FOR UPDATE lock, blocks finalizing a
 -- quotation with unpriced products (ERRCODE P0100), records history,
 -- freezes the offered names when the quotation leaves draft, and creates
@@ -74,7 +74,7 @@ BEGIN
       AND (offered_item_id IS NULL
            OR unit_id IS NULL
            OR vendor_product_id IS NULL
-           OR COALESCE(cost_price, 0) <= 0
+           OR fn_cost_missing(offered_item_id, cost_price)
            OR selling_price IS NULL OR selling_price <= 0);
     IF v_incomplete > 0 THEN
       RAISE EXCEPTION '% baris produk belum lengkap. Isi produk, satuan, vendor, harga beli, dan harga jual sebelum quotation dikirim.', v_incomplete

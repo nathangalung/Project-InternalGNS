@@ -31,6 +31,7 @@ SELECT qi.id, qi.quotation_id, qi.line_number, qi.item_type,
        COALESCE(qi.offered_name, oi.name) AS offered_name,
        CASE WHEN qi.offered_name IS NOT NULL THEN qi.offered_impa
             ELSE oi.impa_code END AS offered_impa,
+       oi.kind       AS offered_kind,
        v.id          AS vendor_id,
        v.name        AS vendor_name,
        vp.product_url,

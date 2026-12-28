@@ -79,14 +79,20 @@ SELECT paid_inv.revenue                  AS total_revenue,
 -- Invoices count by effective status.
 SELECT 'quotation' AS entity, status, COUNT(*)::bigint AS count
   FROM quotations
+ WHERE ($1::date IS NULL OR created_at >= $1::date)
+   AND ($2::date IS NULL OR created_at <  $2::date)
  GROUP BY status
 UNION ALL
 SELECT 'purchase_order', status, COUNT(*)::bigint
   FROM purchase_orders
+ WHERE ($1::date IS NULL OR po_date >= $1::date)
+   AND ($2::date IS NULL OR po_date <  $2::date)
  GROUP BY status
 UNION ALL
 SELECT 'invoice', fn_invoice_effective_status(status, due_date), COUNT(*)::bigint
   FROM invoices
+ WHERE ($1::date IS NULL OR invoice_date >= $1::date)
+   AND ($2::date IS NULL OR invoice_date <  $2::date)
  GROUP BY 2;
 
 -- name: dashboard.ts_quotation

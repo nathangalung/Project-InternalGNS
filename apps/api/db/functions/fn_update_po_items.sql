@@ -316,7 +316,7 @@ BEGIN
     IF EXISTS (
       SELECT 1 FROM purchase_order_items
       WHERE po_id = p_po_id AND item_type = 'product'
-        AND (vendor_product_id IS NULL OR cost_price IS NULL OR cost_price <= 0)
+        AND (vendor_product_id IS NULL OR fn_cost_missing(offered_item_id, cost_price))
     ) THEN
       RAISE EXCEPTION 'Setiap baris produk wajib memiliki vendor dan harga beli.'
         USING ERRCODE = 'P0014';

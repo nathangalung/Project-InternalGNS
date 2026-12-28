@@ -139,8 +139,10 @@ SELECT poi.id,
        poi.dn_note,
        v.store_url AS vendor_store_url,
        poi.requested_name,
-       poi.requested_impa
+       poi.requested_impa,
+       oi.kind AS offered_kind
 FROM purchase_order_items poi
+LEFT JOIN items oi ON oi.id = poi.offered_item_id
 LEFT JOIN units u ON u.id = poi.unit_id
 LEFT JOIN vendor_products vp ON vp.id = poi.vendor_product_id
 LEFT JOIN vendors v ON v.id = vp.vendor_id
@@ -181,7 +183,8 @@ SELECT status, delivery_note_number FROM purchase_orders WHERE id = $1 FOR UPDAT
 -- name: purchase_orders.completeness_lines
 -- Every PO line the gate reads.
 SELECT id, item_type, item_name, qty::text AS qty,
-       selling_price::text AS selling_price, cost_price::text AS cost_price,
+       selling_price::text AS selling_price,
+       fn_cost_missing(offered_item_id, cost_price) AS cost_missing,
        vendor_product_id, ship_destination
 FROM purchase_order_items
 WHERE po_id = $1

@@ -386,8 +386,9 @@ LIMIT $2;
 SELECT r.item_id, r.vendor_product_id, r.vendor_id, r.vendor_name,
        r.cost_price::text, r.selling_price::text,
        r.purchased_on::text, r.cost_expired_on::text,
-       r.selling_expired_on::text, s.stock
+       r.selling_expired_on::text, i.kind, s.stock
 FROM fn_recommend_lines($1, $2) r
+JOIN items i ON i.id = r.item_id
 LEFT JOIN LATERAL (
     -- Held balances, each unit.
     SELECT jsonb_agg(jsonb_build_object(

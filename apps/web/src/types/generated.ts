@@ -553,6 +553,7 @@ export type LineRecommendation = {
     costExpiredOn?: string;
     sellingExpiredOn?: string;
     stock?: ItemStockHint[];
+    kind: string;
 };
 
 // From auth/dto.go
@@ -988,6 +989,7 @@ export type PurchaseOrderItemRow = {
     dnNoteDefault?: string;
     vendorStoreUrl?: string;
     requestedName?: string;
+    offeredKind?: string;
     requestedImpa?: string;
 };
 
@@ -1267,6 +1269,7 @@ export type QuotationItemRow = {
     offeredItemId?: number;
     offeredName?: string;
     offeredImpa?: string;
+    offeredKind?: string;
     vendorProductId?: number;
     vendorId?: number;
     vendorName?: string;

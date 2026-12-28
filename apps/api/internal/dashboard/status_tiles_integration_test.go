@@ -3,6 +3,7 @@ package dashboard_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
@@ -45,7 +46,7 @@ func insertQuotation(ctx context.Context, t *testing.T, tx pgx.Tx, no, status st
 // Every status has a tile, in order.
 func TestRepo_Summary_TileOrder(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	s, err := dashboard.NewRepo(tx, testutil.Store(t)).Summary(ctx)
+	s, err := dashboard.NewRepo(tx, testutil.Store(t)).Summary(ctx, nil, nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"draft", "sent", "revision", "accepted", "rejected", "cancelled"}, tileKeys(s.QuotationStatuses))
@@ -64,13 +65,13 @@ func TestRepo_Summary_TileOrder(t *testing.T) {
 func TestRepo_Summary_RejectedExcludesCancelled(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := dashboard.NewRepo(tx, testutil.Store(t))
-	before, err := repo.Summary(ctx)
+	before, err := repo.Summary(ctx, nil, nil)
 	require.NoError(t, err)
 
 	insertQuotation(ctx, t, tx, "SQ-TILE-REJ", "rejected")
 	insertQuotation(ctx, t, tx, "SQ-TILE-CAN", "cancelled")
 
-	after, err := repo.Summary(ctx)
+	after, err := repo.Summary(ctx, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), after.TotalQuotationsRejected-before.TotalQuotationsRejected)
 
@@ -83,7 +84,7 @@ func TestRepo_Summary_RejectedExcludesCancelled(t *testing.T) {
 func TestRepo_Summary_OverdueIsDerived(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := dashboard.NewRepo(tx, testutil.Store(t))
-	before, err := repo.Summary(ctx)
+	before, err := repo.Summary(ctx, nil, nil)
 	require.NoError(t, err)
 
 	qid := insertQuotation(ctx, t, tx, "SQ-TILE-OVD", "accepted")
@@ -95,7 +96,7 @@ func TestRepo_Summary_OverdueIsDerived(t *testing.T) {
 		        10000, 10000, 11100, 'sent', 1, 1)`, qid)
 	require.NoError(t, err)
 
-	after, err := repo.Summary(ctx)
+	after, err := repo.Summary(ctx, nil, nil)
 	require.NoError(t, err)
 	b, a := tileCounts(before.InvoiceStatuses), tileCounts(after.InvoiceStatuses)
 	assert.Equal(t, int64(1), a["overdue"]-b["overdue"])
@@ -122,7 +123,7 @@ func TestRepo_Summary_OverdueMatchesTile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, tx := testutil.BeginTx(t)
 			repo := dashboard.NewRepo(tx, testutil.Store(t))
-			before, err := repo.Summary(ctx)
+			before, err := repo.Summary(ctx, nil, nil)
 			require.NoError(t, err)
 
 			qid := insertQuotation(ctx, t, tx, "SQ-TILE-DUE", "accepted")
@@ -134,7 +135,7 @@ func TestRepo_Summary_OverdueMatchesTile(t *testing.T) {
 				        10000, 10000, 11100, $3, 1, 1)`, qid, tc.dueDays, tc.status)
 			require.NoError(t, err)
 
-			after, err := repo.Summary(ctx)
+			after, err := repo.Summary(ctx, nil, nil)
 			require.NoError(t, err)
 			b, a := tileCounts(before.InvoiceStatuses), tileCounts(after.InvoiceStatuses)
 			assert.Equal(t, tc.overdue, after.InvoicesOverdue-before.InvoicesOverdue, "invoicesOverdue")
@@ -148,7 +149,7 @@ func TestRepo_Summary_OverdueMatchesTile(t *testing.T) {
 func TestRepo_Summary_AwaitingReplacement(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := dashboard.NewRepo(tx, testutil.Store(t))
-	before, err := repo.Summary(ctx)
+	before, err := repo.Summary(ctx, nil, nil)
 	require.NoError(t, err)
 
 	qid := insertQuotation(ctx, t, tx, "SQ-TILE-AWAIT", "accepted")
@@ -164,7 +165,7 @@ func TestRepo_Summary_AwaitingReplacement(t *testing.T) {
 		VALUES ('INV-TILE-AWAIT', $1, $2, 1, 'PT Uji', CURRENT_DATE, CURRENT_DATE + 30,
 		        10000, 10000, 11100, 'cancelled', 1, 1) RETURNING id`, qid, poID).Scan(&invID))
 
-	after, err := repo.Summary(ctx)
+	after, err := repo.Summary(ctx, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), after.InvoicesAwaitingReplacement-before.InvoicesAwaitingReplacement)
 
@@ -176,7 +177,55 @@ func TestRepo_Summary_AwaitingReplacement(t *testing.T) {
 		VALUES ('INV-TILE-AWAIT Rev.1', $1, $2, 1, 'PT Uji', CURRENT_DATE, CURRENT_DATE + 30,
 		        10000, 10000, 11100, 'draft', $3, 1, 1)`, qid, poID, invID)
 	require.NoError(t, err)
-	cleared, err := repo.Summary(ctx)
+	cleared, err := repo.Summary(ctx, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, before.InvoicesAwaitingReplacement, cleared.InvoicesAwaitingReplacement)
+}
+
+// A period cuts tiles by document date.
+func TestRepo_Summary_PeriodCutsTiles(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	qid := insertQuotation(ctx, t, tx, "SQ-TILE-PER", "rejected")
+	_, err := tx.Exec(ctx, `UPDATE quotations SET created_at = '2031-05-31 23:30+07' WHERE id = $1`, qid)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `
+		INSERT INTO purchase_orders (quotation_id, company_client_id, po_date, status, created_by, updated_by)
+		VALUES ($1, 1, '2031-05-31', 'PENDING', 1, 1)`, qid)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `
+		INSERT INTO invoices (invoice_no, quotation_id, company_client_id, buyer_name,
+		                      invoice_date, due_date, subtotal, dpp, total, status,
+		                      created_by, updated_by)
+		VALUES ('INV-TILE-PER', $1, 1, 'PT Uji', '2031-05-31', '2031-06-30',
+		        10000, 10000, 11100, 'sent', 1, 1)`, qid)
+	require.NoError(t, err)
+
+	repo := dashboard.NewRepo(tx, testutil.Store(t))
+	day := func(m time.Month) *time.Time { d := time.Date(2031, m, 1, 0, 0, 0, 0, time.UTC); return &d }
+	for name, tc := range map[string]struct {
+		from, to *time.Time
+		want     int64
+	}{
+		"its month":      {day(5), day(6), 1},
+		"the next month": {day(6), day(7), 0},
+		"open end":       {day(5), nil, 1},
+		"open start":     {nil, day(5), 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, err := repo.Summary(ctx, tc.from, tc.to)
+			require.NoError(t, err)
+			if tc.from != nil {
+				assert.Equal(t, tc.want, s.TotalQuotations)
+				assert.Equal(t, tc.want, s.TotalPo)
+				assert.Equal(t, tc.want, s.TotalInvoices)
+				assert.Equal(t, tc.want, tileCounts(s.QuotationStatuses)["rejected"])
+				assert.Equal(t, tc.want, tileCounts(s.PoStatuses)["PENDING"])
+				assert.Equal(t, tc.want, tileCounts(s.InvoiceStatuses)["sent"])
+				return
+			}
+			all, err := repo.Summary(ctx, nil, nil)
+			require.NoError(t, err)
+			assert.Less(t, s.TotalInvoices, all.TotalInvoices)
+		})
+	}
 }

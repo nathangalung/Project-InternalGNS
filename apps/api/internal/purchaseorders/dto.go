@@ -113,6 +113,8 @@ type PurchaseOrderItem struct {
 	VendorStoreURL *string `db:"vendor_store_url" json:"vendorStoreUrl,omitempty"`
 	// The client's request, as on its PO.
 	RequestedName *string `db:"requested_name" json:"requestedName,omitempty"`
+	// Pengiriman may cost 0.
+	OfferedKind   *string `db:"offered_kind" json:"offeredKind,omitempty"`
 	RequestedImpa *string `db:"requested_impa" json:"requestedImpa,omitempty"`
 }
 

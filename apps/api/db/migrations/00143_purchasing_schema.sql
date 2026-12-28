@@ -442,12 +442,27 @@ AS $function$
 $function$;
 -- +goose StatementEnd
 
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION public.fn_cost_missing(p_item_id bigint, p_cost numeric)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+AS $function$
+  -- Only Pengiriman may cost nothing.
+  SELECT CASE WHEN p_cost > 0 THEN FALSE
+              WHEN p_cost = 0 THEN NOT EXISTS (
+                SELECT 1 FROM items WHERE id = p_item_id AND kind = 'delivery')
+              ELSE TRUE END;
+$function$;
+-- +goose StatementEnd
+
 -- +goose Down
 DROP VIEW v_po_profit;
 DROP VIEW v_stock_balances;
 DROP FUNCTION fn_po_profit(bigint);
 DROP FUNCTION fn_po_line_coverage(bigint);
 DROP FUNCTION fn_price_is_fresh(date);
+DROP FUNCTION fn_cost_missing(bigint, numeric);
 DROP FUNCTION fn_stock_post(bigint, smallint, text, numeric, numeric, date, bigint, bigint, bigint, text, bigint);
 DROP FUNCTION fn_stock_out_amount(bigint, smallint, numeric);
 DROP FUNCTION fn_qty_text(numeric);

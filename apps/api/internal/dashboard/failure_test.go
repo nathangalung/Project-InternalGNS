@@ -67,7 +67,7 @@ func TestHandler_Export_Failures(t *testing.T) {
 func TestSummary_TileReadFailure(t *testing.T) {
 	exec := &testutil.CountingExec{Inner: testutil.Pool(t), FailAfter: 1}
 
-	_, err := dashboard.NewRepo(exec, testutil.Store(t)).Summary(context.Background())
+	_, err := dashboard.NewRepo(exec, testutil.Store(t)).Summary(context.Background(), nil, nil)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
 	rec := httptest.NewRecorder()
@@ -90,7 +90,7 @@ func TestSummary_BrokenStreams(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			exec := &testutil.BrokenStreamExec{Inner: testutil.Pool(t), Skip: tc.skip, RowsBefore: tc.rowsBefore}
-			s, err := dashboard.NewRepo(exec, testutil.Store(t)).Summary(context.Background())
+			s, err := dashboard.NewRepo(exec, testutil.Store(t)).Summary(context.Background(), nil, nil)
 			assert.ErrorIs(t, err, testutil.ErrFake)
 			assert.Empty(t, s.QuotationStatuses, "no tiles from a broken read")
 		})

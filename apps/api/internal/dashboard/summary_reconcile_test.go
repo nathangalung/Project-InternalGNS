@@ -77,7 +77,7 @@ func TestRepo_Summary_ReconcilesWithRawSums(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	paidInvoiceFixture(t, ctx, tx, time.Now())
 
-	s, err := dashboard.NewRepo(tx, testutil.Store(t)).Summary(ctx)
+	s, err := dashboard.NewRepo(tx, testutil.Store(t)).Summary(ctx, nil, nil)
 	require.NoError(t, err)
 
 	wantRevenue := scalar(t, ctx, tx,
