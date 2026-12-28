@@ -1322,3 +1322,21 @@ test.describe("purchase order costs", () => {
     expect(Number((await buy.poLines(po.id))[0].qty)).toBe(3)
   })
 })
+
+test("a total in the trillions never scrolls a small phone sideways", async ({ page, seed }) => {
+  const client = await seed.client()
+  const item = await seed.item({ vendor: await seed.vendor(), cost: 987_654_321 })
+  const q = await seed.quotation({ client, lines: [{ item, qty: 1234, price: 999_999_999 }] })
+  await seed.accept(q.id)
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const path of [
+    `/purchase-orders/${q.id}`,
+    `/purchase-orders/${q.id}/edit`,
+    `/quotations/${q.id}`,
+  ]) {
+    await page.goto(path)
+    await expect(page.getByText(/^Rp1\.369\./)).toBeVisible()
+    const over = await page.locator("main").evaluate((m) => m.scrollWidth - m.clientWidth)
+    expect(over, path).toBe(0)
+  }
+})

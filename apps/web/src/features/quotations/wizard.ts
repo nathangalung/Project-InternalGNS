@@ -28,12 +28,15 @@ export type ProductItem = {
   vendor: string
   jumlah: number
   satuan: string
-  hargaBeli: number
+  // Null while blank
+  hargaBeli: number | null
   hargaJual: number
   // Requested but not offered (Tidak Ditawarkan)
   noOffer?: boolean
   // Absent keeps the stored link.
   productUrl?: string
+  // Offered product's Jenis Produk
+  kind?: string
   // False until someone checks
   checked?: boolean
   // Import's name to create
@@ -110,7 +113,7 @@ export function wizardSummary(
 ): WizardSummary {
   // Tidak Ditawarkan lines add nothing.
   const offered = products.filter((p) => !p.noOffer)
-  const totalHargaBeli = offered.reduce((sum, p) => sum + p.hargaBeli * p.jumlah, 0)
+  const totalHargaBeli = offered.reduce((sum, p) => sum + (p.hargaBeli ?? 0) * p.jumlah, 0)
   // Per line, as the server stores.
   const gross = offered.map((p) => lineNet(p.jumlah, p.hargaJual))
   const grossTotal = sumRupiah(gross)
@@ -180,9 +183,10 @@ export function productFields(
     vendor: data.namaVendor,
     jumlah: parseQty(data.jumlahProduk),
     satuan: data.satuan,
-    hargaBeli: Number(data.hargaBeli) || 0,
+    hargaBeli: data.hargaBeli.trim() === "" ? null : Number(data.hargaBeli) || 0,
     hargaJual: Number(data.hargaJual) || 0,
     productUrl: data.productUrl,
+    kind: data.kind,
   }
 }
 

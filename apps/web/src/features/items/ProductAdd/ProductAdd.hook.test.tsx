@@ -167,7 +167,7 @@ describe("ProductAdd saved line", () => {
       jumlah: 8,
       satuan: "PCS",
       vendor: "",
-      hargaBeli: 0,
+      hargaBeli: null,
       hargaJual: 0,
     }
     const onSuccess = await openLine(request)
@@ -247,6 +247,27 @@ describe("ProductAdd saved line", () => {
     expect(hasLinkField()).toBe(false)
     await save()
     expect(onSuccess.mock.calls[0][0].productUrl).toBeUndefined()
+  })
+
+  it("refuses harga beli 0 but keeps a blank one savable", async () => {
+    items.listVendors.mockResolvedValue([link])
+    const onSuccess = await openLine({ ...line, kind: "goods" })
+    await type(field("Harga Beli Satuan"), "0")
+    expect(document.body.textContent).toContain("Hanya Pengiriman yang boleh 0.")
+    expect(saveButton().disabled).toBe(true)
+    await type(field("Harga Beli Satuan"), "")
+    expect(saveButton().disabled).toBe(false)
+    expect(onSuccess).not.toHaveBeenCalled()
+  })
+
+  it("saves a Pengiriman at harga beli 0", async () => {
+    items.listVendors.mockResolvedValue([link])
+    const onSuccess = await openLine({ ...line, kind: "delivery", hargaBeli: 0 })
+    expect(field("Harga Beli Satuan").value).toBe("0")
+    await save()
+    expect(onSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ hargaBeli: "0", kind: "delivery" }),
+    )
   })
 
   // The input reads Indonesian.
@@ -476,6 +497,7 @@ describe("ProductAdd unoffered request", () => {
     ])
     items.recommend.mockResolvedValue([
       {
+        kind: "goods",
         itemId: 1,
         vendorProductId: 7,
         vendorId: 4,

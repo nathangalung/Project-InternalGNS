@@ -13,6 +13,7 @@ import { STALE_QUOTATION, statusChangeToast } from "@/features/quotations/status
 import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { followEventStream, isFinalRefusal } from "@/lib/event-stream"
 import { queryKeys } from "@/lib/query-keys"
+import { isExpired, subscribeSession } from "@/lib/session"
 import { toast } from "@/lib/toast"
 import type {
   QuotationClientInput,
@@ -296,7 +297,9 @@ export function useEditLocks(id: number | undefined) {
     if (id === undefined) return
     const parts = held.current
     active.current = true
-    const timer = setInterval(() => {
+    const renew = () => {
+      // Claims wait with the page.
+      if (isExpired()) return
       for (const part of parts) {
         quotationsApi.lockPart(id, part).catch((err: unknown) => {
           // A failed request keeps the part.
@@ -305,7 +308,14 @@ export function useEditLocks(id: number | undefined) {
           sync()
         })
       }
-    }, LOCK_HEARTBEAT_MS)
+    }
+    const timer = setInterval(renew, LOCK_HEARTBEAT_MS)
+    // A resumed session claims at once.
+    let wasExpired = isExpired()
+    const stop = subscribeSession(() => {
+      if (wasExpired) renew()
+      wasExpired = isExpired()
+    })
     // Leaving the page frees every part.
     const releaseAll = (keepalive: boolean) => {
       for (const part of parts) {
@@ -320,6 +330,7 @@ export function useEditLocks(id: number | undefined) {
     window.addEventListener("pagehide", onPageHide)
     return () => {
       clearInterval(timer)
+      stop()
       active.current = false
       window.removeEventListener("pagehide", onPageHide)
       releaseAll(false)

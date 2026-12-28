@@ -408,3 +408,7 @@ export function chip(active: boolean): string {
 export function presetChip(active: boolean): string {
   return chipRecipe({ shape: "preset", active })
 }
+
+// Grand Total, trillions fit at 320px.
+export const totalFigure =
+  "text-[clamp(1.25rem,6vw,1.75rem)] font-extrabold tracking-[-0.5px] text-primary-700 [overflow-wrap:anywhere]"

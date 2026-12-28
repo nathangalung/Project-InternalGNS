@@ -7,8 +7,10 @@ import {
   deactivateClient,
   deliveredInvoice,
   type SeedClient,
+  setInvoiceDates,
   setInvoiceStatus,
   uniqueTag,
+  wibDay,
 } from "./support/finance"
 
 // Assert visibility, never figures, totals move.
@@ -16,6 +18,7 @@ import {
 type Summary = {
   totalRevenue: string
   totalInvoices: number
+  totalQuotationsRejected: number
   invoiceStatuses: { status: string; label: string; count: number }[]
 }
 
@@ -70,7 +73,39 @@ test.describe("superadmin", () => {
     }
     await expect(page.getByRole("button", { name: "Ekspor Excel" })).toBeVisible()
     await page.getByRole("button").filter({ hasText: "Total Purchase Order Aktif" }).click()
-    await expect(page).toHaveURL(/\/purchase-orders$/)
+    await expect(page).toHaveURL(/\/purchase-orders\?status=PENDING/)
+  })
+
+  test("a year cuts the cards, and a card opens that year's rows", async ({ page, admin }) => {
+    await openOverview(page)
+    const year = await (
+      await call("/dashboard/summary?from=2024-01-01&to=2025-01-01", { token: admin })
+    ).json()
+    await page.getByRole("button", { name: "Periode: Semua Tahun" }).click()
+    await page.getByRole("menuitemradio", { name: "Tahun 2024" }).click()
+    const card = page.getByRole("button").filter({ hasText: "Total Quotation Ditolak" })
+    await expect(card).toContainText(String((year as Summary).totalQuotationsRejected))
+    await expect(page.getByRole("heading", { name: "Tren Performa 2024" })).toBeVisible()
+    await card.click()
+    await expect(page).toHaveURL(/status=rejected.*from=2024-01-01.*to=2024-12-31/)
+  })
+
+  test("each Tinjau opens the invoices its alert counts", async ({ page, admin, client }) => {
+    const late = await deliveredInvoice(admin, client)
+    await setInvoiceDates(admin, late.id, wibDay(-40), wibDay(-10))
+    await setInvoiceStatus(admin, late.id, "sent")
+    const soon = await deliveredInvoice(admin, client)
+    await setInvoiceDates(admin, soon.id, wibDay(), wibDay(7))
+    for (const [name, shown, hidden] of [
+      ["Tinjau invoice terlambat", late, soon],
+      ["Tinjau invoice segera jatuh tempo", soon, late],
+    ] as const) {
+      await page.goto("/dashboard-financial")
+      await page.getByRole("link", { name }).click()
+      await page.getByPlaceholder("Cari invoice, klien, atau nomor...").fill(client.name)
+      await expect(page.getByRole("link", { name: shown.invoiceNo, exact: true })).toBeVisible()
+      await expect(page.getByRole("link", { name: hidden.invoiceNo, exact: true })).toHaveCount(0)
+    }
   })
 })
 
@@ -131,7 +166,7 @@ test.describe("finance", () => {
     // Finance head reads quotations and POs.
     for (const label of [...FINANCIAL_CARDS, ...COMMON_CARDS]) await expectLinked(page, label, true)
     await page.getByRole("button").filter({ hasText: "Total Invoice Dibayar" }).click()
-    await expect(page).toHaveURL(/\/invoices$/)
+    await expect(page).toHaveURL(/\/invoices\?status=paid$/)
     await expect(page.getByRole("heading", { name: "Daftar Invoice" })).toBeVisible()
   })
 

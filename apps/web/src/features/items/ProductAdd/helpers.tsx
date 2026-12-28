@@ -17,6 +17,8 @@ export type ProductAddFormData = {
   vendorId?: number
   // Link Produk as typed, absent while untouched
   productUrl?: string
+  // Offered product's Jenis Produk
+  kind?: string
 }
 
 // Stored row for form hydration.
@@ -28,12 +30,14 @@ export type ProductAddInitialData = {
   jumlah: number
   satuan: string
   vendor: string
-  hargaBeli: number
+  // Null while blank
+  hargaBeli: number | null
   hargaJual: number
   itemId?: number
   requestedItemId?: number
   vendorId?: number
   vendorProductId?: number
+  kind?: string
   // Typed Link Produk, not saved yet
   productUrl?: string
   // Import's name to create

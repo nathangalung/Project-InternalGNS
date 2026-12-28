@@ -15,6 +15,7 @@ import { pill, ui } from "@/lib/ui"
 import DashboardFinancialFilter, {
   type DashboardFilterValues,
   MONTH_LABELS,
+  periodLabel,
 } from "./DashboardFinancialFilter"
 import { toRecentQuotation } from "./helpers"
 import StatusTiles from "./StatusTiles"
@@ -28,7 +29,6 @@ export default function DashboardOperational() {
   const [showFilter, setShowFilter] = useState(false)
   const [filters, setFilters] = useState<DashboardFilterValues | null>(null)
 
-  const { data: summary, isError: summaryError } = useDashboardSummary()
   const {
     data: rawQuotations,
     isPending: quotationsPending,
@@ -40,6 +40,10 @@ export default function DashboardOperational() {
   const interval: "month" | "day" = selectedMonth === null ? "month" : "day"
   const { from, to } =
     selectedMonth === null ? yearRange(baseYear) : monthRange(baseYear, selectedMonth)
+  // Without a filter, figures are all time.
+  const { data: summary, isError: summaryError } = useDashboardSummary(
+    filters ? { from, to } : null,
+  )
   const chartLabels = selectedMonth === null ? CHART_MONTHS : dayLabels(baseYear, selectedMonth)
 
   const tsQuotation = useDashboardTimeseries("quotation", from, to, interval)
@@ -101,7 +105,9 @@ export default function DashboardOperational() {
 
         <div className={ui.panel}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className={ui.sectionTitle}>Tren Performa Operasional</h2>
+            <h2 className={ui.sectionTitle}>
+              Tren Performa Operasional {periodLabel(baseYear, selectedMonth)}
+            </h2>
             <div className="flex flex-wrap gap-2">
               {chartTabs.map((tab) => (
                 <button

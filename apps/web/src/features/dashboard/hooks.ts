@@ -4,12 +4,13 @@ import * as dashboardApi from "@/features/dashboard/api"
 import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
 import type { DashboardMetric } from "@/types/api"
+import type { Period } from "./helpers"
 
 // Errors stay off the route boundary.
-export function useDashboardSummary() {
+export function useDashboardSummary(period: Period | null = null) {
   return useQuery({
-    queryKey: queryKeys.dashboard.summary(),
-    queryFn: dashboardApi.summary,
+    queryKey: queryKeys.dashboard.summary(period?.from, period?.to),
+    queryFn: () => dashboardApi.summary(period?.from, period?.to),
     throwOnError: false,
   })
 }

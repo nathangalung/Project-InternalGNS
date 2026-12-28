@@ -1,4 +1,5 @@
 import { formatRupiah as formatRp } from "@/lib/format"
+import { totalFigure } from "@/lib/ui"
 import type { DiscountLine } from "../discount"
 import { qe } from "../wizard-styles"
 
@@ -102,9 +103,7 @@ export default function CostBreakdown({
           <span className="text-[11px] font-bold uppercase tracking-[1px] text-[#6B7280]">
             Grand Total
           </span>
-          <span className="text-[28px] font-extrabold tracking-[-0.5px] text-primary-700">
-            {formatRp(grandTotal)}
-          </span>
+          <span className={totalFigure}>{formatRp(grandTotal)}</span>
         </div>
       </div>
     </div>

@@ -1,9 +1,10 @@
 import { createFileRoute, Outlet, redirect, useNavigate } from "@tanstack/react-router"
-import { type ReactNode, useEffect } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
 import Sidebar from "@/components/shared/Sidebar"
 import * as authApi from "@/features/auth/api"
 import { clearAuthState, useAuth } from "@/features/auth/hooks"
+import SessionExpired from "@/features/auth/SessionExpired"
 import { PageNameProvider } from "@/hooks/useNavTrail"
 import { ApiError } from "@/lib/api-client"
 import { MAIN_SCROLL_ID } from "@/lib/nav-trail"
@@ -53,18 +54,23 @@ function AppShell({ children }: { children: ReactNode }) {
       >
         <PageNameProvider>{children}</PageNameProvider>
       </main>
+      <SessionExpired />
     </div>
   )
 }
 
-// Leaves at once when the session ends.
+// Signing out leaves, another user starts over.
 function AuthedLayout() {
-  const { isAuthenticated } = useAuth()
+  const { owner } = useAuth()
+  const [pageOwner, setPageOwner] = useState(owner)
   const navigate = useNavigate()
   useEffect(() => {
-    if (!isAuthenticated) void navigate({ to: "/login" })
-  }, [isAuthenticated, navigate])
-  if (!isAuthenticated) return null
+    if (owner === null) void navigate({ to: "/login" })
+    else if (owner !== pageOwner) {
+      void navigate({ to: "/" }).finally(() => setPageOwner(owner))
+    }
+  }, [owner, pageOwner, navigate])
+  if (owner === null || owner !== pageOwner) return null
   return (
     <AppShell>
       <Outlet />

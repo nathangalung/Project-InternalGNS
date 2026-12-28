@@ -342,12 +342,12 @@ describe("unreadable money", () => {
   it("treats an unknown cost as zero, so the whole price is profit", () => {
     const [row] = toQuotationData(detail([item({ costPrice: undefined })]), () => "").products
     expect(row).toMatchObject({ hargaSatuan: 100, profitSatuan: 100 })
-    expect(toWizardProduct(item({ costPrice: undefined }), 1, "PCS").hargaBeli).toBe(0)
+    expect(toWizardProduct(item({ costPrice: undefined }), 1, "PCS").hargaBeli).toBeNull()
   })
 
   it("zeroes junk prices in the edit wizard", () => {
     const wiz = toWizardProduct(item({ sellingPrice: "x", costPrice: "y" }), 1, "PCS")
-    expect(wiz).toMatchObject({ hargaJual: 0, hargaBeli: 0 })
+    expect(wiz).toMatchObject({ hargaJual: 0, hargaBeli: null })
   })
 
   it("zeroes a junk shipping cost", () => {

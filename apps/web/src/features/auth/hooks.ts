@@ -3,10 +3,22 @@ import { useCallback, useSyncExternalStore } from "react"
 import * as auth from "@/features/auth/api"
 import { queryClient } from "@/lib/query-client"
 import { queryKeys } from "@/lib/query-keys"
-import { endSession, isSignedIn, signIn, signOut, subscribeSession } from "@/lib/session"
+import {
+  endSession,
+  isExpired,
+  isSignedIn,
+  sessionOwner,
+  signIn,
+  signOut,
+  subscribeSession,
+} from "@/lib/session"
 
 export function useAuth() {
   const isAuthenticated = useSyncExternalStore(subscribeSession, isSignedIn, () => false)
+
+  const expired = useSyncExternalStore(subscribeSession, isExpired, () => false)
+  // Null once signed out for good.
+  const owner = useSyncExternalStore(subscribeSession, sessionOwner, () => null)
 
   const login = useCallback((token: string) => signIn(token), [])
 
@@ -15,7 +27,7 @@ export function useAuth() {
     void signOut()
   }, [])
 
-  return { isAuthenticated, login, logout }
+  return { isAuthenticated, expired, owner, login, logout }
 }
 
 // Local sign-out, server untouched.
@@ -23,9 +35,12 @@ export function clearAuthState(): void {
   endSession()
 }
 
-// Session end drops the previous user's cache.
+// Signing out or another user drops the cache.
+let cacheOwner: string | null = null
 subscribeSession(() => {
-  if (!isSignedIn()) queryClient.clear()
+  const owner = sessionOwner()
+  if (owner === null || (cacheOwner !== null && owner !== cacheOwner)) queryClient.clear()
+  cacheOwner = owner
 })
 
 export function useMe() {

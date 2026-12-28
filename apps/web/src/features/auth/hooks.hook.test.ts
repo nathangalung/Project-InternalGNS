@@ -2,7 +2,7 @@ import { act } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { apiRequest } from "@/lib/api-client"
 import { queryClient } from "@/lib/query-client"
-import { endSession, getAccessToken, signIn } from "@/lib/session"
+import { endSession, getAccessToken, offerResume, renewSession, signIn } from "@/lib/session"
 import { renderQueryHook, until } from "@/test/query"
 import { renderHook } from "@/test/renderHook"
 import { fakeAuthServer, header, installBrowser } from "@/test/tabs"
@@ -99,6 +99,31 @@ describe("expired session", () => {
     })
     expect(result.current.isAuthenticated).toBe(false)
     expect(getAccessToken()).toBeNull()
+  })
+})
+
+describe("resumed session", () => {
+  const jwt = (sub: string, n = 1) => `h.${btoa(JSON.stringify({ sub, role: "finance", n }))}.s`
+
+  it.each([
+    ["keeps the cache for the same user", jwt("7", 2), [1]],
+    ["drops the cache for another user", jwt("8"), undefined],
+  ])("%s", (_name, token, want) => {
+    const leave = offerResume()
+    const { result } = renderHook(() => useAuth(), undefined)
+    act(() => signIn(jwt("7")))
+    queryClient.setQueryData(["clients"], [1])
+    act(() => void renewSession(jwt("7")))
+    expect(result.current).toMatchObject({
+      expired: true,
+      isAuthenticated: false,
+      owner: "7:finance",
+    })
+    expect(queryClient.getQueryData(["clients"])).toEqual([1])
+    act(() => signIn(token))
+    expect(result.current).toMatchObject({ expired: false, isAuthenticated: true })
+    expect(queryClient.getQueryData(["clients"])).toEqual(want)
+    leave()
   })
 })
 

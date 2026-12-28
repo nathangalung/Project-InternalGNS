@@ -48,6 +48,11 @@ export const MONTH_LABELS: string[] = [
   "Desember",
 ]
 
+// "2026", or "Maret 2026".
+export function periodLabel(year: number, month: number | null): string {
+  return month === null ? String(year) : `${MONTH_LABELS[month]} ${year}`
+}
+
 const DEFAULTS: DashboardFilterValues = {
   year: CURRENT_YEAR,
   month: null,

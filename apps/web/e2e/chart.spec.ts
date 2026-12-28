@@ -4,15 +4,15 @@ import { expect, test } from "./fixtures"
 // Compare values within the page only.
 
 const SCREENS = [
-  { path: "/", heading: "Tren Performa" },
-  { path: "/dashboard-financial", heading: "Tren Performa Finansial" },
+  { path: "/", heading: /^Tren Performa \d{4}$/ },
+  { path: "/dashboard-financial", heading: /^Tren Performa Finansial \d{4}$/ },
 ] as const
 
-function chartPanel(page: Page, heading: string): Locator {
+function chartPanel(page: Page, heading: RegExp): Locator {
   return page
     .getByRole("main")
     .locator("div")
-    .filter({ has: page.getByRole("heading", { name: heading, exact: true }) })
+    .filter({ has: page.getByRole("heading", { name: heading }) })
     .filter({ has: page.getByRole("group", { name: /^Grafik / }) })
     .last()
 }

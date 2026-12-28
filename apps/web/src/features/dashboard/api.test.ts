@@ -17,6 +17,10 @@ describe("dashboard api", () => {
   it("reads the summary", async () => {
     await summary()
     expect(apiRequest).toHaveBeenCalledWith({ path: "/dashboard/summary" })
+    await summary("2026-01-01", "2027-01-01")
+    expect(apiRequest).toHaveBeenLastCalledWith({
+      path: "/dashboard/summary?from=2026-01-01&to=2027-01-01",
+    })
   })
 
   it.each<[string, number | undefined, string, string]>([

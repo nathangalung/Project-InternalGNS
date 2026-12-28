@@ -48,9 +48,9 @@ export function recommendationFields(rec: LineRecommendation): Partial<ProductAd
     out.vendorId = rec.vendorId
     out.vendorProductId = rec.vendorProductId
   }
-  if (rec.costPrice) out.hargaBeli = rupiah(rec.costPrice)
-  // Expired prices never carry over.
-  else if (rec.costExpiredOn) out.hargaBeli = ""
+  if (Number(rec.costPrice) > 0) out.hargaBeli = rupiah(rec.costPrice ?? "")
+  // Unpriced or expired never carries over.
+  else if (rec.costPrice || rec.costExpiredOn) out.hargaBeli = ""
   if (rec.sellingPrice) out.hargaJual = rupiah(rec.sellingPrice)
   else if (rec.sellingExpiredOn) out.hargaJual = ""
   return out

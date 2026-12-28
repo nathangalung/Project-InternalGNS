@@ -53,6 +53,8 @@ type VendorPriceCardProps = {
   linkUrl?: string
   // Absent unless the role writes the catalog
   onLinkChange?: (url: string) => void
+  // Zero cost on a non Pengiriman
+  costError?: string
   // Quote date of emptied price
   costExpiredOn?: string
   sellingExpiredOn?: string
@@ -82,6 +84,7 @@ export default function VendorPriceCard({
   pricing = true,
   linkUrl = "",
   onLinkChange,
+  costError,
   costExpiredOn,
   sellingExpiredOn,
 }: VendorPriceCardProps) {
@@ -90,6 +93,7 @@ export default function VendorPriceCard({
   const sellId = useId()
   const linkId = useId()
   const linkErrorId = useId()
+  const costErrorId = useId()
   const linkError = onLinkChange ? productUrlError(linkUrl) : null
   return (
     <div
@@ -205,12 +209,19 @@ export default function VendorPriceCard({
           </label>
           <MoneyInput
             id={buyId}
-            className={`${ui.fieldInput} font-sans ${ui.disabledField}`}
+            className={`${ui.fieldInput} font-sans ${ui.disabledField} ${costError ? "border-error" : ""}`}
             placeholder="Masukkan harga beli"
             value={form.hargaBeli}
             onValueChange={(v) => onChange("hargaBeli", v)}
             disabled={!isVendorFilled}
+            aria-invalid={costError ? true : undefined}
+            aria-describedby={costError ? costErrorId : undefined}
           />
+          {costError && (
+            <p ref={reveal} id={costErrorId} className="m-0 text-[12px] text-error">
+              {costError}
+            </p>
+          )}
           {costExpiredOn !== undefined && <ExpiredNote on={costExpiredOn} />}
         </div>
         {pricing && (
@@ -315,6 +326,11 @@ export default function VendorPriceCard({
       )}
     </div>
   )
+}
+
+// The footer would hide it.
+function reveal(el: HTMLElement | null): void {
+  el?.scrollIntoView({ block: "nearest" })
 }
 
 // Why the price is empty.

@@ -13,10 +13,10 @@ export function yearInJakarta(): number {
   return Number(todayInJakarta().slice(0, 4))
 }
 
-// Calendar day minus n days.
-function minusDays(day: string, n: number): string {
+// Calendar day plus n days.
+export function addDays(day: string, n: number): string {
   const d = new Date(`${day}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() - n)
+  d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
 }
 
@@ -27,7 +27,7 @@ const PRESET_DAYS: Record<string, number> = { "7-hari": 7, "30-hari": 30, kustom
 export function presetRange(preset: string): { start: string; end: string } {
   if (preset === "semua") return { start: "", end: "" }
   const end = todayInJakarta()
-  return { start: minusDays(end, PRESET_DAYS[preset] ?? 0), end }
+  return { start: addDays(end, -(PRESET_DAYS[preset] ?? 0)), end }
 }
 
 // Kustom keeps typed dates, others recompute.

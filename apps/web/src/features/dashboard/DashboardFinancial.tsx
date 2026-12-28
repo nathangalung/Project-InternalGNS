@@ -28,8 +28,10 @@ import type { DashboardMetric } from "@/types/api"
 import DashboardFinancialFilter, {
   type DashboardFilterValues,
   MONTH_LABELS,
+  periodLabel,
 } from "./DashboardFinancialFilter"
-import { REVENUE_LABEL, RP_AXIS_STEP, statusCount, toRecentInvoices } from "./helpers"
+import { REVENUE_LABEL, RP_AXIS_STEP, toRecentInvoices } from "./helpers"
+import InvoiceAlerts from "./InvoiceAlerts"
 import StatusTiles from "./StatusTiles"
 import SummaryError from "./SummaryError"
 import TrendChart, { CHART_MONTHS } from "./TrendChart"
@@ -52,7 +54,6 @@ export default function DashboardFinancial() {
   const [activeTab, setActiveTab] = useState(REVENUE_LABEL)
   const [showFilter, setShowFilter] = useState(false)
   const [filters, setFilters] = useState<DashboardFilterValues | null>(null)
-  const { data: summary, isError: summaryError } = useDashboardSummary()
   const { exporting, exportXlsx } = useDashboardExport()
   const {
     data: rawInvoices,
@@ -65,6 +66,10 @@ export default function DashboardFinancial() {
   const interval: "month" | "day" = selectedMonth === null ? "month" : "day"
   const { from, to } =
     selectedMonth === null ? yearRange(baseYear) : monthRange(baseYear, selectedMonth)
+  // Without a filter, figures are all time.
+  const { data: summary, isError: summaryError } = useDashboardSummary(
+    filters ? { from, to } : null,
+  )
   const chartLabels = selectedMonth === null ? CHART_MONTHS : dayLabels(baseYear, selectedMonth)
 
   const tsRevenue = useDashboardTimeseries("revenue", from, to, interval)
@@ -102,10 +107,7 @@ export default function DashboardFinancial() {
   const totalPpn = toNum(summary?.totalPpn)
   const totalPo = summary?.totalPo ?? 0
   const totalInvoice = summary?.totalInvoices ?? 0
-  const dueSoon = summary?.invoicesDueSoon ?? 0
   const awaiting = summary?.invoicesAwaitingReplacement ?? 0
-  // Tile count, one Terlambat source
-  const overdue = statusCount(summary?.invoiceStatuses, "overdue") ?? summary?.invoicesOverdue ?? 0
   // Dash until the summary arrives
   const fig = (text: string) => (summary ? text : PENDING_FIGURE)
 
@@ -182,7 +184,9 @@ export default function DashboardFinancial() {
         {/* Chart */}
         <div className={ui.panel}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className={ui.sectionTitle}>Tren Performa Finansial</h2>
+            <h2 className={ui.sectionTitle}>
+              Tren Performa Finansial {periodLabel(baseYear, selectedMonth)}
+            </h2>
             <div className="flex flex-wrap gap-2">
               {chartTabs.map((tab) => (
                 <button
@@ -226,33 +230,7 @@ export default function DashboardFinancial() {
           )}
         </div>
 
-        {/* Alerts */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-warning/30 bg-warning/10 px-6 py-6">
-            <div>
-              <h2 className="text-xl font-bold text-accent-900">
-                {fig(formatId(dueSoon))} Invoice
-              </h2>
-              <p className="mt-1 text-overline font-semibold uppercase tracking-[0.05em] text-accent-800/70">
-                Invoice segera jatuh tempo
-              </p>
-            </div>
-            <Link to="/invoices" className={`${ui.btnPrimary} no-underline`}>
-              Tinjau
-            </Link>
-          </div>
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-error/30 bg-error/10 px-6 py-6">
-            <div>
-              <h2 className="text-xl font-bold text-red-800">{fig(formatId(overdue))} Invoice</h2>
-              <p className="mt-1 text-overline font-semibold uppercase tracking-[0.05em] text-red-700/70">
-                Invoice terlambat
-              </p>
-            </div>
-            <Link to="/invoices" className={`${ui.btnPrimary} no-underline`}>
-              Tinjau
-            </Link>
-          </div>
-        </div>
+        <InvoiceAlerts />
 
         {/* Recent invoices */}
         <div className={ui.tableWrap}>

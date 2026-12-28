@@ -155,7 +155,7 @@ describe("edit wizard round trip", () => {
       id: 7,
       satuan: "MTR",
       jumlah: 2,
-      hargaBeli: 0,
+      hargaBeli: null,
       hargaJual: 100,
       vendorId: 7,
       vendorProductId: 700,
@@ -283,7 +283,7 @@ describe("edit wizard round trip", () => {
       vendorProductId: 500,
       jumlah: 1,
       satuan: "pcs",
-      hargaBeli: 0,
+      hargaBeli: null,
       hargaJual: 50,
     }
     expect(lineToInput(fresh, units)).toEqual({
@@ -296,7 +296,7 @@ describe("edit wizard round trip", () => {
       qty: "1",
       unitId: 1,
       sellingPrice: "50",
-      costPrice: "0",
+      costPrice: undefined,
       isAvailable: undefined,
       shipDestination: undefined,
       vendorProductId: 500,
@@ -425,6 +425,8 @@ describe("poLinesToFix", () => {
       { id: 2, position: 1, name: "Known", problems: ["vendor", "harga beli"] },
     ])
     const picked = { ...bare, vendorId: 7, hargaBeli: 500 }
+    const free = { ...picked, hargaBeli: 0, kind: "delivery" }
+    expect(poLinesToFix([free], units, true, true)).toEqual([])
     expect(poLinesToFix([picked], units, true, true)).toEqual([])
     expect(
       poLinesToFix([{ ...picked, vendorId: undefined, vendorProductId: 3 }], units, true, true),

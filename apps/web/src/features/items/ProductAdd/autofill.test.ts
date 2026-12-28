@@ -71,6 +71,7 @@ describe("recommendationFields", () => {
   it("fills vendor and both prices from a full recommendation", () => {
     expect(
       recommendationFields({
+        kind: "goods",
         itemId: 7,
         vendorProductId: 70,
         vendorId: 4,
@@ -90,6 +91,7 @@ describe("recommendationFields", () => {
   it("leaves harga jual alone for an item never sold", () => {
     expect(
       recommendationFields({
+        kind: "goods",
         itemId: 7,
         vendorProductId: 70,
         vendorId: 4,
@@ -100,13 +102,15 @@ describe("recommendationFields", () => {
   })
 
   it("fills nothing without a vendor or a price", () => {
-    expect(recommendationFields({ itemId: 7 })).toEqual({})
+    expect(recommendationFields({ kind: "goods", itemId: 7 })).toEqual({})
   })
 })
 
 describe("recommendationFields with unreadable prices", () => {
   it("leaves a price blank rather than writing NaN", () => {
-    expect(recommendationFields({ itemId: 7, costPrice: "x", sellingPrice: "y" })).toEqual({
+    expect(
+      recommendationFields({ kind: "goods", itemId: 7, costPrice: "x", sellingPrice: "y" }),
+    ).toEqual({
       hargaBeli: "",
       hargaJual: "",
     })
@@ -164,6 +168,7 @@ describe("six month price limit", () => {
   it("leaves an expired price empty but keeps the vendor", () => {
     expect(
       recommendationFields({
+        kind: "goods",
         itemId: 1,
         vendorId: 4,
         vendorName: "PT Lama",
@@ -230,11 +235,12 @@ describe("offer hint", () => {
 
   it("names stock, average and purchase date", () => {
     expect(offerHint(undefined)).toBe("")
-    expect(offerHint({ itemId: 1 })).toBe("")
+    expect(offerHint({ kind: "goods", itemId: 1 })).toBe("")
     // Another price is not that purchase.
-    expect(offerHint({ itemId: 1, purchasedOn: "2026-12-03" }, false)).toBe("")
+    expect(offerHint({ kind: "goods", itemId: 1, purchasedOn: "2026-12-03" }, false)).toBe("")
     expect(
       offerHint({
+        kind: "goods",
         itemId: 1,
         purchasedOn: "2026-12-03",
         stock: [

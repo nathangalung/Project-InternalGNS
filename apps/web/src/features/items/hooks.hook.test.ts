@@ -397,7 +397,9 @@ describe("useLineRecommendation", () => {
   })
 
   it("returns the item's row for the client", async () => {
-    m.recommend.mockResolvedValue([{ itemId: 9, vendorName: "V", vendorId: 1, vendorProductId: 2 }])
+    m.recommend.mockResolvedValue([
+      { kind: "goods", itemId: 9, vendorName: "V", vendorId: 1, vendorProductId: 2 },
+    ])
     const { result } = renderQueryHook(() => useLineRecommendation(9, 3))
     await until(() => expect(result.current.data?.vendorName).toBe("V"))
     expect(m.recommend).toHaveBeenCalledWith([9], 3)

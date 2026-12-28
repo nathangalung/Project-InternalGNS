@@ -1,3 +1,4 @@
+import { addDays } from "@/lib/date-range"
 import { formatDate, formatNumber, formatRupiah, toNum } from "@/lib/format"
 import { roleCanAccess, type Section } from "@/lib/rbac"
 import {
@@ -26,6 +27,41 @@ export type CardRoute = (typeof CARD_TARGETS)[CardKey]["to"]
 export function cardRoute(key: CardKey, role: Role | undefined): CardRoute | null {
   const target = CARD_TARGETS[key]
   return roleCanAccess(role, target.section) ? target.to : null
+}
+
+// Days from `from` until before `to`.
+export type Period = { from: string; to: string }
+
+// Kustom range with an inclusive end.
+function kustom(period: Period) {
+  return { preset: "kustom" as const, from: period.from, to: addDays(period.to, -1) }
+}
+
+// Quotation or PO list behind a card.
+export function documentSearch(period: Period | null, status?: string) {
+  return { ...(status ? { status } : {}), ...(period ? kustom(period) : {}) }
+}
+
+// Total PO leaves cancelled ones out.
+export const ACTIVE_PO = "PENDING,UPLOADED,ON_PROGRESS,DELIVERED"
+
+// Invoice list behind a card.
+export function invoiceSearch(period: Period | null, status?: string) {
+  const range = period ? kustom(period) : null
+  return {
+    ...(status ? { status } : {}),
+    ...(range ? { created: range.preset, createdFrom: range.from, createdTo: range.to } : {}),
+  }
+}
+
+// Same week the due soon count reads.
+export function dueSoonSearch(today: string) {
+  return {
+    status: "draft,sent",
+    due: "kustom" as const,
+    dueFrom: today,
+    dueTo: addDays(today, 7),
+  }
 }
 
 // Count for one status.

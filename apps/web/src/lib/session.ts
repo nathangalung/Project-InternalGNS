@@ -13,9 +13,19 @@ export const CSRF_HEADER = "X-GNS-CSRF"
 const DEFAULT_RETRY_WAIT_MS = 1_000
 const MAX_RETRY_WAIT_MS = 60_000
 
-type TabMessage = { type: "rotated"; token: string } | { type: "ended" }
+type TabMessage = { type: "rotated" | "signedIn"; token: string } | { type: "ended" }
+
+// An ended session a login may resume.
+type Expired = {
+  owner: string
+  renewed: Promise<string | null>
+  settle: (token: string | null) => void
+}
 
 let accessToken: string | null = null
+let expired: Expired | null = null
+// Mounted pages that can ask again.
+let hosts = 0
 // Bumped whenever the session changes hands.
 let generation = 0
 // The generation whose restore was refused.
@@ -34,6 +44,31 @@ export function isSignedIn(): boolean {
   return accessToken !== null
 }
 
+// Ended, but the page still waits.
+export function isExpired(): boolean {
+  return expired !== null
+}
+
+// User and role behind a token.
+function tokenOwner(token: string): string {
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")
+    const { sub, role } = JSON.parse(atob(part)) as { sub?: unknown; role?: unknown }
+    return `${sub}:${role}`
+  } catch {
+    return ""
+  }
+}
+
+export function sameOwner(a: string, b: string): boolean {
+  return tokenOwner(a) === tokenOwner(b)
+}
+
+// Whose page this is, null when out.
+export function sessionOwner(): string | null {
+  return accessToken !== null ? tokenOwner(accessToken) : (expired?.owner ?? null)
+}
+
 // Change feed for React.
 export function subscribeSession(listener: () => void): () => void {
   listeners.add(listener)
@@ -42,10 +77,14 @@ export function subscribeSession(listener: () => void): () => void {
   }
 }
 
-function setToken(token: string | null): void {
-  if (token === accessToken) return
+function setToken(token: string | null, next: Expired | null = null): void {
+  if (token === accessToken && next === expired) return
+  const was = expired
   accessToken = token
+  expired = next
   for (const listener of listeners) listener()
+  // Another user's login never replays these.
+  was?.settle(token !== null && tokenOwner(token) === was.owner ? token : null)
 }
 
 function post(message: TabMessage): void {
@@ -55,17 +94,23 @@ function post(message: TabMessage): void {
 function isTabMessage(data: unknown): data is TabMessage {
   if (!data || typeof data !== "object") return false
   const m = data as Record<string, unknown>
-  return m.type === "ended" || (m.type === "rotated" && typeof m.token === "string")
+  return (
+    m.type === "ended" ||
+    ((m.type === "rotated" || m.type === "signedIn") && typeof m.token === "string")
+  )
 }
 
 function receive(data: unknown): void {
   if (!isTabMessage(data)) return
   if (data.type === "ended") {
-    endSession()
+    // An expired page keeps its input.
+    if (expired === null) endSession()
     return
   }
   // A signed-out tab stays signed out.
-  if (accessToken !== null) setToken(data.token)
+  if (sessionOwner() === null) return
+  if (data.type === "signedIn") generation++
+  setToken(data.token)
 }
 
 // Old sessionStorage tokens are removed unread.
@@ -147,6 +192,7 @@ export function refreshSession(stale: string | null = accessToken): Promise<stri
 // Refused restore waits for a session change.
 export async function restoreSession(): Promise<boolean> {
   if (accessToken !== null) return true
+  if (expired !== null) return (await expired.renewed) !== null
   if (refusedIn === generation) return false
   const started = generation
   const token = await refreshSession(null)
@@ -154,17 +200,41 @@ export async function restoreSession(): Promise<boolean> {
   return token !== null
 }
 
-// Login ends any other tab's session.
+// Other open tabs take the login over.
 export function signIn(token: string): void {
   generation++
   setToken(token)
-  post({ type: "ended" })
+  post({ type: "signedIn", token })
 }
 
 // Local only, other tabs are not told.
 export function endSession(): void {
   generation++
   setToken(null)
+}
+
+// A mounted page asks for the login.
+export function offerResume(): () => void {
+  hosts++
+  return () => {
+    hosts--
+    if (hosts === 0 && expired !== null) endSession()
+  }
+}
+
+// Waits for a login, null when over.
+export function renewSession(stale: string | null): Promise<string | null> {
+  if (expired === null && accessToken !== null && accessToken === stale && hosts > 0) {
+    generation++
+    let settle: Expired["settle"] = () => {}
+    const renewed = new Promise<string | null>((resolve) => {
+      settle = resolve
+    })
+    setToken(null, { owner: tokenOwner(accessToken), renewed, settle })
+  }
+  if (expired !== null) return expired.renewed
+  if (accessToken === stale) endSession()
+  return Promise.resolve(accessToken)
 }
 
 // Revoke queues behind any running rotation.

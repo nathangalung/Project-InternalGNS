@@ -1,8 +1,13 @@
 import { apiRequest, downloadXlsx } from "@/lib/api-client"
 import type { DashboardMetric, DashboardSummary, DashboardTimeseriesPoint } from "@/types/api"
 
-export async function summary(): Promise<DashboardSummary> {
-  return apiRequest<DashboardSummary>({ path: "/dashboard/summary" })
+// No bounds means all time.
+export async function summary(from?: string, to?: string): Promise<DashboardSummary> {
+  const params = new URLSearchParams()
+  if (from) params.set("from", from)
+  if (to) params.set("to", to)
+  const qs = params.toString()
+  return apiRequest<DashboardSummary>({ path: `/dashboard/summary${qs ? `?${qs}` : ""}` })
 }
 
 // Summary XLSX, optionally scoped to one year.
