@@ -108,6 +108,22 @@ func coverage(ctx context.Context, q db.Executor, po, poItem int64) (received, c
 	return
 }
 
+// attachNota gives a nota its file.
+func attachNota(ctx context.Context, q db.Executor, id int64) (v int32, err error) {
+	err = q.QueryRow(ctx, `UPDATE purchases SET receipt_object_key = 'purchases/' || id || '/uji.pdf'
+		WHERE id = $1 RETURNING row_version`, id).Scan(&v)
+	return
+}
+
+// saveReceived saves, attaches, then receives.
+func saveReceived(ctx context.Context, r *purchases.Repo, q db.Executor, in purchases.Input) (int64, error) {
+	id, err := r.Save(ctx, 0, 0, in, seedUser)
+	if err != nil {
+		return 0, err
+	}
+	return id, receive(ctx, r, q, id)
+}
+
 // versionOf reads a row version.
 func versionOf(ctx context.Context, q db.Executor, id int64) (v int32, err error) {
 	err = q.QueryRow(ctx, `SELECT row_version FROM purchases WHERE id = $1`, id).Scan(&v)

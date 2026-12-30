@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -144,4 +145,17 @@ func readDetail(t *testing.T, srv *httptest.Server, id int64) quotations.Quotati
 	var d quotations.QuotationDetail
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&d))
 	return d
+}
+
+// Counted in characters, not bytes.
+func TestHandler_Create_InternalNoteLimit(t *testing.T) {
+	srv, _ := resetServer(t)
+	for n, want := range map[int]int{500: http.StatusCreated, 501: http.StatusUnprocessableEntity} {
+		items := oneLine("1")
+		items[0].InternalNote = new(strings.Repeat("é", n))
+		res := doJSON(t, srv, http.MethodPost, "/quotations/",
+			createBody{CompanyClientID: seedCompanyID, DiscountPct: "0", Items: items})
+		assert.Equal(t, want, res.StatusCode, "%d characters", n)
+		_ = res.Body.Close()
+	}
 }

@@ -53,7 +53,7 @@ func monitorRows(lines []LineCoverage) []MonitorRow {
 			row := MonitorRow{
 				PoItemID: l.PoItemID, LineNumber: l.LineNumber, ItemName: l.ItemName, ItemCode: l.ItemCode,
 				Qty: qty.String(), UnitCode: l.UnitCode, VendorName: vendor,
-				Status: status, StatusLabel: rowLabels[status],
+				Status: status, StatusLabel: rowLabels[status], InternalNote: l.InternalNote,
 			}
 			if src != nil {
 				row.PurchaseID, row.PurchaseNo = src.PurchaseID, src.PurchaseNo

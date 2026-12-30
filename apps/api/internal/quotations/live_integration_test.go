@@ -186,7 +186,7 @@ func TestUpdateLine_ParallelEditors(t *testing.T) {
 func TestAddLines(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
-	ids, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{offered(), noOffer()}, seedUserID)
+	ids, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{offered(), noOffer()}, nil, seedUserID)
 	require.NoError(t, err)
 	require.Len(t, ids, 2)
 
@@ -200,7 +200,7 @@ func TestAddLines(t *testing.T) {
 	// Four offered lines at 2 x 1.500.000.
 	assert.Equal(t, "12000000.00", d.TotalProduk)
 
-	_, err = repo.AddLines(ctx, q.id, nil, seedUserID)
+	_, err = repo.AddLines(ctx, q.id, nil, nil, seedUserID)
 	status, _, _ := errCode(err)
 	assert.Equal(t, 422, status)
 }
@@ -211,7 +211,7 @@ func TestAddLines_WithoutUnit(t *testing.T) {
 	q := newLiveDraft(t, ctx, repo)
 	bare := offered()
 	bare.UnitID = 0
-	ids, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{bare}, seedUserID)
+	ids, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{bare}, nil, seedUserID)
 	require.NoError(t, err)
 
 	d, err := repo.GetDetail(ctx, q.id)
@@ -437,7 +437,7 @@ func TestRecompute_MatchesCreate(t *testing.T) {
 	q := newLiveDraft(t, ctx, repo)
 	frac := offered()
 	frac.Qty, frac.SellingPrice = "2.35", "1333.33"
-	_, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{frac}, seedUserID)
+	_, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{frac}, nil, seedUserID)
 	require.NoError(t, err)
 	require.NoError(t, saveHeader(t, ctx, repo, q.id, quotations.HeaderRequest{DiscountPct: "7.5"}))
 	live, err := repo.GetDetail(ctx, q.id)

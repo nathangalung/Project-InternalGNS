@@ -1,4 +1,4 @@
--- Canonical current body of fn_quotation_delete_line (deployed by migration 00078).
+-- Canonical current body of fn_quotation_delete_line (deployed by migration 00150).
 CREATE OR REPLACE FUNCTION public.fn_quotation_delete_line(p_quotation_id bigint, p_line_id bigint, p_user_id bigint)
  RETURNS void
  LANGUAGE plpgsql
@@ -14,6 +14,7 @@ BEGIN
 
   DELETE FROM quotation_edit_locks WHERE quotation_id = p_quotation_id AND part = 'line:' || p_line_id;
   DELETE FROM quotation_items WHERE id = p_line_id;
+  PERFORM fn_quotation_place_lines(p_quotation_id, '{}', 1);
 
   PERFORM fn_recompute_quotation_totals(p_quotation_id);
   PERFORM fn_quotation_notify(p_quotation_id, 'lines', 'line:' || p_line_id, p_user_id);

@@ -27,6 +27,18 @@ Feature: Record a seller nota
     And purchase "PB 1" line 2 carries ongkir "2000" and harga modal "4400"
     And the PO line of "Tali Tambang" has 0 ordered and 10 received at cost "11000"
 
+  Scenario: Receiving waits for the nota file
+    Given I record purchase "PB 1" from "Toko Jaya" on "2026-12-01" with ongkir "0":
+      | product      | qty | price | for |
+      | Tali Tambang | 10  | 1000  | PO  |
+    When I receive purchase "PB 1"
+    Then the field "receipt" is refused with "Unggah berkas nota dulu sebelum barang diterima."
+    And purchase "PB 1" is Dipesan
+    Given purchase "PB 1" has its nota file
+    When I receive purchase "PB 1"
+    Then the response status is 200
+    And purchase "PB 1" is Diterima
+
   Scenario: Edit is refused once received
     Given I record and receive purchase "PB 1" from "Toko Jaya" on "2026-12-01" with ongkir "0":
       | product      | qty | price | for |

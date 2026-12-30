@@ -1,4 +1,4 @@
--- Canonical current body of fn_change_purchase_status (deployed by migration 00149).
+-- Canonical current body of fn_change_purchase_status (deployed by migration 00150).
 CREATE OR REPLACE FUNCTION public.fn_change_purchase_status(p_id bigint, p_if_match integer, p_to text, p_user_id bigint, p_reason text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -41,6 +41,11 @@ BEGIN
   IF p_to = 'cancelled' AND v_reason IS NULL THEN
     RAISE EXCEPTION 'Isi alasan pembatalan.'
       USING ERRCODE = 'P0014', COLUMN = 'reason';
+  END IF;
+
+  IF p_to = 'received' AND v_p.receipt_object_key IS NULL THEN
+    RAISE EXCEPTION 'Unggah berkas nota dulu sebelum barang diterima.'
+      USING ERRCODE = 'P0014', COLUMN = 'receipt';
   END IF;
 
   -- POs, then items, then lines.

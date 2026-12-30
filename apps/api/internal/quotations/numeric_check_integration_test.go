@@ -37,7 +37,7 @@ func TestDB_LineNumbersChecked(t *testing.T) {
 			q := newLiveDraft(t, ctx, repo)
 			item := offered()
 			c.spoil(&item)
-			_, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{item}, seedUserID)
+			_, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{item}, nil, seedUserID)
 			requireCheckViolation(t, err)
 		})
 	}

@@ -1,4 +1,4 @@
--- Canonical current body of fn_revise_quotation (deployed by migration 00137).
+-- Canonical current body of fn_revise_quotation (deployed by migration 00150).
 CREATE OR REPLACE FUNCTION public.fn_revise_quotation(p_quotation_id bigint, p_user_id bigint, p_note text DEFAULT NULL::text)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -85,14 +85,18 @@ BEGIN
     offered_item_id, vendor_product_id,
     qty, unit_id, selling_price, cost_price, discount_pct, discount_share,
     is_available, is_checked, ship_destination, due_date, shipping_days,
-    update_vendor_price, request_id, created_by, updated_by
+    update_vendor_price, request_id, internal_note,
+    created_by, created_at, edited_by, edited_at, updated_by
   )
-  SELECT v_new_id, qi.line_number, qi.item_type,
+  -- An old gap ends here.
+  SELECT v_new_id, ROW_NUMBER() OVER (ORDER BY qi.item_type = 'shipping', qi.line_number), qi.item_type,
          qi.requested_item_id, qi.requested_impa, qi.requested_name,
          qi.offered_item_id, qi.vendor_product_id,
          qi.qty, u.id, qi.selling_price, qi.cost_price, qi.discount_pct, qi.discount_share,
          qi.is_available, qi.is_checked, qi.ship_destination, qi.due_date, qi.shipping_days,
-         FALSE, nr.id, p_user_id, p_user_id
+         FALSE, nr.id, qi.internal_note,
+         -- Marks name who typed them.
+         qi.created_by, qi.created_at, qi.edited_by, qi.edited_at, p_user_id
   FROM quotation_items qi
   LEFT JOIN units u ON u.id = qi.unit_id AND u.is_active
   LEFT JOIN quotation_item_requests orr ON orr.id = qi.request_id

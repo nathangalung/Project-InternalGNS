@@ -263,14 +263,30 @@ func (s *state) record(receive, alias, vendor, date, receipt, ongkir string, tbl
 	if err != nil {
 		return err
 	}
-	in.Receive = receive != ""
-	if err := s.send(http.MethodPost, "/purchases", in, -1); err != nil {
+	if err := s.send(http.MethodPost, "/purchases", in, -1); err != nil || s.status != http.StatusCreated {
 		return err
 	}
-	if s.status == http.StatusCreated {
-		return s.remember(alias)
+	if err := s.remember(alias); err != nil || receive == "" {
+		return err
 	}
+	if err := s.attach(alias); err != nil {
+		return err
+	}
+	if err := s.receive(alias); err != nil || s.status != http.StatusOK {
+		return err
+	}
+	s.status = http.StatusCreated
 	return nil
+}
+
+// attach gives a nota its file.
+func (s *state) attach(alias string) error {
+	p, err := s.nota(alias)
+	if err != nil {
+		return err
+	}
+	return testutil.Pool(s.t).QueryRow(context.Background(), `UPDATE purchases SET receipt_object_key = 'purchases/uji.pdf'
+		WHERE id = $1 RETURNING row_version`, p.ID).Scan(&p.RowVersion)
 }
 
 func (s *state) expect(code int) error {
@@ -684,6 +700,7 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 		sc.Step(`^I edit purchase "([^"]*)" setting ongkir to "([^"]*)"$`, s.edit)
 		sc.Step(`^someone else edits purchase "([^"]*)" setting ongkir to "([^"]*)"$`, s.othersEdit)
 		sc.Step(`^I receive purchase "([^"]*)"$`, s.receive)
+		sc.Step(`^purchase "([^"]*)" has its nota file$`, s.attach)
 		sc.Step(`^I cancel purchase "([^"]*)" because "([^"]*)"$`, s.cancel)
 		sc.Step(`^purchase "([^"]*)" line (\d+) carries ongkir "([^"]*)" and harga modal "([^"]*)"$`, s.carries)
 		sc.Step(`^purchase "([^"]*)" line (\d+) keeps (\S+) for the PO and (\S+) for stock$`, s.keeps)

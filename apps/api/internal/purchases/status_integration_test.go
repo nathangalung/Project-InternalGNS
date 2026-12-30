@@ -25,8 +25,10 @@ func TestTransitions_MatchTheDatabase(t *testing.T) {
 				id := testutil.RecordPurchase(t, ctx, tx, string(from), []testutil.PurchaseLine{
 					{ItemID: f.items[0], Qty: "2", Price: "1000", PoItemID: f.lines[0], PoQty: "2"},
 				})
+				base, err := attachNota(ctx, tx, id)
+				require.NoError(t, err)
 				reason := "Alasan uji"
-				err := repoOf(t, tx).ChangeStatus(ctx, id, 0, purchases.StatusInput{To: to, Reason: &reason}, seedUser)
+				err = repoOf(t, tx).ChangeStatus(ctx, id, base, purchases.StatusInput{To: to, Reason: &reason}, seedUser)
 				allowed := false
 				for _, m := range purchases.Transitions[from] {
 					allowed = allowed || m.To == to
@@ -36,12 +38,12 @@ func TestTransitions_MatchTheDatabase(t *testing.T) {
 					require.NoError(t, err)
 					v, err := versionOf(ctx, tx, id)
 					require.NoError(t, err)
-					assert.Zero(t, v, "no move keeps the version")
+					assert.Equal(t, base, v, "no move keeps the version")
 				case allowed:
 					require.NoError(t, err)
 					v, err := versionOf(ctx, tx, id)
 					require.NoError(t, err)
-					assert.Equal(t, int32(1), v)
+					assert.Equal(t, base+1, v)
 				default:
 					var pg *pgconn.PgError
 					require.ErrorAs(t, err, &pg)
@@ -103,8 +105,7 @@ func TestCancel_ReceivedReversesStock(t *testing.T) {
 	f := newPO(t, ctx, tx, testutil.POLine{Name: "Lampu Uji", Qty: "2", Price: "2000", Cost: "1000"})
 	r := repoOf(t, tx)
 	in := nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "5", "1000", f.lines[0]), line(f.items[0], "1", "1000", 0))
-	in.Receive = true
-	id, err := r.Save(ctx, 0, 0, in, seedUser)
+	id, err := saveReceived(ctx, r, tx, in)
 	require.NoError(t, err)
 	stock, _, err := stockOf(ctx, tx, f.items[0])
 	require.NoError(t, err)
@@ -133,10 +134,10 @@ func TestCancel_RefusedWhenStockUsed(t *testing.T) {
 	srv := server(t, tx)
 	item := newItem(t, ctx, tx, "goods")
 	in := nota(testutil.SeedVendorID, "2026-12-01", "0", line(item, "5", "1000", 0))
-	in.Receive = true
 	var p purchases.Purchase
 	code, prob := call(t, srv, http.MethodPost, "/purchases", in, nil, &p)
 	require.Equal(t, http.StatusCreated, code, prob.Detail)
+	receiveByHTTP(t, ctx, srv, tx, &p)
 	testutil.PostStock(t, ctx, tx, item, "adjust", "-3", nil, nil, nil)
 
 	reason := "Batal"
@@ -194,6 +195,8 @@ func TestMoveToStock(t *testing.T) {
 	}
 
 	// Diterima moves value too.
+	got.RowVersion, err = attachNota(ctx, tx, p.ID)
+	require.NoError(t, err)
 	code, prob = call(t, srv, http.MethodPatch, path(p.ID, "/status"), purchases.StatusInput{To: purchases.StatusReceived}, &got.RowVersion, &got)
 	require.Equal(t, http.StatusOK, code, prob.Detail)
 	stock, value, err := stockOf(ctx, tx, f.items[0])
@@ -303,10 +306,7 @@ func TestReceive_PricesLinksAtNotaDate(t *testing.T) {
 	_, err = r.Save(ctx, id, v, in, seedUser)
 	require.NoError(t, err)
 	// Ordered notas price nothing.
-	v, err = versionOf(ctx, tx, id)
-	require.NoError(t, err)
-	err = r.ChangeStatus(ctx, id, v, purchases.StatusInput{To: purchases.StatusReceived}, seedUser)
-	require.NoError(t, err)
+	require.NoError(t, receive(ctx, r, tx, id))
 	// Same vendor, date fixed.
 	typo := newItem(t, ctx, tx, "goods")
 	id, err = r.Save(ctx, 0, 0, nota(vendor, today, "0", line(typo, "1", "50000", 0)), seedUser)
@@ -314,9 +314,9 @@ func TestReceive_PricesLinksAtNotaDate(t *testing.T) {
 	v, err = versionOf(ctx, tx, id)
 	require.NoError(t, err)
 	in = nota(vendor, date, "0", line(typo, "1", "5000", 0))
-	in.Receive = true
 	_, err = r.Save(ctx, id, v, in, seedUser)
 	require.NoError(t, err)
+	require.NoError(t, receive(ctx, r, tx, id))
 
 	for _, c := range []struct {
 		vendor, item int64

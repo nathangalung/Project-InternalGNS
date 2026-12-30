@@ -1,4 +1,4 @@
--- Canonical current body of fn_quotation_update_line (deployed by migration 00137).
+-- Canonical current body of fn_quotation_update_line (deployed by migration 00150).
 CREATE OR REPLACE FUNCTION public.fn_quotation_update_line(p_quotation_id bigint, p_line_id bigint, p_item jsonb, p_user_id bigint)
  RETURNS void
  LANGUAGE plpgsql
@@ -27,6 +27,11 @@ BEGIN
     ship_destination    = v_item->>'ship_destination',
     due_date            = NULLIF((v_item->>'due_date'),'')::DATE,
     update_vendor_price = COALESCE((v_item->>'update_vendor_price')::BOOLEAN, FALSE),
+    -- Absent keeps, blank clears.
+    internal_note       = CASE WHEN v_item ? 'internal_note'
+                               THEN NULLIF(BTRIM(v_item->>'internal_note'), '') ELSE internal_note END,
+    edited_by           = p_user_id,
+    edited_at           = NOW(),
     updated_by          = p_user_id
   WHERE id = p_line_id;
 

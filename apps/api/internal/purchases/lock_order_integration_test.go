@@ -34,8 +34,7 @@ func TestRegression_ReceivingSaveLocksItemsFirst(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		in := nota(vendor, "2026-12-01", "0", line(item, "3", "1000", 0))
-		in.Receive = true
-		_, err := r.Save(ctx, 0, 0, in, seedUser)
+		_, err := saveReceived(ctx, r, pool, in)
 		done <- err
 	}()
 	require.Eventually(t, func() bool {

@@ -17,6 +17,7 @@ Feature: Surplus goes to stock
       | Tali Nilon | 50  | 11000 | PO  |
     Then the PO line of "Tali Nilon" has 50 ordered and 50 received at cost "550000"
     And the PO of "Tali Nilon" is Aktual with profit "200000"
+    And purchase "PB A" has its nota file
     When I receive purchase "PB A"
     Then the response status is 200
     And purchase "PB A" line 1 keeps 0 for the PO and 50 for stock

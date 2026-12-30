@@ -1,6 +1,7 @@
 package quotations_test
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func cents(t *testing.T, s string) int64 {
 func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 
-	shipCost := "150.37"
+	shipCost, note := "150.37", "Catatan rahasia tim"
 	shipAddr := "Tanjung Priok"
 	req := quotations.CreateRequest{
 		CompanyClientID: seedCompanyID,
@@ -39,6 +40,7 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 				RequestedName: "PUNCHING TOOL SET DIES & TABLE",
 				OfferedItemID: new(seedItemID),
 				Qty:           "3", UnitID: seedUnitID, SellingPrice: "1234.56", CostPrice: new("1000"),
+				InternalNote: &note,
 			},
 			{
 				// Matched but unpriced: prints as No Offer.
@@ -62,6 +64,8 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 	require.NoError(t, tx.QueryRow(ctx, "SELECT name FROM items WHERE id = $1", seedItemID).Scan(&offeredName))
 
 	got := quotations.BuildExportData(d, map[int16]string{}, "", "", "Director", time.Now())
+
+	assert.NotContains(t, fmt.Sprintf("%+v", got), note, "Note Internal never prints")
 
 	// Every header figure is the stored one.
 	fields := []struct{ name, got, stored string }{

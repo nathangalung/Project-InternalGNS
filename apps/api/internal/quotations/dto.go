@@ -76,6 +76,13 @@ type QuotationItem struct {
 	IsChecked       bool    `db:"is_checked"          json:"isChecked"`
 	ShipDestination *string `db:"ship_destination"    json:"shipDestination,omitempty"`
 	ShippingDays    *int    `db:"shipping_days"       json:"shippingDays,omitempty"`
+	// Staff only, never printed.
+	InternalNote *string `db:"internal_note" json:"internalNote,omitempty"`
+	// Who typed it, who changed it
+	CreatedByName string     `db:"created_by_name" json:"createdByName"`
+	CreatedAt     time.Time  `db:"created_at"      json:"createdAt"`
+	EditedByName  *string    `db:"edited_by_name"  json:"editedByName,omitempty"`
+	EditedAt      *time.Time `db:"edited_at"       json:"editedAt,omitempty"`
 }
 
 // StatusHistoryEntry mirrors quotation_status_history.
@@ -175,6 +182,8 @@ type CreateItem struct {
 	ProductURL *string `json:"productUrl,omitempty"`
 	// IsChecked false asks a person.
 	IsChecked *bool `json:"isChecked,omitempty"`
+	// InternalNote absent keeps, blank clears.
+	InternalNote *string `json:"internalNote,omitempty"`
 }
 
 // Create quotation body.
@@ -245,6 +254,7 @@ type dbItem struct {
 	IsAvailable       *bool   `json:"is_available,omitempty"`
 	ProductURL        *string `json:"product_url,omitempty"`
 	IsChecked         *bool   `json:"is_checked,omitempty"`
+	InternalNote      *string `json:"internal_note,omitempty"`
 }
 
 // itemsToJSONB serializes items for fn_create_quotation.
@@ -283,6 +293,13 @@ type LockResponse struct {
 // AddLinesRequest adds product lines.
 type AddLinesRequest struct {
 	Items []CreateItem `json:"items"`
+	// Absent adds after the last line
+	BeforeLineID *int64 `json:"beforeLineId,omitempty"`
+}
+
+// MoveLineRequest gives a line another number.
+type MoveLineRequest struct {
+	Position int32 `json:"position"`
 }
 
 // AddLinesResponse names the new lines.

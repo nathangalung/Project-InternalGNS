@@ -751,6 +751,7 @@ export type PoLineCoverage = {
     itemId?: number;
     itemName: string;
     itemCode?: string;
+    internalNote?: string;
     plannedVendor?: string;
     kind: string;
     unitCode?: string;
@@ -778,6 +779,7 @@ export type PoMonitorRow = {
     statusLabel: string;
     purchaseId?: number;
     purchaseNo?: string;
+    internalNote?: string;
 };
 
 // From purchases/dto.go
@@ -943,7 +945,6 @@ export type PurchaseInput = {
     shippingCost: string;
     notes?: string;
     lines: PurchaseLineInput[];
-    receive?: boolean;
 };
 
 // From purchases/dto.go
@@ -990,6 +991,7 @@ export type PurchaseNeedRow = {
     itemId: number;
     itemName: string;
     itemCode?: string;
+    internalNote?: string;
     unitId: number;
     unitCode: string;
     qty: string;
@@ -1125,6 +1127,7 @@ export type PurchaseTransition = {
 // From quotations/dto.go
 export type QuotationAddLinesInput = {
     items: QuotationItemInput[];
+    beforeLineId?: number;
 };
 
 // From quotations/dto.go
@@ -1249,6 +1252,7 @@ export type QuotationItemInput = {
     isAvailable?: boolean;
     productUrl?: string;
     isChecked?: boolean;
+    internalNote?: string;
 };
 
 // From quotations/qir.go
@@ -1332,11 +1336,21 @@ export type QuotationItemRow = {
     isChecked: boolean;
     shipDestination?: string;
     shippingDays?: number;
+    internalNote?: string;
+    createdByName: string;
+    createdAt: string;
+    editedByName?: string;
+    editedAt?: string;
 };
 
 // From quotations/dto.go
 export type QuotationLineCheckInput = {
     isChecked: boolean;
+};
+
+// From quotations/dto.go
+export type QuotationLineMoveInput = {
+    position: number;
 };
 
 // From quotations/dto.go

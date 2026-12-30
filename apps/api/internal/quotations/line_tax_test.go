@@ -82,7 +82,7 @@ func TestQuotationTax_PerLine(t *testing.T) {
 	})
 
 	t.Run("added line", func(t *testing.T) {
-		_, err := repo.AddLines(ctx, id, centsCreate().Items[:1], seedUserID)
+		_, err := repo.AddLines(ctx, id, centsCreate().Items[:1], nil, seedUserID)
 		require.NoError(t, err)
 		assert.Equal(t, quotationTax{"8853.79", "8115.98", "973.91", "9827.70"}, storedTax(t, ctx, tx, id))
 	})

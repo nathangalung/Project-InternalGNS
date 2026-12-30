@@ -13,12 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/purchases"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/db"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// receive marks a nota received.
-func receive(ctx context.Context, r *purchases.Repo, q pgx.Tx, id int64) error {
-	v, err := versionOf(ctx, q, id)
+// receive attaches the file, then receives.
+func receive(ctx context.Context, r *purchases.Repo, q db.Executor, id int64) error {
+	v, err := attachNota(ctx, q, id)
 	if err != nil {
 		return err
 	}
@@ -44,8 +45,7 @@ func sellerALate(t testing.TB, ctx context.Context, q pgx.Tx) error {
 		return fmt.Errorf("save A: %w", err)
 	}
 	in := nota(b, "2026-12-03", "0", line(f.items[0], "50", "11000", f.lines[0]))
-	in.Receive = true
-	if _, err := r.Save(ctx, 0, 0, in, seedUser); err != nil {
+	if _, err := saveReceived(ctx, r, q, in); err != nil {
 		return fmt.Errorf("save and receive B: %w", err)
 	}
 	received, cost, open, err := coverage(ctx, q, f.po, f.lines[0])
@@ -124,8 +124,7 @@ func twoLinesOneNeed(t testing.TB, ctx context.Context, q pgx.Tx) error {
 	r := repoOf(t, q)
 	in := nota(testutil.SeedVendorID, "2026-12-10", "0",
 		line(f.items[0], "30", "1000", f.lines[0]), line(f.items[0], "30", "1000", f.lines[0]))
-	in.Receive = true
-	id, err := r.Save(ctx, 0, 0, in, seedUser)
+	id, err := saveReceived(ctx, r, q, in)
 	if err != nil {
 		return err
 	}
@@ -145,8 +144,7 @@ func twoLinesOneNeed(t testing.TB, ctx context.Context, q pgx.Tx) error {
 func serviceSurplus(t testing.TB, ctx context.Context, q pgx.Tx) error {
 	f := newPO(t, ctx, q, testutil.POLine{Name: "Jasa Las Uji", Kind: "service", Qty: "2", Price: "5000", Cost: "3000"})
 	in := nota(testutil.SeedVendorID, "2026-12-10", "0", line(f.items[0], "3", "3000", f.lines[0]))
-	in.Receive = true
-	_, err := repoOf(t, q).Save(ctx, 0, 0, in, seedUser)
+	_, err := saveReceived(ctx, repoOf(t, q), q, in)
 	var pg *pgconn.PgError
 	if !errors.As(err, &pg) || pg.Code != "P0014" || pg.ColumnName != "lines[0].qty" ||
 		!strings.Contains(pg.Message, "jasa tidak bisa masuk stok") {
@@ -172,8 +170,7 @@ func cancelValues(t testing.TB, ctx context.Context, q pgx.Tx) error {
 		item := newItem(t, ctx, q, "goods")
 		testutil.PostStock(t, ctx, q, item, "opening", "10", &c.opening, nil, nil)
 		in := nota(testutil.SeedVendorID, "2026-12-01", "0", line(item, "10", c.price, 0))
-		in.Receive = true
-		id, err := r.Save(ctx, 0, 0, in, seedUser)
+		id, err := saveReceived(ctx, r, q, in)
 		if err != nil {
 			return err
 		}
@@ -215,8 +212,7 @@ func TestReceive_SurplusGoesToStock(t *testing.T) {
 	r := repoOf(t, tx)
 	in := nota(testutil.SeedVendorID, "2026-12-10", "1500",
 		line(f.items[0], "12", "1000", f.lines[0]), line(f.items[0], "3", "1000", 0))
-	in.Receive = true
-	id, err := r.Save(ctx, 0, 0, in, seedUser)
+	id, err := saveReceived(ctx, r, tx, in)
 	require.NoError(t, err)
 
 	qtys, err := poQtys(ctx, tx, id)

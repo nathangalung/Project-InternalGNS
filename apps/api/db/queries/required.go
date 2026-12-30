@@ -156,6 +156,7 @@ var RequiredKeys = []string{
 	"quotations.list_revisions",
 	"quotations.lock",
 	"quotations.lock_status",
+	"quotations.move_line",
 	"quotations.qir_create",
 	"quotations.qir_delete",
 	"quotations.qir_list",

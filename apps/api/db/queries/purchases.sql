@@ -62,7 +62,7 @@ ORDER BY h.changed_at, h.id;
 SELECT EXISTS (SELECT 1 FROM purchases WHERE id = $1);
 
 -- name: purchases.save
-SELECT fn_purchase_save($1, $2, $3, $4, $5::date, $6, $7::numeric, $8, $9::jsonb, $10, $11::date);
+SELECT fn_purchase_save($1, $2, $3, $4, $5::date, $6, $7::numeric, $8, $9::jsonb, $10::date);
 
 -- name: purchases.change_status
 SELECT fn_change_purchase_status($1, $2, $3, $4, $5);
@@ -74,7 +74,7 @@ SELECT fn_purchase_move_to_stock($1, $2, $3, $4::numeric, $5);
 -- Open lines, Go adds statuses.
 SELECT c.line_id AS po_item_id, po.id AS po_id, po.quotation_id, po.po_number,
        cc.name AS client_name, pi.line_number, c.item_id, COALESCE(pi.item_name, it.name) AS item_name,
-       pi.item_code, c.unit_id, un.code AS unit_code, c.qty::text AS qty,
+       pi.item_code, qi.internal_note, c.unit_id, un.code AS unit_code, c.qty::text AS qty,
        (c.received_qty + c.taken_qty)::text AS covered_qty, c.ordered_qty::text AS ordered_qty,
        GREATEST(c.open_qty - c.ordered_qty, 0)::text AS need_qty, COALESCE(sb.qty, 0)::text AS stock_qty,
        COALESCE(pv.id, rec.vendor_id) AS vendor_id, COALESCE(pv.name, rec.vendor_name)::text AS vendor_name,
@@ -86,6 +86,7 @@ JOIN purchase_order_items pi ON pi.id = c.line_id
 JOIN items it ON it.id = c.item_id
 JOIN units un ON un.id = c.unit_id
 JOIN company_client cc ON cc.id = po.company_client_id
+LEFT JOIN quotation_items qi ON qi.id = pi.quotation_item_id
 LEFT JOIN v_stock_balances sb ON sb.item_id = c.item_id AND sb.unit_id = c.unit_id
 -- Ubah PO already chose these.
 LEFT JOIN vendor_products vp ON vp.id = pi.vendor_product_id
@@ -138,12 +139,13 @@ WHERE 1=1;
 -- name: purchases.by_po
 -- Go drops cancelled sources.
 SELECT c.line_id AS po_item_id, pi.line_number, c.item_id, COALESCE(pi.item_name, '') AS item_name,
-       pi.item_code, pv.name AS planned_vendor, COALESCE(it.kind, 'goods') AS kind, un.code AS unit_code, c.qty::text AS qty, c.billed, c.received_qty::text AS received_qty,
+       pi.item_code, qi.internal_note, pv.name AS planned_vendor, COALESCE(it.kind, 'goods') AS kind, un.code AS unit_code, c.qty::text AS qty, c.billed, c.received_qty::text AS received_qty,
        c.taken_qty::text AS taken_qty, c.ordered_qty::text AS ordered_qty, c.open_qty::text AS open_qty,
        (c.received_cost + c.taken_cost)::text AS actual_cost, COALESCE(sb.qty, 0)::text AS stock_qty,
        COALESCE(src.sources, '[]'::jsonb) AS sources
 FROM fn_po_line_coverage($1) c
 JOIN purchase_order_items pi ON pi.id = c.line_id
+LEFT JOIN quotation_items qi ON qi.id = pi.quotation_item_id
 LEFT JOIN items it ON it.id = c.item_id
 LEFT JOIN units un ON un.id = c.unit_id
 LEFT JOIN vendor_products vp ON vp.id = pi.vendor_product_id

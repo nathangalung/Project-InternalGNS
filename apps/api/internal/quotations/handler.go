@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
@@ -18,6 +19,9 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
+
+// maxInternalNote matches its column check.
+const maxInternalNote = 500
 
 type Handler struct {
 	repo *Repo
@@ -184,6 +188,13 @@ func validateLines(items []CreateItem) map[string]string {
 		f.Add(key+"requestedImpa", validate.OptionalIMPA(&items[i].RequestedImpa))
 		f.Add(key+"productUrl", validate.OptionalProductURL(&items[i].ProductURL))
 		f.Add(key+"sellingPrice", validate.NonNegative("Harga jual", it.SellingPrice))
+		if it.InternalNote != nil {
+			note := strings.TrimSpace(*it.InternalNote)
+			items[i].InternalNote = &note
+			if utf8.RuneCountInString(note) > maxInternalNote {
+				f.Add(key+"internalNote", "Note Internal paling banyak 500 karakter.")
+			}
+		}
 		if it.CostPrice != nil && strings.TrimSpace(*it.CostPrice) != "" {
 			f.Add(key+"costPrice", validate.NonNegative("Harga beli", *it.CostPrice))
 		}

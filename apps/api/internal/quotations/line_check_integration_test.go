@@ -38,7 +38,7 @@ func TestLineCheck_InsertDefaults(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []bool{true, false}, []bool{d.Items[0].IsChecked, d.Items[1].IsChecked})
 
-	ids, err := repo.AddLines(ctx, id, []quotations.CreateItem{offered(), unchecked(offered())}, seedUserID)
+	ids, err := repo.AddLines(ctx, id, []quotations.CreateItem{offered(), unchecked(offered())}, nil, seedUserID)
 	require.NoError(t, err)
 	d, err = repo.GetDetail(ctx, id)
 	require.NoError(t, err)

@@ -1,4 +1,4 @@
--- Canonical current body of fn_create_quotation (deployed by migration 00149).
+-- Canonical current body of fn_create_quotation (deployed by migration 00150).
 CREATE OR REPLACE FUNCTION public.fn_create_quotation(p_company_client_id bigint, p_contact_id bigint, p_client_ref_no text, p_vessel_name text, p_payment_terms text, p_validity_days integer, p_discount_pct numeric, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_created_by bigint, p_notes text DEFAULT NULL::text, p_status text DEFAULT 'draft'::text, p_ppn_enabled boolean DEFAULT true, p_shipping_ppn boolean DEFAULT true, p_discount_steps jsonb DEFAULT NULL::jsonb)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -119,7 +119,7 @@ BEGIN
       offered_item_id, vendor_product_id,
       qty, unit_id, selling_price, cost_price,
       is_available, is_checked, ship_destination, due_date,
-      update_vendor_price, created_by, updated_by
+      update_vendor_price, internal_note, created_by, updated_by
     ) VALUES (
       v_quotation_id,
       v_line_no,
@@ -138,6 +138,7 @@ BEGIN
       v_item->>'ship_destination',
       NULLIF((v_item->>'due_date'),'')::DATE,
       COALESCE((v_item->>'update_vendor_price')::BOOLEAN, FALSE),
+      NULLIF(BTRIM(v_item->>'internal_note'), ''),
       p_created_by, p_created_by
     );
   END LOOP;

@@ -40,13 +40,13 @@ func TestRegression_UnrelatedSaveKeepsPriceExpired(t *testing.T) {
 	line.Qty = "7"
 	require.NoError(t, repo.UpdateLine(ctx, q.id, q.lines[0], line, seedUserID))
 	assert.False(t, fresh(), "a qty change confirms no price")
-	_, err = repo.AddLines(ctx, q.id, []quotations.CreateItem{line}, seedUserID)
+	_, err = repo.AddLines(ctx, q.id, []quotations.CreateItem{line}, nil, seedUserID)
 	require.NoError(t, err)
 	assert.False(t, fresh(), "the draft already held this price")
 
 	_, err = tx.Exec(ctx, `UPDATE quotation_items SET cost_price = NULL WHERE quotation_id = $1`, q.id)
 	require.NoError(t, err)
-	_, err = repo.AddLines(ctx, q.id, []quotations.CreateItem{line}, seedUserID)
+	_, err = repo.AddLines(ctx, q.id, []quotations.CreateItem{line}, nil, seedUserID)
 	require.NoError(t, err)
 	assert.True(t, fresh(), "a typed price confirms it")
 }

@@ -272,7 +272,7 @@ func TestRevise_DoesNotRelearnMatches(t *testing.T) {
 	assert.Equal(t, remapped, item, "the clone keeps the newer mapping")
 
 	// Learning resumes after the clone.
-	_, err = repo.AddLines(ctx, child, []quotations.CreateItem{learnLine(text, remapped, "1")}, seedUserID)
+	_, err = repo.AddLines(ctx, child, []quotations.CreateItem{learnLine(text, remapped, "1")}, nil, seedUserID)
 	require.NoError(t, err)
 	count, item = learnedMatch(t, ctx, tx, text)
 	assert.Equal(t, 3, count, "an edit in the same transaction still learns")
