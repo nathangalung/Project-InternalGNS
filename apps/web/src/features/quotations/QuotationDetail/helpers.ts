@@ -30,6 +30,7 @@ export function totalLineProfit(products: ProductRow[]): number {
 
 // Mirrors requestDiffers in the wizard.
 export function offerDiffers(p: ProductRow): boolean {
+  if (!p.nama) return false
   const kode = p.requestedKode ?? ""
   const nama = p.requestedNama ?? ""
   return (kode !== "" && kode !== p.kode) || (nama !== "" && nama !== p.nama)

@@ -4,6 +4,7 @@ import { optionalCls } from "@/features/clients/ClientAdd/helpers"
 import { ui } from "@/lib/ui"
 import { optionalAddressError } from "@/lib/validation"
 import PpnSwitch from "./PpnSwitch"
+import { daysError } from "./wizard"
 import { qe, qep } from "./wizard-styles"
 
 type Step3ShippingProps = {
@@ -52,6 +53,7 @@ export default function Step3Shipping({
 }: Step3ShippingProps) {
   const id = useId()
   const addressError = optionalAddressError(shippingAddress)
+  const timeError = daysError(shippingTime)
 
   return (
     <div className={qe.stepContent}>
@@ -76,7 +78,7 @@ export default function Step3Shipping({
             id={`${id}-alamat`}
             aria-invalid={addressError ? true : undefined}
             aria-describedby={`${id}-alamat-hint`}
-            placeholder="Masukkan alamat pengiriman secara detail (min. 20 karakter)..."
+            placeholder="Masukkan alamat pengiriman secara detail (min. 10 karakter)..."
             value={shippingAddress}
             onChange={(e) => setShippingAddress(e.target.value)}
             disabled={readOnly}
@@ -108,8 +110,15 @@ export default function Step3Shipping({
             value={shippingTime}
             onChange={(e) => setShippingTime(e.target.value)}
             disabled={readOnly || !isAlamatOk}
+            aria-invalid={timeError ? true : undefined}
+            aria-describedby={timeError ? `${id}-waktu-error` : undefined}
             className={fieldInput}
           />
+          {timeError && (
+            <span id={`${id}-waktu-error`} className="mt-1 block text-xs text-error">
+              {timeError}
+            </span>
+          )}
         </div>
 
         {pricing && (

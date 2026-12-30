@@ -60,6 +60,10 @@ describe("PO StatusBar copy", () => {
     expect(statusHint(status, hasMoves)).toBe(want)
   })
 
+  it("says why a numbered PO is not cancelled here", () => {
+    expect(statusHint("ON_PROGRESS", true, false)).toContain("hanya Super Admin")
+  })
+
   it("offers Simpan Data only once a move is picked", async () => {
     await mountBar(null)
     expect(button("Simpan Data").disabled).toBe(true)

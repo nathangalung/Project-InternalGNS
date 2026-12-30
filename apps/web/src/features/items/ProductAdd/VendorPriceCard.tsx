@@ -320,7 +320,9 @@ export default function VendorPriceCard({
               profit === 0 ? "text-dark-500" : "text-dark-900"
             } ${!isVendorFilled ? "bg-[#F7F7F8]" : ""}`}
           >
-            {profit === 0 ? "Otomatis terisi" : `Rp${formatRp(profit)} (${profitPct})`}
+            {profit === 0
+              ? "Otomatis terisi"
+              : `${profit < 0 ? "-" : ""}Rp${formatRp(Math.abs(profit))} (${profitPct})`}
           </div>
         </div>
       )}

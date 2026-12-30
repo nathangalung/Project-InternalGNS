@@ -115,7 +115,21 @@ async function failure(res: Response): Promise<ApiError> {
   return new ApiError(res.status, problem, extractErrorMessage(problem, fallback))
 }
 
-export async function apiRequest<T>(input: RequestInput): Promise<T> {
+// Writes on their way, by content.
+const writing = new Map<string, Promise<unknown>>()
+
+// A double click sends one write.
+export function apiRequest<T>(input: RequestInput): Promise<T> {
+  if ((input.method ?? "GET") === "GET") return requestOnce<T>(input)
+  const key = JSON.stringify([input.method, input.path, input.body, input.headers])
+  const pending = writing.get(key) as Promise<T> | undefined
+  if (pending) return pending
+  const sent = requestOnce<T>(input).finally(() => writing.delete(key))
+  writing.set(key, sent)
+  return sent
+}
+
+async function requestOnce<T>(input: RequestInput): Promise<T> {
   const res = await doFetch(input)
   if (!res.ok) throw await failure(res)
   if (res.status === 204) return undefined as T

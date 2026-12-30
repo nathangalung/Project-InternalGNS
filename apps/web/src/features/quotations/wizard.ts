@@ -79,10 +79,41 @@ export function wizardGates(input: {
   return {
     isAlamatOk,
     isWaktuFilled: isAlamatOk && input.shippingTime.trim().length > 0,
-    isTenggatWaktuFilled:
-      input.jatuhTempo.trim().length > 0 && input.berlakuSampai.trim().length > 0,
+    isTenggatWaktuFilled: termsReady(input.jatuhTempo, input.berlakuSampai),
     hasContent: input.productCount > 0 || isValidAddress(input.shippingAddress),
   }
+}
+
+const DAYS_ERROR = "Isi jumlah hari dari 1 sampai 365."
+
+// Whole days, blank passes.
+export function daysError(typed: string): string | null {
+  const t = typed.trim()
+  if (t === "" || (/^\d+$/.test(t) && Number(t) >= 1 && Number(t) <= 365)) return null
+  return DAYS_ERROR
+}
+
+// Days or free words, blank passes.
+export function termsError(typed: string): string | null {
+  const t = typed.trim()
+  const count = /^(\d+)\s*(days?|hari)$/i.exec(t)?.[1]
+  if (count) return daysError(count)
+  return /^[^-].*\p{L}|^\p{L}/u.test(t) ? null : daysError(t)
+}
+
+// "30" -> "30 days", words stay.
+export function termsInput(typed: string): string | undefined {
+  const t = typed.trim()
+  return /^\d+$/.test(t) ? `${Number(t)} days` : t || undefined
+}
+
+export function termsReady(terms: string, validity: string): boolean {
+  return (
+    terms.trim() !== "" &&
+    validity.trim() !== "" &&
+    termsError(terms) === null &&
+    daysError(validity) === null
+  )
 }
 
 // Typed numbers go as typed for validation.
@@ -273,7 +304,7 @@ export type WizardSeed = {
 export function seedFromDetail(d: QuotationDetail, unitNameById: Map<number, string>): WizardSeed {
   const ship = d.items.find((it) => it.itemType === "shipping")
   const cost = Number(ship?.sellingPrice)
-  const termDays = Number.parseInt(d.paymentTerms ?? "", 10)
+  const terms = d.paymentTerms ?? ""
   return {
     selectedClient: String(d.companyClientId),
     selectedContactId: d.contactId || undefined,
@@ -292,7 +323,8 @@ export function seedFromDetail(d: QuotationDetail, unitNameById: Map<number, str
     shippingTime: ship?.shippingDays ? String(ship.shippingDays) : "",
     shippingCost: Number.isFinite(cost) ? String(cost) : "",
     berlakuSampai: d.validityDays ? String(d.validityDays) : "",
-    jatuhTempo: Number.isFinite(termDays) && termDays > 0 ? String(termDays) : "",
+    // Words stay as stored
+    jatuhTempo: /^(\d+) days$/.exec(terms)?.[1] ?? terms,
     clientRefNo: d.clientRefNo ?? "",
     ppnEnabled: d.ppnEnabled,
     shippingPpn: d.shippingPpn,

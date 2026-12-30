@@ -1,7 +1,7 @@
 import type { StepValue } from "@/lib/format"
 import type { QuotationDetail, QuotationEditLock, QuotationHeaderInput } from "@/types/api"
 import { toApiSteps } from "./discount"
-import { validityInput } from "./wizard"
+import { termsInput, validityInput } from "./wizard"
 
 // One user holds each part.
 
@@ -63,12 +63,11 @@ export type HeaderFields = {
 // Replaces every header field on save.
 export function headerInput(d: QuotationDetail, h: HeaderFields): QuotationHeaderInput {
   const shipDays = Number(h.shippingTime)
-  const terms = h.jatuhTempo.trim()
   return {
     clientRefNo: h.clientRefNo.trim() || undefined,
     vesselName: d.vesselName ?? undefined,
     notes: d.notes ?? undefined,
-    paymentTerms: terms ? `${terms} days` : undefined,
+    paymentTerms: termsInput(h.jatuhTempo),
     validityDays: validityInput(h.berlakuSampai),
     discountPct: String(h.discountPct),
     discountSteps: toApiSteps(h.discountSteps),

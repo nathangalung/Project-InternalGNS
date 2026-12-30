@@ -171,7 +171,7 @@ test("signing out ends the session and its refresh cookie", async ({ browser, us
       .poll(async () => (await context.cookies()).some((c) => c.name === "gns_refresh"))
       .toBe(false)
     await page.goto("/invoices")
-    await expect(page).toHaveURL(/\/login$/)
+    await expect(page).toHaveURL(/\/login\?next=%2Finvoices$/)
 
     // The old cookie is dead server-side.
     const res = await call("/auth/refresh", {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import FilePreviewModal from "@/components/shared/FilePreviewModal"
 import Modal from "@/components/shared/Modal"
 import { useMe } from "@/features/auth/hooks"
@@ -43,6 +43,7 @@ import HistoryCard from "./HistoryCard"
 import {
   canDownloadDeliveryNote,
   completenessIssues,
+  deliveredEffect,
   nextGatedMove,
   poBreakdown,
   poClientEditable,
@@ -149,7 +150,12 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
   const hasFile = Boolean(po.objectKey && po.fileName)
   const rules = uploadRules(po.status, hasFile, upload.detailsLocked)
 
+  // A double click moves once.
+  const moving = useRef(false)
+
   async function applyStatus(t: PoTransition, note?: string) {
+    if (moving.current) return
+    moving.current = true
     try {
       await changeStatus.mutateAsync({ id: po.id, status: t.to, note })
       setShowReason(false)
@@ -162,6 +168,8 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
         setShowReason(false)
         setGate({ issues: found, target: t.label })
       }
+    } finally {
+      moving.current = false
     }
   }
 
@@ -170,7 +178,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
       nav.back()
       return
     }
-    if (selected.requiresNote) {
+    if (selected.requiresNote || selected.to === "DELIVERED") {
       setShowReason(true)
       return
     }
@@ -247,7 +255,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
           onDownloadDeliveryNote={dnReady ? startDeliveryNote : undefined}
           onDownloadLabels={() =>
             void poApi
-              .downloadLabels(po.id)
+              .downloadLabels(po.id, po.poNumber)
               .catch((err) => toast.error(poErrorMessage(err, "Gagal mengunduh label.")))
           }
         />
@@ -376,9 +384,10 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
       {showReason && selected && (
         <ReasonModal
           statusLabel={selected.label}
+          effect={selected.requiresNote ? undefined : deliveredEffect(products, totalShip)}
           submitting={changeStatus.isPending}
           onClose={() => setShowReason(false)}
-          onSubmit={(note) => void applyStatus(selected, note)}
+          onSubmit={(note) => void applyStatus(selected, note || undefined)}
         />
       )}
 

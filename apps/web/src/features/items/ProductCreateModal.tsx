@@ -12,6 +12,7 @@ import { useCreateItem, useRenameItem } from "@/features/items/hooks"
 import ImpaTakenText from "@/features/items/ImpaTakenText"
 import type { CatalogItem } from "@/features/items/ProductAdd/helpers"
 import { useUnits } from "@/features/units/hooks"
+import { typedUnit, UNKNOWN_UNIT } from "@/features/units/match"
 import UnitCombobox from "@/features/units/UnitCombobox"
 import { errorMessage } from "@/lib/errors"
 import { formErrors } from "@/lib/form-errors"
@@ -82,11 +83,14 @@ export default function ProductCreateModal({
     setHolder(null)
     setRenameError(null)
     const impaError = impaCodeError(kode)
-    if (impaError) {
-      setFieldErrors({ impaCode: impaError })
+    const unit = typedUnit(units ?? [], satuan, satuanQuery)
+    if (impaError || unit === "unknown") {
+      setFieldErrors({
+        impaCode: impaError ?? undefined,
+        defaultUnitId: unit === "unknown" ? UNKNOWN_UNIT : undefined,
+      })
       return
     }
-    const unit = units?.find((u) => u.code === satuan)
     try {
       const created = await createItem.mutateAsync({
         name: nama.trim(),
@@ -100,7 +104,7 @@ export default function ProductCreateModal({
         id: created.id,
         nama: created.name,
         kode: created.impaCode ?? "",
-        satuan,
+        satuan: unit?.code ?? "",
         aktif,
       })
       reset()
@@ -219,13 +223,12 @@ export default function ProductCreateModal({
             className={`${ui.fieldInput} font-sans ${fieldErrors.impaCode ? "border-error" : ""}`}
             type="text"
             inputMode="numeric"
-            maxLength={6}
             placeholder="Contoh: 330212. Kosongkan bila tidak ada"
             aria-invalid={fieldErrors.impaCode ? true : undefined}
             aria-describedby={fieldErrors.impaCode ? impaErrorId : undefined}
             value={kode}
             onChange={(e) => {
-              setKode(e.target.value.replace(/\D/g, ""))
+              setKode(e.target.value)
               setFieldErrors((p) => ({ ...p, impaCode: undefined }))
               setHolder(null)
               setRenameError(null)
@@ -281,11 +284,21 @@ export default function ProductCreateModal({
             code={satuan}
             onCodeChange={setSatuan}
             query={satuanQuery}
-            onQueryChange={setSatuanQuery}
+            onQueryChange={(typed) => {
+              setSatuanQuery(typed)
+              setFieldErrors((p) => ({ ...p, defaultUnitId: undefined }))
+            }}
             inputId={unitId}
+            aria-invalid={fieldErrors.defaultUnitId ? true : undefined}
+            aria-describedby={fieldErrors.defaultUnitId ? `${unitId}-error` : undefined}
             placeholder="Ketik nama satuan..."
             inputClassName={`${ui.fieldInput} font-sans ${satuanQuery ? "pr-9" : ""}`}
           />
+          {fieldErrors.defaultUnitId && (
+            <p id={`${unitId}-error`} className="text-[12px] text-error">
+              {fieldErrors.defaultUnitId}
+            </p>
+          )}
         </div>
 
         <div className={ui.field}>
@@ -318,7 +331,7 @@ export default function ProductCreateModal({
           <div className="flex items-center gap-2.5">
             <span
               className={`text-[12px] font-bold uppercase tracking-[0.04em] ${
-                aktif ? "text-primary-700" : "text-[#9CA3AF]"
+                aktif ? "text-primary-700" : "text-dark-500"
               }`}
             >
               {aktif ? "AKTIF" : "NONAKTIF"}

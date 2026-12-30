@@ -56,7 +56,8 @@ import VendorPriceCard from "./VendorPriceCard"
 type ProductAddProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSuccess?: (data: ProductAddFormData & { profit: number }) => void
+  // False keeps the dialog and its input
+  onSuccess?: (data: ProductAddFormData & { profit: number }) => undefined | Promise<boolean>
   initialData?: ProductAddInitialData | null
   // Client whose history picks the defaults
   clientId?: number
@@ -147,6 +148,7 @@ function ProductAddDialog({
     () => ({ beli: knownPrice(initialData?.hargaBeli), jual: knownPrice(initialData?.hargaJual) }),
   )
   const [showConfirm, setShowConfirm] = useState(false)
+  const [saving, setSaving] = useState(false)
   // Quote dates of emptied prices
   const [expired, setExpired] = useState<{ beli?: string; jual?: string }>({})
 
@@ -338,7 +340,7 @@ function ProductAddDialog({
   }
 
   function handlePreSubmit() {
-    if (!canSubmit) return
+    if (!canSubmit || saving) return
 
     const currentBeli = toNum(form.hargaBeli)
     const currentJual = toNum(form.hargaJual)
@@ -350,11 +352,11 @@ function ProductAddDialog({
     if (isBeliChanged || isJualChanged) {
       setShowConfirm(true)
     } else {
-      executeSubmit()
+      void executeSubmit()
     }
   }
 
-  function executeSubmit() {
+  async function executeSubmit() {
     // Only a changed link is sent.
     const typed = form.productUrl?.trim()
     const productUrl =
@@ -376,13 +378,20 @@ function ProductAddDialog({
           vendorProductId: undefined,
           productUrl,
         }
-    onSuccess?.({ ...data, profit })
+    const saved = onSuccess?.({ ...data, profit })
     setShowConfirm(false)
+    if (saved) {
+      setSaving(true)
+      const ok = await saved
+      setSaving(false)
+      if (!ok) return
+    }
     onOpenChange(false)
   }
 
   // Closing unmounts, which resets everything.
   function handleCancel() {
+    if (saving) return
     setShowConfirm(false)
     onOpenChange(false)
   }
@@ -565,9 +574,9 @@ function ProductAddDialog({
                   type="button"
                   className={ui.modalSubmit}
                   onClick={handlePreSubmit}
-                  disabled={!canSubmit}
+                  disabled={!canSubmit || saving}
                 >
-                  {initialData ? "Simpan Perubahan" : "Simpan Data"}
+                  {saving ? "Menyimpan..." : initialData ? "Simpan Perubahan" : "Simpan Data"}
                 </button>
               </div>
             </>
@@ -590,7 +599,6 @@ function ProductAddDialog({
               closeIfMatch={closeIfMatch}
               isProductFilled={isProductFilled}
               isSatuanFilled={isSatuanFilled}
-              minQty={docKind === "po" ? 0 : 1}
               onAddProductNew={() => {
                 setOpenDropdown(null)
                 setProductNew({ nama: "", kode: "" })
@@ -703,7 +711,7 @@ function ProductAddDialog({
       <PriceConfirmModal
         open={showConfirm}
         onCancel={() => setShowConfirm(false)}
-        onConfirm={executeSubmit}
+        onConfirm={() => void executeSubmit()}
         isBeliChanged={isBeliChanged}
         isJualChanged={isJualChanged}
         initialBeli={initialPrices.beli}

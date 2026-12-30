@@ -28,13 +28,17 @@ function optionLabel(active: boolean): string {
 }
 
 // What the reader can do here.
-export function statusHint(status: PoStatus, hasMoves: boolean): string {
+export function statusHint(status: PoStatus, hasMoves: boolean, cancels = true): string {
   if (status === "DELIVERED" || status === "CANCELLED") {
     return "Status ini sudah final dan tidak dapat diubah."
   }
   if (!hasMoves) return "Status PO ini hanya dapat dilihat."
   if (status === "PENDING") {
     return "Status berubah menjadi PO Diunggah setelah berkas PO diunggah."
+  }
+  // A numbered delivery note blocks it.
+  if (!cancels) {
+    return "Surat jalan sudah terbit, jadi hanya Super Admin yang dapat membatalkan PO ini."
   }
   return "Ubah status PO sesuai dengan kondisi aktual."
 }
@@ -56,7 +60,13 @@ export default function StatusBar({
     <div className={ui.statusBar}>
       <div>
         <div className="text-sm font-bold text-dark-900">Status Purchase Order</div>
-        <div className="mt-0.5 text-caption text-[#4A4455]">{statusHint(status, !locked)}</div>
+        <div className="mt-0.5 text-caption text-[#4A4455]">
+          {statusHint(
+            status,
+            !locked,
+            transitions.some((t) => t.to === "CANCELLED"),
+          )}
+        </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
         <DropdownMenu>

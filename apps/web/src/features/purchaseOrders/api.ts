@@ -1,3 +1,4 @@
+import { safeFileName } from "@/features/invoices/download"
 import {
   apiList,
   apiRequest,
@@ -57,8 +58,9 @@ export function exportXlsx(params: ListParams = {}): Promise<void> {
 }
 
 // Goods lines for the label printer.
-export function downloadLabels(id: number): Promise<void> {
-  return downloadXlsx(`/purchase-orders/${id}/labels.xlsx`, "label.xlsx")
+export function downloadLabels(id: number, poNumber?: string): Promise<void> {
+  const name = safeFileName(`Label ${poNumber ?? ""}`.trim())
+  return downloadXlsx(`/purchase-orders/${id}/labels.xlsx`, `${name}.xlsx`)
 }
 
 // Surat Jalan PDF, first download issues number.

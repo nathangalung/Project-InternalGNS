@@ -144,7 +144,7 @@ const prefixField = tv({
 // List table parts, from legacy .tbl-*.
 const table = tv({
   slots: {
-    wrap: "overflow-x-auto rounded-md bg-white",
+    wrap: "overflow-x-auto rounded-md bg-white [container-type:inline-size]",
     headRow: "bg-dark-100",
     th: "px-5 py-4 text-center align-middle text-overline font-bold uppercase tracking-[0.05em] whitespace-nowrap text-[#4A4455]",
     tr: "border-t border-dark-200 transition hover:bg-primary-50",
@@ -191,9 +191,10 @@ const breadcrumb = tv({
 // Detail header, stacks below 640px.
 const detailHeader = tv({
   slots: {
-    root: "flex items-start justify-between gap-4 max-sm:flex-col max-sm:gap-3",
-    left: "flex min-w-0 items-start gap-3",
-    actions: "flex flex-shrink-0 items-center gap-3 pt-8 max-sm:flex-wrap max-sm:pt-0",
+    // Actions drop below a squeezed title.
+    root: "flex flex-wrap items-start justify-between gap-x-4 max-sm:gap-y-3",
+    left: "flex min-w-0 flex-[1_1_24rem] items-start gap-3 max-sm:basis-full",
+    actions: "flex max-w-full flex-shrink-0 flex-wrap items-center gap-3 pt-8 max-sm:pt-0",
     title:
       "text-3xl font-bold leading-9 tracking-tight text-dark-900 [overflow-wrap:anywhere] max-sm:text-2xl max-sm:leading-8",
     metaRow:

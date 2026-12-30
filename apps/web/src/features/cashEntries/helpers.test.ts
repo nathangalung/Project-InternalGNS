@@ -107,11 +107,13 @@ describe("form round trip", () => {
 describe("cashFieldErrors", () => {
   const good = cashFormFromRow(row)
   it("passes a complete entry", () => {
-    expect(cashFieldErrors(good)).toEqual({})
+    expect(cashFieldErrors(good, good.entryDate)).toEqual({})
   })
 
   it.each([
     ["entryDate", { entryDate: "" }, "Tanggal wajib diisi dengan format yang benar."],
+    ["entryDate", { entryDate: "2999-01-01" }, "Tanggal tidak boleh setelah hari ini."],
+    ["entryDate", { entryDate: "0002-01-01" }, "Tanggal terlalu lama. Cek tahunnya."],
     ["direction", { direction: "" as const }, "Pilih Masuk atau Keluar."],
     ["category", { category: "  " }, "Kategori wajib diisi."],
     ["category", { category: "a".repeat(61) }, "Kategori paling banyak 60 karakter."],
@@ -121,7 +123,7 @@ describe("cashFieldErrors", () => {
     ["description", { description: "" }, "Keterangan wajib diisi."],
     ["description", { description: "a".repeat(501) }, "Keterangan paling banyak 500 karakter."],
   ])("%s %j", (field, over, msg) => {
-    expect(cashFieldErrors({ ...good, ...over })).toEqual({ [field]: msg })
+    expect(cashFieldErrors({ ...good, ...over }, good.entryDate)).toEqual({ [field]: msg })
   })
 })
 

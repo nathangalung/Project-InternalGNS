@@ -15,7 +15,7 @@ export default function HistoryCard({ items, onDownloadProof }: HistoryCardProps
       title="Riwayat Status"
       entries={items.map((item) => ({
         key: item.id,
-        date: formatDateTime(item.changedAt),
+        date: [formatDateTime(item.changedAt), item.by].filter(Boolean).join(" · "),
         action: item.action,
         extra: (
           <>

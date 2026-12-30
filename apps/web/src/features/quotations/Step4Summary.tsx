@@ -3,7 +3,7 @@ import EmailText from "@/components/shared/EmailText"
 import PageButtons from "@/components/shared/PageButtons"
 import { optionalCls } from "@/features/clients/ClientAdd/helpers"
 import CountryName from "@/features/countries/CountryName"
-import { formatAddress, formatPercent } from "@/lib/format"
+import { formatAddress, formatNumber, formatPercent } from "@/lib/format"
 import { clampPage, pageCount } from "@/lib/pagination"
 import { entityLink, totalFigure, ui } from "@/lib/ui"
 import { isValidAddress, optionalAddressError } from "@/lib/validation"
@@ -13,7 +13,7 @@ import LineProblemList from "./LineProblemList"
 import { anyUnchecked, type LineProblem, requestDiffers, requestedCode } from "./lines"
 import RequestOffer from "./RequestOffer"
 import type { Client } from "./Step1Client"
-import type { ProductItem } from "./wizard"
+import { daysError, type ProductItem, termsError, termsReady } from "./wizard"
 import { qe, qep } from "./wizard-styles"
 
 // Quotation reference and terms.
@@ -93,7 +93,7 @@ const fieldLabel = "mb-1 text-[11px] font-semibold uppercase text-[#6B7280]"
 const fieldValue = "text-sm font-medium text-[#111827] [overflow-wrap:break-word]"
 const fieldValueSemibold = "text-sm font-semibold text-[#111827] [overflow-wrap:break-word]"
 const fieldValueBold = "text-sm font-bold text-[#111827]"
-const emptyValue = "text-sm font-medium italic text-[#9CA3AF]"
+const emptyValue = "text-sm font-medium italic text-dark-500"
 const formLabel = "mb-2 block text-[11px] font-bold uppercase tracking-[0.5px] text-[#6B7280]"
 const formInput = `box-border w-full rounded-md border border-[rgba(204,195,216,0.2)] bg-dark-50 px-4 py-3 text-sm text-[#111827] outline-none disabled:cursor-not-allowed disabled:opacity-60 ${ui.fieldFocus}`
 const alertBox =
@@ -105,7 +105,7 @@ const costRow = "flex justify-between text-xs text-[#4B5563]"
 const costValue = "font-semibold text-[#111827]"
 
 function termsFilled(t: SummaryTerms): boolean {
-  return t.jatuhTempo.trim().length > 0 && t.berlakuSampai.trim().length > 0
+  return termsReady(t.jatuhTempo, t.berlakuSampai)
 }
 
 // The client's own reference.
@@ -186,24 +186,34 @@ function TermsCard({
   id: string
   readOnly: boolean
 }) {
+  const termsProblem = termsError(terms.jatuhTempo)
+  const daysProblem = daysError(terms.berlakuSampai)
   return (
     <>
       <h2 className={`${qe.sectionTitle} mb-3`}>Tenggat Waktu Penawaran</h2>
       <div className={`${card} ${grid2} gap-6`}>
         <div>
           <label htmlFor={`${id}-tempo`} className={formLabel}>
-            JATUH TEMPO PEMBAYARAN (HARI) <span className="text-error">*</span>
+            SYARAT PEMBAYARAN <span className="text-error">*</span>
           </label>
           <input
             id={`${id}-tempo`}
-            type="number"
-            min="1"
-            placeholder="Masukkan hari sampai jatuh tempo"
+            type="text"
+            maxLength={100}
+            placeholder="Contoh: 30 atau Payment in Advance"
             value={terms.jatuhTempo}
             onChange={(e) => terms.setJatuhTempo(e.target.value)}
             disabled={readOnly}
             className={formInput}
+            aria-invalid={termsProblem ? true : undefined}
+            aria-describedby={`${id}-tempo-hint`}
           />
+          <span
+            id={`${id}-tempo-hint`}
+            className={`mt-1 block text-xs ${termsProblem ? "text-error" : "text-dark-600"}`}
+          >
+            {termsProblem ?? "Angka saja berarti jumlah hari."}
+          </span>
         </div>
         <div>
           <label htmlFor={`${id}-berlaku`} className={formLabel}>
@@ -219,7 +229,14 @@ function TermsCard({
             onChange={(e) => terms.setBerlakuSampai(e.target.value)}
             disabled={readOnly}
             className={formInput}
+            aria-invalid={daysProblem ? true : undefined}
+            aria-describedby={daysProblem ? `${id}-berlaku-error` : undefined}
           />
+          {daysProblem && (
+            <span id={`${id}-berlaku-error`} className="mt-1 block text-xs text-error">
+              {daysProblem}
+            </span>
+          )}
         </div>
       </div>
     </>
@@ -352,7 +369,7 @@ export default function Step4Summary({
           )}
           {terms && !termsFilled(terms) && (
             <div className={`${alertBox} mt-2.5`}>
-              Isi jatuh tempo pembayaran dan masa berlaku sebelum menyimpan.
+              Isi syarat pembayaran dan masa berlaku dengan benar sebelum menyimpan.
             </div>
           )}
         </div>
@@ -381,7 +398,7 @@ export default function Step4Summary({
 
           {/* Contact & legal info */}
           <div className="border-b border-[rgba(204,195,216,0.15)] px-6 py-5">
-            <div className="mb-4 text-[10px] font-bold uppercase tracking-[1px] text-[#9CA3AF]">
+            <div className="mb-4 text-[10px] font-bold uppercase tracking-[1px] text-dark-500">
               Kontak &amp; Legalitas
             </div>
             <div className={`${grid3} gap-x-6 gap-y-5`}>
@@ -390,7 +407,7 @@ export default function Step4Summary({
                 <div className={fieldValueSemibold}>{currentClient?.narahubung || "-"}</div>
               </div>
               <div>
-                <div className={fieldLabel}>Nomor HP</div>
+                <div className={fieldLabel}>Nomor Telepon</div>
                 <div className={fieldValue}>{currentClient?.phone || "-"}</div>
               </div>
               <div>
@@ -420,7 +437,7 @@ export default function Step4Summary({
               <div className={fieldLabel}>Lokasi Perusahaan</div>
               <div
                 className={`mt-1 text-[13px] font-medium leading-[1.6] ${
-                  currentClient?.lokasi ? "text-[#374151]" : "italic text-[#9CA3AF]"
+                  currentClient?.lokasi ? "text-[#374151]" : "italic text-dark-500"
                 }`}
               >
                 {formatAddress(currentClient?.lokasi) || "Belum diisi"}
@@ -430,7 +447,7 @@ export default function Step4Summary({
               <div className={fieldLabel}>Alamat Pengiriman Barang</div>
               <div
                 className={`mt-1 text-[13px] font-medium leading-[1.6] ${
-                  shippingAddress ? "text-[#374151]" : "italic text-[#9CA3AF]"
+                  shippingAddress ? "text-[#374151]" : "italic text-dark-500"
                 }`}
               >
                 {formatAddress(shippingAddress) || "Belum diisi"}
@@ -488,7 +505,7 @@ export default function Step4Summary({
                 <span className="text-xs font-bold uppercase tracking-[0.5px] text-[#111827]">
                   Detail Produk
                 </span>
-                <span className="text-xs font-medium text-[#9CA3AF]">{products.length} produk</span>
+                <span className="text-xs font-medium text-dark-500">{products.length} produk</span>
               </div>
               <div className="flex items-center gap-3">
                 {/* Pagination, always visible */}
@@ -551,6 +568,7 @@ export default function Step4Summary({
                           request={{ kode: requestKode, nama: requestNama }}
                           offer={{ kode: p.kodeImpa, nama: p.nama }}
                           differs={isDifferent}
+                          noOffer={p.noOffer}
                         />
                         <InternalNote note={p.internalNote} />
                         <div className={qep.cardBody}>
@@ -561,7 +579,7 @@ export default function Step4Summary({
                             </div>
                             <div className={qep.field}>
                               <span className={qep.fieldLabel}>JUMLAH</span>
-                              <div className={qep.fieldInput}>{p.jumlah}</div>
+                              <div className={qep.fieldInput}>{formatNumber(p.jumlah)}</div>
                             </div>
                             <div className={qep.field}>
                               <span className={qep.fieldLabel}>SATUAN</span>
@@ -582,7 +600,7 @@ export default function Step4Summary({
                                   <div className={qep.fieldInput}>{formatRp(p.hargaJual)}</div>
                                 </div>
                                 <div className={qep.field}>
-                                  <span className={qep.fieldLabel}>PROFIT</span>
+                                  <span className={qep.fieldLabel}>PROFIT PER SATUAN</span>
                                   <div className={qep.fieldInput}>
                                     {formatRp(profit)}{" "}
                                     <span className={qep.profitPct}>({profitPct})</span>

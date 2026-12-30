@@ -5,7 +5,7 @@ import RowsPerPageMenu from "@/components/shared/RowsPerPageMenu"
 import { matchRows, recommend } from "@/features/items/api"
 import type { UnitIndex } from "@/features/units/match"
 import { errorMessage } from "@/lib/errors"
-import { formatPercent, type StepValue } from "@/lib/format"
+import { formatNumber, formatPercent, type StepValue } from "@/lib/format"
 import { clampPage, pageCount } from "@/lib/pagination"
 import { entityLink, totalFigure, ui } from "@/lib/ui"
 import AuthorMarks from "./AuthorMarks"
@@ -313,6 +313,7 @@ export default function Step2Product({
 
       {importMsg && (
         <div
+          role={importMsg.ok ? "status" : "alert"}
           className={`rounded-md border px-4 py-2.5 text-[13px] font-medium ${
             importMsg.ok
               ? "border-[rgba(16,185,129,0.2)] bg-[rgba(16,185,129,0.08)] text-[#059669]"
@@ -364,7 +365,7 @@ export default function Step2Product({
               {Math.min(start + prodPageSize, totalProds)} dari {totalProds} produk
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <PageButtons
               currentPage={page}
               totalPages={totalPages}
@@ -402,7 +403,7 @@ export default function Step2Product({
         {prodExpanded && (
           <div className="flex flex-col gap-4 rounded-b-lg border border-t-0 border-[rgba(204,195,216,0.2)] bg-white p-5">
             {products.length === 0 ? (
-              <div className="py-12 text-center text-sm text-[#9CA3AF]">
+              <div className="py-12 text-center text-sm text-dark-500">
                 Belum ada produk. Klik "Tambah Produk" untuk mulai.
               </div>
             ) : (
@@ -558,7 +559,7 @@ export default function Step2Product({
                           <div
                             className={`${qep.fieldInput}${qtyError ? " ring-1 ring-[#DC2626]" : ""}`}
                           >
-                            {p.jumlah}
+                            {formatNumber(p.jumlah)}
                           </div>
                           {qtyError && (
                             <span role="alert" className="text-xs text-[#DC2626]">
@@ -604,7 +605,7 @@ export default function Step2Product({
                                 <div className={qep.fieldInput}>{formatRp(p.hargaJual)}</div>
                               </div>
                               <div className={qep.field}>
-                                <span className={qep.fieldLabel}>PROFIT</span>
+                                <span className={qep.fieldLabel}>PROFIT PER SATUAN</span>
                                 <div className={qep.fieldInput}>
                                   {formatRp(profit)}{" "}
                                   <span className={qep.profitPct}>({profitPct})</span>

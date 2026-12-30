@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react"
 import Modal from "@/components/shared/Modal"
 import type { FormErrors } from "@/lib/form-errors"
+import { formatNumber } from "@/lib/format"
 import { ui } from "@/lib/ui"
 import type { InvoiceItemRow } from "@/types/api"
 import { useSaveInvoiceDescriptions } from "../hooks"
@@ -97,7 +98,7 @@ export default function DescriptionModal({
                 <label htmlFor={inputId} className={ui.fieldLabel}>
                   {i + 1}. {r.name}{" "}
                   <span className="font-normal text-[#6B7280]">
-                    {r.qty} {r.unit}
+                    {formatNumber(r.qty)} {r.unit}
                   </span>
                 </label>
                 <input

@@ -4,6 +4,7 @@ import {
   matchUnits,
   normalizeUnitText,
   resolveUnit,
+  typedUnit,
   unitChoices,
   unitCode,
   unitIndex,
@@ -129,6 +130,20 @@ describe("unitOption", () => {
     ["an unnamed unit", units[2], "x", "SET"],
   ])("labels %s", (_, unit, query, label) => {
     expect(unitOption(unit, query)).toBe(label)
+  })
+})
+
+describe("typedUnit", () => {
+  it.each([
+    ["the picked code", "PCS", "PCS", 1],
+    ["an alias typed but not picked", "", " pieces ", 1],
+    ["nothing typed", "", " ", null],
+  ])("reads %s", (_name, code, typed, want) => {
+    const unit = typedUnit(units, code, typed)
+    expect(unit === "unknown" ? unit : (unit?.id ?? null)).toBe(want)
+  })
+  it("flags unknown text", () => {
+    expect(typedUnit(units, "", "XYZ")).toBe("unknown")
   })
 })
 

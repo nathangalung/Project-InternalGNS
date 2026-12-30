@@ -335,9 +335,11 @@ export function formAgain(p: PurchaseRow, needs: PurchaseNeedRow[], today: strin
   const lines = formFromPurchase(p).lines.flatMap((l) => {
     if (l.poItemId === null) return [l]
     const need = needs.find((n) => n.poItemId === l.poItemId)
-    const left = need ? Number(need.qty) - Number(need.coveredQty) : 0
-    if (left <= 0) return []
     const bought = Number(p.lines?.find((x) => x.poItemId === l.poItemId)?.poQty ?? l.qty)
+    // A late nota is still ordered.
+    const elsewhere = Number(need?.orderedQty ?? 0) - (isOpenPurchase(p.status) ? bought : 0)
+    const left = need ? Number(need.qty) - Number(need.coveredQty) - elsewhere : 0
+    if (left <= 0) return []
     return [{ ...l, qty: left < bought ? String(left) : l.qty }]
   })
   return {
@@ -346,6 +348,36 @@ export function formAgain(p: PurchaseRow, needs: PurchaseNeedRow[], today: strin
     vendorName: p.vendorName,
     ...(lines.length > 0 ? { lines } : {}),
   }
+}
+
+// PO lines another nota already ordered.
+export function orderedElsewhere(
+  form: PurchaseForm,
+  needs: PurchaseNeedRow[],
+  stored?: PurchaseRow,
+): string | null {
+  const names = needs.flatMap((n) => {
+    const own = (stored?.lines ?? [])
+      .filter((l) => l.poItemId === n.poItemId)
+      .reduce((sum, l) => sum + toNum(l.poQty), 0)
+    const typed = form.lines
+      .filter((l) => l.poItemId === n.poItemId)
+      .reduce((sum, l) => sum + toNum(l.qty), 0)
+    const elsewhere = toNum(n.orderedQty) - own
+    const left = toNum(n.qty) - toNum(n.coveredQty) - elsewhere
+    return elsewhere > 0 && typed > left
+      ? [`${n.itemName} (${formatNumber(elsewhere)} ${n.unitCode})`]
+      : []
+  })
+  if (names.length === 0) return null
+  return `Sudah dipesan di nota lain: ${names.join(", ")}. Simpan sekali lagi kalau memang mau membeli lebih.`
+}
+
+// Free goods are rare, so ask.
+export function zeroPriced(form: PurchaseForm): string | null {
+  const names = form.lines.filter((l) => toNum(l.unitPrice) === 0).map((l) => l.itemName)
+  if (names.length === 0) return null
+  return `Harga masih 0: ${names.join(", ")}. Simpan sekali lagi kalau memang gratis.`
 }
 
 export function formFromPurchase(p: PurchaseRow): PurchaseForm {
@@ -478,7 +510,8 @@ const SERVER_FIELD: Record<string, LineField> = {
   poItemId: "target",
 }
 
-const STALE_PURCHASE = "Pembelian ini baru saja diubah orang lain. Muat ulang halaman lalu ulangi."
+const STALE_PURCHASE =
+  "Pembelian ini baru saja diubah orang lain, jadi isian ini belum tersimpan. Buka notanya di tab lain untuk mencocokkan, lalu muat ulang halaman ini."
 // Shown once fresh data is in
 export const REFRESHED_PURCHASE =
   "Pembelian ini baru saja berubah. Datanya sudah diperbarui, periksa lalu ulangi."

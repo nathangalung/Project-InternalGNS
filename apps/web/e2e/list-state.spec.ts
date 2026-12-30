@@ -85,7 +85,7 @@ test.describe("list state", () => {
   // Quotation uses its crumb, product Kembali.
   test("Kembali returns to the same filters, search, page and scroll", async ({ page, seed }) => {
     for (let i = 0; i < 12; i++) await seed.item()
-    const search = page.getByPlaceholder("Cari kode IMPA, nama, kategori produk...")
+    const search = page.getByPlaceholder("Cari kode IMPA atau nama produk...")
     const shown = page.getByText(/^Menampilkan \d+-\d+ dari \d+ Produk$/)
 
     await page.goto("/products")
@@ -94,7 +94,7 @@ test.describe("list state", () => {
     await filter.getByRole("button", { name: "Aktif", exact: true }).click()
     await filter.getByRole("button", { name: "Terapkan" }).click()
     await search.fill(seed.prefix)
-    await expect(page.getByRole("row", { name: /EXACT|MIRIP|FUZZY/ }).first()).toBeVisible()
+    await expect(page.getByRole("row", { name: /COCOK|MIRIP|MUNGKIN/ }).first()).toBeVisible()
     await page.getByRole("button", { name: /^\d+ Baris$/ }).click()
     await page.getByRole("menuitemradio", { name: "5 Baris", exact: true }).click()
     await page.getByRole("button", { name: "2", exact: true }).click()

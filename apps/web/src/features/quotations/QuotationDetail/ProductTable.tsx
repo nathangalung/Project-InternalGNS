@@ -4,7 +4,7 @@ import PageButtons from "@/components/shared/PageButtons"
 import RowsPerPageMenu from "@/components/shared/RowsPerPageMenu"
 import StoreLink from "@/components/shared/StoreLink"
 import type { ProductRow } from "@/features/quotations/types"
-import { formatRupiah as formatRp } from "@/lib/format"
+import { formatNumber, formatRupiah as formatRp } from "@/lib/format"
 import { clampPage, PAGE_SIZE_OPTIONS, pageCount } from "@/lib/pagination"
 import { linkAction, ui } from "@/lib/ui"
 import AuthorMarks from "../AuthorMarks"
@@ -199,7 +199,7 @@ export default function ProductTable({
                           </>
                         }
                       />
-                      <td className={`${ui.tdCenter} truncate`}>{p.qty}</td>
+                      <td className={`${ui.tdCenter} truncate`}>{formatNumber(p.qty)}</td>
                       <td className={`${ui.tdCenter} truncate`}>{p.satuan}</td>
                       {showPrices && (
                         <td className={`${ui.tdCenter} truncate`}>{formatRp(p.hargaSatuan)}</td>

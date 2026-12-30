@@ -3,7 +3,8 @@ import { IconCalendar } from "@/components/document/icons"
 import { DATE_PRESETS, DateInput } from "@/components/shared/DateRangeField"
 import FilterFooter from "@/components/shared/FilterFooter"
 import Modal from "@/components/shared/Modal"
-import { type DatePreset, presetRange } from "@/lib/date-range"
+import { type DatePreset, presetRange, rangeError } from "@/lib/date-range"
+import { totalError } from "@/lib/list-search"
 import { chip, presetChip, ui } from "@/lib/ui"
 import { PO_LABEL, PO_STATUS_ORDER } from "./PurchaseOrderDetail/helpers"
 import type { PoStatus } from "./types"
@@ -111,6 +112,7 @@ export default function PurchaseOrderFilter({
           canReset={dirty}
           onCancel={onClose}
           onApply={handleApply}
+          error={rangeError(startDate, endDate) ?? totalError(minHarga, maxHarga)}
         />
       }
     >
@@ -130,7 +132,7 @@ export default function PurchaseOrderFilter({
                 >
                   {label}
                   {key === "kustom" ? (
-                    <span className={isActive ? "text-primary-700" : "text-[#9CA3AF]"}>
+                    <span className={isActive ? "text-primary-700" : "text-dark-500"}>
                       <IconCalendar />
                     </span>
                   ) : isActive ? (

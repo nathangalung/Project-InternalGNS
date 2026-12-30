@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { filterChips } from "./filter-chips"
+import { dateRangeText, filterChips, totalRangeText } from "./filter-chips"
 
 type F = { status: string; unit: string; min: string }
 const defaults: F = { status: "all", unit: "", min: "" }
@@ -7,6 +7,14 @@ const labels = {
   status: (v: string) => `Status: ${v === "active" ? "Aktif" : "Nonaktif"}`,
   unit: (v: string) => `Satuan: ${v}`,
 }
+
+describe("range texts", () => {
+  it("reads dates and totals as the lists show them", () => {
+    expect(dateRangeText("2026-12-01", "2026-12-31")).toBe("01 Des 2026 sampai 31 Des 2026")
+    expect(totalRangeText("5000", "")).toBe("Rp5.000 sampai tanpa batas")
+    expect(totalRangeText("", "1000000")).toBe("Rp0 sampai Rp1.000.000")
+  })
+})
 
 describe("filterChips", () => {
   it("shows nothing when the search is empty and filters sit on their defaults", () => {

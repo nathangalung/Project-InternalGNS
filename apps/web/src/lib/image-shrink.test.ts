@@ -92,7 +92,6 @@ describe("shrinkImage", () => {
   })
 
   it.each<[string, Parameters<typeof stubCanvas>[0]]>([
-    ["the browser cannot decode it", { width: 0, height: 0, decodeFails: true }],
     ["there is no 2D context", { width: 4000, height: 3000, noContext: true }],
     [
       "the browser cannot encode WebP",
@@ -106,6 +105,13 @@ describe("shrinkImage", () => {
     stubCanvas(opts)
     const file = photo(4_000_000)
     expect(await shrinkImage(file)).toBe(file)
+  })
+
+  it("refuses a file that is no photo", async () => {
+    stubCanvas({ width: 0, height: 0, decodeFails: true })
+    await expect(shrinkImage(photo(10))).rejects.toThrow("bukan foto yang bisa dibuka")
+    const text = new File(["x"], "catatan.txt", { type: "text/plain" })
+    expect(await shrinkImage(text)).toBe(text)
   })
 
   it("keeps the original when encoding throws", async () => {

@@ -17,7 +17,7 @@ import { useListScreen } from "@/lib/useListScreen"
 import type { PurchaseNeedRow } from "@/types/api"
 import BatchNotaModal from "./BatchNotaModal"
 import { groupNeeds, isReadyGroup, type NeedGroup, needParts, poLabel } from "./helpers"
-import { useNeeds, usePoOrders } from "./hooks"
+import { useNeeds, usePoCoverage, usePoOrders } from "./hooks"
 import { NEED_FILTERS, needListSchema } from "./list-search"
 
 // The API's page limit.
@@ -37,8 +37,6 @@ export default function NeedList() {
       q: debouncedSearch || undefined,
       clientId: filters.clientId ?? undefined,
       poId: filters.poId ?? undefined,
-      // A chosen PO may be delivered.
-      linkable: filters.poId ? (1 as const) : undefined,
       limit: LIMIT,
     }),
     [debouncedSearch, filters],
@@ -46,7 +44,7 @@ export default function NeedList() {
   const query = useNeeds(params)
   const orders = usePoOrders({ state: "need", limit: LIMIT }).data?.rows ?? []
   const failure = lookupFailure(query)
-  const rows = (query.data?.rows ?? []).filter((n) => toNum(n.needQty) > 0)
+  const rows = query.data?.rows ?? []
   const total = query.data?.total ?? 0
   const takingNow = rows.find((n) => n.poItemId === taking?.poItemId)
   const groups = groupNeeds(rows)
@@ -56,6 +54,9 @@ export default function NeedList() {
   })
   const ready = groups.map(picked).filter(isReadyGroup)
   const known = orders.some((o) => o.poId === filters.poId)
+  // A fully ordered PO lists no line.
+  const chosen = usePoCoverage(filters.poId ?? undefined).data
+  const poText = chosen ? poLabel(chosen.poNumber) : "PO terpilih"
 
   const chips = filterChips(
     { term: debouncedSearch, clear: list.clearSearch },
@@ -63,7 +64,7 @@ export default function NeedList() {
     NEED_FILTERS,
     {
       clientId: () => `Klien: ${rows[0]?.clientName ?? "terpilih"}`,
-      poId: () => (rows[0] ? poLabel(rows[0].poNumber) : "PO terpilih"),
+      poId: () => poText,
     },
     list.patchFilters,
   )
@@ -117,11 +118,7 @@ export default function NeedList() {
             }
           >
             <option value="">Semua PO</option>
-            {filters.poId && !known && (
-              <option value={filters.poId}>
-                {rows[0] ? poLabel(rows[0].poNumber) : "PO terpilih"}
-              </option>
-            )}
+            {filters.poId && !known && <option value={filters.poId}>{poText}</option>}
             {orders.map((o) => (
               <option key={o.poId} value={o.poId}>
                 {poLabel(o.poNumber)}, {o.clientName}
@@ -255,7 +252,11 @@ function VendorGroup({
                     />
                   </td>
                   <td className={ui.tdTightCenter}>
-                    <EntityLink kind="poPurchasing" id={n.poId}>
+                    <EntityLink
+                      kind="poPurchasing"
+                      id={n.poId}
+                      className="[overflow-wrap:anywhere]"
+                    >
                       {poLabel(n.poNumber)}
                     </EntityLink>
                     <span className="block text-[12px] text-dark-500">

@@ -1,4 +1,15 @@
 import type { FilterChip } from "@/components/shared/ActiveFilters"
+import { formatDate, formatRupiah } from "@/lib/format"
+
+// "1 Des 2026 sampai 31 Des 2026".
+export function dateRangeText(from: string, to: string): string {
+  return `${formatDate(from)} sampai ${formatDate(to)}`
+}
+
+// "Rp5.000 sampai tanpa batas".
+export function totalRangeText(min: string, max: string): string {
+  return `${formatRupiah(min)} sampai ${max ? formatRupiah(max) : "tanpa batas"}`
+}
 
 // Chips off default, removal keeps the page.
 export function filterChips<F extends object>(

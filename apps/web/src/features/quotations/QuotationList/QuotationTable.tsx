@@ -44,7 +44,7 @@ export default function QuotationTable({
     return d === "asc" ? "ascending" : d === "desc" ? "descending" : undefined
   }
   return (
-    <table className="w-full min-w-full table-auto border-collapse lg:table-fixed">
+    <table className="w-full min-w-full border-collapse">
       <thead>
         <tr className={ui.theadRow}>
           <th className={`${ui.thCenter} w-[160px]`} aria-sort={ariaSort("displayNo")}>
@@ -89,23 +89,23 @@ export default function QuotationTable({
             const badge = statusConfig[row.status]
             return (
               <tr key={row.id} className={ui.tr}>
-                <td className={`${ui.tdCenter} truncate font-bold`}>
+                <td className={`${ui.tdCenter} whitespace-nowrap font-bold`}>
                   <EntityLink kind="quotation" id={Number(row.id)}>
                     {row.displayNo}
                   </EntityLink>
                 </td>
-                <td className={`${ui.tdCenter} truncate`}>{row.version}</td>
-                <td className={`${ui.tdCenter} truncate font-medium text-dark-900`}>
+                <td className={`${ui.tdCenter} whitespace-nowrap`}>{row.version}</td>
+                <td className={`${ui.tdCenter} font-medium text-dark-900`}>
                   <EntityLink kind="client" id={row.clientId} tone="name">
                     {row.client}
                   </EntityLink>
                 </td>
-                <td className={`${ui.tdCenter} truncate`}>{row.date}</td>
+                <td className={`${ui.tdCenter} whitespace-nowrap`}>{row.date}</td>
                 {showHargaBeli && (
-                  <td className={`${ui.tdCenter} truncate`}>{row.hargaBeli ?? "-"}</td>
+                  <td className={`${ui.tdCenter} whitespace-nowrap`}>{row.hargaBeli ?? "-"}</td>
                 )}
                 {showTotal && (
-                  <td className={`${ui.tdCenter} truncate font-bold text-dark-900`}>
+                  <td className={`${ui.tdCenter} whitespace-nowrap font-bold text-dark-900`}>
                     {row.total ?? "-"}
                   </td>
                 )}

@@ -82,7 +82,8 @@ describe("isValidAddress", () => {
   it.each<[string, boolean]>([
     ["Jl. Pelabuhan No. 12, Jakarta Utara", true],
     ["  Jl. Pelabuhan No. 12, Jakarta  ", true],
-    ["Jl. Pendek", false],
+    ["Jl. Ikan 5, Tuban", true],
+    ["Jl. Ikan", false],
     ["12345678901234567890", false],
     ["", false],
   ])("%j -> %s", (s, ok) => {
@@ -95,14 +96,14 @@ describe("optionalAddressError", () => {
     ["", null],
     ["   ", null],
     ["Jl. Pelabuhan No. 12, Jakarta Utara", null],
-    ["Jl. Pendek", ADDRESS_ERROR],
+    ["Jl. Ikan", ADDRESS_ERROR],
     ["12345678901234567890", ADDRESS_ERROR],
   ])("%j -> %j", (s, want) => {
     expect(optionalAddressError(s)).toBe(want)
   })
 
   it("names the rule in Indonesian", () => {
-    expect(ADDRESS_ERROR).toBe("Alamat harus minimal 20 karakter dan mengandung huruf.")
+    expect(ADDRESS_ERROR).toBe("Alamat harus minimal 10 karakter dan mengandung huruf.")
   })
 })
 

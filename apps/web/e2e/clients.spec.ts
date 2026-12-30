@@ -262,7 +262,7 @@ test("a refused Tambah Narahubung is reported once, as a toast", async ({ page, 
   const save = card.getByRole("button", { name: "Simpan", exact: true })
   await expect(save).toBeDisabled()
   await expect(card.getByText(CONTACT_REACH_ERROR)).toBeVisible()
-  await card.getByLabel("No HP").fill("81234567890")
+  await card.getByLabel("Nomor Telepon").fill("81234567890")
   await save.click()
   await expect(page.getByRole("alert").filter({ hasText: detail })).toBeVisible()
   await expect(page.getByText(detail)).toHaveCount(1)
@@ -310,10 +310,10 @@ test("a contact edit refuses a 16-digit phone", async ({ page, seed }) => {
   await page.goto(`/clients/${client.id}`)
   const card = contactsCard(page)
   await card.getByRole("button", { name: `Ubah narahubung ${seed.prefix} Narahubung` }).click()
-  await card.getByLabel("No HP").fill("8123456789012345")
+  await card.getByLabel("Nomor Telepon").fill("8123456789012345")
   await expect(card.getByText(PHONE_ERROR)).toBeVisible()
   await expect(card.getByRole("button", { name: "Simpan", exact: true })).toBeDisabled()
-  await card.getByLabel("No HP").fill("812345678901")
+  await card.getByLabel("Nomor Telepon").fill("812345678901")
   await expect(card.getByText(PHONE_ERROR)).toBeHidden()
   await card.getByRole("button", { name: "Simpan", exact: true }).click()
 
@@ -437,13 +437,13 @@ test("a main contact edit in the table survives a company save", async ({ page, 
   await page.goto(`/clients/${client.id}`)
   const card = contactsCard(page)
   await card.getByRole("button", { name: `Ubah narahubung ${seed.prefix} Narahubung` }).click()
-  await card.getByLabel("No HP").fill("812345678901")
+  await card.getByLabel("Nomor Telepon").fill("812345678901")
   await card.getByRole("button", { name: "Simpan", exact: true }).click()
   await expect
     .poll(async () => (await api<Contact[]>("GET", `/clients/${client.id}/contacts`))[0].phone)
     .toBe("812345678901")
 
-  await expect(page.getByLabel("No HP").first()).toHaveValue("812345678901")
+  await expect(page.getByLabel("Nomor Telepon").first()).toHaveValue("812345678901")
   const address = `${seed.prefix} Jl. Pelabuhan 1`
   await page.getByLabel("Alamat Rinci").fill(address)
   await page.getByRole("button", { name: "Simpan Perubahan" }).click()
@@ -473,7 +473,10 @@ test("a client status filter shows as a chip that removes it", async ({ page, se
 })
 
 // Main contact must keep a channel.
-test("clearing the only phone of the main contact is refused on No HP", async ({ page, seed }) => {
+test("clearing the only phone of the main contact is refused on Nomor Telepon", async ({
+  page,
+  seed,
+}) => {
   const client = await seed.client({ complete: false })
   await api("POST", `/clients/${client.id}/contacts`, {
     name: `${seed.prefix} Lewat HP`,
@@ -481,7 +484,7 @@ test("clearing the only phone of the main contact is refused on No HP", async ({
     countryCode: "IDN",
   })
   await page.goto(`/clients/${client.id}`)
-  const phone = page.getByLabel("No HP").first()
+  const phone = page.getByLabel("Nomor Telepon").first()
   await expect(phone).toHaveValue("81355500077")
   await phone.fill("")
   await page.getByRole("button", { name: "Simpan Perubahan" }).click()

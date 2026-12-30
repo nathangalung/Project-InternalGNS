@@ -107,7 +107,7 @@ test("product photos are added, swiped, made the cover and removed", async ({ pa
 
   // The catalog list shows the cover.
   await page.goto("/products")
-  await page.getByPlaceholder("Cari kode IMPA, nama, kategori produk...").fill(item.name)
+  await page.getByPlaceholder("Cari kode IMPA atau nama produk...").fill(item.name)
   await expectDecoded(page.getByRole("row", { name: new RegExp(item.name) }).locator("img"))
 
   // Removed cover passes on, last clears.

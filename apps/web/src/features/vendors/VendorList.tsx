@@ -144,7 +144,7 @@ export default function VendorList({ onViewDetail }: VendorListProps) {
             <thead>
               <tr className={ui.theadRow}>
                 <th className={`${ui.thCenter} w-[240px]`}>Nama Vendor</th>
-                <th className={`${ui.thCenter} w-[160px]`}>Negara</th>
+                <th className={`${ui.thCenter} w-[160px]`}>Alamat</th>
                 <th className={`${ui.thCenter} w-[140px]`}>Status</th>
                 {showTotal && (
                   <th className={`${ui.thCenter} w-[180px]`} aria-sort={ariaSort("totalPembelian")}>

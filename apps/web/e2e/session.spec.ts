@@ -57,7 +57,7 @@ test("signing out in one tab ends the other on its next request", async ({ page,
   // Told by the first tab.
   await expect(second).toHaveURL(/\/login$/)
   await second.goto("/invoices")
-  await expect(second).toHaveURL(/\/login$/)
+  await expect(second).toHaveURL(/\/login\?next=%2Finvoices$/)
   await expect(second.getByRole("heading", { name: "Halo!" })).toBeVisible()
 })
 

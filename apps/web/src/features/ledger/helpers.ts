@@ -154,7 +154,11 @@ export function paymentErrors(
   // PPh alone may settle the rest.
   if (sen(form.amount) + sen(form.pphAmount) <= 0) out.amount = "Jumlah harus lebih dari 0."
   else if (leftAfter(form, bill) < 0) {
-    out.amount = `Jumlah melebihi sisa ${formatRupiah(Math.abs(toNum(bill.due)))}.`
+    const most = formatRupiah(Math.abs(toNum(bill.due)))
+    out.amount =
+      toNum(bill.due) < 0
+        ? `Jumlah melebihi uang yang harus dikembalikan vendor ${most}.`
+        : `Jumlah melebihi sisa ${most}.`
   }
   if (form.pphDocNo.trim() && sen(form.pphAmount) === 0) {
     out.pphAmount = "Isi jumlah PPh yang dipotong untuk bukti potong ini."
@@ -248,6 +252,7 @@ export function accountErrors(form: AccountForm): AccountErrors {
   const out: AccountErrors = {}
   if (!form.name.trim()) out.name = "Nama rekening wajib diisi."
   if (!form.openingDate) out.openingDate = "Tanggal saldo awal wajib diisi."
+  else if (form.openingDate < "2000") out.openingDate = "Tanggal terlalu lama. Cek tahunnya."
   return out
 }
 

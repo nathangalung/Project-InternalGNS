@@ -5,11 +5,14 @@ import type { StepValue } from "@/lib/format"
 import type { QuotationDetail } from "@/types/api"
 import {
   countUnknownUnits,
+  daysError,
   linesToFix,
   moveLine,
   type ProductItem,
   positionError,
   seedFromDetail,
+  termsError,
+  termsInput,
   unitIssue,
   upsertProduct,
   validityInput,
@@ -70,6 +73,22 @@ describe("wizardGates", () => {
     expect(
       wizardGates({ ...base, jatuhTempo: "30", berlakuSampai: " 14 " }).isTenggatWaktuFilled,
     ).toBe(true)
+  })
+
+  it("reads digits as days and keeps words", () => {
+    expect(termsInput(" 030 ")).toBe("30 days")
+    expect(termsInput("TRANSFER - CASH")).toBe("TRANSFER - CASH")
+    expect(termsInput(" ")).toBeUndefined()
+    for (const ok of ["", "1", "365", "14 days after delivery", "Payment in Advance"]) {
+      expect(termsError(ok), ok).toBeNull()
+    }
+    for (const bad of ["0", "-5", "-5 days", "1.5", "366", "--", "0 days", "9999 hari"]) {
+      expect(termsError(bad), bad).toBe("Isi jumlah hari dari 1 sampai 365.")
+    }
+    expect(daysError("30 days")).toBe("Isi jumlah hari dari 1 sampai 365.")
+    expect(wizardGates({ ...base, jatuhTempo: "0", berlakuSampai: "14" })).toMatchObject({
+      isTenggatWaktuFilled: false,
+    })
   })
 
   it("fills the days once the address is fine", () => {
@@ -338,6 +357,13 @@ describe("seedFromDetail", () => {
     ],
   } as unknown as QuotationDetail
 
+  it("seeds and saves any stored terms unchanged", () => {
+    for (const paymentTerms of ["30 days", "TRANSFER - CASH", "14 days after delivery"]) {
+      const { jatuhTempo } = seedFromDetail({ ...detail, paymentTerms }, new Map())
+      expect(termsInput(jatuhTempo)).toBe(paymentTerms)
+    }
+  })
+
   it("seeds every step from the stored quotation", () => {
     const s = seedFromDetail(detail, new Map([[1, "PCS"]]))
     expect(s).toMatchObject({
@@ -365,7 +391,7 @@ describe("seedFromDetail", () => {
       contactId: 0,
       discountPct: "x",
       validityDays: undefined,
-      paymentTerms: "segera",
+      paymentTerms: undefined,
       clientRefNo: undefined,
       items: [],
     } as unknown as QuotationDetail

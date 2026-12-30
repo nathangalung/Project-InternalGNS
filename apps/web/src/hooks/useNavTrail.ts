@@ -1,4 +1,10 @@
-import { type HistoryState, useNavigate, useRouter, useRouterState } from "@tanstack/react-router"
+import {
+  type HistoryState,
+  useMatch,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router"
 import {
   createContext,
   createElement,
@@ -31,7 +37,9 @@ export function PageNameProvider({ children }: { children: ReactNode }) {
 // fallback must keep its identity.
 export function usePageName(label: string, fallback: Crumb[]): void {
   const setName = useContext(PageNameContext)?.setName
-  const path = useRouterState({ select: (s) => s.location.pathname })
+  // Own route, else leaving renames the next page.
+  // An index route's match ends in a slash.
+  const path = useMatch({ strict: false, select: (m) => m.pathname.replace(/(.)\/$/, "$1") })
   useEffect(() => {
     setName?.({ path, label, fallback })
   }, [setName, path, label, fallback])

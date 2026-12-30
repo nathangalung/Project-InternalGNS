@@ -5,9 +5,10 @@ import Sidebar from "@/components/shared/Sidebar"
 import * as authApi from "@/features/auth/api"
 import { clearAuthState, useAuth } from "@/features/auth/hooks"
 import SessionExpired from "@/features/auth/SessionExpired"
-import { PageNameProvider } from "@/hooks/useNavTrail"
+import { PageNameProvider, useHere } from "@/hooks/useNavTrail"
 import { ApiError } from "@/lib/api-client"
 import { MAIN_SCROLL_ID } from "@/lib/nav-trail"
+import { nextPath } from "@/lib/next-path"
 import { queryKeys } from "@/lib/query-keys"
 import { roleCanOpen } from "@/lib/rbac"
 import { restoreSession } from "@/lib/session"
@@ -15,7 +16,9 @@ import { restoreSession } from "@/lib/session"
 export const Route = createFileRoute("/_authed")({
   // Restores from the refresh cookie.
   beforeLoad: async ({ context, location }) => {
-    if (!(await restoreSession())) throw redirect({ to: "/login" })
+    // A shared link opens after the login.
+    const signIn = () => redirect({ to: "/login", search: { next: nextPath(location.href) } })
+    if (!(await restoreSession())) throw signIn()
     let me: Awaited<ReturnType<typeof authApi.me>>
     try {
       me = await context.queryClient.fetchQuery({
@@ -27,7 +30,7 @@ export const Route = createFileRoute("/_authed")({
       // Only a 401 ends the session.
       if (!(err instanceof ApiError && err.status === 401)) throw err
       clearAuthState()
-      throw redirect({ to: "/login" })
+      throw signIn()
     }
     // Typed URLs respect the role matrix.
     if (!roleCanOpen(me.role, location.pathname)) {
@@ -43,6 +46,15 @@ export const Route = createFileRoute("/_authed")({
   ),
 })
 
+// Open tabs tell their page.
+function TabTitle() {
+  const { label } = useHere()
+  useEffect(() => {
+    document.title = `${label} | GNS`
+  }, [label])
+  return null
+}
+
 // Sidebar plus scrolling main.
 function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -50,9 +62,13 @@ function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
       <main
         data-scroll-restoration-id={MAIN_SCROLL_ID}
-        className="ml-[220px] flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto max-lg:ml-0 max-lg:pt-14"
+        // Keeps hidden text inside its scroll
+        className="relative ml-[220px] flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto max-lg:ml-0 max-lg:pt-14"
       >
-        <PageNameProvider>{children}</PageNameProvider>
+        <PageNameProvider>
+          <TabTitle />
+          {children}
+        </PageNameProvider>
       </main>
       <SessionExpired />
     </div>

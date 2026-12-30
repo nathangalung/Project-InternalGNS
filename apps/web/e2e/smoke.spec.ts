@@ -86,3 +86,11 @@ for (const role of Object.keys(menu) as Role[]) {
     })
   })
 }
+
+test("only the content scrolls, never the page around it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await page.goto("/purchases/add")
+  await expect(page.getByLabel("Jumlah baris 1")).toBeAttached()
+  const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+  expect(over).toBe(0)
+})

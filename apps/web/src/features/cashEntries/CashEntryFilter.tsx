@@ -2,6 +2,7 @@ import { useId, useState } from "react"
 import FilterFooter from "@/components/shared/FilterFooter"
 import Modal from "@/components/shared/Modal"
 import { useAccounts } from "@/features/ledger/hooks"
+import { rangeError } from "@/lib/date-range"
 import { chip, ui } from "@/lib/ui"
 import {
   CASH_FILTERS,
@@ -39,6 +40,7 @@ export default function CashEntryFilter({ initialValues, onApply, onClose }: Cas
         <FilterFooter
           onReset={() => setF(CASH_FILTERS)}
           canReset={dirty}
+          error={rangeError(f.dateFrom, f.dateTo)}
           onCancel={onClose}
           onApply={() => {
             onApply({ ...f, category: f.category.trim() })

@@ -190,15 +190,22 @@ const MOVED: Record<PurchaseStatus, (after: PurchaseRow) => string> = {
 // Moves needing no reason, true when done.
 export function usePurchaseMove() {
   const change = useChangePurchaseStatus()
-  async function run(p: Versioned, to: PurchaseStatus, file?: File): Promise<boolean> {
+  async function run(
+    p: Versioned,
+    to: PurchaseStatus,
+    file?: File,
+    // The nota itself was just saved
+    justSaved = false,
+  ): Promise<boolean> {
     try {
       const after = await change.mutateAsync({ p, input: { to }, file })
       toast.success(MOVED[to](after))
       return true
     } catch (err) {
-      toast.error(
-        isVersionConflict(err) ? REFRESHED_PURCHASE : errorMessage(err, "Gagal mengubah status."),
-      )
+      const why = isVersionConflict(err)
+        ? REFRESHED_PURCHASE
+        : errorMessage(err, "Gagal mengubah status.")
+      toast.error(justSaved ? `Nota tersimpan, tapi belum diterima. ${why}` : why)
       return false
     }
   }

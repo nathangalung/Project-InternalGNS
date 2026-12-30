@@ -39,11 +39,11 @@ type ProductListProps = {
 
 // Inline tier badge labels.
 const TIER_BADGE: Record<AdvancedSearchTier, { label: string; cls: string }> = {
-  ITEM_AUTO: { label: "EXACT", cls: "bg-[#DCFCE7] text-[#15803D]" },
+  ITEM_AUTO: { label: "COCOK", cls: "bg-[#DCFCE7] text-[#15803D]" },
   VENDOR_OFFER: { label: "VENDOR", cls: "bg-primary-100 text-[#6D28D9]" },
   ITEM_SUGGESTED: { label: "MIRIP", cls: "bg-accent-100 text-accent-700" },
   REQUEST_HISTORY: { label: "RIWAYAT", cls: "bg-[#DBEAFE] text-[#1D4ED8]" },
-  ITEM_FUZZY: { label: "FUZZY", cls: "bg-[#F3F4F6] text-[#4B5563]" },
+  ITEM_FUZZY: { label: "MUNGKIN", cls: "bg-[#F3F4F6] text-[#4B5563]" },
 }
 
 export default function ProductList({ onViewDetail }: ProductListProps) {
@@ -168,7 +168,7 @@ export default function ProductList({ onViewDetail }: ProductListProps) {
           <SearchInput
             value={list.search}
             onChange={list.setSearch}
-            placeholder="Cari kode IMPA, nama, kategori produk..."
+            placeholder="Cari kode IMPA atau nama produk..."
           />
           <FilterButton onClick={() => setShowFilter(true)} />
         </div>

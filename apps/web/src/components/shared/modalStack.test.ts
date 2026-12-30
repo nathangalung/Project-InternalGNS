@@ -72,6 +72,11 @@ describe("closeDecision", () => {
     expect(closeDecision(false, reason, isTop)).toBe(expected)
   })
 
+  it("keeps typed input from a stray click", () => {
+    expect(closeDecision(false, "outside-press", true, true)).toBe("cancel")
+    expect(closeDecision(false, "escape-key", true, true)).toBe("close")
+  })
+
   it("ignores an open request", () => {
     expect(closeDecision(true, "trigger-press", true)).toBe("ignore")
   })

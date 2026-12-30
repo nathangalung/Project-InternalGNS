@@ -1,10 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useId, useState } from "react"
 import EntityLink from "@/components/shared/EntityLink"
 import NavTrail from "@/components/shared/NavTrail"
 import StoreLink from "@/components/shared/StoreLink"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
+import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useMe } from "@/features/auth/hooks"
 import AddVendorToItemModal from "@/features/items/AddVendorToItemModal"
+import * as itemsApi from "@/features/items/api"
 import {
   ITEM_FIELDS,
   ITEM_KIND_HINT,
@@ -18,8 +20,11 @@ import ProductGallery from "@/features/items/ProductGallery"
 import ProductPhoto from "@/features/items/ProductPhoto"
 import ProductQuotations from "@/features/items/ProductQuotations"
 import { useUnits } from "@/features/units/hooks"
+import { typedUnit, UNKNOWN_UNIT } from "@/features/units/match"
 import UnitCombobox from "@/features/units/UnitCombobox"
 import { useNavTrail } from "@/hooks/useNavTrail"
+import { useRecordForm } from "@/hooks/useRecordForm"
+import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
 import { formErrors } from "@/lib/form-errors"
 import { formatDate, formatRupiah } from "@/lib/format"
 import { impaCodeError, normalizeImpa } from "@/lib/impa"
@@ -59,18 +64,22 @@ export default function ProductDetail({ product }: ProductDetailProps) {
   const statusLabelId = useId()
   const statusHintId = useId()
 
-  const initialUnitCode = useMemo(() => {
-    if (product.defaultUnitId === undefined) return ""
-    return units?.find((u) => u.id === product.defaultUnitId)?.code ?? ""
-  }, [units, product.defaultUnitId])
-
-  const [name, setName] = useState(product.name)
-  const [impa, setImpa] = useState(product.impaCode ?? "")
-  const [unitCode, setUnitCode] = useState<string>(initialUnitCode)
-  const [unitQuery, setUnitQuery] = useState<string>(initialUnitCode)
-  const [description, setDescription] = useState(product.description ?? "")
-  const [kind, setKind] = useState(product.kind)
-  const [isActive, setIsActive] = useState(product.isActive)
+  const formOf = (p: ItemRow) => ({
+    name: p.name,
+    impa: p.impaCode ?? "",
+    // Units may still be loading
+    unitCode: units?.find((u) => u.id === p.defaultUnitId)?.code ?? "",
+    description: p.description ?? "",
+    kind: p.kind,
+    isActive: p.isActive,
+  })
+  const { form, set, dirty: edited, merged, restart } = useRecordForm(formOf(product))
+  const { name, impa, unitCode, description, kind, isActive } = form
+  // Null shows the picked code
+  const [unitTyped, setUnitTyped] = useState<string | null>(null)
+  const unitQuery = unitTyped ?? unitCode
+  const dirty = edited || (unitCode === "" && unitQuery.trim() !== "")
+  const { blocker } = useUnsavedGuard(dirty)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   // Product already holding the typed code
@@ -85,31 +94,9 @@ export default function ProductDetail({ product }: ProductDetailProps) {
     isError: vendorsError,
   } = useItemVendors(product.id)
 
-  // Seed the unit once units arrive.
-  const unitHydrated = useRef(false)
-  useEffect(() => {
-    if (unitHydrated.current || !units) return
-    unitHydrated.current = true
-    setUnitCode(initialUnitCode)
-    setUnitQuery(initialUnitCode)
-  }, [units, initialUnitCode])
-
-  const dirty =
-    name !== product.name ||
-    impa !== (product.impaCode ?? "") ||
-    unitCode !== initialUnitCode ||
-    description !== (product.description ?? "") ||
-    kind !== product.kind ||
-    isActive !== product.isActive
-
   const handleCancel = () => {
-    setName(product.name)
-    setImpa(product.impaCode ?? "")
-    setUnitCode(initialUnitCode)
-    setUnitQuery(initialUnitCode)
-    setDescription(product.description ?? "")
-    setKind(product.kind)
-    setIsActive(product.isActive)
+    restart(formOf(product))
+    setUnitTyped(null)
     setFieldErrors({})
     setSubmitError(null)
     setImpaHolder(null)
@@ -122,26 +109,30 @@ export default function ProductDetail({ product }: ProductDetailProps) {
     if (!name.trim()) errs.name = "Nama produk wajib diisi."
     const impaError = impaCodeError(impa)
     if (impaError) errs.impaCode = impaError
-    if (Object.keys(errs).length > 0) {
+    const unit = typedUnit(units ?? [], unitCode, unitQuery)
+    if (unit === "unknown") errs.defaultUnitId = UNKNOWN_UNIT
+    if (unit === "unknown" || Object.keys(errs).length > 0) {
       setFieldErrors(errs)
       return
     }
-    const unit = units?.find((u) => u.code === unitCode)
     try {
+      const now = await itemsApi.get(product.id)
+      const f = merged(formOf(now))
+      const code = unitTyped !== null && unit ? unit.code : f.unitCode
       const saved = await updateItem.mutateAsync({
         id: product.id,
         input: {
-          name: name.trim(),
-          impaCode: normalizeImpa(impa) || undefined,
-          defaultUnitId: unit?.id,
-          description: description.trim() || undefined,
-          kind,
-          isActive,
+          name: f.name.trim(),
+          impaCode: normalizeImpa(f.impa) || undefined,
+          defaultUnitId: units?.find((u) => u.code === code)?.id,
+          description: f.description.trim() || undefined,
+          kind: f.kind,
+          isActive: f.isActive,
         },
       })
       // Server keeps the code out of name.
-      setName(saved.name)
-      setImpa(saved.impaCode ?? "")
+      restart(formOf(saved))
+      setUnitTyped(null)
       setFieldErrors({})
     } catch (err) {
       const split = formErrors(err, ITEM_FIELDS, "Gagal menyimpan perubahan.")
@@ -238,7 +229,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                   aria-describedby={fieldErrors.name ? nameErrorId : undefined}
                   value={name}
                   onChange={(e) => {
-                    setName(e.target.value)
+                    set({ name: e.target.value })
                     setFieldErrors((p) => ({ ...p, name: "" }))
                   }}
                   className={`${inputBase} ${
@@ -261,13 +252,12 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                   type="text"
                   readOnly={!canWrite}
                   inputMode="numeric"
-                  maxLength={6}
                   aria-invalid={fieldErrors.impaCode ? true : undefined}
                   aria-describedby={fieldErrors.impaCode ? impaErrorId : undefined}
                   value={impa}
                   placeholder="Contoh: 330212"
                   onChange={(e) => {
-                    setImpa(e.target.value.replace(/\D/g, ""))
+                    set({ impa: e.target.value })
                     setFieldErrors((p) => ({ ...p, impaCode: "" }))
                     setImpaHolder(null)
                   }}
@@ -292,15 +282,25 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                 </label>
                 <UnitCombobox
                   code={unitCode}
-                  onCodeChange={setUnitCode}
+                  onCodeChange={(code) => set({ unitCode: code })}
                   query={unitQuery}
-                  onQueryChange={setUnitQuery}
+                  onQueryChange={(typed) => {
+                    setUnitTyped(typed)
+                    setFieldErrors((p) => ({ ...p, defaultUnitId: "" }))
+                  }}
+                  aria-invalid={fieldErrors.defaultUnitId ? true : undefined}
+                  aria-describedby={fieldErrors.defaultUnitId ? `${unitId}-error` : undefined}
                   inputId={unitId}
                   readOnly={!canWrite}
                   placeholder={canWrite ? "Ketik nama satuan..." : ""}
                   inputClassName={`${inputBase} border-transparent ${unitQuery ? "pr-9" : ""}`}
                   panelClassName="border-[rgba(204,195,216,0.4)] py-1"
                 />
+                {fieldErrors.defaultUnitId && (
+                  <div id={`${unitId}-error`} className="mt-1.5 text-[12px] text-[#DC2626]">
+                    {fieldErrors.defaultUnitId}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -311,7 +311,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                   id={kindId}
                   value={kind}
                   disabled={!canWrite}
-                  onChange={(e) => setKind(e.target.value)}
+                  onChange={(e) => set({ kind: e.target.value })}
                   aria-describedby={`${kindId}-hint`}
                   className={`${inputBase} border-transparent`}
                 >
@@ -337,7 +337,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                   id={descriptionId}
                   readOnly={!canWrite}
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => set({ description: e.target.value })}
                   rows={3}
                   placeholder={canWrite ? "Deskripsi tambahan produk (opsional)" : ""}
                   className={textareaCls}
@@ -358,7 +358,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsActive((a) => !a)}
+                  onClick={() => set({ isActive: !isActive })}
                   disabled={!canWrite}
                   role="switch"
                   aria-checked={isActive}
@@ -553,6 +553,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
           if (!open) setEditingVendor(null)
         }}
       />
+      <UnsavedDialog blocker={blocker} />
     </>
   )
 }

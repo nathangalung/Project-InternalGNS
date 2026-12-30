@@ -183,7 +183,7 @@ describe("status labels", () => {
       createdAt: "2026-09-01T00:00:00Z",
     })
     expect(row.total).toBeUndefined()
-    expect(row.hargaBeli).toBe("5.000")
+    expect(row.hargaBeli).toBe("Rp5.000")
   })
 
   it("marks a detail without harga jual", () => {
@@ -222,8 +222,10 @@ describe("historyDate actor", () => {
     expect(historyDate(event({ changedBy: null }))).toMatch(/· Sistem$/)
   })
 
-  it("leaves a user move unmarked", () => {
-    expect(historyDate(event({ changedBy: 1 }))).not.toMatch(/Sistem/)
+  it("names the user who moved it", () => {
+    expect(historyDate(event({ changedBy: 1, changedByName: "Bagian Jual" }))).toMatch(
+      /· Bagian Jual$/,
+    )
   })
 })
 
@@ -393,8 +395,8 @@ describe("unreadable money", () => {
     expect(row).toMatchObject({
       id: "1",
       clientId: 4,
-      total: "1.250.000",
-      hargaBeli: "900.000,5",
+      total: "Rp1.250.000",
+      hargaBeli: "Rp900.000,50",
       version: 2,
     })
   })

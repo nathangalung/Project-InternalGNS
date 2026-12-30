@@ -35,7 +35,6 @@ import {
   useUpdatePoItems,
   useUploadPoFile,
 } from "./hooks"
-import { PO_CONFLICT_MESSAGE } from "./PurchaseOrderDetail/helpers"
 import type { PoRow } from "./types"
 
 vi.mock("./api")
@@ -82,7 +81,7 @@ const lockRefusal = () =>
 const numberRefused = () =>
   new ApiError(
     422,
-    problem(422, { fields: { poNumber: "sudah dipakai PO lain untuk klien ini" } }),
+    problem(422, { fields: { poNumber: "No. PO ini sudah dipakai PO lain milik klien ini." } }),
     "Unprocessable",
   )
 const pdf = () => new File(["x"], "po.pdf", { type: "application/pdf" })
@@ -412,15 +411,16 @@ describe("PO writes", () => {
   })
 
   // Stale version or lock reloads.
-  it.each<[string, () => ApiError, string]>([
-    ["version conflict", versionConflict, PO_CONFLICT_MESSAGE],
-    ["lock refusal", lockRefusal, "Invoice sudah terbit."],
-  ])("reloads the PO after a %s", async (_name, err, msg) => {
+  it.each<[string, () => ApiError, string[][]]>([
+    ["version conflict", versionConflict, []],
+    ["lock refusal", lockRefusal, [["Invoice sudah terbit."]]],
+  ])("reloads the PO after a %s", async (_name, err, toasts) => {
     m.updateItems.mockRejectedValue(err())
     const { qc, result } = renderQueryHook(() => useUpdatePoItems())
     seed(qc, [poDetail, dash])
     await settle(() => result.current.mutateAsync({ id: 3, input: {} as never, rowVersion: 4 }))
-    expect(toast.error).toHaveBeenCalledWith(msg)
+    // The editor's banner names a conflict.
+    expect(vi.mocked(toast.error).mock.calls).toEqual(toasts)
     expect(invalidated(qc, [poDetail, dash])).toEqual([poDetail])
   })
 
@@ -554,7 +554,7 @@ describe("usePoUpload", () => {
     const { ok, errors, hook } = await save(row, pdf(), changed)
     expect(ok).toBe(false)
     expect(errors).toEqual({
-      fields: { poNumber: "sudah dipakai PO lain untuk klien ini" },
+      fields: { poNumber: "No. PO ini sudah dipakai PO lain milik klien ini." },
       banner: null,
     })
     expect(m.updateFile).not.toHaveBeenCalled()

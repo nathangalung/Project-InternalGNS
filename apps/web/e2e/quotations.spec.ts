@@ -100,7 +100,7 @@ test.describe("quotation wizard", () => {
 
     const create = page.getByRole("button", { name: "Buat Penawaran" })
     await expect(create).toBeDisabled()
-    await page.getByLabel("JATUH TEMPO PEMBAYARAN (HARI) *").fill("30")
+    await page.getByLabel("SYARAT PEMBAYARAN *").fill("30")
     await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
     // Client RFQ number, not our client number.
     const ref = `RFQ-${seed.prefix}`
@@ -689,7 +689,7 @@ test.describe("quotation wizard import and requests", () => {
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByLabel("Waktu Pengiriman (Hari) *").fill("7")
     await page.getByRole("button", { name: "Lanjut" }).click()
-    await page.getByLabel("JATUH TEMPO PEMBAYARAN (HARI) *").fill("30")
+    await page.getByLabel("SYARAT PEMBAYARAN *").fill("30")
     await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
     await page.getByRole("button", { name: "Buat Penawaran" }).click()
     await expect(page).toHaveURL(/\/quotations$/)
@@ -829,7 +829,7 @@ test.describe("quotation wizard import and requests", () => {
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByLabel("Waktu Pengiriman (Hari) *").fill("7")
     await page.getByRole("button", { name: "Lanjut" }).click()
-    await page.getByLabel("JATUH TEMPO PEMBAYARAN (HARI) *").fill("30")
+    await page.getByLabel("SYARAT PEMBAYARAN *").fill("30")
     await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
     await page.getByRole("button", { name: "Buat Penawaran" }).click()
     await expect(page).toHaveURL(/\/quotations$/)
@@ -1092,7 +1092,7 @@ test.describe("quotation status", () => {
     await expect(card).toContainText(picked.email)
     await expect(card).toContainText(picked.phone)
     await expect(card).not.toContainText(client.contactEmail ?? "-")
-    await page.getByLabel("JATUH TEMPO PEMBAYARAN (HARI) *").fill("30")
+    await page.getByLabel("SYARAT PEMBAYARAN *").fill("30")
     await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
     await page.getByRole("button", { name: "Buat Penawaran" }).click()
 
@@ -1119,12 +1119,12 @@ test.describe("quotation status", () => {
     await page.getByLabel("Cari klien").fill(seed.prefix)
     await page.getByRole("button", { name: new RegExp(client.name) }).click()
     const contact = page.getByRole("button", { name: new RegExp(`^${name}`) })
-    await expect(contact).toContainText("Belum ada email atau nomor HP")
+    await expect(contact).toContainText("Belum ada email atau nomor telepon")
     await contact.click()
-    await expect(page.getByText(`${name} belum punya email atau nomor HP.`)).toBeVisible()
+    await expect(page.getByText(`${name} belum punya email atau nomor telepon.`)).toBeVisible()
     await expect(page.getByRole("button", { name: "Lanjut" })).toBeDisabled()
 
-    await page.getByLabel("Nomor HP").fill("81355500099")
+    await page.getByLabel("Nomor Telepon").fill("81355500099")
     await page.getByRole("button", { name: "Simpan Narahubung" }).click()
     await expect(contact).toContainText("81355500099")
     await expect(page.getByRole("button", { name: "Lanjut" })).toBeEnabled()

@@ -51,7 +51,7 @@ describe("extractErrorMessage", () => {
   })
 
   it("prints a message two fields share once", () => {
-    const same = "Isi email atau nomor HP."
+    const same = "Isi email atau nomor telepon."
     const body = problem(422, { fields: { email: same, phone: same } })
     expect(extractErrorMessage(body, "fallback")).toBe(same)
   })
@@ -157,6 +157,18 @@ describe("failed responses", () => {
     vi.stubGlobal("fetch", fetchMock)
     return fetchMock
   }
+
+  it("sends a double clicked write once, a later one again", async () => {
+    const fetchMock = respond(200, '{"id":1}')
+    const write = (body: object) =>
+      apiRequest({ path: "/quotations", method: "POST", body, authed: false })
+    const both = await Promise.all([write({ a: 1 }), write({ a: 1 })])
+    expect(both).toEqual([{ id: 1 }, { id: 1 }])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await write({ a: 1 })
+    await Promise.all([write({ a: 1 }), write({ a: 2 })])
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
 
   it("keeps a credential 401 as the server's answer, without a refresh", async () => {
     const fetchMock = respond(

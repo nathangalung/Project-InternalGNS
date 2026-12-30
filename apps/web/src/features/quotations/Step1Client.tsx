@@ -1,5 +1,6 @@
 import LoadError from "@/components/shared/LoadError"
 import PageButtons from "@/components/shared/PageButtons"
+import CountryName from "@/features/countries/CountryName"
 import { formatPhone } from "@/lib/format"
 import type { LookupFailure } from "@/lib/lookup"
 import { ui } from "@/lib/ui"
@@ -185,7 +186,7 @@ export default function Step1Client({
                       fill="currentColor"
                     />
                   </svg>
-                  {client.country}
+                  <CountryName code={client.country} />
                 </span>
               </div>
               <div className={`${radioBase} ${isSelected ? radioSelected : radioIdle}`}>
@@ -245,7 +246,7 @@ export default function Step1Client({
                       </div>
                     ) : (
                       <div className="mt-0.5 text-xs text-[#B45309]">
-                        Belum ada email atau nomor HP
+                        Belum ada email atau nomor telepon
                       </div>
                     )}
                   </div>

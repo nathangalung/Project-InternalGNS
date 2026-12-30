@@ -178,7 +178,11 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
         </Field>
         {left >= 0 && (
           <p role="status" className="m-0 mt-2 text-[12px] text-dark-500">
-            {left === 0 ? "Setelah ini lunas." : `Sisa setelah ini ${formatRupiah(left)}.`}
+            {left === 0
+              ? refund
+                ? "Setelah ini semua uang sudah kembali."
+                : "Setelah ini lunas."
+              : `Sisa setelah ini ${formatRupiah(left)}.`}
           </p>
         )}
       </div>

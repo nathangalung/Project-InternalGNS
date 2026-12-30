@@ -1,13 +1,15 @@
 import type { ReactNode } from "react"
 
-const stateCell = "py-10 text-center text-sm text-dark-500"
+// Centred on what shows, not the table.
+const stateText =
+  "sticky left-0 w-[100cqw] px-4 py-10 text-center text-sm text-dark-500 [overflow-wrap:anywhere]"
 
 // Loading placeholder row.
 export function TableLoadingRow({ colSpan }: { colSpan: number }) {
   return (
     <tr>
-      <td colSpan={colSpan} className={stateCell}>
-        Memuat data…
+      <td colSpan={colSpan} className="p-0">
+        <div className={stateText}>Memuat data…</div>
       </td>
     </tr>
   )
@@ -17,8 +19,8 @@ export function TableLoadingRow({ colSpan }: { colSpan: number }) {
 export function TableEmptyRow({ colSpan, children }: { colSpan: number; children: ReactNode }) {
   return (
     <tr>
-      <td colSpan={colSpan} className={stateCell}>
-        {children}
+      <td colSpan={colSpan} className="p-0">
+        <div className={stateText}>{children}</div>
       </td>
     </tr>
   )

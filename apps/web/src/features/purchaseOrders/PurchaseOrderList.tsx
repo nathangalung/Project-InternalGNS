@@ -9,6 +9,7 @@ import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
 import { resolveRange } from "@/lib/date-range"
+import { dateRangeText, totalRangeText } from "@/lib/filter-chips"
 import { formatDate } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
 import { managesPOs, seesSelling } from "@/lib/rbac"
@@ -24,10 +25,8 @@ import {
   canDownloadDeliveryNote,
   isPoFileLocked,
   PO_LABEL,
-  PO_NUMBER_MISSING,
   PO_STATUS_CONFIG,
   poRef,
-  shortDocNo,
 } from "./PurchaseOrderDetail/helpers"
 import PurchaseOrderFilter from "./PurchaseOrderFilter"
 import type { PoRow } from "./types"
@@ -128,14 +127,14 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
     if (activeFilters.preset !== "semua") {
       out.push({
         key: "date",
-        label: `Tanggal: ${activeFilters.startDate} s/d ${activeFilters.endDate}`,
+        label: `Tanggal: ${dateRangeText(activeFilters.startDate, activeFilters.endDate)}`,
         onRemove: () => patchFilters((p) => ({ ...p, preset: "semua" })),
       })
     }
     if (hasTotalRange) {
       out.push({
         key: "total",
-        label: `Total: ${activeFilters.minHarga || "0"} - ${activeFilters.maxHarga || "tanpa batas"}`,
+        label: `Total: ${totalRangeText(activeFilters.minHarga, activeFilters.maxHarga)}`,
         onRemove: () => patchFilters((p) => ({ ...p, minHarga: "", maxHarga: "" })),
       })
     }
@@ -224,20 +223,16 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
                     : "Unggah berkas PO"
                   return (
                     <tr key={row.quotationId} className={ui.tr}>
-                      <td className={`${ui.tdCenter} font-bold`} title={row.quotationNo}>
+                      <td className={`${ui.tdCenter} whitespace-nowrap font-bold`}>
                         <EntityLink kind="quotation" id={row.quotationId}>
-                          {shortDocNo(row.quotationNo)}
+                          {row.quotationNo}
                         </EntityLink>
                       </td>
-                      <td
-                        className={`${ui.tdCenter} font-bold`}
-                        title={row.poNumber ?? PO_NUMBER_MISSING}
-                      >
-                        {/* Shown whole, CSS clips long ones. */}
+                      <td className={`${ui.tdCenter} font-bold`}>
                         <EntityLink
                           kind="purchaseOrder"
                           quotationId={row.quotationId}
-                          className="inline-block max-w-56 truncate align-bottom"
+                          className="inline-block max-w-56 [overflow-wrap:anywhere]"
                         >
                           <PoNumber value={row.poNumber} />
                         </EntityLink>

@@ -118,6 +118,12 @@ describe("payment form", () => {
     ],
     ["a DP before the nota", nota, { entryDate: "2026-12-09" }, {}],
     ["no amount", invoice, { amount: "" }, { amount: "Jumlah harus lebih dari 0." }],
+    [
+      "too much back",
+      { ...nota, due: "-500" },
+      { amount: "501" },
+      { amount: "Jumlah melebihi uang yang harus dikembalikan vendor Rp500." },
+    ],
     ["PPh alone", invoice, { amount: "", pphAmount: "5" }, {}],
     [
       "too much",
@@ -233,6 +239,9 @@ describe("account form", () => {
     expect(accountErrors(blank)).toEqual({ name: "Nama rekening wajib diisi." })
     expect(accountErrors({ ...blank, name: "Kas", openingDate: "" })).toEqual({
       openingDate: "Tanggal saldo awal wajib diisi.",
+    })
+    expect(accountErrors({ ...blank, name: "Kas", openingDate: "0002-01-01" })).toEqual({
+      openingDate: "Tanggal terlalu lama. Cek tahunnya.",
     })
     expect(accountInput({ ...blank, name: " Kas " })).toEqual({
       name: "Kas",

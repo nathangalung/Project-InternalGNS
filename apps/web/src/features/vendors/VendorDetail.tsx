@@ -5,7 +5,9 @@ import Pagination from "@/components/shared/Pagination"
 import PermanentDelete from "@/components/shared/PermanentDelete"
 import StoreLink from "@/components/shared/StoreLink"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
+import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useMe } from "@/features/auth/hooks"
+import * as vendorsApi from "@/features/vendors/api"
 import {
   useDeleteVendor,
   useUpdateVendor,
@@ -15,6 +17,8 @@ import {
 } from "@/features/vendors/hooks"
 import { useNavTrail } from "@/hooks/useNavTrail"
 import { useObjectUrl } from "@/hooks/useObjectUrl"
+import { useRecordForm } from "@/hooks/useRecordForm"
+import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
 import { logoBackground } from "@/lib/avatar"
 import { errorMessage } from "@/lib/errors"
 import { formatRupiah } from "@/lib/format"
@@ -38,6 +42,18 @@ type VendorDetailProps = {
 
 // Opened without a trail.
 const fallback = [listCrumb("/vendors")]
+
+function formOf(v: VendorRow) {
+  return {
+    name: v.name,
+    contactName: v.contactName ?? "",
+    phone: v.phone ?? "",
+    email: v.email ?? "",
+    address: v.location ?? "",
+    storeUrl: v.storeUrl ?? "",
+    isActive: v.isActive,
+  }
+}
 
 function vendorInitials(name: string): string {
   const parts = name
@@ -86,17 +102,9 @@ const logoBoxCls =
 
 export default function VendorDetail({ vendor }: VendorDetailProps) {
   const nav = useNavTrail(fallback)
-  const initialContact = vendor.contactName ?? ""
-  const initialEmail = vendor.email ?? ""
-  const initialPhone = vendor.phone ?? ""
-
-  const [name, setName] = useState(vendor.name)
-  const [contactName, setContactName] = useState(initialContact)
-  const [phone, setPhone] = useState(initialPhone)
-  const [email, setEmail] = useState(initialEmail)
-  const [address, setAddress] = useState(vendor.location ?? "")
-  const [storeUrl, setStoreUrl] = useState(vendor.storeUrl ?? "")
-  const [isActive, setIsActive] = useState(vendor.isActive)
+  const { form, set, dirty, merged, restart } = useRecordForm(formOf(vendor))
+  const { name, contactName, phone, email, address, storeUrl, isActive } = form
+  const { blocker, release } = useUnsavedGuard(dirty)
   // Picked logo preview
   const [logoPreview, setLogoPreview] = useState("")
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -143,17 +151,6 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
   const itemsTotal = vendorItems?.total ?? 0
   usePageWithin(itemsList, vendorItems?.total)
 
-  // Hydrates once, refetch keeps in-progress edits.
-
-  const dirty =
-    name !== vendor.name ||
-    contactName !== initialContact ||
-    phone !== initialPhone ||
-    email !== initialEmail ||
-    address !== (vendor.location ?? "") ||
-    storeUrl !== (vendor.storeUrl ?? "") ||
-    isActive !== vendor.isActive
-
   // Server message wins until input changes.
   const phoneError = fieldErrors.phone || (canWrite ? optionalPhoneError(phone) : null)
   const emailError = fieldErrors.email || (canWrite ? optionalEmailError(email) : null)
@@ -190,13 +187,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
   }
 
   const handleCancel = () => {
-    setName(vendor.name)
-    setContactName(initialContact)
-    setPhone(initialPhone)
-    setEmail(initialEmail)
-    setAddress(vendor.location ?? "")
-    setStoreUrl(vendor.storeUrl ?? "")
-    setIsActive(vendor.isActive)
+    restart(formOf(vendor))
     setFieldErrors({})
     setSubmitError(null)
   }
@@ -216,19 +207,21 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
       return
     }
     try {
+      const f = merged(formOf(await vendorsApi.get(vendor.id)))
       // PUT clears absent fields.
-      await updateVendor.mutateAsync({
+      const saved = await updateVendor.mutateAsync({
         id: vendor.id,
         input: {
-          name: name.trim(),
-          contactName: contactName.trim(),
-          phone: phone.trim(),
-          email: email.trim(),
-          storeUrl: storeUrl.trim(),
-          location: address.trim(),
-          isActive,
+          name: f.name.trim(),
+          contactName: f.contactName.trim(),
+          phone: f.phone.trim(),
+          email: f.email.trim(),
+          storeUrl: f.storeUrl.trim(),
+          location: f.address.trim(),
+          isActive: f.isActive,
         },
       })
+      restart(formOf(saved))
       setFieldErrors({})
     } catch (err) {
       const split = vendorFormErrors(err, "Gagal menyimpan perubahan")
@@ -280,6 +273,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
                 deactivateHint="Untuk menonaktifkan, matikan Status Vendor di halaman ini, lalu Simpan."
                 onDelete={async () => {
                   await removeVendor.mutateAsync(vendor.id)
+                  release()
                   nav.back()
                 }}
               />
@@ -417,7 +411,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
                   aria-invalid={fieldErrors.name ? true : undefined}
                   aria-describedby={fieldErrors.name ? nameErrorId : undefined}
                   onChange={(e) => {
-                    setName(e.target.value)
+                    set({ name: e.target.value })
                     setFieldErrors((p) => ({ ...p, name: "" }))
                   }}
                   className={fieldCls(Boolean(fieldErrors.name))}
@@ -438,7 +432,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
                   aria-invalid={fieldErrors.contactName ? true : undefined}
                   aria-describedby={fieldErrors.contactName ? contactErrorId : undefined}
                   onChange={(e) => {
-                    setContactName(e.target.value)
+                    set({ contactName: e.target.value })
                     setFieldErrors((p) => ({ ...p, contactName: "" }))
                   }}
                   className={fieldCls(Boolean(fieldErrors.contactName))}
@@ -472,7 +466,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
                     aria-invalid={phoneError || reachError ? true : undefined}
                     aria-describedby={describedBy(phoneError && phoneErrorId, canWrite && reachId)}
                     onChange={(e) => {
-                      setPhone(digitsOnly(e.target.value))
+                      set({ phone: digitsOnly(e.target.value) })
                       setFieldErrors((p) => ({ ...p, phone: "", reach: "" }))
                     }}
                     className={fieldCls(Boolean(phoneError || reachError))}
@@ -492,7 +486,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
                     aria-invalid={emailError || reachError ? true : undefined}
                     aria-describedby={describedBy(emailError && emailErrorId, canWrite && reachId)}
                     onChange={(e) => {
-                      setEmail(e.target.value)
+                      set({ email: e.target.value })
                       setFieldErrors((p) => ({ ...p, email: "", reach: "" }))
                     }}
                     className={fieldCls(Boolean(emailError || reachError))}
@@ -515,7 +509,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
                       canWrite && reachId,
                     )}
                     onChange={(e) => {
-                      setStoreUrl(e.target.value)
+                      set({ storeUrl: e.target.value })
                       setFieldErrors((p) => ({ ...p, storeUrl: "", reach: "" }))
                     }}
                     className={`${fieldCls(Boolean(storeUrlError || reachError))} font-sans`}
@@ -533,7 +527,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
                 id={addressId}
                 value={address}
                 onChange={(e) => {
-                  setAddress(e.target.value)
+                  set({ address: e.target.value })
                   setFieldErrors((p) => ({ ...p, location: "", reach: "" }))
                 }}
                 rows={3}
@@ -568,7 +562,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
               </div>
               <button
                 type="button"
-                onClick={() => setIsActive((a) => !a)}
+                onClick={() => set({ isActive: !isActive })}
                 role="switch"
                 aria-checked={isActive}
                 aria-labelledby={statusLabelId}
@@ -698,6 +692,7 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
       </div>
 
       <VendorQuotations vendorId={vendor.id} />
+      <UnsavedDialog blocker={blocker} />
     </div>
   )
 }

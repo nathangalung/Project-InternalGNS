@@ -52,7 +52,7 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
   }
 
   async function submit() {
-    const found = cashFieldErrors(form)
+    const found = cashFieldErrors(form, todayInJakarta())
     setErrors(found)
     setBanner(null)
     if (Object.keys(found).length > 0) return
@@ -147,6 +147,7 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
             type="date"
             className={`${ui.fieldInput} font-sans`}
             value={form.entryDate}
+            max={todayInJakarta()}
             onChange={(e) => set("entryDate", e.target.value)}
             aria-invalid={errors.entryDate ? true : undefined}
             aria-describedby={describedBy("entryDate")}

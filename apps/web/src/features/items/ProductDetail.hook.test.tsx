@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { mount, unmount } from "@/test/dom"
+import { click, mount, type, unmount } from "@/test/dom"
 import type { ItemRow, ItemVendorRow } from "@/types/api"
 import ProductDetail from "./ProductDetail"
 
@@ -22,10 +22,15 @@ const vendors: ItemVendorRow[] = [
 
 vi.mock("@/features/auth/hooks", () => ({ useMe: () => ({ data: { role: "operational" } }) }))
 vi.mock("@/features/units/hooks", () => ({ useUnits: () => ({ data: [] }) }))
+const calls = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn() }))
+vi.mock("@/features/items/api", () => ({ get: calls.get }))
+vi.mock("@/hooks/useUnsavedGuard", () => ({
+  useUnsavedGuard: () => ({ blocker: { status: "idle" }, release: () => {} }),
+}))
 vi.mock("@/hooks/useNavTrail", () => ({ useNavTrail: () => ({ previous: { label: "Katalog" } }) }))
 vi.mock("@/features/items/hooks", () => ({
   useItemVendors: () => ({ data: vendors, isLoading: false, error: null }),
-  useUpdateItem: () => ({ isPending: false }),
+  useUpdateItem: () => ({ isPending: false, mutateAsync: calls.save }),
 }))
 vi.mock("@/components/shared/NavTrail", () => ({ default: () => null }))
 vi.mock("@/components/shared/EntityLink", () => ({
@@ -47,6 +52,26 @@ const product: ItemRow = {
 }
 
 afterEach(unmount)
+
+describe("ProductDetail save", () => {
+  it("keeps what another user saved meanwhile", async () => {
+    calls.get.mockResolvedValue({ ...product, description: "Baru dari orang lain" })
+    calls.save.mockResolvedValue({ ...product, name: "Tali Besar" })
+    await mount(<ProductDetail product={product} />)
+    const name = document.querySelector<HTMLInputElement>("input[type=text]")
+    if (!name) throw new Error("no name field")
+    await type(name, "Tali Besar")
+    const save = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.startsWith("Simpan"),
+    )
+    if (!save) throw new Error("no save button")
+    await click(save)
+    expect(calls.save).toHaveBeenCalledWith({
+      id: 9,
+      input: expect.objectContaining({ name: "Tali Besar", description: "Baru dari orang lain" }),
+    })
+  })
+})
 
 describe("ProductDetail vendor rows", () => {
   it("marks only the expired harga beli", async () => {
