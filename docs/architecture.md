@@ -47,7 +47,8 @@ the quotation change listener. Both stop with the server.
 | `purchases` | Purchases from vendors, Tambah Pembelian, the list per PO and its PDF, cost spread, stock moves. |
 | `stock` | Stock ledger, opening, adjustments and stock takes. |
 | `profit` | Actual and estimated profit per PO, the report and its export. |
-| `cashentries` | Kas Lain entries and their history. |
+| `cashentries` | Kas & Bank entries and their history. |
+| `ledger` | Accounts, payments, receivables, payables and Rekap Pajak. |
 | `dashboard` | Summary, time series and XLSX export, with financial gating. |
 | `pdfgen` | lualatex rendering of the LaTeX templates. |
 | `storage` | MinIO client, bucket policy, object proxy. |
