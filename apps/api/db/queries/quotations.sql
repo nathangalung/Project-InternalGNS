@@ -54,10 +54,11 @@ WHERE qi.quotation_id = $1
 ORDER BY qi.line_number;
 
 -- name: quotations.get_history
-SELECT id, from_status, to_status, note, changed_by, changed_at
-FROM quotation_status_history
-WHERE quotation_id = $1
-ORDER BY changed_at, id;
+SELECT h.id, h.from_status, h.to_status, h.note, h.changed_by, u.name AS changed_by_name, h.changed_at
+FROM quotation_status_history h
+LEFT JOIN users u ON u.id = h.changed_by
+WHERE h.quotation_id = $1
+ORDER BY h.changed_at, h.id;
 
 -- name: quotations.list_base
 SELECT

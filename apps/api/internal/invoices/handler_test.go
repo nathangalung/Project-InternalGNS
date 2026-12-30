@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -135,6 +136,26 @@ func TestHandler_UpdateDates_BadJSON(t *testing.T) {
 	require.NoError(t, err)
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+}
+
+func TestHandler_UpdateDates_OldYear(t *testing.T) {
+	srv := newSrv(t)
+	old := time.Date(26, 12, 1, 0, 0, 0, 0, time.UTC)
+	body, _ := json.Marshal(invoices.UpdateDatesRequest{InvoiceDate: &old, DueDate: &old})
+	req, err := http.NewRequest(http.MethodPatch, srv.URL+"/invoices/1/dates", bytes.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("If-Match", "1")
+	res, err := srv.Client().Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
+	var prob struct {
+		Fields map[string]string `json:"fields"`
+	}
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&prob))
+	msg := "Tanggal terlalu lama. Cek tahunnya."
+	assert.Equal(t, map[string]string{"invoiceDate": msg, "dueDate": msg}, prob.Fields)
 }
 
 func TestHandler_UpdateDates_NotFound(t *testing.T) {

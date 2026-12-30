@@ -87,12 +87,13 @@ type QuotationItem struct {
 
 // StatusHistoryEntry mirrors quotation_status_history.
 type StatusHistoryEntry struct {
-	ID         int64     `db:"id"           json:"id"`
-	FromStatus *Status   `db:"from_status"  json:"fromStatus,omitempty"`
-	ToStatus   Status    `db:"to_status"    json:"toStatus"`
-	Note       *string   `db:"note"         json:"note,omitempty"`
-	ChangedBy  *int64    `db:"changed_by"   json:"changedBy"` // nil: no acting user
-	ChangedAt  time.Time `db:"changed_at"   json:"changedAt"`
+	ID            int64     `db:"id"           json:"id"`
+	FromStatus    *Status   `db:"from_status"  json:"fromStatus,omitempty"`
+	ToStatus      Status    `db:"to_status"    json:"toStatus"`
+	Note          *string   `db:"note"         json:"note,omitempty"`
+	ChangedBy     *int64    `db:"changed_by"   json:"changedBy"` // nil: no acting user
+	ChangedByName *string   `db:"changed_by_name" json:"changedByName,omitempty"`
+	ChangedAt     time.Time `db:"changed_at"   json:"changedAt"`
 }
 
 // Quotation detail response.

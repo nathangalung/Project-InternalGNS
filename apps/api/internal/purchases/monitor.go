@@ -1,6 +1,10 @@
 package purchases
 
-import "github.com/shopspring/decimal"
+import (
+	"slices"
+
+	"github.com/shopspring/decimal"
+)
 
 const labelLate = "Terlambat"
 
@@ -60,12 +64,12 @@ func monitorRows(lines []LineCoverage) []MonitorRow {
 			}
 			out = append(out, row)
 		}
-		var dropped *Source
+		var dropped []*Source
 		for i, s := range l.Sources {
 			switch {
 			case s.Kind == "stock":
 			case s.cancelled():
-				dropped = &l.Sources[i]
+				dropped = append(dropped, &l.Sources[i])
 			case s.PurchaseLate:
 				add(num(s.Qty), RowLate, s.VendorName, &l.Sources[i])
 			default:
@@ -76,13 +80,14 @@ func monitorRows(lines []LineCoverage) []MonitorRow {
 		if !l.Billed {
 			continue
 		}
-		// The rest names its cancelled nota.
+		// The newest cancelled nota names its part.
 		rest := num(l.OpenQty).Sub(num(l.OrderedQty))
-		if dropped != nil {
-			add(rest, RowCancelled, dropped.VendorName, dropped)
-		} else {
-			add(rest, RowOpen, l.PlannedVendor, nil)
+		for _, s := range slices.Backward(dropped) {
+			part := decimal.Min(rest, num(s.Qty))
+			add(part, RowCancelled, s.VendorName, s)
+			rest = rest.Sub(part)
 		}
+		add(rest, RowOpen, l.PlannedVendor, nil)
 	}
 	return out
 }

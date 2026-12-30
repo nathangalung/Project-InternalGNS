@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // MaxDays caps validity and shipping days.
@@ -41,6 +42,30 @@ func Days(label string, n int) string {
 		return ""
 	}
 	return label + " harus antara 1 dan " + strconv.Itoa(MaxDays) + " hari."
+}
+
+// PastDay checks a day from 2000 to today.
+func PastDay(day, today string) string {
+	if _, err := time.Parse(time.DateOnly, day); err != nil {
+		return "Tanggal wajib diisi dengan format yang benar."
+	}
+	switch {
+	case day > today:
+		return "Tanggal tidak boleh setelah hari ini."
+	case day < "2000-01-01":
+		return msgOldDay
+	}
+	return ""
+}
+
+const msgOldDay = "Tanggal terlalu lama. Cek tahunnya."
+
+// OldDay refuses a year before 2000.
+func OldDay(day time.Time) string {
+	if day.Year() < 2000 {
+		return msgOldDay
+	}
+	return ""
 }
 
 // Fields collects a 422's field messages.

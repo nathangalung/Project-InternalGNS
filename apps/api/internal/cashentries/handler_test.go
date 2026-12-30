@@ -134,6 +134,8 @@ func TestHandler_RefusesBadInput(t *testing.T) {
 	}{
 		{"no date", func(in *cashentries.EntryInput) { in.EntryDate = "" }, "entryDate", "Tanggal wajib diisi dengan format yang benar."},
 		{"bad date", func(in *cashentries.EntryInput) { in.EntryDate = "15/09/2026" }, "entryDate", "Tanggal wajib diisi dengan format yang benar."},
+		{"tomorrow", func(in *cashentries.EntryInput) { in.EntryDate = "2999-01-01" }, "entryDate", "Tanggal tidak boleh setelah hari ini."},
+		{"year typo", func(in *cashentries.EntryInput) { in.EntryDate = "0002-01-01" }, "entryDate", "Tanggal terlalu lama. Cek tahunnya."},
 		{"no direction", func(in *cashentries.EntryInput) { in.Direction = "" }, "direction", "Pilih Masuk atau Keluar."},
 		{"no category", func(in *cashentries.EntryInput) { in.Category = "  " }, "category", "Kategori wajib diisi."},
 		{"long category", func(in *cashentries.EntryInput) { in.Category = long(61) }, "category", "Kategori paling banyak 60 karakter."},

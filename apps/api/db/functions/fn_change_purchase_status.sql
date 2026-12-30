@@ -112,7 +112,7 @@ BEGIN
         SELECT COALESCE(SUM(qty), 0), COALESCE(SUM(amount), 0) INTO v_have, v_value
         FROM stock_movements WHERE item_id = l.item_id AND unit_id = l.unit_id;
         IF v_have < l.qty THEN
-          RAISE EXCEPTION 'Stok % tinggal % %, kurang dari % % yang masuk dari pembelian ini. Kembalikan dulu ke stok yang sudah diambil.',
+          RAISE EXCEPTION 'Stok % tinggal % %, kurang dari % % yang masuk dari pembelian ini. Kembalikan atau sesuaikan dulu stoknya.',
             l.item_name, fn_qty_text(v_have), l.unit_code, fn_qty_text(l.qty), l.unit_code
             USING ERRCODE = 'P0013';
         END IF;

@@ -417,8 +417,8 @@ func TestUnprocessable_DetailJoinsSentences(t *testing.T) {
 		fields map[string]string
 		want   string
 	}{
-		{"shared message once", map[string]string{"email": "Isi email atau nomor HP.", "phone": "Isi email atau nomor HP."},
-			"Isi email atau nomor HP."},
+		{"shared message once", map[string]string{"email": "Isi email atau nomor telepon.", "phone": "Isi email atau nomor telepon."},
+			"Isi email atau nomor telepon."},
 		{"bare messages get a stop", map[string]string{"a": "satu", "b": "dua"}, "satu. dua."},
 		{"single bare message kept", map[string]string{"a": "required"}, "required"},
 	}

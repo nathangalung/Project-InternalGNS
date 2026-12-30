@@ -49,7 +49,7 @@ Feature: PO list, export and client PO details
     And another PO of the same client holds the number "PO/KLIEN/DUP"
     When the user edits PO details with number "PO/KLIEN/DUP"
     Then the response status is 422
-    And the field "poNumber" says "sudah dipakai PO lain untuk klien ini"
+    And the field "poNumber" says "No. PO ini sudah dipakai PO lain milik klien ini."
 
   Scenario: The total filter follows the PO's own total (PO-06)
     Given an accepted quotation

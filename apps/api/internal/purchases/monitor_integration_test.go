@@ -176,6 +176,9 @@ func TestByPO_MonitorRows(t *testing.T) {
 	dropped, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, past, "0", line(f.items[1], "4", "1000", f.lines[1])), seedUser)
 	require.NoError(t, err)
 	moveTo(t, ctx, tx, r, dropped, purchases.StatusCancelled)
+	part, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, past, "0", line(f.items[2], "2", "1000", f.lines[2])), seedUser)
+	require.NoError(t, err)
+	moveTo(t, ctx, tx, r, part, purchases.StatusCancelled)
 	amount := "3000"
 	testutil.PostStock(t, ctx, tx, f.items[0], "opening", "3", &amount, nil, nil)
 	testutil.PostStock(t, ctx, tx, f.items[0], "take", "-3", nil, &f.po, &f.lines[0])
@@ -183,13 +186,13 @@ func TestByPO_MonitorRows(t *testing.T) {
 	cov, err := r.ByPO(ctx, f.po)
 	require.NoError(t, err)
 	assert.Equal(t, []string{
-		"1 Terlambat 6", "1 Dari Stok 3", "1 Belum Dipesan 1", "2 Dibatalkan 4", "3 Belum Dipesan 3",
+		"1 Terlambat 6", "1 Dari Stok 3", "1 Belum Dipesan 1", "2 Dibatalkan 4", "3 Dibatalkan 2", "3 Belum Dipesan 1",
 	}, rowText(cov.Rows))
 	assert.Equal(t, late, *cov.Rows[0].PurchaseID)
 	assert.Equal(t, dropped, *cov.Rows[3].PurchaseID)
-	assert.NotNil(t, cov.Rows[4].VendorName, "the PO's own vendor")
+	assert.NotNil(t, cov.Rows[5].VendorName, "the PO's own vendor")
 	assert.Empty(t, cov.Lines[1].Sources, "a cancelled nota is no source")
-	require.Len(t, cov.Purchases, 2)
+	require.Len(t, cov.Purchases, 3)
 	assert.NotEmpty(t, cov.Purchases[0].AllowedTransitions)
 
 	// Bought again, the cancelled row goes.

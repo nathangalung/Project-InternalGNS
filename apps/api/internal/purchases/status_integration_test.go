@@ -144,7 +144,7 @@ func TestCancel_RefusedWhenStockUsed(t *testing.T) {
 	code, prob = call(t, srv, http.MethodPatch, path(p.ID, "/status"), purchases.StatusInput{To: purchases.StatusCancelled, Reason: &reason}, &p.RowVersion, nil)
 	assert.Equal(t, http.StatusConflict, code)
 	u := p.Lines[0].UnitCode
-	assert.Contains(t, prob.Detail, "tinggal 2 "+u+", kurang dari 5 "+u+" yang masuk dari pembelian ini. Kembalikan dulu ke stok yang sudah diambil.")
+	assert.Contains(t, prob.Detail, "tinggal 2 "+u+", kurang dari 5 "+u+" yang masuk dari pembelian ini. Kembalikan atau sesuaikan dulu stoknya.")
 }
 
 func TestMoveToStock(t *testing.T) {

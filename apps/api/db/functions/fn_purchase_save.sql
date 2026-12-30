@@ -1,4 +1,4 @@
--- Canonical current body of fn_purchase_save (deployed by migration 00151).
+-- Canonical current body of fn_purchase_save (deployed by migration 00152).
 CREATE OR REPLACE FUNCTION public.fn_purchase_save(p_id bigint, p_if_match integer, p_user_id bigint, p_vendor_id bigint, p_date date, p_receipt_no text, p_shipping_cost numeric, p_notes text, p_lines jsonb, p_expected_date date, p_ppn_amount numeric DEFAULT 0)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -173,6 +173,7 @@ BEGIN
   PERFORM fn_link_vendor_item(p_vendor_id, l.item_id, 0, p_user_id)
   FROM (SELECT DISTINCT item_id FROM purchase_lines WHERE purchase_id = v_id ORDER BY item_id) l;
   PERFORM fn_purchase_spread_shipping(v_id);
+  PERFORM fn_purchase_ppn_check(v_id);
   RETURN v_id;
 END;
 $function$

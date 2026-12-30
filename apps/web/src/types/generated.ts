@@ -438,6 +438,7 @@ export type InvoiceDetail = InvoiceBackendRow & {
     replacedByInvoiceId?: number;
     replacesCoretaxExportedAt?: string;
     dueDateDefaulted: boolean;
+    unbilledDelivery?: string;
     allowedTransitions: InvoiceTransition[];
     canReplace: boolean;
     history: InvoiceStatusEvent[];
@@ -498,6 +499,7 @@ export type InvoiceStatusEvent = {
     note?: string;
     paymentProofKey?: string;
     changedBy: number;
+    changedByName: string;
     changedAt: string;
 };
 
@@ -1571,6 +1573,7 @@ export type QuotationStatusEvent = {
     toStatus: QuotationStatus;
     note?: string;
     changedBy: number | null;
+    changedByName?: string;
     changedAt: string;
 };
 

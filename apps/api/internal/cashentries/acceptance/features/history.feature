@@ -8,7 +8,7 @@ Feature: Kas Lain history
 
   Scenario: Create, edit and delete each leave their before and after
     Given I act as finance_input
-    And I record a Masuk entry of "2500000" on "2026-12-31" in "Pinjaman" noted "Pinjaman direktur"
+    And I record a Masuk entry of "2500000" on "2025-12-31" in "Pinjaman" noted "Pinjaman direktur"
     And I edit "amount" to "2750000.25" with the version I saw
     And I edit "direction" to "out" with the version I saw
     And I act as superadmin
@@ -17,7 +17,7 @@ Feature: Kas Lain history
     Then the history actions are "create, update, update, delete"
     And history row 1 has no before
     And history row 1 after reads:
-      | entryDate   | 2026-12-31        |
+      | entryDate   | 2025-12-31        |
       | direction   | in                |
       | category    | Pinjaman          |
       | amount      | 2500000.00        |
@@ -35,7 +35,7 @@ Feature: Kas Lain history
       | direction | out        |
       | amount    | 2750000.25 |
     And history row 4 before reads:
-      | entryDate   | 2026-12-31        |
+      | entryDate   | 2025-12-31        |
       | direction   | out               |
       | category    | Pinjaman          |
       | amount      | 2750000.25        |

@@ -25,7 +25,7 @@ Feature: Perlu Dibeli
     When I list what the PO of "Kabel NYM" still needs
     Then nothing is listed
 
-  Scenario: Delivered POs are not listed
+  Scenario: A delivered PO asked for by name lists what is not bought yet
     Given the PO of "Kabel NYM" is delivered
     When I list what the PO of "Kabel NYM" still needs
-    Then nothing is listed
+    Then "Kabel NYM" needs 10 with 0 ordered, 0 covered and 0 in stock

@@ -314,6 +314,10 @@ func (h *Handler) UpdateDetails(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"poDate": "Tanggal PO tidak valid. Pilih tanggal dari kalender."}))
 		return
 	}
+	if msg := validate.OldDay(poDate); msg != "" {
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"poDate": msg}))
+		return
+	}
 	actor := deps.CurrentUserID(r.Context())
 	// Blank means none, refused once work started.
 	if err := h.repo.UpdateDetails(r.Context(), id, strings.TrimSpace(req.PoNumber), poDate, actor, &ifMatch); err != nil {
@@ -322,7 +326,7 @@ func (h *Handler) UpdateDetails(w http.ResponseWriter, r *http.Request) {
 			httperr.Render(w, httperr.NotFound("purchase order not found"))
 		case errors.Is(err, ErrDuplicatePoNumber):
 			httperr.Render(w, httperr.Unprocessable(map[string]string{
-				"poNumber": "sudah dipakai PO lain untuk klien ini",
+				"poNumber": "No. PO ini sudah dipakai PO lain milik klien ini.",
 			}))
 		case errors.Is(err, ErrPoNumberRequired):
 			httperr.Render(w, httperr.Unprocessable(map[string]string{"poNumber": err.Error()}))

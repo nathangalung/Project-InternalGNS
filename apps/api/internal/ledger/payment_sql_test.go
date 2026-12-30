@@ -185,6 +185,18 @@ func purchaseRefusals(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]s
 	try("cancelled takes none", id, v(), day(0), "out", "1")
 	try("cancelled gives back", id, v(), day(0), "in", "200000")
 	try("cancelled over", id, v(), day(0), "in", "200000.01")
+	undo := func(name, direction string) {
+		savepoint(t, ctx, tx, func(sp pgx.Tx) {
+			if _, err := sp.Exec(ctx, payPurchase, id, v(), day(0), "in", "50000"); err != nil {
+				out[name] = problem(err)
+				return
+			}
+			_, err := sp.Exec(ctx, `SELECT fn_cash_delete(id, 1) FROM cash_entries WHERE purchase_id = $1 AND direction = $2`, id, direction)
+			out[name] = problem(err)
+		})
+	}
+	undo("payment behind a refund", "out")
+	undo("the refund itself", "in")
 	return out
 }
 
@@ -193,11 +205,47 @@ var wantPurchaseRefusals = map[string]string{
 	"tomorrow": "P0014 entryDate", "year typo": "P0014 entryDate", "stale": "P0010 ", "missing": "P0011 ",
 	"rest": "", "over the rest": "P0014 amount", "cancelled takes none": "P0014 amount",
 	"cancelled gives back": "", "cancelled over": "P0014 amount",
+	"payment behind a refund": "P0013 ", "the refund itself": "",
 }
 
 func TestPurchasePay_Refusals(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	assert.Equal(t, wantPurchaseRefusals, purchaseRefusals(t, ctx, tx))
+}
+
+// paymentStays tells a lone payment refused its delete.
+func paymentStays(t testing.TB, ctx context.Context, tx pgx.Tx) bool {
+	id := notaFixture(t, ctx, tx, "ordered")
+	_, err := tx.Exec(ctx, payPurchase, id, version(t, ctx, tx, "purchases", id), day(0), "out", "1000")
+	require.NoError(t, err)
+	savepoint(t, ctx, tx, func(sp pgx.Tx) {
+		_, err = sp.Exec(ctx, `SELECT fn_cash_delete(id, 1) FROM cash_entries WHERE purchase_id = $1`, id)
+	})
+	return err != nil
+}
+
+var wantPpnLimit = map[string]string{"60003.00": "", "60003.01": "P0014 ppnAmount"}
+
+// ppnLimit tries 12% of goods and ongkir.
+func ppnLimit(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]string {
+	id := notaFixture(t, ctx, tx, "ordered")
+	_, err := tx.Exec(ctx, `UPDATE purchases SET shipping_cost = 500020 -
+		(SELECT SUM(line_total) FROM purchase_lines WHERE purchase_id = $1) WHERE id = $1`, id)
+	require.NoError(t, err)
+	out := map[string]string{}
+	for ppn := range wantPpnLimit {
+		savepoint(t, ctx, tx, func(sp pgx.Tx) {
+			_, err := sp.Exec(ctx, `SELECT fn_purchase_set_tax($1, $2, $3::numeric, NULL, NULL, 1)`,
+				id, version(t, ctx, sp, "purchases", id), ppn)
+			out[ppn] = problem(err)
+		})
+	}
+	return out
+}
+
+func TestPurchaseTax_AtMostTwelvePercent(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	assert.Equal(t, wantPpnLimit, ppnLimit(t, ctx, tx))
 }
 
 // PPN on a nota never raises its cost.
@@ -263,6 +311,20 @@ func TestMutation_PaymentRules(t *testing.T) {
 		{"overpays", "p_amount > v_due", "FALSE"},
 		{"refunds freely", "p_amount > -v_due", "FALSE"},
 	}, caught)
+	testutil.KillMutants(t, ctx, tx, "fn_cash_delete.sql", []testutil.Mutant{
+		{"strands a refund", "paid < 0", "FALSE"},
+		{"keeps every payment", "paid < 0", "paid <= 0"},
+	}, func(ctx context.Context, sp pgx.Tx) bool {
+		return caught(ctx, sp) || paymentStays(t, ctx, sp)
+	})
+	testutil.KillMutants(t, ctx, tx, "fn_purchase_ppn_check.sql", []testutil.Mutant{
+		{"takes any ppn", "v_ppn > v_max", "FALSE"},
+		{"refuses 12%", "v_ppn > v_max", "v_ppn >= v_max"},
+		{"leaves ongkir out", "p.shipping_cost + ", ""},
+		{"rounds down", "CEIL(", "FLOOR("},
+	}, func(ctx context.Context, sp pgx.Tx) bool {
+		return !reflect.DeepEqual(wantPpnLimit, ppnLimit(t, ctx, sp))
+	})
 	testutil.KillMutants(t, ctx, tx, "fn_purchase_balance.sql", []testutil.Mutant{
 		{"leaves ppn out", "p.shipping_cost + p.ppn_amount", "p.shipping_cost"},
 		{"a cancelled nota is owed", "WHEN t.status = 'cancelled' THEN 0", "WHEN FALSE THEN 0"},

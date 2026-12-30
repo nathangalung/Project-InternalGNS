@@ -93,7 +93,7 @@ func textSheet(rows [][]string) rfqSheet {
 func ParseRFQ(name string, data []byte) ([]items.MatchRowInput, error) {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".csv":
-		s, err := csvSheet(data)
+		s, err := bestCSV(data)
 		if err != nil {
 			return nil, err
 		}
@@ -135,9 +135,30 @@ func (sc rfqScan) err() error {
 	}
 }
 
+// bestCSV picks the delimiter splitting the header.
+func bestCSV(data []byte) (rfqSheet, error) {
+	best, most := rfqSheet{}, -1
+	// Indonesian Excel saves with semicolons.
+	for _, comma := range []rune{',', ';', '\t'} {
+		s, err := csvSheet(data, comma)
+		if err != nil {
+			return rfqSheet{}, err
+		}
+		n := 0
+		if _, cols, ok := findHeaderRow(s.rows); ok {
+			n = cols.found()
+		}
+		if n > most {
+			best, most = s, n
+		}
+	}
+	return best, nil
+}
+
 // csvSheet reads RFC 4180 text.
-func csvSheet(data []byte) (rfqSheet, error) {
+func csvSheet(data []byte, comma rune) (rfqSheet, error) {
 	r := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff"))))
+	r.Comma = comma
 	r.FieldsPerRecord = -1
 	r.LazyQuotes = true
 	var rows [][]string
@@ -732,6 +753,17 @@ func (s rfqSheet) qty(i, col int) float64 {
 	return parseQtyText(cellAt(s.rows[i], col))
 }
 
+// found counts the distinct columns.
+func (c rfqColumns) found() int {
+	seen := map[int]bool{}
+	for _, i := range []int{c.impa, c.name, c.qty, c.unit} {
+		if i >= 0 {
+			seen[i] = true
+		}
+	}
+	return len(seen)
+}
+
 // findHeaderRow picks the richest header.
 func findHeaderRow(rows [][]string) (int, rfqColumns, bool) {
 	best, bestScore := -1, 0
@@ -750,13 +782,7 @@ func findHeaderRow(rows [][]string) (int, rfqColumns, bool) {
 		if cols.name < 0 {
 			continue
 		}
-		score := 0
-		for _, c := range []int{cols.impa, cols.name, cols.qty, cols.unit} {
-			if c >= 0 {
-				score++
-			}
-		}
-		if score > bestScore {
+		if score := cols.found(); score > bestScore {
 			best, bestScore, bestCols = r, score, cols
 		}
 	}
@@ -788,7 +814,7 @@ var rfqDetails = map[error]string{
 		"Hapus baris, kolom, atau format yang tidak terpakai, dan perpendek teks yang terlalu panjang.",
 		rfqMaxRows, rfqMaxMerges, excelize.TotalCellChars, rfqMaxName, rfqMaxField, rfqMaxUnzip>>20, rfqMaxFmt),
 	errRFQEmpty:    "Berkas kosong: tidak ada sel yang berisi data.",
-	errRFQNoHeader: fmt.Sprintf("Baris judul kolom tidak ditemukan. Pastikan kolom Nama Produk ada di %d baris pertama.", rfqHeaderScan),
+	errRFQNoHeader: fmt.Sprintf("Baris judul kolom tidak ditemukan. Isi kolom Kode IMPA, Nama Produk, Jumlah dan Satuan di %d baris pertama. Yang wajib hanya Nama Produk.", rfqHeaderScan),
 	errRFQNoRows:   "Tidak ada baris produk di bawah judul kolom.",
 }
 

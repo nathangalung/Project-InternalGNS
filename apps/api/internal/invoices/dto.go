@@ -86,6 +86,8 @@ type InvoiceDetail struct {
 	ReplacesCoretaxExportedAt *time.Time `db:"replaces_coretax_exported_at" json:"replacesCoretaxExportedAt,omitempty"`
 	// Terms named no days, due got 30.
 	DueDateDefaulted bool `db:"due_date_defaulted" json:"dueDateDefaulted"`
+	// Delivery on the PO, not on this invoice.
+	UnbilledDelivery *string `db:"unbilled_delivery" json:"unbilledDelivery,omitempty"`
 
 	// Moves, Pengganti and timeline.
 	AllowedTransitions []Transition         `db:"-" json:"allowedTransitions"`
@@ -147,6 +149,7 @@ type StatusHistoryEntry struct {
 	Note            *string   `db:"note"              json:"note,omitempty"`
 	PaymentProofKey *string   `db:"payment_proof_key" json:"paymentProofKey,omitempty"`
 	ChangedBy       int64     `db:"changed_by"        json:"changedBy"`
+	ChangedByName   string    `db:"changed_by_name"   json:"changedByName"`
 	ChangedAt       time.Time `db:"changed_at"        json:"changedAt"`
 }
 
