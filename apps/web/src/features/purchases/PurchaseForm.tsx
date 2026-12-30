@@ -14,12 +14,15 @@ import { focusInvalid } from "@/lib/focus-invalid"
 import { formatRupiah } from "@/lib/format"
 import { listCrumb, pageCrumb } from "@/lib/nav-trail"
 import { ui } from "@/lib/ui"
+import { validateAsset } from "@/lib/upload-validation"
 import type { PurchaseRow } from "@/types/api"
 import {
   emptyLine,
+  formAgain,
   formFromNeeds,
   formFromPurchase,
   hasErrors,
+  isOpenPurchase,
   type LineField,
   type LineForm,
   type PurchaseErrors,
@@ -34,61 +37,65 @@ import {
   serverErrors,
   untukOptions,
 } from "./helpers"
-import { useNeeds, useNeedsStart, usePurchaseStart, useSavePurchase } from "./hooks"
+import {
+  useNeeds,
+  useNeedsStart,
+  usePurchaseStart,
+  useSavePurchase,
+  useUploadReceipt,
+} from "./hooks"
 import { ItemPicker, UnitPicker, VendorPicker } from "./Pickers"
+import { RECEIPT_ACCEPT } from "./ReceiptFile"
 
 export type PurchaseFormProps = {
   // Absent when adding
   purchaseId?: number
-  // Prefill from one PO
-  poId?: number
-  // Prefill from Perlu Dibeli
+  // Prefill from Tambah Pembelian
   needIds?: number[]
+  // Prefill from a late or cancelled nota
+  againId?: number
 }
 
 const listFallback = [listCrumb("/purchases")]
 
 // Loads the editor's start.
-export default function PurchaseForm({ purchaseId, poId, needIds = [] }: PurchaseFormProps) {
-  const stored = usePurchaseStart(purchaseId)
-  const prefill = useNeedsStart(
-    !purchaseId && (poId || needIds.length > 0)
-      ? poId
-        ? { poId, linkable: 1, limit: 200 }
-        : { ids: needIds, limit: 200 }
-      : null,
-  )
+export default function PurchaseForm({ purchaseId, againId, needIds = [] }: PurchaseFormProps) {
+  const stored = usePurchaseStart(purchaseId ?? againId)
+  const ids = againId
+    ? (stored.data?.lines ?? []).flatMap((l) => (l.poItemId ? [l.poItemId] : []))
+    : needIds
+  // Delivered POs still take purchases.
+  const prefill = useNeedsStart(ids.length > 0 ? { ids, linkable: 1, limit: 200 } : null)
 
-  if (purchaseId) {
-    const p = stored.data
-    if (!p) {
+  if (purchaseId || againId) {
+    if (!stored.data) {
       if (stored.isLoading) return <LoadingState label="Memuat pembelian…" />
       if (stored.error && !isMissing(stored.error)) {
         return <RouteErrorFallback error={stored.error} reset={() => void stored.refetch()} />
       }
       return <NotFoundState title="Pembelian Tidak Ditemukan" size="page" />
     }
-    return <Editor stored={p} initial={formFromPurchase(p)} />
+    if (purchaseId) return <Editor stored={stored.data} initial={formFromPurchase(stored.data)} />
   }
-  if (poId || needIds.length > 0) {
-    if (prefill.isLoading) return <LoadingState label="Memuat kebutuhan PO…" />
-    if (prefill.isError) {
-      return (
-        <LoadError
-          message="Gagal memuat kebutuhan PO."
-          onRetry={() => void prefill.refetch()}
-          retrying={prefill.isFetching}
-        />
-      )
-    }
+  if (prefill.isLoading) return <LoadingState label="Memuat kebutuhan PO…" />
+  if (prefill.isError) {
+    return (
+      <LoadError
+        message="Gagal memuat kebutuhan PO."
+        onRetry={() => void prefill.refetch()}
+        retrying={prefill.isFetching}
+      />
+    )
   }
   const today = todayInJakarta()
   const needs = prefill.data?.rows ?? []
+  const initial = stored.data ? formAgain(stored.data, needs, today) : formFromNeeds(needs, today)
+  const nothing = ids.length > 0 && initial.lines.every((l) => l.itemId === null)
   return (
     <Editor
-      initial={formFromNeeds(needs, today)}
+      initial={initial}
       notice={
-        prefill.isSuccess && needs.length === 0
+        nothing
           ? "Tidak ada baris PO yang perlu dibeli. PO-nya sudah dibatalkan atau barangnya sudah lengkap."
           : undefined
       }
@@ -118,13 +125,17 @@ function Editor({ stored, initial, notice }: EditorProps) {
   const [errors, setErrors] = useState<PurchaseErrors>({ fields: {}, lines: {} })
   const [banner, setBanner] = useState<string | null>(null)
   const save = useSavePurchase()
-  const { blocker, release } = useUnsavedGuard(form !== start)
+  const upload = useUploadReceipt()
+  const [file, setFile] = useState<File | null>(null)
+  const [fileError, setFileError] = useState<string | null>(null)
+  const busy = save.isPending || upload.isPending
+  const { blocker, release } = useUnsavedGuard(form !== start || file !== null)
   const detail = stored && pageCrumb(`/purchases/${stored.id}`, `Pembelian ${stored.purchaseNo}`)
   const fallback = detail ? [...listFallback, detail] : listFallback
   const nav = useNavTrail(fallback)
   const cost = preview(form)
 
-  if (stored && stored.status !== "ordered") {
+  if (stored && !isOpenPurchase(stored.status)) {
     return (
       <NotFoundState
         title="Pembelian Tidak Dapat Diubah"
@@ -148,6 +159,17 @@ function Editor({ stored, initial, notice }: EditorProps) {
     })
   }
 
+  function pickFile(picked: File | null) {
+    setFile(picked)
+    setFileError(null)
+    if (!picked) return
+    try {
+      validateAsset("purchaseReceipt", picked)
+    } catch (err) {
+      setFileError((err as Error).message)
+    }
+  }
+
   function addLine() {
     nextKey.current += 1
     setForm((f) => ({ ...f, lines: [...f.lines, emptyLine(`baru-${nextKey.current}`)] }))
@@ -165,12 +187,14 @@ function Editor({ stored, initial, notice }: EditorProps) {
     const found = purchaseErrors(form)
     setErrors(found)
     setBanner(null)
-    if (hasErrors(found)) return focusInvalid()
+    if (hasErrors(found) || fileError) return focusInvalid()
     const input = purchaseInput(form, receive)
     try {
       const saved = await save.mutateAsync(
         stored ? { id: stored.id, rowVersion: stored.rowVersion, input } : { input },
       )
+      // Saved already, a failure only toasts.
+      if (file) await upload.mutateAsync({ id: saved.id, file }).catch(() => undefined)
       release()
       nav.leaveTo(pageCrumb(`/purchases/${saved.id}`, `Pembelian ${saved.purchaseNo}`))
     } catch (err) {
@@ -181,7 +205,7 @@ function Editor({ stored, initial, notice }: EditorProps) {
     }
   }
 
-  const title = stored ? `Ubah Pembelian ${stored.purchaseNo}` : "Tambah Pembelian"
+  const title = stored ? `Ubah Pembelian ${stored.purchaseNo}` : "Nota Pembelian Baru"
   const err = errors.fields
   const described = (key: string, on: unknown) => (on ? `${id}-${key}-error` : undefined)
 
@@ -240,6 +264,28 @@ function Editor({ stored, initial, notice }: EditorProps) {
         </div>
         <div className={ui.row2}>
           <div className={ui.field}>
+            <label htmlFor={`${id}-expected`} className={ui.fieldLabel}>
+              Perkiraan Tiba
+            </label>
+            <input
+              id={`${id}-expected`}
+              type="date"
+              className={`${ui.fieldInput} font-sans`}
+              value={form.expectedDate}
+              onChange={(e) => set("expectedDate", e.target.value)}
+              aria-invalid={err.expectedDate ? true : undefined}
+              aria-describedby={`${id}-expected-hint ${described("expected", err.expectedDate) ?? ""}`}
+            />
+            <p id={`${id}-expected-hint`} className="m-0 text-[12px] text-dark-500">
+              Lewat tanggal ini dan barang belum diterima, statusnya jadi Terlambat.
+            </p>
+            {err.expectedDate && (
+              <p id={`${id}-expected-error`} className={fieldError}>
+                {err.expectedDate}
+              </p>
+            )}
+          </div>
+          <div className={ui.field}>
             <label htmlFor={`${id}-receipt`} className={ui.fieldLabel}>
               No. Nota
             </label>
@@ -258,6 +304,8 @@ function Editor({ stored, initial, notice }: EditorProps) {
               </p>
             )}
           </div>
+        </div>
+        <div className={ui.row2}>
           <div className={ui.field}>
             <label htmlFor={`${id}-shipping`} className={ui.fieldLabel}>
               Ongkir
@@ -283,6 +331,30 @@ function Editor({ stored, initial, notice }: EditorProps) {
               </p>
             )}
           </div>
+          {!stored && (
+            <div className={ui.field}>
+              <label htmlFor={`${id}-file`} className={ui.fieldLabel}>
+                Berkas Nota
+              </label>
+              <input
+                id={`${id}-file`}
+                type="file"
+                accept={RECEIPT_ACCEPT}
+                className={`${ui.fieldInput} font-sans`}
+                onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+                aria-invalid={fileError ? true : undefined}
+                aria-describedby={`${id}-file-hint ${described("file", fileError) ?? ""}`}
+              />
+              <p id={`${id}-file-hint`} className="m-0 text-[12px] text-dark-500">
+                PDF atau foto (JPG, PNG), paling besar 20 MB.
+              </p>
+              {fileError && (
+                <p id={`${id}-file-error`} className={fieldError}>
+                  {fileError}
+                </p>
+              )}
+            </div>
+          )}
         </div>
         <div className={ui.field}>
           <label htmlFor={`${id}-notes`} className={ui.fieldLabel}>
@@ -434,29 +506,24 @@ function Editor({ stored, initial, notice }: EditorProps) {
             {banner}
           </span>
         )}
-        <button
-          type="button"
-          className={ui.btnOutline}
-          onClick={nav.back}
-          disabled={save.isPending}
-        >
+        <button type="button" className={ui.btnOutline} onClick={nav.back} disabled={busy}>
           Batal
         </button>
         <button
           type="button"
           className={ui.btnOutline}
           onClick={() => void submit(false)}
-          disabled={save.isPending}
+          disabled={busy}
         >
-          Simpan sebagai Dipesan
+          {stored ? "Simpan" : "Simpan sebagai Dipesan"}
         </button>
         <button
           type="button"
           className={ui.btnPrimary}
           onClick={() => void submit(true)}
-          disabled={save.isPending}
+          disabled={busy}
         >
-          {save.isPending ? "Menyimpan..." : "Simpan dan Terima Barang"}
+          {busy ? "Menyimpan..." : "Simpan dan Terima Barang"}
         </button>
       </div>
       <UnsavedDialog blocker={blocker} />

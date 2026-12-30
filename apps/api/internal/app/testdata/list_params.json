@@ -1,5 +1,5 @@
 {
-  "purchases": ["clientId", "dateFrom", "dateTo", "ids", "itemId", "limit", "linkable", "offset", "poId", "q", "sortBy", "sortDir", "status", "unitId", "vendorId"],
+  "purchases": ["clientId", "dateFrom", "dateTo", "ids", "itemId", "late", "limit", "linkable", "offset", "poId", "q", "sortBy", "sortDir", "state", "status", "unitId", "vendorId"],
   "stock": ["empty", "limit", "offset", "q", "sortBy", "sortDir"],
   "profit": ["clientId", "dateFrom", "dateTo", "label", "limit", "offset", "sortBy", "sortDir"]
 }

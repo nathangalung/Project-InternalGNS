@@ -73,6 +73,16 @@ describe("validateAsset per kind", () => {
     )
   })
 
+  it("takes a nota as a PDF or photo only", () => {
+    expect(() => validateAsset("purchaseReceipt", file("a.JPG", 10, "image/jpeg"))).not.toThrow()
+    expect(() =>
+      validateAsset("purchaseReceipt", file("a.pdf", 10, "application/pdf")),
+    ).not.toThrow()
+    expect(() => validateAsset("purchaseReceipt", file("a.xlsx", 10, ""))).toThrow(
+      "Format berkas nota tidak didukung. Gunakan: .pdf, .jpg, .jpeg, .png.",
+    )
+  })
+
   it("refuses a file with no extension", () => {
     expect(() => validateAsset("poDoc", file("scan", 10, "application/pdf"))).toThrow(
       "Format dokumen PO tidak didukung.",

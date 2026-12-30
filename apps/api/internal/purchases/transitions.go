@@ -2,6 +2,7 @@ package purchases
 
 var statusLabels = map[Status]string{
 	StatusOrdered:   "Dipesan",
+	StatusShipped:   "Dikirim",
 	StatusReceived:  "Diterima",
 	StatusCancelled: "Dibatalkan",
 }
@@ -20,7 +21,8 @@ func move(to Status, requiresNote bool) Transition {
 
 // Transitions mirrors fn_change_purchase_status.
 var Transitions = map[Status][]Transition{
-	StatusOrdered:  {move(StatusReceived, false), move(StatusCancelled, true)},
+	StatusOrdered:  {move(StatusShipped, false), move(StatusReceived, false), move(StatusCancelled, true)},
+	StatusShipped:  {move(StatusOrdered, false), move(StatusReceived, false), move(StatusCancelled, true)},
 	StatusReceived: {move(StatusCancelled, true)},
 }
 

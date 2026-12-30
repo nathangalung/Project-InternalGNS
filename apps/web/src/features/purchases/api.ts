@@ -1,7 +1,10 @@
-import { apiList, apiRequest, buildQuery, type PaginatedList } from "@/lib/api-client"
+import { apiList, apiRequest, buildQuery, downloadPdf, type PaginatedList } from "@/lib/api-client"
 import type {
   MoveToStockInput,
   PoCoverage,
+  PoOrderRow,
+  PresignDownload,
+  PresignUpload,
   PurchaseHistoryEntry,
   PurchaseInput,
   PurchaseNeedRow,
@@ -17,6 +20,9 @@ export const purchaseKeys = {
   detail: (id: number) => ["purchases", "detail", id] as const,
   history: (id: number) => ["purchases", id, "history"] as const,
   needs: (params: NeedParams) => ["purchases", "needs", params] as const,
+  orders: (params: OrderParams) => ["purchases", "orders", params] as const,
+  receipt: (id: number, objectKey: string | undefined) =>
+    ["purchases", id, "receipt", objectKey] as const,
   byPo: (poId: number) => ["purchases", "by-po", poId] as const,
 }
 
@@ -29,6 +35,15 @@ export type PurchaseParams = {
   dateTo?: string
   sortBy?: PurchaseSort
   sortDir?: "asc" | "desc"
+  limit?: number
+  offset?: number
+}
+
+export type OrderParams = {
+  q?: string
+  // Comma list of states
+  state?: string
+  late?: 1
   limit?: number
   offset?: number
 }
@@ -64,7 +79,7 @@ export function create(input: PurchaseInput): Promise<PurchaseRow> {
   return apiRequest<PurchaseRow>({ path: "/purchases", method: "POST", body: input })
 }
 
-// Ordered only, the version read.
+// Until received, the version read.
 export function update(id: number, input: PurchaseInput, rowVersion: number): Promise<PurchaseRow> {
   return apiRequest<PurchaseRow>({
     path: `/purchases/${id}`,
@@ -114,4 +129,32 @@ export function needs(params: NeedParams = {}): Promise<PaginatedList<PurchaseNe
 // One PO's purchase state.
 export function byPo(poId: number): Promise<PoCoverage> {
   return apiRequest<PoCoverage>({ path: `/purchases/by-po/${poId}` })
+}
+
+// Per PO, newest first.
+export function orders(params: OrderParams = {}): Promise<PaginatedList<PoOrderRow>> {
+  return apiList<PoOrderRow>({ path: `/purchases/orders${qs(params)}` })
+}
+
+// Daftar Pembelian without prices.
+export function downloadPoPdf(poId: number, fileName: string): Promise<void> {
+  return downloadPdf(`/purchases/by-po/${poId}/pdf`, fileName)
+}
+
+export function presignReceiptUpload(id: number, fileName: string): Promise<PresignUpload> {
+  return apiRequest<PresignUpload>({
+    path: `/purchases/${id}/receipt/upload-url${qs({ fileName })}`,
+  })
+}
+
+export function presignReceiptDownload(id: number): Promise<PresignDownload> {
+  return apiRequest<PresignDownload>({ path: `/purchases/${id}/receipt/download-url` })
+}
+
+export function attachReceipt(id: number, objectKey: string): Promise<void> {
+  return apiRequest<void>({
+    path: `/purchases/${id}/receipt`,
+    method: "PATCH",
+    body: { objectKey },
+  })
 }

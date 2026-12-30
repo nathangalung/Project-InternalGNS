@@ -3,6 +3,7 @@ import { useState } from "react"
 import EntityLink from "@/components/shared/EntityLink"
 import LoadError from "@/components/shared/LoadError"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
+import { isOpenPurchase, PURCHASE_STATUS_LABEL, purchaseView } from "@/features/purchases/helpers"
 import { usePoCoverage } from "@/features/purchases/hooks"
 import MoveToStockModal from "@/features/purchases/MoveToStockModal"
 import { qe } from "@/features/quotations/wizard-styles"
@@ -11,7 +12,7 @@ import { useTrailState } from "@/hooks/useNavTrail"
 import { formatDate, formatNumber, formatRupiah as formatRp, toNum } from "@/lib/format"
 import { lookupFailure } from "@/lib/lookup"
 import { ui } from "@/lib/ui"
-import type { PoLineCoverage } from "@/types/api"
+import type { PoCostSource, PoLineCoverage } from "@/types/api"
 import ReturnStockModal from "./ReturnStockModal"
 
 type CostSectionProps = {
@@ -28,6 +29,13 @@ const textBtn = `rounded-sm text-xs font-semibold text-primary-700 hover:underli
 const unsigned = (v: string) => v.replace("-", "")
 
 const qtyOf = (v: string, unit?: string) => [formatNumber(v), unit].filter(Boolean).join(" ")
+
+// Goods not here yet.
+function sourceState(s: PoCostSource): string {
+  if (!s.purchaseStatus || !isOpenPurchase(s.purchaseStatus)) return ""
+  const view = purchaseView({ status: s.purchaseStatus, late: s.purchaseLate === true })
+  return `, ${PURCHASE_STATUS_LABEL[view].toLowerCase()}`
+}
 
 // Pembelian dan Stok per line.
 export default function CostSection({ poId, cancelled, writes }: CostSectionProps) {
@@ -51,16 +59,23 @@ export default function CostSection({ poId, cancelled, writes }: CostSectionProp
         <h2 id="po-costs-title" className={qe.sectionTitle}>
           Pembelian dan Stok
         </h2>
-        {writes && !cancelled && (
-          <Link
-            to="/purchases/add"
-            search={{ po: poId }}
-            state={trail}
-            className={`${ui.btnOutline} no-underline`}
-          >
-            Buat Pembelian
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="text-sm">
+            <EntityLink kind="poPurchasing" id={poId}>
+              Lihat Daftar Pembelian
+            </EntityLink>
+          </span>
+          {writes && !cancelled && (
+            <Link
+              to="/purchase-needs"
+              search={{ po: poId }}
+              state={trail}
+              className={`${ui.btnOutline} no-underline`}
+            >
+              Tambah Pembelian
+            </Link>
+          )}
+        </div>
       </div>
       <div className={ui.tableWrap}>
         <table className="w-full min-w-[860px] border-collapse">
@@ -126,7 +141,7 @@ export default function CostSection({ poId, cancelled, writes }: CostSectionProp
                                 <span>
                                   {s.vendorName}, {qtyOf(s.qty, unit)}, {formatRp(s.cost)},{" "}
                                   {formatDate(s.date)}
-                                  {s.purchaseStatus === "ordered" ? ", dipesan" : ""}
+                                  {sourceState(s)}
                                 </span>
                                 {writes &&
                                   line.kind === "goods" &&

@@ -16,7 +16,7 @@ import (
 
 // Pairs agree with fn_change_purchase_status.
 func TestTransitions_MatchTheDatabase(t *testing.T) {
-	all := []purchases.Status{purchases.StatusOrdered, purchases.StatusReceived, purchases.StatusCancelled}
+	all := []purchases.Status{purchases.StatusOrdered, purchases.StatusShipped, purchases.StatusReceived, purchases.StatusCancelled}
 	for _, from := range all {
 		for _, to := range all {
 			t.Run(string(from)+"-"+string(to), func(t *testing.T) {
@@ -54,7 +54,7 @@ func TestTransitions_MatchTheDatabase(t *testing.T) {
 
 func TestStatusLabels(t *testing.T) {
 	want := map[purchases.Status]string{
-		purchases.StatusOrdered: "Dipesan", purchases.StatusReceived: "Diterima", purchases.StatusCancelled: "Dibatalkan",
+		purchases.StatusOrdered: "Dipesan", purchases.StatusShipped: "Dikirim", purchases.StatusReceived: "Diterima", purchases.StatusCancelled: "Dibatalkan",
 	}
 	for s, l := range want {
 		assert.Equal(t, l, purchases.StatusLabel(s))
@@ -62,7 +62,7 @@ func TestStatusLabels(t *testing.T) {
 	assert.Equal(t, "lost", purchases.StatusLabel("lost"))
 	got := purchases.AllowedTransitions(purchases.StatusOrdered)
 	got[0].To = purchases.StatusCancelled
-	assert.Equal(t, purchases.StatusReceived, purchases.AllowedTransitions(purchases.StatusOrdered)[0].To)
+	assert.Equal(t, purchases.StatusShipped, purchases.AllowedTransitions(purchases.StatusOrdered)[0].To)
 	assert.Empty(t, purchases.AllowedTransitions(purchases.StatusCancelled))
 	for _, moves := range purchases.Transitions {
 		for _, m := range moves {

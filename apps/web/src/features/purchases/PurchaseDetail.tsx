@@ -1,20 +1,18 @@
 import { Link } from "@tanstack/react-router"
-import { useId, useState } from "react"
+import { useState } from "react"
 import EntityLink from "@/components/shared/EntityLink"
 import HistoryTimeline from "@/components/shared/HistoryTimeline"
 import LoadingState from "@/components/shared/LoadingState"
-import Modal from "@/components/shared/Modal"
 import NavTrail from "@/components/shared/NavTrail"
 import NotFoundState from "@/components/shared/NotFoundState"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { useMe } from "@/features/auth/hooks"
 import { useTrailState } from "@/hooks/useNavTrail"
-import { errorMessage, isMissing, isVersionConflict } from "@/lib/errors"
+import { isMissing } from "@/lib/errors"
 import { formatDate, formatDateTime, formatNumber, formatRupiah } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog } from "@/lib/rbac"
-import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type {
   PurchaseHistoryEntry,
@@ -22,22 +20,27 @@ import type {
   PurchaseRow,
   PurchaseStatus,
 } from "@/types/api"
+import CancelPurchaseModal from "./CancelPurchaseModal"
 import {
+  canBuyAgain,
+  isOpenPurchase,
   PURCHASE_BADGE,
   PURCHASE_STATUS_LABEL,
   poLabel,
-  REFRESHED_PURCHASE,
-  receivedText,
+  purchaseView,
 } from "./helpers"
-import { useChangePurchaseStatus, usePurchase, usePurchaseHistory } from "./hooks"
+import { usePurchase, usePurchaseHistory, usePurchaseMove } from "./hooks"
 import MoveToStockModal from "./MoveToStockModal"
+import ReceiptFile from "./ReceiptFile"
 
 export type PurchaseDetailProps = { purchaseId: number }
 
 const fallback = [listCrumb("/purchases")]
 
 // Move button names.
-const MOVE_LABEL: Partial<Record<PurchaseStatus, string>> = {
+const MOVE_LABEL: Record<PurchaseStatus, string> = {
+  ordered: "Kembalikan ke Dipesan",
+  shipped: "Tandai Dikirim",
   received: "Terima Barang",
   cancelled: "Batalkan Pembelian",
 }
@@ -57,27 +60,12 @@ export default function PurchaseDetail({ purchaseId }: PurchaseDetailProps) {
 function Body({ p }: { p: PurchaseRow }) {
   const canWrite = canWriteCatalog(useMe().data?.role)
   const trail = useTrailState()
-  const move = useChangePurchaseStatus()
+  const move = usePurchaseMove()
   const [cancelling, setCancelling] = useState(false)
   const [moving, setMoving] = useState<number | null>(null)
   const lines = p.lines ?? []
   const movingLine = lines.find((l) => l.id === moving)
-  const badge = PURCHASE_BADGE[p.status]
-
-  async function receive() {
-    try {
-      const done = await move.mutateAsync({
-        id: p.id,
-        rowVersion: p.rowVersion,
-        input: { to: "received" },
-      })
-      toast.success(receivedText(p, done))
-    } catch (err) {
-      toast.error(
-        isVersionConflict(err) ? REFRESHED_PURCHASE : errorMessage(err, "Gagal menerima barang."),
-      )
-    }
-  }
+  const badge = PURCHASE_BADGE[purchaseView(p)]
 
   return (
     <div className={ui.pageContent}>
@@ -98,6 +86,12 @@ function Body({ p }: { p: PurchaseRow }) {
                 </EntityLink>
               </span>
               <span className={ui.metaText}>No. Nota: {p.receiptNo ?? "-"}</span>
+              {p.expectedDate && (
+                <span className={ui.metaText}>Perkiraan Tiba: {formatDate(p.expectedDate)}</span>
+              )}
+              <span className={ui.metaText}>
+                Berkas Nota: <ReceiptFile p={p} canWrite={canWrite} />
+              </span>
               <span className={ui.metaText}>Dicatat oleh: {p.createdByName}</span>
               <StatusBadge bg={badge.bg} color={badge.color}>
                 {p.statusLabel}
@@ -106,8 +100,18 @@ function Body({ p }: { p: PurchaseRow }) {
           </div>
         </div>
         {canWrite && (
-          <div className={ui.detailActions}>
-            {p.status === "ordered" && (
+          <div className={`${ui.detailActions} flex-wrap justify-end max-sm:justify-start`}>
+            {canBuyAgain(p) && (
+              <Link
+                to="/purchases/add"
+                search={{ again: p.id }}
+                state={trail}
+                className={`${ui.btnOutline} no-underline`}
+              >
+                Beli Ulang
+              </Link>
+            )}
+            {isOpenPurchase(p.status) && (
               <Link
                 to="/purchases/$id/edit"
                 params={{ id: String(p.id) }}
@@ -121,11 +125,11 @@ function Body({ p }: { p: PurchaseRow }) {
               <button
                 key={t.to}
                 type="button"
-                className={t.requiresNote ? ui.btnOutline : ui.btnPrimary}
+                className={t.to === "received" ? ui.btnPrimary : ui.btnOutline}
                 disabled={move.isPending}
-                onClick={() => (t.requiresNote ? setCancelling(true) : void receive())}
+                onClick={() => (t.requiresNote ? setCancelling(true) : void move.run(p, t.to))}
               >
-                {MOVE_LABEL[t.to] ?? t.label}
+                {MOVE_LABEL[t.to]}
               </button>
             ))}
           </div>
@@ -210,7 +214,7 @@ function Body({ p }: { p: PurchaseRow }) {
 
       <History id={p.id} />
 
-      {cancelling && <CancelModal p={p} onClose={() => setCancelling(false)} />}
+      {cancelling && <CancelPurchaseModal p={p} onClose={() => setCancelling(false)} />}
       {movingLine && (
         <MoveToStockModal
           purchaseId={p.id}
@@ -287,97 +291,4 @@ function History({ id }: { id: number }) {
     ),
   }))
   return <HistoryTimeline title="Riwayat" entries={entries} empty="Belum ada riwayat." />
-}
-
-// Batalkan Pembelian with a reason.
-function CancelModal({ p, onClose }: { p: PurchaseRow; onClose: () => void }) {
-  const [reason, setReason] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const move = useChangePurchaseStatus()
-  const id = useId()
-
-  async function submit() {
-    if (reason.trim() === "") {
-      setError("Alasan pembatalan wajib diisi.")
-      return
-    }
-    try {
-      await move.mutateAsync({
-        id: p.id,
-        rowVersion: p.rowVersion,
-        input: { to: "cancelled", reason: reason.trim() },
-      })
-      toast.success("Pembelian dibatalkan.")
-      onClose()
-    } catch (err) {
-      setError(
-        isVersionConflict(err)
-          ? REFRESHED_PURCHASE
-          : errorMessage(err, "Gagal membatalkan pembelian."),
-      )
-    }
-  }
-
-  return (
-    <Modal
-      title="Batalkan Pembelian?"
-      onClose={() => !move.isPending && onClose()}
-      footer={
-        <>
-          <button
-            type="button"
-            className={ui.modalCancel}
-            onClick={onClose}
-            disabled={move.isPending}
-          >
-            Kembali
-          </button>
-          <button
-            type="button"
-            className={ui.modalSubmit}
-            onClick={() => void submit()}
-            disabled={move.isPending}
-          >
-            {move.isPending ? "Menyimpan..." : "Batalkan Pembelian"}
-          </button>
-        </>
-      }
-    >
-      <div className={ui.modalSection}>
-        <p className="m-0 text-sm text-[#4A4455]">
-          {p.status === "received"
-            ? (p.lines ?? []).some((l) => Number(l.stockQty) > 0)
-              ? "Barang yang sudah masuk stok dari pembelian ini akan dikeluarkan lagi."
-              : "Biaya pembelian ini tidak dihitung lagi."
-            : "Barang pesanan ini tidak jadi diterima."}
-          {(p.lines ?? []).some((l) => Number(l.poQty) > 0) &&
-            " Kebutuhan PO-nya muncul lagi sebagai belum dibeli."}
-        </p>
-      </div>
-      <div className={ui.modalSection}>
-        <div className={ui.field}>
-          <label htmlFor={`${id}-reason`} className={ui.fieldLabel}>
-            Alasan Pembatalan <span className="text-primary-700">*</span>
-          </label>
-          <textarea
-            id={`${id}-reason`}
-            className={`${ui.fieldInput} min-h-24 font-sans`}
-            maxLength={500}
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value)
-              setError(null)
-            }}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${id}-reason-error` : undefined}
-          />
-          {error && (
-            <p id={`${id}-reason-error`} role="alert" className={ui.fieldError}>
-              {error}
-            </p>
-          )}
-        </div>
-      </div>
-    </Modal>
-  )
 }

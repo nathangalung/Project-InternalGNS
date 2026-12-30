@@ -44,7 +44,7 @@ the quotation change listener. Both stop with the server.
 | `quotations` | Quotation header and lines, status machine, revisions, item requests, live editing, PDF. |
 | `purchaseorders` | PO lines, file upload, status machine and history, delivery-note PDF. |
 | `invoices` | Invoice lines, status machine and history, payment proof, replacement, Coretax export, PDF. |
-| `purchases` | Purchases from vendors, Perlu Dibeli, cost spread, stock moves. |
+| `purchases` | Purchases from vendors, Tambah Pembelian, the list per PO and its PDF, cost spread, stock moves. |
 | `stock` | Stock ledger, opening, adjustments and stock takes. |
 | `profit` | Actual and estimated profit per PO, the report and its export. |
 | `cashentries` | Kas Lain entries and their history. |

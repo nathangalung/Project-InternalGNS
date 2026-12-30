@@ -8,7 +8,7 @@ const allSections = [
   "Quotation",
   "Purchase Order",
   "Invoice",
-  "Perlu Dibeli",
+  "Tambah Pembelian",
   "Daftar Pembelian",
   "Stok Barang",
   "Laporan Laba",
@@ -19,7 +19,7 @@ const allSections = [
   "Manajemen Pengguna",
 ] as const
 
-const purchasing = ["Perlu Dibeli", "Daftar Pembelian", "Stok Barang"] as const
+const purchasing = ["Tambah Pembelian", "Daftar Pembelian", "Stok Barang"] as const
 const masterData = ["Katalog Produk", "Daftar Vendor", "Daftar Klien"] as const
 
 const visible: Record<Role, readonly (typeof allSections)[number][]> = {
@@ -47,7 +47,8 @@ const visible: Record<Role, readonly (typeof allSections)[number][]> = {
     "Quotation",
     "Purchase Order",
     "Invoice",
-    ...purchasing,
+    "Daftar Pembelian",
+    "Stok Barang",
     "Laporan Laba",
     "Kas Lain",
     ...masterData,

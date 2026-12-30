@@ -34,6 +34,8 @@ type ListFilter struct {
 	Q        string
 	Statuses []string
 	VendorID *int64
+	// Notas buying for one PO
+	PoID     *int64
 	DateFrom *time.Time
 	DateTo   *time.Time
 	SortBy   string
@@ -81,10 +83,14 @@ func listConditions(f ListFilter) *listq.Conditions {
 			" WHERE ql.purchase_id = p.id AND (qi.name ILIKE " + p + " OR qi.impa_code ILIKE " + p + ")))")
 	}
 	if len(f.Statuses) > 0 {
-		c.And("p.status = ANY(" + c.Arg(f.Statuses) + "::text[])")
+		c.And("fn_purchase_effective_status(p.status, p.expected_date) = ANY(" + c.Arg(f.Statuses) + "::text[])")
 	}
 	if f.VendorID != nil {
 		c.And("p.vendor_id = " + c.Arg(*f.VendorID))
+	}
+	if f.PoID != nil {
+		c.And("EXISTS (SELECT 1 FROM purchase_lines ql JOIN purchase_order_items qi ON qi.id = ql.po_item_id" +
+			" WHERE ql.purchase_id = p.id AND qi.po_id = " + c.Arg(*f.PoID) + ")")
 	}
 	if f.DateFrom != nil {
 		c.And("p.purchase_date >= " + c.Arg(*f.DateFrom) + "::date")
@@ -95,10 +101,18 @@ func listConditions(f ListFilter) *listq.Conditions {
 	return c
 }
 
+// rowLabel says Terlambat when late.
+func rowLabel(p Purchase) string {
+	if p.Late {
+		return labelLate
+	}
+	return StatusLabel(p.Status)
+}
+
 // labelled fills the status labels.
 func labelled(rows []Purchase) []Purchase {
 	for i := range rows {
-		rows[i].StatusLabel = StatusLabel(rows[i].Status)
+		rows[i].StatusLabel = rowLabel(rows[i])
 	}
 	return rows
 }
@@ -137,7 +151,7 @@ func (r *Repo) Get(ctx context.Context, id int64) (Purchase, error) {
 	if p.Lines, err = pgx.CollectRows(rows, pgx.RowToStructByName[Line]); err != nil {
 		return Purchase{}, fmt.Errorf("scan purchase lines: %w", err)
 	}
-	p.StatusLabel = StatusLabel(p.Status)
+	p.StatusLabel = rowLabel(p)
 	p.AllowedTransitions = AllowedTransitions(p.Status)
 	return p, nil
 }
@@ -174,7 +188,7 @@ func (r *Repo) Save(ctx context.Context, id int64, ifMatch int32, in Input, user
 	}
 	var out int64
 	err = r.db.QueryRow(ctx, r.store.Get("purchases.save"), target, ifMatch, userID, in.VendorID,
-		in.PurchaseDate, in.ReceiptNo, in.ShippingCost, in.Notes, string(lines), in.Receive).Scan(&out)
+		in.PurchaseDate, in.ReceiptNo, in.ShippingCost, in.Notes, string(lines), in.Receive, in.ExpectedDate).Scan(&out)
 	return out, mapErr(err)
 }
 
@@ -249,20 +263,89 @@ func (r *Repo) Needs(ctx context.Context, f NeedFilter) ([]Need, int64, error) {
 
 // ByPO reads a PO's coverage.
 func (r *Repo) ByPO(ctx context.Context, poID int64) (PoCoverage, error) {
-	var ok bool
-	if err := r.db.QueryRow(ctx, r.store.Get("purchases.po_exists"), poID).Scan(&ok); err != nil {
-		return PoCoverage{}, fmt.Errorf("check PO: %w", err)
-	}
-	if !ok {
-		return PoCoverage{}, ErrNotFound
+	out, err := db.One[PoCoverage](ctx, r.db, ErrNotFound, r.store.Get("purchases.po_header"), poID)
+	if err != nil {
+		return PoCoverage{}, err
 	}
 	rows, err := r.db.Query(ctx, r.store.Get("purchases.by_po"), poID)
 	if err != nil {
 		return PoCoverage{}, fmt.Errorf("PO coverage: %w", err)
 	}
-	lines, err := pgx.CollectRows(rows, pgx.RowToStructByName[LineCoverage])
-	if err != nil {
+	if out.Lines, err = pgx.CollectRows(rows, pgx.RowToStructByName[LineCoverage]); err != nil {
 		return PoCoverage{}, fmt.Errorf("scan PO coverage: %w", err)
 	}
-	return PoCoverage{PoID: poID, Lines: lines}, nil
+	out.Rows = monitorRows(out.Lines)
+	for i := range out.Lines {
+		out.Lines[i].Sources = liveSources(out.Lines[i].Sources)
+	}
+	if out.Purchases, _, err = r.List(ctx, ListFilter{PoID: &poID, SortBy: "no", SortDir: "asc", Limit: maxPoNotas}); err != nil {
+		return PoCoverage{}, err
+	}
+	for i, p := range out.Purchases {
+		out.Purchases[i].AllowedTransitions = AllowedTransitions(p.Status)
+	}
+	return out, nil
+}
+
+// maxPoNotas bounds one PO's notas.
+const maxPoNotas = 1000
+
+// OrderFilter narrows the PO list.
+type OrderFilter struct {
+	Q      string
+	States []string
+	Late   bool
+	Limit  int
+	Offset int
+}
+
+// orderNewest puts new POs first.
+var orderNewest = listq.OrderBy(listq.Whitelist{
+	Default: "po",
+	Columns: map[string]listq.Column{"po": {Expr: "o.po_date DESC, o.po_id", Dir: listq.Desc}},
+}, "", "", listq.Column{})
+
+// Orders pages Daftar Pembelian per PO.
+func (r *Repo) Orders(ctx context.Context, f OrderFilter) ([]PoOrder, int64, error) {
+	c := listq.New()
+	if f.Q != "" {
+		p := c.Arg(listq.Contains(f.Q))
+		c.And("(o.po_number ILIKE " + p + " OR o.client_name ILIKE " + p + ")")
+	}
+	if len(f.States) > 0 {
+		c.And("o.state = ANY(" + c.Arg(f.States) + "::text[])")
+	}
+	if f.Late {
+		c.And("o.late_count > 0")
+	}
+	var total int64
+	countSQL, countArgs := c.Count(r.store.Get("purchases.orders_count_base"))
+	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count PO orders: %w", err)
+	}
+	dataSQL, dataArgs := c.Data(r.store.Get("purchases.orders_base"), orderNewest, listq.Page(f.Limit, f.Offset))
+	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list PO orders: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByName[PoOrder])
+	if err != nil {
+		return nil, 0, fmt.Errorf("scan PO orders: %w", err)
+	}
+	for i := range out {
+		out[i].StateLabel = orderLabels[out[i].State]
+	}
+	return out, total, nil
+}
+
+// SetReceipt stores the nota file key.
+func (r *Repo) SetReceipt(ctx context.Context, id int64, key string, userID int64) error {
+	tag, err := r.db.Exec(ctx, r.store.Get("purchases.set_receipt"), id, key, userID)
+	if err != nil {
+		return fmt.Errorf("set receipt: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

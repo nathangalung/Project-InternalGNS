@@ -94,7 +94,7 @@ updates:
       - docker
     # nginx stays on the stable branch.
     ignore:
-      - dependency-name: nginx
+      - dependency-name: library/nginx
         update-types:
           - version-update:semver-minor
 
@@ -111,6 +111,6 @@ updates:
       - dependencies
       - docker
     ignore:
-      - dependency-name: postgres
+      - dependency-name: library/postgres
         update-types:
           - version-update:semver-major

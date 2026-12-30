@@ -6,25 +6,81 @@ import { landedUnitCost, lineTotal, spreadShipping } from "@/lib/landed-cost"
 import type { ListSort } from "@/lib/list-search"
 import { moneyFromStored, moneyShown, moneyTyped } from "@/lib/money-input"
 import type {
+  PoRowStatus,
   PurchaseInput,
   PurchaseLineInput,
   PurchaseNeedRow,
   PurchaseRow,
   PurchaseStatus,
 } from "@/types/api"
-import type { PurchaseParams } from "./api"
-import type { PurchaseFilterValues, PurchaseSort } from "./list-search"
+import type { OrderParams, PurchaseParams } from "./api"
+import type { OrderView, PurchaseFilterValues, PurchaseSort, PurchaseView } from "./list-search"
 
-export const PURCHASE_STATUS_LABEL: Record<PurchaseStatus, string> = {
+export const PURCHASE_STATUS_LABEL: Record<PurchaseView, string> = {
   ordered: "Dipesan",
+  shipped: "Dikirim",
+  late: "Terlambat",
   received: "Diterima",
   cancelled: "Dibatalkan",
 }
 
-export const PURCHASE_BADGE: Record<PurchaseStatus, { bg: string; color: string }> = {
+export const ORDER_LABEL: Record<OrderView, string> = {
+  need: "Perlu Dibeli",
+  waiting: "Menunggu Barang",
+  late: "Ada yang Terlambat",
+  done: "Lengkap",
+}
+
+type Badge = { bg: string; color: string }
+
+export const PURCHASE_BADGE: Record<PurchaseView, Badge> = {
   ordered: { bg: "#FEF3C7", color: "#92400E" },
+  shipped: { bg: "#DBEAFE", color: "#1E40AF" },
+  late: { bg: "#FFEDD5", color: "#9A3412" },
   received: { bg: "#DCFCE7", color: "#166534" },
   cancelled: { bg: "#FEE2E2", color: "#991B1B" },
+}
+
+// One barang on a PO.
+export const ROW_BADGE: Record<PoRowStatus, Badge> = {
+  ...PURCHASE_BADGE,
+  open: { bg: "#E5E7EB", color: "#374151" },
+  stock: { bg: "#EDE9FE", color: "#5B21B6" },
+}
+
+export const ORDER_BADGE: Record<OrderView, Badge> = {
+  need: PURCHASE_BADGE.ordered,
+  waiting: PURCHASE_BADGE.shipped,
+  late: PURCHASE_BADGE.late,
+  done: PURCHASE_BADGE.received,
+}
+
+type NotaState = Pick<PurchaseRow, "status" | "late">
+
+export function purchaseView(p: NotaState): PurchaseView {
+  return p.late ? "late" : p.status
+}
+
+// Late or cancelled, so buy again.
+export function canBuyAgain(p: NotaState): boolean {
+  return p.late || p.status === "cancelled"
+}
+
+// Editable until it arrives.
+export function isOpenPurchase(status: PurchaseStatus): boolean {
+  return status === "ordered" || status === "shipped"
+}
+
+export function orderParams(
+  search: string,
+  view: OrderView | null,
+  page: { limit: number; offset: number },
+): OrderParams {
+  return {
+    q: search || undefined,
+    ...(view === "late" ? { late: 1 as const } : { state: view ?? undefined }),
+    ...page,
+  }
 }
 
 // List query from screen state.
@@ -117,6 +173,8 @@ export type PurchaseForm = {
   vendorId: number | null
   vendorName: string
   purchaseDate: string
+  // Perkiraan Tiba, may be blank
+  expectedDate: string
   receiptNo: string
   shippingCost: string
   notes: string
@@ -140,6 +198,7 @@ export function emptyPurchaseForm(today: string): PurchaseForm {
     vendorId: null,
     vendorName: "",
     purchaseDate: today,
+    expectedDate: "",
     receiptNo: "",
     shippingCost: "0",
     notes: "",
@@ -152,9 +211,15 @@ export function poLabel(poNumber: string | undefined): string {
   return poNumber ? poName(poNumber) : "Belum ada No. PO"
 }
 
+// Which PO line it buys.
+function poLine(poNumber?: string, lineNumber?: number, clientName?: string): string {
+  const no = lineNumber === undefined ? "" : ` No. ${lineNumber}`
+  return [`${poLabel(poNumber)}${no}`, clientName].filter(Boolean).join(", ")
+}
+
 // Untuk option text.
 export function needLabel(n: PurchaseNeedRow): string {
-  const base = `${poLabel(n.poNumber)}, ${n.clientName}, sisa ${formatNumber(n.needQty)} ${n.unitCode}`
+  const base = `${poLine(n.poNumber, n.lineNumber, n.clientName)}, sisa ${formatNumber(n.needQty)} ${n.unitCode}`
   return toNum(n.orderedQty) > 0
     ? `${base}, dipesan ${formatNumber(n.orderedQty)} ${n.unitCode}`
     : base
@@ -193,7 +258,7 @@ export function formFromNeeds(open: PurchaseNeedRow[], today: string): PurchaseF
       unitPrice: n.vendorId === vendor?.vendorId ? moneyFromStored(n.unitCost) : "",
       poItemId: n.poItemId,
       // Already ordered says how much.
-      poLabel: toNum(n.needQty) > 0 ? `${poLabel(n.poNumber)}, ${n.clientName}` : needLabel(n),
+      poLabel: toNum(n.needQty) > 0 ? poLine(n.poNumber, n.lineNumber, n.clientName) : needLabel(n),
       priceHint:
         n.vendorId !== vendor?.vendorId && n.vendorName
           ? `Vendor terakhirnya ${n.vendorName}. Isi harga vendor ini.`
@@ -202,11 +267,54 @@ export function formFromNeeds(open: PurchaseNeedRow[], today: string): PurchaseF
   }
 }
 
+export type NeedGroup = {
+  // Null without a known vendor
+  vendorId: number | null
+  vendorName: string
+  rows: PurchaseNeedRow[]
+}
+
+// One nota per vendor, unknown last.
+export function groupNeeds(rows: PurchaseNeedRow[]): NeedGroup[] {
+  const groups = new Map<number | null, NeedGroup>()
+  for (const n of rows) {
+    const vendorId = n.vendorId ?? null
+    const g = groups.get(vendorId)
+    if (g) g.rows.push(n)
+    else groups.set(vendorId, { vendorId, vendorName: n.vendorName ?? "", rows: [n] })
+  }
+  return [...groups.values()].sort((a, b) => Number(!a.vendorId) - Number(!b.vendorId))
+}
+
+// Nothing left to type.
+export function isReadyGroup(g: NeedGroup): boolean {
+  return g.vendorId !== null && g.rows.length > 0 && g.rows.every((n) => toNum(n.unitCost) > 0)
+}
+
+// Beli Ulang, what is still missing.
+export function formAgain(p: PurchaseRow, needs: PurchaseNeedRow[], today: string): PurchaseForm {
+  const lines = formFromPurchase(p).lines.flatMap((l) => {
+    if (l.poItemId === null) return [l]
+    const need = needs.find((n) => n.poItemId === l.poItemId)
+    const left = need ? Number(need.qty) - Number(need.coveredQty) : 0
+    if (left <= 0) return []
+    const bought = Number(p.lines?.find((x) => x.poItemId === l.poItemId)?.poQty ?? l.qty)
+    return [{ ...l, qty: left < bought ? String(left) : l.qty }]
+  })
+  return {
+    ...emptyPurchaseForm(today),
+    vendorId: p.vendorId,
+    vendorName: p.vendorName,
+    ...(lines.length > 0 ? { lines } : {}),
+  }
+}
+
 export function formFromPurchase(p: PurchaseRow): PurchaseForm {
   return {
     vendorId: p.vendorId,
     vendorName: p.vendorName,
     purchaseDate: p.purchaseDate,
+    expectedDate: p.expectedDate ?? "",
     receiptNo: p.receiptNo ?? "",
     shippingCost: moneyFromStored(p.shippingCost),
     notes: p.notes ?? "",
@@ -219,9 +327,7 @@ export function formFromPurchase(p: PurchaseRow): PurchaseForm {
       qty: qtyFromStored(l.qty),
       unitPrice: moneyFromStored(l.unitPrice),
       poItemId: l.poItemId ?? null,
-      poLabel: l.poItemId
-        ? [poLabel(l.poNumber), l.clientName].filter(Boolean).join(", ")
-        : undefined,
+      poLabel: l.poItemId ? poLine(l.poNumber, l.poLineNumber, l.clientName) : undefined,
     })),
   }
 }
@@ -232,6 +338,7 @@ export function purchaseInput(form: PurchaseForm, receive: boolean): PurchaseInp
   return {
     vendorId: form.vendorId as number,
     purchaseDate: form.purchaseDate,
+    ...(form.expectedDate ? { expectedDate: form.expectedDate } : {}),
     ...(receiptNo ? { receiptNo } : {}),
     shippingCost: form.shippingCost.trim() || "0",
     ...(notes ? { notes } : {}),
@@ -249,7 +356,8 @@ export function purchaseInput(form: PurchaseForm, receive: boolean): PurchaseInp
   }
 }
 
-type TopField = "vendorId" | "purchaseDate" | "receiptNo" | "shippingCost" | "notes" | "lines"
+type TopField =
+  "vendorId" | "purchaseDate" | "expectedDate" | "receiptNo" | "shippingCost" | "notes" | "lines"
 export type LineField = "item" | "unit" | "qty" | "unitPrice" | "target"
 
 export type PurchaseErrors = {
@@ -263,6 +371,8 @@ function money(v: string): boolean {
   return MONEY.test(v.trim())
 }
 
+export const EXPECTED_BEFORE = "Perkiraan tiba tidak boleh sebelum tanggal pembelian."
+
 // Mirrors the API's checks.
 export function purchaseErrors(form: PurchaseForm): PurchaseErrors {
   const fields: PurchaseErrors["fields"] = {}
@@ -272,6 +382,9 @@ export function purchaseErrors(form: PurchaseForm): PurchaseErrors {
     fields.purchaseDate = "Tanggal pembelian wajib diisi."
   } else if (form.purchaseDate < "2000") {
     fields.purchaseDate = "Tanggal pembelian terlalu lama. Cek tahunnya."
+  }
+  if (form.expectedDate !== "" && form.expectedDate < form.purchaseDate) {
+    fields.expectedDate = EXPECTED_BEFORE
   }
   if (form.shippingCost.trim() !== "" && !money(form.shippingCost)) {
     fields.shippingCost = "Ongkir harus berupa angka 0 atau lebih."
@@ -300,6 +413,7 @@ export function hasErrors(e: PurchaseErrors): boolean {
 const TOP: readonly TopField[] = [
   "vendorId",
   "purchaseDate",
+  "expectedDate",
   "receiptNo",
   "shippingCost",
   "notes",
@@ -385,18 +499,18 @@ export function untukOptions(
   return out
 }
 
-// Goods a covered PO refused.
-export function receivedText(before: PurchaseRow, after: PurchaseRow): string {
-  const extra = (after.lines ?? []).flatMap((l, i) => {
-    const more = toNum(l.stockQty) - toNum(before.lines?.[i]?.stockQty)
-    return more > 0 ? [`${formatNumber(more)} ${l.unitCode} ${l.itemName}`] : []
-  })
-  if (extra.length === 0) return "Barang diterima."
-  return `Barang diterima. ${extra.join(", ")} masuk stok karena kebutuhan PO sudah terpenuhi.`
+// Names goods that became stock.
+export function receivedText(after: PurchaseRow): string {
+  const extra = (after.lines ?? [])
+    .filter((l) => l.kind === "goods" && toNum(l.stockQty) > 0)
+    .map((l) => `${formatNumber(l.stockQty)} ${l.unitCode} ${l.itemName}`)
+  return extra.length === 0
+    ? "Barang diterima."
+    : `Barang diterima. ${extra.join(", ")} masuk stok.`
 }
 
 export function movedText(status: PurchaseStatus): string {
-  return status === "ordered"
+  return isOpenPurchase(status)
     ? "Barang dialihkan ke stok, masuk saat barang diterima."
     : "Barang dipindahkan ke stok."
 }

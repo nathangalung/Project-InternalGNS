@@ -1,4 +1,4 @@
--- Canonical current body of fn_po_line_coverage (deployed by migration 00143).
+-- Canonical current body of fn_po_line_coverage (deployed by migration 00149).
 CREATE OR REPLACE FUNCTION public.fn_po_line_coverage(p_po_id bigint)
  RETURNS TABLE(line_id bigint, item_id bigint, unit_id smallint, qty numeric, cost_price numeric, billed boolean, received_qty numeric, received_cost numeric, taken_qty numeric, taken_cost numeric, ordered_qty numeric, open_qty numeric)
  LANGUAGE sql
@@ -28,7 +28,7 @@ AS $function$
   LEFT JOIN LATERAL (
     SELECT SUM(pl.po_qty) AS qty
     FROM purchase_lines pl
-    JOIN purchases p ON p.id = pl.purchase_id AND p.status = 'ordered'
+    JOIN purchases p ON p.id = pl.purchase_id AND p.status IN ('ordered', 'shipped')
     WHERE pl.po_item_id = pi.id
   ) o ON TRUE
   WHERE pi.po_id = p_po_id AND pi.item_type = 'product'

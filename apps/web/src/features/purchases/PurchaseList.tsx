@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import ActiveFilters from "@/components/shared/ActiveFilters"
 import EntityLink from "@/components/shared/EntityLink"
@@ -8,26 +7,22 @@ import SearchInput from "@/components/shared/SearchInput"
 import SortHeader from "@/components/shared/SortHeader"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
-import { useMe } from "@/features/auth/hooks"
 import { useVendor } from "@/features/vendors/hooks"
-import { useTrailState } from "@/hooks/useNavTrail"
 import { filterChips } from "@/lib/filter-chips"
 import { formatDate, formatRupiah } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
-import { canWriteCatalog } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
-import { PURCHASE_BADGE, PURCHASE_STATUS_LABEL, purchaseParams } from "./helpers"
+import { PURCHASE_BADGE, PURCHASE_STATUS_LABEL, purchaseParams, purchaseView } from "./helpers"
 import { usePurchases } from "./hooks"
 import { PURCHASE_FILTERS, purchaseListSchema } from "./list-search"
 import PurchaseFilter from "./PurchaseFilter"
+import PurchaseTabs from "./PurchaseTabs"
 
-// Daftar Pembelian, one nota each.
+// Per Nota, stock ones included.
 export default function PurchaseList() {
-  const canWrite = canWriteCatalog(useMe().data?.role)
-  const trail = useTrailState()
   const [showFilter, setShowFilter] = useState(false)
-  const list = useListScreen(purchaseListSchema, "/purchases")
+  const list = useListScreen(purchaseListSchema, "/purchases/notas")
   const { debouncedSearch, filters, sort, itemsPerPage, startIndex } = list
   const params = useMemo(
     () =>
@@ -62,25 +57,7 @@ export default function PurchaseList() {
   return (
     <>
       <div className={ui.pageContent}>
-        <div className={ui.pageHeader}>
-          <div>
-            <h1 className={ui.pageTitle}>Daftar Pembelian</h1>
-            <p className="m-0 mt-1 text-sm text-dark-500">
-              Nota pembelian dari vendor, untuk PO maupun stok.
-            </p>
-          </div>
-          {canWrite && (
-            <div className={ui.pageActions}>
-              <Link
-                to="/purchases/add"
-                state={trail}
-                className={`${ui.btnPrimary} min-w-[180px] whitespace-nowrap no-underline`}
-              >
-                Tambah Pembelian
-              </Link>
-            </div>
-          )}
-        </div>
+        <PurchaseTabs active="nota" hint="Nota pembelian dari vendor, untuk PO maupun stok." />
 
         <div className="flex items-center gap-4">
           <SearchInput
@@ -100,7 +77,7 @@ export default function PurchaseList() {
         />
 
         <div className={ui.tableWrap}>
-          <table className="w-full min-w-[860px] border-collapse">
+          <table className="w-full min-w-[980px] border-collapse">
             <thead>
               <tr className={ui.theadRow}>
                 <SortHeader
@@ -108,7 +85,7 @@ export default function PurchaseList() {
                   sortKey="no"
                   sort={sort}
                   onSort={list.setSort}
-                  className="w-[200px]"
+                  className="w-[230px]"
                 />
                 <SortHeader
                   label="Tanggal"
@@ -118,6 +95,7 @@ export default function PurchaseList() {
                   className="w-[130px]"
                 />
                 <th className={`${ui.thCenter} w-[200px]`}>Vendor</th>
+                <th className={`${ui.thCenter} w-[140px]`}>Perkiraan Tiba</th>
                 <th className={`${ui.thCenter} w-[150px]`}>No. Nota</th>
                 <SortHeader
                   label="Total"
@@ -130,9 +108,9 @@ export default function PurchaseList() {
               </tr>
             </thead>
             <tbody>
-              {isLoading && <TableLoadingRow colSpan={6} />}
+              {isLoading && <TableLoadingRow colSpan={7} />}
               {!isLoading && rows.length === 0 && (
-                <TableEmptyRow colSpan={6}>
+                <TableEmptyRow colSpan={7}>
                   {emptyListText(list, "Belum ada pembelian.")}
                 </TableEmptyRow>
               )}
@@ -150,15 +128,15 @@ export default function PurchaseList() {
                         {r.vendorName}
                       </EntityLink>
                     </td>
+                    <td className={ui.tdCenter}>
+                      {r.expectedDate ? formatDate(r.expectedDate) : "-"}
+                    </td>
                     <td className={ui.tdCenter}>{r.receiptNo ?? "-"}</td>
                     <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>
                       {formatRupiah(r.total)}
                     </td>
                     <td className={ui.tdCenter}>
-                      <StatusBadge
-                        bg={PURCHASE_BADGE[r.status].bg}
-                        color={PURCHASE_BADGE[r.status].color}
-                      >
+                      <StatusBadge {...PURCHASE_BADGE[purchaseView(r)]}>
                         {r.statusLabel}
                       </StatusBadge>
                     </td>

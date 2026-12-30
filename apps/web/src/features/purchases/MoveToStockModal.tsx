@@ -8,6 +8,7 @@ import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { PurchaseStatus } from "@/types/api"
 import {
+  isOpenPurchase,
   movedText,
   moveError,
   qtyFromStored,
@@ -104,7 +105,7 @@ export default function MoveToStockModal({
       <div className={ui.modalSection}>
         <p className="m-0 text-sm text-[#4A4455]">
           {line.itemName}, bagian PO {formatNumber(line.qty)} {line.unitCode}.{" "}
-          {status === "ordered"
+          {isOpenPurchase(status)
             ? "Barangnya belum diterima. Jumlah ini dialihkan dari PO dan masuk stok saat barang diterima."
             : "Jumlah yang dipindahkan masuk stok dengan harga modal baris ini."}
         </p>

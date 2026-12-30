@@ -1,6 +1,12 @@
 // Per-asset upload policy.
 export type AssetKind =
-  "clientLogo" | "vendorLogo" | "itemImage" | "invoiceAttachment" | "paymentProof" | "poDoc"
+  | "clientLogo"
+  | "vendorLogo"
+  | "itemImage"
+  | "invoiceAttachment"
+  | "paymentProof"
+  | "poDoc"
+  | "purchaseReceipt"
 
 type Policy = {
   maxBytes: number
@@ -57,6 +63,12 @@ const POLICIES: Record<AssetKind, Policy> = {
     label: "bukti pembayaran",
   },
   poDoc: { maxBytes: 20 * MB, mimeTypes: DOC_MIMES, extensions: DOC_EXTS, label: "dokumen PO" },
+  purchaseReceipt: {
+    maxBytes: 20 * MB,
+    mimeTypes: new Set(["application/pdf", "image/jpeg", "image/png"]),
+    extensions: new Set([".pdf", ".jpg", ".jpeg", ".png"]),
+    label: "berkas nota",
+  },
 }
 
 function extOf(name: string): string {

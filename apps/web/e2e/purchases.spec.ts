@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
-import type { PurchaseNeedRow, PurchaseRow } from "../src/types/generated"
+import type { PoCoverage, PurchaseNeedRow, PurchaseRow } from "../src/types/generated"
+import { wibDay } from "./support/finance"
 import { api, type SalesSeed, type SeedItem, type SeedVendor } from "./support/sales"
 import { expect, test } from "./support/seed"
 
@@ -36,13 +37,14 @@ async function apiPurchase(
   seed: SalesSeed,
   vendor: SeedVendor,
   item: SeedItem,
-  opts: { qty?: number; poItemId?: number; receive?: boolean } = {},
+  opts: { qty?: number; poItemId?: number; receive?: boolean; late?: boolean } = {},
 ): Promise<PurchaseRow> {
   const units = await api<{ id: number; code: string }[]>("GET", "/units")
   const pcs = units.find((u) => u.code === "PCS")?.id
   const p = await api<PurchaseRow>("POST", "/purchases", {
     vendorId: vendor.id,
-    purchaseDate: new Date().toISOString().slice(0, 10),
+    purchaseDate: wibDay(opts.late ? -5 : 0),
+    expectedDate: opts.late ? wibDay(-1) : undefined,
     receiptNo: `${seed.prefix}-NOTA-${made.length + 1}`,
     shippingCost: "0",
     lines: [
@@ -80,16 +82,16 @@ async function track(page: Page): Promise<number> {
 test.describe("as the operational head", () => {
   test.use({ session: "operational" })
 
-  test("Buat pembelian dari Perlu Dibeli lalu terima", async ({ page, seed }) => {
+  test("Buat nota dari Tambah Pembelian lalu terima", async ({ page, seed }) => {
     const { vendor, item, po } = await orderWithNeed(seed)
     await page.goto(`/purchase-needs?po=${po.id}`)
-    await expect(page.getByRole("heading", { name: "Perlu Dibeli" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Tambah Pembelian" })).toBeVisible()
     const row = page.getByRole("row").filter({ hasText: item.name })
     await expect(row).toContainText("10 PCS")
-    await row.getByRole("checkbox").check()
-    await page.getByRole("button", { name: /^Buat Pembelian/ }).click()
+    await expect(row).toContainText(`No. 1, `)
+    await page.getByRole("link", { name: `Buat nota ${vendor.name}` }).click()
 
-    await expect(page.getByRole("heading", { name: "Tambah Pembelian" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Nota Pembelian Baru" })).toBeVisible()
     await expect(page.getByRole("combobox", { name: "Produk baris 1" })).toHaveValue(item.name)
     await expect(page.getByLabel("Jumlah baris 1")).toHaveValue("10")
     await expect(page.getByLabel("Untuk baris 1")).toContainText(po.poNumber ?? "")
@@ -108,16 +110,124 @@ test.describe("as the operational head", () => {
     await expect(page.getByRole("row").filter({ hasText: item.name })).toContainText("Rp12.000")
 
     await page.goto(`/purchase-needs?po=${po.id}`)
-    await expect(
-      page.getByRole("cell", { name: "Tidak ada hasil untuk filter ini." }),
-    ).toBeVisible()
+    await expect(page.getByText("Semua barang PO ini sudah terpenuhi atau dipesan.")).toBeVisible()
+  })
+
+  test("Satu PO dua vendor, dipantau sampai lengkap", async ({ page, seed }) => {
+    const client = await seed.client()
+    const vendors = [await seed.vendor(), await seed.vendor()]
+    const items = [
+      await seed.item({ vendor: vendors[0], cost: 10_000 }),
+      await seed.item({ vendor: vendors[1], cost: 5_000 }),
+    ]
+    const q = await seed.quotation({
+      client,
+      lines: items.map((item) => ({ item, qty: 4, price: 15_000 })),
+    })
+    const po = await seed.accept(q.id)
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
+    })
+    // Stub the PDF, CI has no lualatex.
+    await page.route(`**/api/v1/purchases/by-po/${po.id}/pdf`, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        status: 200,
+        contentType: "application/pdf",
+        body: "%PDF-1.7\n%%EOF\n",
+      })
+    })
+
+    await page.goto(`/purchase-needs?po=${po.id}`)
+    await page.getByRole("button", { name: "Buat 2 Nota Sekaligus" }).click()
+    const dialog = page.getByRole("dialog", { name: "Buat 2 Nota Sekaligus?" })
+    await dialog.getByLabel("Perkiraan Tiba").fill(wibDay(3))
+    await dialog.getByRole("button", { name: "Buat Nota" }).click()
+    await expect(page.getByText("2 nota pembelian dibuat.")).toBeVisible()
+
+    const notas = (await api<PoCoverage>("GET", `/purchases/by-po/${po.id}`)).purchases
+    made.push(...notas.map((n) => n.id))
+    expect(notas).toHaveLength(2)
+
+    await page.goto(`/purchases?q=${encodeURIComponent(po.poNumber ?? "")}`)
+    await expect(page.getByRole("row").filter({ hasText: client.name })).toContainText("0 dari 2")
+    await page.getByRole("link", { name: po.poNumber ?? "" }).click()
+    await expect(page.getByRole("heading", { name: /^Pembelian / })).toBeVisible()
+    const goods = page.getByRole("region", { name: "Daftar Barang" })
+    const row = goods.getByRole("row").filter({ hasText: items[0].name })
+    await expect(row).toContainText(vendors[0].name)
+    await expect(row).toContainText("Dipesan")
+
+    const nota = notas.find((n) => n.vendorId === vendors[0].id)
+    const status = page.getByLabel(`Status ${nota?.purchaseNo}`)
+    await status.selectOption("shipped")
+    await expect(row).toContainText("Dikirim")
+    await status.selectOption("received")
+    await expect(row).toContainText("Diterima")
+
+    await page.getByLabel(`Pilih berkas nota ${nota?.purchaseNo}`).setInputFiles({
+      name: "nota.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%e2e nota\n%%EOF\n"),
+    })
+    await page.getByRole("button", { name: `Lihat berkas nota ${nota?.purchaseNo}` }).click()
+    const preview = page.getByRole("dialog", { name: `Berkas Nota ${nota?.purchaseNo}` })
+    await expect(preview.locator("iframe")).toBeVisible()
+    await preview.getByRole("button", { name: "Tutup" }).click()
+
+    const download = page.waitForEvent("download")
+    await page.getByRole("button", { name: "Unduh PDF" }).click()
+    expect((await download).suggestedFilename()).toMatch(/^Daftar_Pembelian_.*\.pdf$/)
+  })
+
+  test("Nota terlambat dibeli ulang lalu dibatalkan", async ({ page, seed }) => {
+    const { vendor, item, need, po } = await orderWithNeed(seed)
+    const late = await apiPurchase(seed, vendor, item, {
+      qty: 10,
+      poItemId: need.poItemId,
+      late: true,
+    })
+    await page.goto("/purchases?status=late")
+    await expect(page.getByRole("link", { name: po.poNumber ?? "" })).toBeVisible()
+    await page.goto(`/purchases/po/${po.id}`)
+    const goods = page.getByRole("region", { name: "Daftar Barang" })
+    await expect(goods.getByRole("row").filter({ hasText: item.name })).toContainText("Terlambat")
+    await page.getByRole("link", { name: `Beli ulang ${late.purchaseNo}` }).click()
+    await expect(page.getByRole("heading", { name: "Nota Pembelian Baru" })).toBeVisible()
+    await expect(page.getByLabel("Jumlah baris 1")).toHaveValue("10")
+    await expect(page.getByLabel("Untuk baris 1")).toHaveValue(String(need.poItemId))
+    await page.getByLabel("Berkas Nota").setInputFiles({
+      name: "nota.xlsx",
+      mimeType: "application/vnd.ms-excel",
+      buffer: Buffer.from("x"),
+    })
+    await expect(page.getByText(/^Format berkas nota tidak didukung/)).toBeVisible()
+    await page.getByLabel("Berkas Nota").setInputFiles({
+      name: "nota.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
+    })
+    await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
+    await track(page)
+    await expect(page.getByRole("button", { name: /^Lihat berkas nota/ })).toBeVisible()
+
+    await page.goto(`/purchases/po/${po.id}`)
+    await page.getByLabel(`Status ${late.purchaseNo}`).selectOption("cancelled")
+    const dialog = page.getByRole("dialog", { name: `Batalkan Pembelian ${late.purchaseNo}?` })
+    await dialog.getByLabel(/^Alasan Pembatalan/).fill("Terlalu lama")
+    await dialog.getByRole("button", { name: "Batalkan Pembelian" }).click()
+    await expect(dialog).toBeHidden()
+    const row = goods.getByRole("row").filter({ hasText: item.name })
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText("Diterima")
   })
 
   test("Penjual lain mengisi baris PO yang sudah dipesan", async ({ page, seed }) => {
-    const { vendor, item, need, po } = await orderWithNeed(seed)
+    const { vendor, item, need } = await orderWithNeed(seed)
     const late = await apiPurchase(seed, vendor, item, { qty: 10, poItemId: need.poItemId })
     const other = await seed.vendor()
-    await page.goto(`/purchases/add?po=${po.id}`)
+    await page.goto(`/purchases/add?needs=${need.poItemId}`)
     await expect(page.getByRole("combobox", { name: "Produk baris 1" })).toHaveValue(item.name)
     await expect(page.getByLabel("Jumlah baris 1")).toHaveValue("")
     await expect(page.getByLabel("Untuk baris 1")).toHaveValue(String(need.poItemId))
@@ -139,8 +249,8 @@ test.describe("as the operational head", () => {
   test("Pembelian untuk stok", async ({ page, seed }) => {
     const vendor = await seed.vendor()
     const item = await seed.item()
-    await page.goto("/purchases")
-    await page.getByRole("link", { name: "Tambah Pembelian" }).click()
+    await page.goto("/purchase-needs")
+    await page.getByRole("link", { name: "Pembelian Tanpa PO" }).click()
     await pick(page, /^Vendor/, vendor.name)
     await pick(page, "Produk baris 1", item.name)
     await expect(page.getByRole("combobox", { name: "Satuan baris 1" })).toHaveValue("PCS")
@@ -165,7 +275,7 @@ test.describe("as the operational head", () => {
     await page.goto(`/purchases/${p.id}`)
     await expect(page.getByText("Dipesan", { exact: true }).first()).toBeVisible()
     await page.getByRole("button", { name: "Batalkan Pembelian" }).click()
-    const dialog = page.getByRole("dialog", { name: "Batalkan Pembelian?" })
+    const dialog = page.getByRole("dialog", { name: /^Batalkan Pembelian PB-/ })
     await dialog.getByRole("button", { name: "Batalkan Pembelian" }).click()
     await expect(dialog.getByText("Alasan pembatalan wajib diisi.")).toBeVisible()
     await dialog.getByLabel(/^Alasan Pembatalan/).fill("Vendor tidak punya barang")
@@ -235,8 +345,8 @@ test.describe("as the operational head", () => {
   })
 
   test("Form yang belum disimpan bertanya sebelum ditinggalkan", async ({ page, seed }) => {
-    const { po } = await orderWithNeed(seed)
-    await page.goto(`/purchases/add?po=${po.id}`)
+    const { need } = await orderWithNeed(seed)
+    await page.goto(`/purchases/add?needs=${need.poItemId}`)
     await expect(page.getByRole("combobox", { name: "Produk baris 1" })).not.toHaveValue("")
     const menu = page.getByRole("navigation").getByRole("link", { name: "Stok Barang" })
     await page.getByLabel("No. Nota").fill("N-1")
@@ -250,9 +360,9 @@ test.describe("as the operational head", () => {
   })
 
   test("Baris tetap untuk PO selama produk dan satuannya sama", async ({ page, seed }) => {
-    const { item, po, need } = await orderWithNeed(seed)
+    const { item, need } = await orderWithNeed(seed)
     const other = await seed.item()
-    await page.goto(`/purchases/add?po=${po.id}`)
+    await page.goto(`/purchases/add?needs=${need.poItemId}`)
     const target = page.getByLabel("Untuk baris 1")
     await expect(target).toHaveValue(String(need.poItemId))
     await pick(page, "Produk baris 1", other.name)
@@ -274,7 +384,7 @@ test.describe("as the operational head", () => {
 
   test("Simpan yang ditolak menunjuk isian yang salah", async ({ page }) => {
     // A malformed PO opens blank.
-    await page.goto("/purchases/add?po=abc")
+    await page.goto("/purchases/add?needs=abc")
     await expect(page.getByRole("combobox", { name: "Produk baris 1" })).toHaveValue("")
     await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
     await expect(page.getByRole("combobox", { name: /^Vendor/ })).toBeFocused()
@@ -283,7 +393,7 @@ test.describe("as the operational head", () => {
     ).toHaveAccessibleDescription(/Pilih produk/)
   })
 
-  test("Perlu Dibeli yang gagal dimuat bilang gagal", async ({ page }) => {
+  test("Tambah Pembelian yang gagal dimuat bilang gagal", async ({ page }) => {
     await page.route("**/purchases/needs?**", (r) => r.fulfill({ status: 500, body: "{}" }))
     await page.goto("/purchase-needs")
     await expect(page.getByText("Gagal memuat kebutuhan PO.")).toBeVisible({ timeout: 20_000 })
@@ -303,11 +413,12 @@ test.describe("as the finance head", () => {
     await page.goto("/purchases")
     await expect(page.getByRole("heading", { name: "Daftar Pembelian" })).toBeVisible()
     await expect(page.getByRole("link", { name: "Tambah Pembelian" })).toHaveCount(0)
+    await page.getByRole("link", { name: "Per Nota" }).click()
+    await expect(page.getByRole("link", { name: p.purchaseNo })).toBeVisible()
     await page.goto(`/purchases/${p.id}`)
     await expect(page.getByRole("heading", { name: `Pembelian ${p.purchaseNo}` })).toBeVisible()
     await expect(page.getByRole("link", { name: "Ubah" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Terima Barang" })).toHaveCount(0)
-    await page.goto("/purchase-needs")
-    await expect(page.getByRole("button", { name: /^Buat Pembelian/ })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: /^Unggah berkas nota/ })).toHaveCount(0)
   })
 })

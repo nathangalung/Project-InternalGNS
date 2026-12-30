@@ -665,6 +665,7 @@ export type PoCostSource = {
     purchaseLineId?: number;
     purchaseRowVersion?: number;
     purchaseStatus?: PurchaseStatus;
+    purchaseLate?: boolean;
     vendorName?: string;
     qty: string;
     cost: string;
@@ -674,7 +675,13 @@ export type PoCostSource = {
 // From purchases/dto.go
 export type PoCoverage = {
     poId: number;
+    quotationId: number;
+    poNumber?: string;
+    poDate: string;
+    clientName: string;
     lines: PoLineCoverage[];
+    rows: PoMonitorRow[];
+    purchases: PurchaseRow[];
 };
 
 // From purchaseorders/dto.go
@@ -743,6 +750,8 @@ export type PoLineCoverage = {
     lineNumber: number;
     itemId?: number;
     itemName: string;
+    itemCode?: string;
+    plannedVendor?: string;
     kind: string;
     unitCode?: string;
     qty: string;
@@ -755,6 +764,39 @@ export type PoLineCoverage = {
     stockQty: string;
     sources: PoCostSource[];
 };
+
+// From purchases/dto.go
+export type PoMonitorRow = {
+    poItemId: number;
+    lineNumber: number;
+    itemName: string;
+    itemCode?: string;
+    qty: string;
+    unitCode?: string;
+    vendorName?: string;
+    status: PoRowStatus;
+    statusLabel: string;
+    purchaseId?: number;
+    purchaseNo?: string;
+};
+
+// From purchases/dto.go
+export type PoOrderRow = {
+    poId: number;
+    quotationId: number;
+    poNumber?: string;
+    poDate: string;
+    clientName: string;
+    lineCount: number;
+    doneCount: number;
+    needCount: number;
+    lateCount: number;
+    state: PoOrderState;
+    stateLabel: string;
+};
+
+// From purchases/dto.go
+export type PoOrderState = "done" | "need" | "waiting";
 
 // From profit/dto.go
 export type PoProfit = {
@@ -775,6 +817,9 @@ export type PoProfit = {
 export type PoReadiness = {
     issues: PoCompletenessIssue[];
 };
+
+// From purchases/dto.go
+export type PoRowStatus = "cancelled" | "late" | "open" | "ordered" | "received" | "shipped" | "stock";
 
 // From purchaseorders/dto.go
 export type PoSaved = {
@@ -893,6 +938,7 @@ export type PurchaseHistoryEntry = {
 export type PurchaseInput = {
     vendorId: number;
     purchaseDate: string;
+    expectedDate?: string;
     receiptNo?: string;
     shippingCost: string;
     notes?: string;
@@ -927,6 +973,7 @@ export type PurchaseLineRow = {
     poItemId?: number;
     poQty?: string;
     poId?: number;
+    poLineNumber?: number;
     quotationId?: number;
     poNumber?: string;
     clientName?: string;
@@ -1042,12 +1089,15 @@ export type PurchaseRow = {
     vendorName: string;
     purchaseDate: string;
     receiptNo?: string;
+    expectedDate?: string;
     shippingCost: string;
     goodsTotal: string;
     total: string;
     notes?: string;
     status: PurchaseStatus;
     statusLabel: string;
+    late: boolean;
+    receiptObjectKey?: string;
     cancelReason?: string;
     rowVersion: number;
     createdByName: string;
@@ -1057,7 +1107,7 @@ export type PurchaseRow = {
 };
 
 // From purchases/dto.go
-export type PurchaseStatus = "cancelled" | "ordered" | "received";
+export type PurchaseStatus = "cancelled" | "ordered" | "received" | "shipped";
 
 // From purchases/dto.go
 export type PurchaseStatusInput = {

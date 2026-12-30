@@ -4,9 +4,12 @@ import {
   NEED_FILTERS,
   needIds,
   needListSchema,
+  ORDER_FILTERS,
+  orderListSchema,
   PURCHASE_FILTERS,
   purchaseListSchema,
   validateNeedSearch,
+  validateOrderSearch,
   validatePurchaseAddSearch,
   validatePurchaseSearch,
 } from "./list-search"
@@ -22,7 +25,7 @@ describe("purchase list search", () => {
   it("round-trips every filter and sort", () => {
     const search = {
       q: "PB-00001",
-      status: "ordered,received",
+      status: "ordered,late",
       vendor: 12,
       from: "2026-12-01",
       to: "2026-12-31",
@@ -32,7 +35,7 @@ describe("purchase list search", () => {
     } as const
     const state = readList(purchaseListSchema, search)
     expect(state.filters).toEqual({
-      statuses: ["ordered", "received"],
+      statuses: ["ordered", "late"],
       vendorId: 12,
       dateFrom: "2026-12-01",
       dateTo: "2026-12-31",
@@ -44,6 +47,14 @@ describe("purchase list search", () => {
     expect(
       validatePurchaseSearch({ status: "lunas", vendor: "abc", from: "1/12/2026", sort: "vendor" }),
     ).toEqual({})
+  })
+})
+
+describe("PO list search", () => {
+  it("reads one known status", () => {
+    expect(readList(orderListSchema, {}).filters).toEqual(ORDER_FILTERS)
+    expect(validateOrderSearch({ status: "late", q: "a" })).toEqual({ status: "late", q: "a" })
+    expect(validateOrderSearch({ status: "ordered" })).toEqual({})
   })
 })
 
@@ -66,15 +77,15 @@ describe("need list search", () => {
 })
 
 describe("purchase add search", () => {
-  it("keeps a PO and a clean need list", () => {
-    expect(validatePurchaseAddSearch({ po: "7", needs: "3, 5,x,3,0,9" })).toEqual({
-      po: 7,
+  it("keeps a nota and a clean need list", () => {
+    expect(validatePurchaseAddSearch({ again: "7", needs: "3, 5,x,3,0,9" })).toEqual({
+      again: 7,
       needs: "3,5,9",
     })
   })
 
   it("drops what it cannot read", () => {
-    expect(validatePurchaseAddSearch({ po: "abc", needs: "x," })).toEqual({})
+    expect(validatePurchaseAddSearch({ again: "abc", needs: "x," })).toEqual({})
     expect(validatePurchaseAddSearch({ needs: 4 })).toEqual({ needs: "4" })
   })
 

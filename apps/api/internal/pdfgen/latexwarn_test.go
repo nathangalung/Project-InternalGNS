@@ -193,6 +193,16 @@ func deliveryNoteData(items []map[string]any) map[string]any {
 	}
 }
 
+func purchaseListData(items []map[string]any) map[string]any {
+	for i := range items {
+		items[i]["Vendor"], items[i]["Status"] = `PT. Sumber Makmur Abadi Teknik`, "Belum Dipesan"
+	}
+	return map[string]any{
+		"PONo": "PO-262641156/GNS/IV/2026", "PODate": "20/09/2026", "PrintDate": "30/12/2026",
+		"ClientName": partyName, "Items": items,
+	}
+}
+
 // Exports compile without warnings or bad boxes.
 func TestLatexExports_Clean(t *testing.T) {
 	items := sampleItems(2)
@@ -203,6 +213,7 @@ func TestLatexExports_Clean(t *testing.T) {
 		{"quotation", "quotation/Quotation.tex.tmpl", quotationData(items)},
 		{"invoice", "invoice/Invoice.tex.tmpl", invoiceData(items)},
 		{"delivery_note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteData(items)},
+		{"purchase_list", "purchase_list/PurchaseList.tex.tmpl", purchaseListData(items)},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {
@@ -228,6 +239,7 @@ func TestLatexExports_MultiPage(t *testing.T) {
 		{"quotation", "quotation/Quotation.tex.tmpl", quotationData(items)},
 		{"invoice", "invoice/Invoice.tex.tmpl", invoiceData(items)},
 		{"delivery_note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteData(items)},
+		{"purchase_list", "purchase_list/PurchaseList.tex.tmpl", purchaseListData(items)},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {

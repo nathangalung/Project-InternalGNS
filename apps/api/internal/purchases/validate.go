@@ -43,6 +43,7 @@ func normalize(in *Input) {
 	if in.ShippingCost == "" {
 		in.ShippingCost = "0"
 	}
+	in.ExpectedDate = trimmed(in.ExpectedDate)
 	in.ReceiptNo, in.Notes = trimmed(in.ReceiptNo), trimmed(in.Notes)
 	for i := range in.Lines {
 		in.Lines[i].Qty = strings.TrimSpace(in.Lines[i].Qty)
@@ -71,6 +72,11 @@ func fieldErrors(in Input) map[string]string {
 	}
 	if _, err := time.Parse(time.DateOnly, in.PurchaseDate); err != nil {
 		f.Add("purchaseDate", "Tanggal pembelian wajib diisi dengan format yang benar.")
+	}
+	if in.ExpectedDate != nil {
+		if _, err := time.Parse(time.DateOnly, *in.ExpectedDate); err != nil {
+			f.Add("expectedDate", "Perkiraan tiba harus tanggal yang benar.")
+		}
 	}
 	if tooLong(in.ReceiptNo, maxReceipt) {
 		f.Add("receiptNo", fmt.Sprintf("No. nota paling banyak %d karakter.", maxReceipt))

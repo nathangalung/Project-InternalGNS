@@ -204,6 +204,12 @@ async function main() {
   for (const status of ["ON_PROGRESS", "DELIVERED"]) {
     await post(token, `/purchase-orders/${po.id}/status`, { status }, "PATCH")
   }
+  await download(
+    token,
+    `/purchases/by-po/${po.id}/pdf`,
+    "purchase-list.pdf",
+    "Daftar Pembelian of one PO, no prices, PDF",
+  )
   // Row note, saved like the dialog.
   const poLines = await json<PurchaseOrderItemRow[]>(`/purchase-orders/${po.id}/items`, token)
   const delivered = await json<PurchaseOrderRow>(`/purchase-orders/by-quotation/${q.id}`, token)

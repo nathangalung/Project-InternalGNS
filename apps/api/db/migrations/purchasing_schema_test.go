@@ -25,7 +25,10 @@ func TestMigration00143_PurchasingSchema(t *testing.T) {
 	}
 	require.Equal(t, 4, tables())
 
-	_, err := tx.Exec(ctx, downSQL(t, purchasingMigration))
+	// Its view reads the functions.
+	_, err := tx.Exec(ctx, downSQL(t, "00149_purchase_monitoring.sql"))
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, downSQL(t, purchasingMigration))
 	require.NoError(t, err)
 	assert.Zero(t, tables())
 	var shares []string

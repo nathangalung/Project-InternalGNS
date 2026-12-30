@@ -144,7 +144,7 @@ jobs:
               go test -count=1 -p=1 -v \
                 -run "TestLatex|TestRender|TestRealTemplate|PaperSize|TestQuotationPDF|TestInvoiceTemplate|TestDeliveryNote_|TestQuotationExport_PDF_|TestExport_PDF_|TestQuotationFeatures" \
                 ./internal/pdfgen/ ./internal/quotations/ ./internal/invoices/ \
-                ./internal/purchaseorders/ ./internal/quotations/acceptance/' | tee pdf.log
+                ./internal/purchaseorders/ ./internal/purchases/ ./internal/quotations/acceptance/' | tee pdf.log
           skips=$(grep -- '--- SKIP' pdf.log | grep -v 'TestRender_StagingFailures/asset_unreadable' || true)
           if [ -n "$skips" ]; then
             echo "::error::PDF layout tests skipped; the gate needs every one to run"

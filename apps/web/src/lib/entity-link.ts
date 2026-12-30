@@ -2,7 +2,15 @@ import { roleCanAccess, type Section } from "@/lib/rbac"
 import type { Role } from "@/types/api"
 
 export type EntityKind =
-  "client" | "vendor" | "product" | "quotation" | "purchaseOrder" | "invoice" | "user" | "purchase"
+  | "client"
+  | "vendor"
+  | "product"
+  | "quotation"
+  | "purchaseOrder"
+  | "invoice"
+  | "user"
+  | "purchase"
+  | "poPurchasing"
 
 // Detail route and gating section.
 const ENTITY_ROUTES = {
@@ -14,6 +22,8 @@ const ENTITY_ROUTES = {
   invoice: { to: "/invoices/$id", section: "invoices" },
   user: { to: "/users/$id", section: "users" },
   purchase: { to: "/purchases/$id", section: "purchases" },
+  // Its id is the PO id.
+  poPurchasing: { to: "/purchases/po/$id", section: "purchases" },
 } as const satisfies Record<EntityKind, { to: string; section: Section }>
 
 type EntityRoute = (typeof ENTITY_ROUTES)[EntityKind]["to"]

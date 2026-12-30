@@ -180,9 +180,9 @@ DEPLOY_SSH=<user>@<vps> scripts/deploy.sh v0.4.0
 ```
 
 Restarting the api pulls in Postgres and MinIO. On boot the api runs the
-embedded goose migrations, creates its five buckets (`po-docs`,
-`client-logos`, `vendor-logos`, `item-images`, `invoice-attachments`) and, on
-the first boot, the superadmin from `SUPERADMIN_*`. From now on
+embedded goose migrations, creates its six buckets (`po-docs`,
+`client-logos`, `vendor-logos`, `item-images`, `invoice-attachments`,
+`purchase-receipts`) and, on the first boot, the superadmin from `SUPERADMIN_*`. From now on
 `systemctl start internalgns-caddy.service` brings up the whole stack.
 
 Then:

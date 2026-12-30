@@ -20,7 +20,7 @@ export type Section =
 
 const COMMON: Section[] = ["dashboard", "clients", "vendors", "products"]
 
-// Purchasing pages, ops and finance.
+// Purchasing pages, finance never buys.
 const PURCHASING: Section[] = ["purchases", "purchase-needs", "stock"]
 
 // Mirrors the API mount gates.
@@ -50,7 +50,8 @@ const EXTRA: Record<Role, Section[]> = {
     "cash-entries",
     "quotation",
     "purchase-orders",
-    ...PURCHASING,
+    "purchases",
+    "stock",
     "profit-report",
   ],
   finance_input: ["invoices", "cash-entries", "purchase-orders"],

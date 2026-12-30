@@ -1,30 +1,28 @@
-import { QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useObjectUrlState } from "@/hooks/useObjectUrl"
 import { button, mount, settle, unmount } from "@/test/dom"
-import { testQueryClient } from "@/test/query"
-import * as api from "../api"
 import FilePreviewModal from "./FilePreviewModal"
 
-vi.mock("../api")
 vi.mock("@/hooks/useObjectUrl", () => ({ useObjectUrlState: vi.fn() }))
 
-const presign = vi.mocked(api.presignDownload)
 const objectUrl = vi.mocked(useObjectUrlState)
 const onDownload = vi.fn()
 const onClose = vi.fn()
 
-async function open(fileName: string) {
+const found = { data: { downloadUrl: "/storage/object?key=po" }, isError: false }
+
+async function open(
+  fileName: string,
+  address: { data?: typeof found.data; isError: boolean } = found,
+) {
   await mount(
-    <QueryClientProvider client={testQueryClient()}>
-      <FilePreviewModal
-        poId={3}
-        objectKey={`po/3/${fileName}`}
-        fileName={fileName}
-        onDownload={onDownload}
-        onClose={onClose}
-      />
-    </QueryClientProvider>,
+    <FilePreviewModal
+      title="Pratinjau Berkas PO"
+      fileName={fileName}
+      address={address}
+      onDownload={onDownload}
+      onClose={onClose}
+    />,
   )
   await settle()
 }
@@ -36,11 +34,6 @@ const BLOB = "about:blank#po"
 
 beforeEach(() => {
   vi.clearAllMocks()
-  presign.mockResolvedValue({
-    downloadUrl: "/storage/object?key=po",
-    expiresAt: 1,
-    fileName: "x",
-  })
   objectUrl.mockReturnValue({ url: BLOB, failed: false })
 })
 afterEach(unmount)
@@ -66,9 +59,8 @@ describe("FilePreviewModal", () => {
     opened.mockRestore()
   })
 
-  it("offers only the download for a spreadsheet, without fetching it", async () => {
-    await open("lembar.xlsx")
-    expect(presign).not.toHaveBeenCalled()
+  it("offers only the download for a spreadsheet", async () => {
+    await open("lembar.xlsx", { isError: false })
     expect(objectUrl).toHaveBeenLastCalledWith(undefined)
     expect(text()).toContain("Pratinjau tidak tersedia untuk berkas ini.")
     expect(document.querySelector("img, iframe")).toBeNull()
@@ -85,12 +77,12 @@ describe("FilePreviewModal", () => {
   })
 
   it.each([
-    ["the file", () => objectUrl.mockReturnValue({ url: "", failed: true })],
-    ["its address", () => presign.mockRejectedValue(new Error("gone"))],
-  ])("says so when %s fails to load and keeps the download", async (_name, fail) => {
-    fail()
-    await open("lembar.png")
-    expect(text()).toContain("Gagal memuat berkas PO.")
+    ["the file", found],
+    ["its address", { isError: true }],
+  ])("says so when %s fails to load and keeps the download", async (_name, address) => {
+    objectUrl.mockReturnValue({ url: "", failed: !address.isError })
+    await open("lembar.png", address)
+    expect(text()).toContain("Gagal memuat berkas.")
     expect(document.querySelector("img")).toBeNull()
     button("Unduh Berkas").click()
     expect(onDownload).toHaveBeenCalledTimes(1)

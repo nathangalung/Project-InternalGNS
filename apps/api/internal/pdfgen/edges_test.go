@@ -92,6 +92,7 @@ func TestLatexExports_TableMeetsTextEdges(t *testing.T) {
 		{"quotation", "quotation/Quotation.tex.tmpl", quotationData(sampleItems(3))},
 		{"invoice", "invoice/Invoice.tex.tmpl", invoiceData(sampleItems(3))},
 		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteData(sampleItems(3))},
+		{"purchase list", "purchase_list/PurchaseList.tex.tmpl", purchaseListData(sampleItems(3))},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {

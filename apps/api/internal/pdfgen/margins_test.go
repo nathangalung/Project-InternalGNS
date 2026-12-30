@@ -60,6 +60,7 @@ var longDocs = []struct {
 	{"quotation", "quotation/Quotation.tex.tmpl", "QUOTATION", "Q-26400393/GNS/IV/2026", quotationData(sampleItems(60))},
 	{"invoice", "invoice/Invoice.tex.tmpl", "INVOICE", "INV-26400393/GNS/IV/2026", invoiceData(sampleItems(60))},
 	{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "DELIVERY", "DN-26778001/GNS/IV/2026", deliveryNoteData(sampleItems(60))},
+	{"purchase list", "purchase_list/PurchaseList.tex.tmpl", "DAFTAR", "PO-262641156/GNS/IV/2026", purchaseListData(sampleItems(60))},
 }
 
 // Margins and head sizes hold.
