@@ -44,7 +44,7 @@ export default function ContactCompletion({ clientId, contact }: ContactCompleti
   return (
     <div className="mt-3 rounded-md border border-[rgba(245,158,11,0.4)] bg-[rgba(245,158,11,0.06)] p-4">
       <p className="m-0 mb-3 text-[13px] font-semibold text-[#B45309]">
-        {contact.name} belum punya email atau nomor HP. Lengkapi salah satu dulu.
+        {contact.name} belum punya email atau nomor telepon. Lengkapi salah satu dulu.
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
         <div>
@@ -74,7 +74,7 @@ export default function ContactCompletion({ clientId, contact }: ContactCompleti
             htmlFor={`${fid}-phone`}
             className="mb-1 block text-xs font-semibold text-[#4A4455]"
           >
-            Nomor HP
+            Nomor Telepon
           </label>
           <input
             id={`${fid}-phone`}

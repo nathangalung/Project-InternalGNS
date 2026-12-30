@@ -25,6 +25,7 @@ type ModalProps = {
 export default function Modal({ title, onClose, children, footer, className }: ModalProps) {
   const popupRef = useRef<HTMLDivElement>(null)
   const tokenRef = useRef<symbol | null>(null)
+  const typed = useRef(false)
   // Opener captured before children autofocus.
   const [opener] = useState(() => (typeof document === "undefined" ? null : document.activeElement))
 
@@ -51,7 +52,12 @@ export default function Modal({ title, onClose, children, footer, className }: M
 
   const onOpenChange = (open: boolean, details: DialogPrimitive.Root.ChangeEventDetails) => {
     const token = tokenRef.current
-    const decision = closeDecision(open, details.reason, token !== null && isTopModal(token))
+    const decision = closeDecision(
+      open,
+      details.reason,
+      token !== null && isTopModal(token),
+      typed.current,
+    )
     if (decision === "cancel") details.cancel()
     if (decision === "close") onCloseRef.current()
   }
@@ -67,6 +73,9 @@ export default function Modal({ title, onClose, children, footer, className }: M
       <DialogContent
         ref={popupRef}
         aria-modal="true"
+        onInput={() => {
+          typed.current = true
+        }}
         initialFocus={initialFocus}
         finalFocus={false}
         className={className}

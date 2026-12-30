@@ -35,6 +35,10 @@ async function choosePoStatus(page: Page, current: string, next: string): Promis
   await page.getByRole("button", { name: current, exact: true }).click()
   await page.getByRole("menuitemradio", { name: next, exact: true }).click()
   await page.getByRole("button", { name: "Simpan Data" }).click()
+  if (next !== "Dikirim") return
+  // Delivery bills the client, so it asks.
+  const confirm = page.getByRole("dialog", { name: "Ubah Status Menjadi Dikirim" })
+  await confirm.getByRole("button", { name: "Simpan", exact: true }).click()
 }
 
 test.describe("purchase order detail", () => {
@@ -753,7 +757,7 @@ test.describe("purchase order delivery note", () => {
     await seed.setPoNumber(await seed.poByQuotation(q.id), `${po.poNumber}-B`)
     await dialog.getByRole("button", { name: "Simpan dan Unduh" }).click()
     await expect(dialog.getByRole("alert")).toHaveText(
-      "Data PO sudah diubah pengguna lain. Halaman dimuat ulang, periksa lalu simpan kembali.",
+      "Data PO sudah diubah pengguna lain. Periksa versi terbarunya, lalu simpan kembali.",
     )
     await expect(dialog).toBeVisible()
   })
@@ -854,14 +858,14 @@ async function addresslessQuotation(page: Page, seed: SalesSeed): Promise<number
   const address = page.getByLabel("Alamat Lengkap (Opsional)")
   await address.fill("Jl.")
   await expect(
-    page.getByText("Alamat harus minimal 20 karakter dan mengandung huruf."),
+    page.getByText("Alamat harus minimal 10 karakter dan mengandung huruf."),
   ).toBeVisible()
   await address.fill("")
   await expect(page.getByLabel("Waktu Pengiriman (Hari) *")).toHaveValue("5")
   await expect(page.getByLabel("Biaya Pengiriman *")).toHaveValue("75.000")
   await page.getByRole("button", { name: "Lanjut" }).click()
 
-  await page.getByLabel("JATUH TEMPO PEMBAYARAN (HARI) *").fill("30")
+  await page.getByLabel("SYARAT PEMBAYARAN *").fill("30")
   await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
   await expect(
     page

@@ -9,6 +9,7 @@ import {
   useQuotations,
 } from "@/features/quotations/hooks"
 import { resolveRange } from "@/lib/date-range"
+import { dateRangeText, totalRangeText } from "@/lib/filter-chips"
 import { emptyListText } from "@/lib/list-empty"
 import { exportsQuotation, seesCost, seesSelling, writesQuotation } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
@@ -100,14 +101,14 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
     if (activeFilters.preset !== "semua") {
       out.push({
         key: "date",
-        label: `Tanggal: ${activeFilters.startDate} s/d ${activeFilters.endDate}`,
+        label: `Tanggal: ${dateRangeText(activeFilters.startDate, activeFilters.endDate)}`,
         onRemove: () => patchFilters((p) => ({ ...p, preset: "semua" })),
       })
     }
     if (hasTotalRange) {
       out.push({
         key: "harga",
-        label: `Harga: ${activeFilters.minHarga || "0"} - ${activeFilters.maxHarga || "tanpa batas"}`,
+        label: `Total: ${totalRangeText(activeFilters.minHarga, activeFilters.maxHarga)}`,
         onRemove: () => patchFilters((p) => ({ ...p, minHarga: "", maxHarga: "" })),
       })
     }

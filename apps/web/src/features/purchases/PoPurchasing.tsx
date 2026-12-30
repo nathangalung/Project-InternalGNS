@@ -8,6 +8,12 @@ import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
 import SearchInput from "@/components/shared/SearchInput"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow } from "@/components/shared/TableStates"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { useMe } from "@/features/auth/hooks"
 import InternalNote from "@/features/quotations/InternalNote"
 import { useTrailState } from "@/hooks/useNavTrail"
@@ -259,29 +265,46 @@ function Notas({ rows, canWrite }: { rows: PurchaseRow[]; canWrite: boolean }) {
                 <td className={ui.tdCenter}>
                   <span className="flex flex-col items-center gap-2">
                     {canWrite && moves.length > 0 ? (
-                      <select
-                        aria-label={`Status ${p.purchaseNo}`}
-                        className={`${ui.focusRing} min-h-10 w-full cursor-pointer rounded-md border border-dark-300 px-3 py-2 text-sm font-bold`}
-                        style={{
-                          background: PURCHASE_BADGE[view].bg,
-                          color: PURCHASE_BADGE[view].color,
-                        }}
-                        value=""
-                        disabled={move.isPending}
-                        onChange={(e) => {
-                          const to = moves.find((t) => t.to === e.target.value)
-                          if (to?.requiresNote) setCancelling(p)
-                          else if (to?.to === "received" && missingNota(p)) setReceivingId(p.id)
-                          else if (to) void move.run(p, to.to)
-                        }}
-                      >
-                        <option value="">{p.statusLabel}</option>
-                        {moves.map((t) => (
-                          <option key={t.to} value={t.to}>
-                            Ubah ke {t.label}
-                          </option>
-                        ))}
-                      </select>
+                      // A menu, arrows never change a status.
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          aria-label={`Status ${p.purchaseNo} ${p.statusLabel}, ubah status`}
+                          className={`${ui.focusRing} flex min-h-10 w-full items-center justify-between rounded-md border border-dark-300 px-3 py-2 text-sm font-bold`}
+                          style={{
+                            background: PURCHASE_BADGE[view].bg,
+                            color: PURCHASE_BADGE[view].color,
+                          }}
+                          disabled={move.isPending}
+                        >
+                          {p.statusLabel}
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            aria-hidden="true"
+                          >
+                            <polyline points="6 9 12 15 18 9" />
+                          </svg>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                          {moves.map((t) => (
+                            <DropdownMenuItem
+                              key={t.to}
+                              onClick={() => {
+                                if (t.requiresNote) setCancelling(p)
+                                else if (t.to === "received" && missingNota(p)) setReceivingId(p.id)
+                                else void move.run(p, t.to)
+                              }}
+                            >
+                              Ubah ke {t.label}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     ) : (
                       <StatusBadge {...PURCHASE_BADGE[view]}>{p.statusLabel}</StatusBadge>
                     )}

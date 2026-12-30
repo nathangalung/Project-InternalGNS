@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
@@ -30,9 +31,7 @@ func normalize(in *EntryInput) {
 // fieldErrors returns nil when the input passes.
 func fieldErrors(in EntryInput) map[string]string {
 	f := validate.Fields{}
-	if _, err := time.Parse(time.DateOnly, in.EntryDate); err != nil {
-		f.Add("entryDate", "Tanggal wajib diisi dengan format yang benar.")
-	}
+	f.Add("entryDate", validate.PastDay(in.EntryDate, tz.Now().Format(time.DateOnly)))
 	if in.Direction != DirectionIn && in.Direction != DirectionOut {
 		f.Add("direction", "Pilih Masuk atau Keluar.")
 	}

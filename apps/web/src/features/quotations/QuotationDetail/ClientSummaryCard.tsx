@@ -28,7 +28,7 @@ type ClientSummaryCardProps = {
 const fieldLabel = "mb-1 text-[11px] font-semibold uppercase text-[#6B7280]"
 const fieldValue = "text-sm font-medium text-[#111827] [overflow-wrap:break-word]"
 const fieldValueSemibold = "text-sm font-semibold text-[#111827] [overflow-wrap:break-word]"
-const emptyValue = "text-sm font-medium italic text-[#9CA3AF]"
+const emptyValue = "text-sm font-medium italic text-dark-500"
 
 // Client header card.
 export default function ClientSummaryCard({
@@ -73,7 +73,7 @@ export default function ClientSummaryCard({
         </div>
 
         <div className="border-b border-[rgba(204,195,216,0.15)] px-6 py-5">
-          <div className="mb-4 text-[10px] font-bold uppercase tracking-[1px] text-[#9CA3AF]">
+          <div className="mb-4 text-[10px] font-bold uppercase tracking-[1px] text-dark-500">
             Kontak &amp; Legalitas
           </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-x-6 gap-y-5 *:min-w-0">
@@ -91,7 +91,7 @@ export default function ClientSummaryCard({
               )}
             </div>
             <div>
-              <div className={fieldLabel}>Nomor HP</div>
+              <div className={fieldLabel}>Nomor Telepon</div>
               <div className={fieldValue}>{ci?.phone || "-"}</div>
             </div>
             <div>
@@ -132,22 +132,24 @@ export default function ClientSummaryCard({
             <div className={fieldLabel}>Lokasi Perusahaan</div>
             <div
               className={`mt-1 text-[13px] font-medium leading-[1.6] ${
-                ci?.lokasi ? "text-[#374151]" : "italic text-[#9CA3AF]"
+                ci?.lokasi ? "text-[#374151]" : "italic text-dark-500"
               }`}
             >
               {formatAddress(ci?.lokasi) || "Belum diisi"}
             </div>
           </div>
-          <div>
-            <div className={fieldLabel}>Alamat Pengiriman Barang</div>
-            <div
-              className={`mt-1 text-[13px] font-medium leading-[1.6] ${
-                shippingAlamat ? "text-[#374151]" : "italic text-[#9CA3AF]"
-              }`}
-            >
-              {formatAddress(shippingAlamat) || "Belum diisi"}
+          {shippingAlamat !== undefined && (
+            <div>
+              <div className={fieldLabel}>Alamat Pengiriman Barang</div>
+              <div
+                className={`mt-1 text-[13px] font-medium leading-[1.6] ${
+                  shippingAlamat ? "text-[#374151]" : "italic text-dark-500"
+                }`}
+              >
+                {formatAddress(shippingAlamat) || "Belum diisi"}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

@@ -26,14 +26,18 @@ function webpName(name: string): string {
   return `${dot > 0 ? name.slice(0, dot) : name}.webp`
 }
 
-// Saves bytes only, else returns the original.
+const NOT_AN_IMAGE = "Berkas ini bukan foto yang bisa dibuka. Pilih foto lain."
+
+// Saves bytes only, refuses an unreadable photo.
 export async function shrinkImage(file: File): Promise<File> {
   if (file.type === "image/gif") return file
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" })
   } catch {
-    return file
+    // Another type gets the format message.
+    if (!file.type.startsWith("image/")) return file
+    throw new Error(NOT_AN_IMAGE)
   }
   try {
     const size = fitWithin(bitmap.width, bitmap.height, MAX_IMAGE_EDGE)

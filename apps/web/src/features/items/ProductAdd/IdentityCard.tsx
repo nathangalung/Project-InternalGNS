@@ -1,6 +1,7 @@
 import { useId } from "react"
 import { CheckIcon } from "@/components/document/icons"
 import LoadError from "@/components/shared/LoadError"
+import MoneyInput from "@/components/shared/MoneyInput"
 import {
   Autocomplete,
   AutocompleteContent,
@@ -45,7 +46,6 @@ type IdentityCardProps = {
   // Request not in the catalog
   onCreateFromRequest?: () => void
   // Lowest qty the document takes
-  minQty?: number
   // Failed catalog lookup
   productFailure?: LookupFailure | null
   // Why the typed request code is refused
@@ -109,7 +109,7 @@ function CodeField({
           className={`${ui.fieldInput} font-sans ${error ? "border-error" : ""}`}
           type="text"
           inputMode="numeric"
-          placeholder="Kosongkan bila tidak ada"
+          placeholder="Bila ada"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           value={value}
@@ -151,7 +151,6 @@ export default function IdentityCard({
   copying = false,
   copyMessage = null,
   onCreateFromRequest,
-  minQty = 1,
   productFailure = null,
   requestImpaError = null,
   offerCodeEditable = false,
@@ -370,14 +369,12 @@ export default function IdentityCard({
             <label htmlFor={qtyId} className={ui.fieldLabel}>
               Jumlah Produk <span className="text-primary-700">*</span>
             </label>
-            <input
+            <MoneyInput
               id={qtyId}
               className={`${ui.fieldInput} font-sans ${ui.disabledField}`}
-              type="number"
-              min={minQty}
               placeholder="Masukkan jumlah produk"
               value={form.jumlahProduk}
-              onChange={(e) => onChange("jumlahProduk", e.target.value)}
+              onValueChange={(v) => onChange("jumlahProduk", v)}
               disabled={!isSatuanFilled}
             />
           </div>

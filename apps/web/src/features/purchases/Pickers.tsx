@@ -140,6 +140,7 @@ export function UnitPicker({
 export function VendorPicker({
   value,
   onPick,
+  onQuery,
   inputId,
   invalid,
   describedBy,
@@ -147,6 +148,8 @@ export function VendorPicker({
 }: Aria & {
   value: { id: number; name: string } | null
   onPick: (vendor: { id: number; name: string } | null) => void
+  // Typed text, picked or not
+  onQuery?: (text: string) => void
 }) {
   const [query, setQuery] = useState(value?.name ?? "")
   const term = useDebouncedValue(query.trim(), 250)
@@ -159,7 +162,10 @@ export function VendorPicker({
       value={picked}
       onValueChange={(v) => onPick(v ? { id: v.id, name: v.name } : null)}
       query={query}
-      onQueryChange={setQuery}
+      onQueryChange={(text) => {
+        setQuery(text)
+        onQuery?.(text)
+      }}
       itemKey={(v) => v.id}
       itemToString={(v) => v.name}
       inputId={inputId}

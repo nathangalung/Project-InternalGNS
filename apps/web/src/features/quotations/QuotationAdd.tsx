@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import NavTrail from "@/components/shared/NavTrail"
+import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useMe } from "@/features/auth/hooks"
 import ClientAdd from "@/features/clients/ClientAdd"
 import { pickedContact } from "@/features/clients/clientCard"
@@ -8,6 +9,7 @@ import { useCreateQuotation } from "@/features/quotations/hooks"
 import { useUnits } from "@/features/units/hooks"
 import { resolveUnit } from "@/features/units/match"
 import { useNavTrail } from "@/hooks/useNavTrail"
+import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
 import { formatRupiah as formatRp } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog, setsPrices } from "@/lib/rbac"
@@ -22,7 +24,7 @@ import Step3Shipping from "./Step3Shipping"
 import Step4Summary from "./Step4Summary"
 import { useClientPicker } from "./useClientPicker"
 import { useQuotationWizard } from "./useQuotationWizard"
-import { WIZARD_STEPS as steps, validityInput } from "./wizard"
+import { WIZARD_STEPS as steps, termsInput, validityInput } from "./wizard"
 import { qe, stepLabel, stepNum, stepPill } from "./wizard-styles"
 import { defaultContact, withContact } from "./wizardClient"
 
@@ -126,6 +128,13 @@ export default function QuotationAdd() {
     hasContent &&
     isAlamatOk
 
+  const { blocker, release } = useUnsavedGuard(
+    products.length > 0 ||
+      [shippingAddress, shippingTime, jatuhTempo, berlakuSampai, clientRefNo].some(
+        (v) => v.trim() !== "",
+      ),
+  )
+
   function buildItems(): QuotationItemInput[] {
     return products.map((p) => toItemInput(p, resolveUnit(unitByText, p.satuan)?.id ?? 0, pricing))
   }
@@ -137,7 +146,7 @@ export default function QuotationAdd() {
       companyClientId: numericClientId,
       contactId: selectedContactId,
       clientRefNo: clientRefNo.trim() || undefined,
-      paymentTerms: jatuhTempo.trim() ? `${jatuhTempo.trim()} days` : undefined,
+      paymentTerms: termsInput(jatuhTempo),
       validityDays: validityInput(berlakuSampai),
       discountPct: String(discountPct),
       discountSteps: pricing ? toApiSteps(discountSteps) : undefined,
@@ -149,7 +158,10 @@ export default function QuotationAdd() {
       items: buildItems(),
     }
     createQuotation.mutate(input, {
-      onSuccess: () => nav.back(),
+      onSuccess: () => {
+        release()
+        nav.back()
+      },
       onError: recordQtyFailure,
     })
   }
@@ -387,11 +399,14 @@ export default function QuotationAdd() {
         open={showProductAdd}
         initialData={editingProduct}
         onOpenChange={setProductAddOpen}
-        onSuccess={saveProduct}
+        onSuccess={(data) => {
+          saveProduct(data)
+        }}
         clientId={numericClientId > 0 ? numericClientId : undefined}
         allowIncomplete
         storeLinks={canWriteCatalog(role)}
       />
+      <UnsavedDialog blocker={blocker} />
     </>
   )
 }

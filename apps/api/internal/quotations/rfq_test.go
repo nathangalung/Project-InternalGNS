@@ -162,6 +162,12 @@ func TestProducts_HeaderDetection(t *testing.T) {
 			found: true,
 		},
 		{
+			name:  "a product worded like the header stays a product",
+			rows:  [][]string{{"Nama Barang"}, {"Papan Nama"}},
+			want:  []rfqRow{{Name: "Papan Nama"}},
+			found: true,
+		},
+		{
 			name: "no name column",
 			rows: [][]string{{"Foo", "Bar"}, {"a", "b"}},
 		},
@@ -257,6 +263,16 @@ func TestParseRFQ_CSV(t *testing.T) {
 				{Name: "Baut"},
 				{Name: "Mur"},
 			},
+		},
+		{
+			name: "semicolons, as Indonesian Excel saves",
+			in:   "RFQ Kapal\nKode IMPA;Nama Produk;Jumlah;Satuan\n370115;Baut, M10;1,5;PCS\n",
+			want: []rfqRow{{IMPACode: "370115", Name: "Baut, M10", Qty: 1.5, Unit: "PCS"}},
+		},
+		{
+			name: "tabs",
+			in:   "Nama\tJumlah\nBaut; hitam\t2\n",
+			want: []rfqRow{{Name: "Baut; hitam", Qty: 2}},
 		},
 		{name: "empty file", in: "", err: errRFQEmpty},
 		{name: "blank lines only", in: ",,\n\n", err: errRFQEmpty},

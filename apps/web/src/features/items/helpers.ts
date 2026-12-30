@@ -115,7 +115,7 @@ export function vendorInitials(name: string): string {
 }
 
 // Taken IMPA code is 422 on impaCode.
-export const ITEM_FIELDS = ["name", "impaCode", "kind"] as const
+export const ITEM_FIELDS = ["name", "impaCode", "defaultUnitId", "kind"] as const
 export type ItemField = (typeof ITEM_FIELDS)[number]
 
 // One problem-body field error.

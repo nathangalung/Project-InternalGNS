@@ -281,7 +281,14 @@ export function useUpdatePoItems() {
       qc.invalidateQueries({ queryKey: purchaseKeys.all })
       qc.invalidateQueries({ queryKey: profitKey })
     },
-    onError: (err) => reportPoError(qc, err, "Gagal memperbarui item PO."),
+    onError: (err) => {
+      // The editor's banner says it.
+      if (isVersionConflict(err)) {
+        qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })
+        return
+      }
+      reportPoError(qc, err, "Gagal memperbarui item PO.")
+    },
   })
 }
 

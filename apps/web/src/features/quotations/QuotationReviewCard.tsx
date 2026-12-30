@@ -252,11 +252,11 @@ export default function QuotationReviewCard({ quotationId }: QuotationReviewCard
           )}
 
           {requestsQuery.isLoading && (
-            <div className="p-4 text-center text-[13px] text-[#9CA3AF]">Memuat permintaan…</div>
+            <div className="p-4 text-center text-[13px] text-dark-500">Memuat permintaan…</div>
           )}
 
           {!requestsQuery.isLoading && rows.length === 0 && draft === null && (
-            <div className="p-4 text-center text-[13px] text-[#9CA3AF]">
+            <div className="p-4 text-center text-[13px] text-dark-500">
               Belum ada permintaan klien. Klik "+ Tambah Permintaan" untuk mulai.
             </div>
           )}

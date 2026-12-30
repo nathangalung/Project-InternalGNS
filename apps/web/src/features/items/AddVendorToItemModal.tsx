@@ -272,7 +272,7 @@ export default function AddVendorToItemModal({
           <div className={ui.field}>
             <label htmlFor={urlInputId} className={ui.fieldLabel}>
               Link Produk{" "}
-              <span className="font-normal normal-case tracking-normal text-[#9CA3AF]">
+              <span className="font-normal normal-case tracking-normal text-dark-500">
                 (opsional)
               </span>
             </label>

@@ -5,7 +5,7 @@ import type {
   QuotationData,
   ShippingRow,
 } from "@/features/quotations/types"
-import { formatDate, formatDateTime, formatNumber, toNum } from "@/lib/format"
+import { formatDate, formatDateTime, formatRupiah, toNum } from "@/lib/format"
 import type {
   QuotationDetail as ApiQuotationDetail,
   QuotationItemRow as ApiQuotationItem,
@@ -32,7 +32,7 @@ export function historyAction(ev: ApiStatusEvent): string {
 // No acting user reads Sistem.
 export function historyDate(ev: ApiStatusEvent): string {
   const date = formatDateTime(ev.changedAt)
-  return ev.changedBy === null ? `${date} · Sistem` : date
+  return `${date} · ${ev.changedByName ?? "Sistem"}`
 }
 
 // Offered item, else the request.
@@ -216,7 +216,7 @@ export function toQuotationData(
 function moneyText(v: string | undefined): string | undefined {
   if (v === undefined) return undefined
   const n = Number(v)
-  return Number.isFinite(n) ? formatNumber(n) : v
+  return Number.isFinite(n) ? formatRupiah(n) : v
 }
 
 // API row to table row.

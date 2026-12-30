@@ -1,4 +1,4 @@
--- Canonical current body of fn_purchase_set_tax (deployed by migration 00151).
+-- Canonical current body of fn_purchase_set_tax (deployed by migration 00152).
 CREATE OR REPLACE FUNCTION public.fn_purchase_set_tax(p_purchase_id bigint, p_if_match integer, p_ppn numeric, p_faktur_no text, p_faktur_date date, p_user_id bigint)
  RETURNS void
  LANGUAGE plpgsql
@@ -44,5 +44,6 @@ BEGIN
   UPDATE purchases SET ppn_amount = COALESCE(p_ppn, 0), faktur_no = v_no, faktur_date = p_faktur_date,
                        updated_by = p_user_id
   WHERE id = p_purchase_id;
+  PERFORM fn_purchase_ppn_check(p_purchase_id);
 END;
 $function$

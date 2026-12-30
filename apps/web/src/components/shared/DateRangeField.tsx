@@ -17,7 +17,7 @@ type DateInputProps = {
 }
 
 const labelCls =
-  "mb-1 block font-[Inter,sans-serif] text-[11px] font-medium tracking-[0.2px] text-[#9CA3AF]"
+  "mb-1 block font-[Inter,sans-serif] text-[11px] font-medium tracking-[0.2px] text-dark-500"
 
 // Hidden picker, clickable field.
 const pickerCls =
@@ -26,7 +26,7 @@ const pickerCls =
 const inputCls = `box-border h-11 w-full cursor-pointer appearance-none rounded-md border border-[rgba(204,195,216,0.4)] bg-[#F7F7F8] py-2.5 pr-3.5 pl-10 font-[Inter,sans-serif] text-[13px] font-medium text-[#191C1E] outline-none ${ui.fieldFocus} ${pickerCls}`
 
 const iconCls =
-  "pointer-events-none absolute top-1/2 left-3.5 [transform:translateY(-50%)] text-[#9CA3AF]"
+  "pointer-events-none absolute top-1/2 left-3.5 [transform:translateY(-50%)] text-dark-500"
 
 // Date input with calendar icon.
 export function DateInput({ value, onChange, label }: DateInputProps) {

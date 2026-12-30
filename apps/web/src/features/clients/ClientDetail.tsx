@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import FieldError from "@/components/shared/FieldError"
 import Modal from "@/components/shared/Modal"
 import NavTrail from "@/components/shared/NavTrail"
 import PermanentDelete from "@/components/shared/PermanentDelete"
+import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useMe } from "@/features/auth/hooks"
 import * as clientsApi from "@/features/clients/api"
 import {
@@ -23,6 +24,8 @@ import {
 import CountryCombobox from "@/features/countries/CountryCombobox"
 import { useNavTrail } from "@/hooks/useNavTrail"
 import { useObjectUrl } from "@/hooks/useObjectUrl"
+import { useRecordForm } from "@/hooks/useRecordForm"
+import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
 import { logoBackground } from "@/lib/avatar"
 import { errorMessage } from "@/lib/errors"
 import { formErrors } from "@/lib/form-errors"
@@ -83,19 +86,26 @@ const CLIENT_FIELDS = ["name", "phone", "email", "npwp"] as const
 
 type ClientField = (typeof CLIENT_FIELDS)[number]
 
+function formOf(c: ClientRow) {
+  return {
+    name: c.name,
+    tkuId: c.tkuId ?? "",
+    countryCode: c.countryCode,
+    phone: c.contactPhone ?? "",
+    email: c.email ?? "",
+    npwp: c.npwp ?? "",
+    address: c.address ?? "",
+    isActive: c.isActive,
+  }
+}
+
 export default function ClientDetail({ client }: ClientDetailProps) {
   // Finance input only reads a client
   const canEdit = editsClients(useMe().data?.role)
   const nav = useNavTrail(fallback)
   const removeClient = useDeleteClient()
-  const [name, setName] = useState(client.name)
-  const [tkuId, setTkuId] = useState(client.tkuId ?? "")
-  const [countryCode, setCountryCode] = useState(client.countryCode)
-  const [phone, setPhone] = useState(client.contactPhone ?? "")
-  const [email, setEmail] = useState(client.email ?? "")
-  const [npwp, setNpwp] = useState(client.npwp ?? "")
-  const [address, setAddress] = useState(client.address ?? "")
-  const [isActive, setIsActive] = useState(client.isActive)
+  const { form, set, dirty, merged, restart } = useRecordForm(formOf(client))
+  const { name, tkuId, countryCode, phone, email, npwp, address, isActive } = form
   // Picked logo preview
   const [logoPreview, setLogoPreview] = useState("")
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -140,27 +150,9 @@ export default function ClientDetail({ client }: ClientDetailProps) {
     )
   }
 
-  // Hydrates once, refetches never overwrite edits.
-
-  // Untouched phone follows the contacts table.
-  const storedPhone = client.contactPhone ?? ""
-  const lastStoredPhone = useRef(storedPhone)
-  useEffect(() => {
-    const previous = lastStoredPhone.current
-    if (previous === storedPhone) return
-    lastStoredPhone.current = storedPhone
-    setPhone((current) => (current === previous ? storedPhone : current))
-  }, [storedPhone])
-
-  const dirty =
-    name !== client.name ||
-    tkuId !== (client.tkuId ?? "") ||
-    countryCode !== client.countryCode ||
-    email !== (client.email ?? "") ||
-    npwp !== (client.npwp ?? "") ||
-    address !== (client.address ?? "") ||
-    phone !== (client.contactPhone ?? "") ||
-    isActive !== client.isActive
+  const { blocker, release } = useUnsavedGuard(
+    dirty || editingContactId !== null || newContactName !== "",
+  )
 
   // Server message wins until input changes.
   const phoneError = fieldErrors.phone || optionalPhoneError(phone)
@@ -181,14 +173,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
     Boolean(editName.trim()) && !editPhoneError && !editEmailError && !editReachError
 
   const handleCancel = () => {
-    setName(client.name)
-    setTkuId(client.tkuId ?? "")
-    setCountryCode(client.countryCode)
-    setPhone(client.contactPhone ?? "")
-    setEmail(client.email ?? "")
-    setNpwp(client.npwp ?? "")
-    setAddress(client.address ?? "")
-    setIsActive(client.isActive)
+    restart(formOf(client))
     setFieldErrors({})
     setSubmitError(null)
   }
@@ -213,34 +198,38 @@ export default function ClientDetail({ client }: ClientDetailProps) {
       return
     }
     try {
+      const now = await clientsApi.get(client.id)
+      const f = merged(formOf(now))
       // Phone lives on the main contact.
-      if (phone !== (client.contactPhone ?? "")) {
-        if (client.contactId) {
-          await clientsApi.updateContact(client.id, client.contactId, {
-            name: client.contactName ?? name.trim(),
-            phone: phone.trim() || undefined,
-            countryCode,
+      if (f.phone !== (now.contactPhone ?? "")) {
+        if (now.contactId) {
+          // Its own country stays.
+          await clientsApi.updateContact(client.id, now.contactId, {
+            name: now.contactName ?? f.name.trim(),
+            phone: f.phone.trim() || undefined,
+            countryCode: "",
           })
-        } else if (phone.trim()) {
+        } else if (f.phone.trim()) {
           await clientsApi.createContact(client.id, {
-            name: client.contactName ?? name.trim(),
-            phone: phone.trim(),
-            countryCode,
+            name: f.name.trim(),
+            phone: f.phone.trim(),
+            countryCode: f.countryCode,
           })
         }
       }
-      await updateClient.mutateAsync({
+      const saved = await updateClient.mutateAsync({
         id: client.id,
         input: {
-          name: name.trim(),
-          npwp: npwp.trim() || undefined,
-          address: address.trim() || undefined,
-          email: email.trim() || undefined,
-          countryCode,
-          tkuId: tkuId.trim() || undefined,
-          isActive,
+          name: f.name.trim(),
+          npwp: f.npwp.trim() || undefined,
+          address: f.address.trim() || undefined,
+          email: f.email.trim() || undefined,
+          countryCode: f.countryCode,
+          tkuId: f.tkuId.trim() || undefined,
+          isActive: f.isActive,
         },
       })
+      restart(formOf(saved))
       setFieldErrors({})
     } catch (err) {
       const split = formErrors(err, CLIENT_FIELDS, "Gagal menyimpan perubahan")
@@ -338,6 +327,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                 deactivateHint="Untuk menonaktifkan, matikan Status Klien di halaman ini, lalu Simpan."
                 onDelete={async () => {
                   await removeClient.mutateAsync(client.id)
+                  release()
                   nav.back()
                 }}
               />
@@ -454,7 +444,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                 type="text"
                 value={name}
                 onChange={(e) => {
-                  setName(e.target.value)
+                  set({ name: e.target.value })
                   setFieldErrors((p) => ({ ...p, name: "" }))
                 }}
                 className={`${inputBase} ${controlHeight} rounded-md ${
@@ -477,7 +467,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                   type="text"
                   value={tkuId}
                   placeholder="Masukkan TKU"
-                  onChange={(e) => setTkuId(e.target.value)}
+                  onChange={(e) => set({ tkuId: e.target.value })}
                   className={inputCls}
                 />
               </div>
@@ -487,7 +477,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                 </label>
                 <CountryCombobox
                   code={countryCode}
-                  onCodeChange={setCountryCode}
+                  onCodeChange={(code) => set({ countryCode: code })}
                   triggerId={`${fid}-country`}
                   disabled={!canEdit}
                   triggerClassName={`${inputBase} flex ${controlHeight} items-center justify-between rounded-md border-transparent text-left`}
@@ -501,7 +491,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
             <div className={`${grid2} gap-6`}>
               <div>
                 <label htmlFor={`${fid}-phone`} className={labelCls}>
-                  No HP
+                  Nomor Telepon
                 </label>
                 <div className={`flex ${controlHeight} overflow-hidden rounded-md`}>
                   <input
@@ -513,7 +503,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                     aria-invalid={phoneError ? true : undefined}
                     aria-describedby={phoneError ? `${fid}-phone-error` : undefined}
                     onChange={(e) => {
-                      setPhone(digitsOnly(e.target.value))
+                      set({ phone: digitsOnly(e.target.value) })
                       setFieldErrors((p) => ({ ...p, phone: "" }))
                     }}
                     placeholder="-"
@@ -538,7 +528,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                   aria-invalid={emailError ? true : undefined}
                   aria-describedby={emailError ? `${fid}-email-error` : undefined}
                   onChange={(e) => {
-                    setEmail(e.target.value)
+                    set({ email: e.target.value })
                     setFieldErrors((p) => ({ ...p, email: "" }))
                   }}
                   className={inputCls}
@@ -560,7 +550,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                 aria-invalid={npwpError ? true : undefined}
                 aria-describedby={npwpError ? `${fid}-npwp-error` : undefined}
                 onChange={(e) => {
-                  setNpwp(e.target.value)
+                  set({ npwp: e.target.value })
                   setFieldErrors((p) => ({ ...p, npwp: "" }))
                 }}
                 className={inputCls}
@@ -576,7 +566,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                 id={`${fid}-address`}
                 disabled={!canEdit}
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(e) => set({ address: e.target.value })}
                 rows={3}
                 placeholder="Gedung Wisma Niaga, Lantai 12, Jl. Sudirman Kav 52-53"
                 className={`${inputBase} h-auto min-h-24 resize-y rounded-md border-transparent`}
@@ -600,7 +590,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
               </div>
               <button
                 type="button"
-                onClick={() => setIsActive((a) => !a)}
+                onClick={() => set({ isActive: !isActive })}
                 disabled={!canEdit}
                 role="switch"
                 aria-checked={isActive}
@@ -683,7 +673,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                     </div>
                     <div>
                       <label htmlFor={`${fid}-edit-phone`} className={labelCls}>
-                        No HP
+                        Nomor Telepon
                       </label>
                       <div className={`flex ${controlHeight} overflow-hidden rounded-md`}>
                         <input
@@ -834,7 +824,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
               </div>
               <div>
                 <label htmlFor={`${fid}-new-phone`} className={labelCls}>
-                  No HP
+                  Nomor Telepon
                 </label>
                 <div className={`flex ${controlHeight} overflow-hidden rounded-md`}>
                   <input
@@ -952,6 +942,7 @@ export default function ClientDetail({ client }: ClientDetailProps) {
       )}
 
       <ClientQuotations clientId={client.id} />
+      <UnsavedDialog blocker={blocker} />
 
       {pendingDeleteId !== null && (
         <Modal

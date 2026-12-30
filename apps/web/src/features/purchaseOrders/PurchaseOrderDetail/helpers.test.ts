@@ -6,6 +6,7 @@ import type { PoCompletenessIssue, PoIncompleteProblem, PurchaseOrderRow } from 
 import {
   canDownloadDeliveryNote,
   completenessIssues,
+  deliveredEffect,
   deliveryNoteFileName,
   isInvoiceFiled,
   isPoFileLocked,
@@ -25,7 +26,6 @@ import {
   poErrorMessage,
   poNumberRequired,
   poRef,
-  shortDocNo,
   uploadRules,
 } from "./helpers"
 
@@ -300,13 +300,16 @@ describe("completenessIssues", () => {
   })
 })
 
-describe("shortDocNo", () => {
-  it.each<[string, string]>([
-    ["Q-00011/GNS/X/2026", "Q-00011…"],
-    ["PO-77", "PO-77"],
-    ["/GNS", "…"],
-  ])("%s -> %s", (no, want) => {
-    expect(shortDocNo(no)).toBe(want)
+describe("deliveredEffect", () => {
+  const made = "Invoice langsung dibuat dari data PO ini."
+
+  it("says when the shipping stays off the invoice", () => {
+    expect(deliveredEffect([{ hargaSatuan: 5000 }], 150_000)).toBe(
+      `${made} Biaya pengiriman Rp150.000 tidak ikut ditagih di invoice itu.`,
+    )
+    expect(deliveredEffect([{ hargaSatuan: 5000 }], 0)).toBe(made)
+    // Shipping alone is billed.
+    expect(deliveredEffect([], 150_000)).toBe(made)
   })
 })
 

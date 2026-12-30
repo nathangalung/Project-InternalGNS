@@ -111,6 +111,8 @@ export function clientInfoOf(inv: InvoiceDetail): ClientInfo {
 export type HistoryItem = {
   id: number
   changedAt: string
+  // Absent on the creation row
+  by?: string
   action: string
   note?: string
   hasProof: boolean
@@ -134,6 +136,7 @@ export function historyItems(
     return {
       id: e.id,
       changedAt: e.changedAt,
+      by: e.changedByName,
       action: noteOnly
         ? (e.note ?? "")
         : `${BACKEND_LABEL[e.fromStatus] ?? e.fromStatus} → ${BACKEND_LABEL[e.toStatus] ?? e.toStatus}`,

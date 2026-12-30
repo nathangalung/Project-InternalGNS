@@ -64,8 +64,9 @@ export function requestedCode(p: RequestLine): string {
   return p.requestedKodeImpa || (p.itemId === undefined ? p.kodeImpa : "")
 }
 
-// No request code means no difference.
+// Nothing offered or no request code: no difference.
 export function requestDiffers(p: RequestLine): boolean {
+  if (!p.nama) return false
   const kode = requestedCode(p)
   const nama = p.requestedNama || p.nama
   return nama !== p.nama || (kode !== "" && kode !== p.kodeImpa)

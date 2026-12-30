@@ -133,6 +133,12 @@ describe("request code and difference", () => {
       differs: true,
     },
     {
+      name: "nothing offered yet",
+      line: { ...base, nama: "", kodeImpa: "", requestedNama: "Tali", requestedKodeImpa: "222" },
+      code: "222",
+      differs: false,
+    },
+    {
       name: "a request without a name reads as the offer",
       line: { ...base, itemId: 5, requestedNama: "" },
       code: "",

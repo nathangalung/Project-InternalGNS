@@ -2,6 +2,7 @@ package validate_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -82,4 +83,25 @@ func TestFields(t *testing.T) {
 	assert.Nil(t, f.Result())
 	f.Add("qty", validate.Positive("Jumlah", "NaN"))
 	assert.Equal(t, map[string]string{"qty": "Jumlah harus berupa angka lebih dari 0."}, f.Result())
+}
+
+func TestPastDay(t *testing.T) {
+	t.Parallel()
+	for day, want := range map[string]string{
+		"2026-12-30": "", "2000-01-01": "",
+		"2026-12-31": "Tanggal tidak boleh setelah hari ini.",
+		"1999-12-31": "Tanggal terlalu lama. Cek tahunnya.",
+		"":           "Tanggal wajib diisi dengan format yang benar.",
+	} {
+		if got := validate.PastDay(day, "2026-12-30"); got != want {
+			t.Errorf("PastDay(%q) = %q, want %q", day, got, want)
+		}
+	}
+}
+
+func TestOldDay(t *testing.T) {
+	t.Parallel()
+	first := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	assert.Empty(t, validate.OldDay(first))
+	assert.Equal(t, "Tanggal terlalu lama. Cek tahunnya.", validate.OldDay(first.AddDate(0, 0, -1)))
 }

@@ -84,9 +84,9 @@ Feature: Kas Lain entry input
 
     Examples:
       | typed         | stored     |
-      | 2028-02-29    | 2028-02-29 |
-      | \x202026-12-31\x0a| 2026-12-31 |
-      | 2027-01-01    | 2027-01-01 |
+      | 2024-02-29    | 2024-02-29 |
+      | \x202025-12-31\x0a| 2025-12-31 |
+      | 2026-01-01    | 2026-01-01 |
 
   Scenario Outline: Only the in and out keys name a direction
     When I post an entry with "direction" set to "<typed>"

@@ -51,14 +51,14 @@ describe("Step4Summary terms", () => {
     }
     await mount(<Step4Summary {...base} terms={terms} />)
     expect(text()).toContain("Tenggat Waktu Penawaran")
-    expect(text()).toContain("Isi jatuh tempo pembayaran dan masa berlaku")
+    expect(text()).toContain("Isi syarat pembayaran dan masa berlaku")
   })
 
   // A PO keeps its quotation's terms.
   it("shows no terms when none are given", async () => {
     await mount(<Step4Summary {...base} />)
     expect(text()).not.toContain("Tenggat Waktu Penawaran")
-    expect(text()).not.toContain("JATUH TEMPO PEMBAYARAN")
+    expect(text()).not.toContain("SYARAT PEMBAYARAN")
     expect(text()).not.toContain("wajib diisi")
     expect(document.querySelector("main > div > div")?.textContent).toContain("Ringkasan Klien")
   })

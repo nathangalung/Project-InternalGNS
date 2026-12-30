@@ -80,7 +80,12 @@ func listConditions(f ListFilter) *listq.Conditions {
 	c := listq.New()
 	if f.Q != "" {
 		p := c.Arg(listq.Contains(f.Q))
-		c.And("(p.purchase_no ILIKE " + p + " OR p.receipt_no ILIKE " + p + " OR v.name ILIKE " + p +
+		no := p
+		// I/2026 never matches II/2026.
+		if period, ok := listq.Period(f.Q); ok {
+			no = c.Arg(period)
+		}
+		c.And("(p.purchase_no ILIKE " + no + " OR p.receipt_no ILIKE " + p + " OR v.name ILIKE " + p +
 			" OR EXISTS (SELECT 1 FROM purchase_lines ql JOIN items qi ON qi.id = ql.item_id" +
 			" WHERE ql.purchase_id = p.id AND (qi.name ILIKE " + p + " OR qi.impa_code ILIKE " + p + ")))")
 	}
@@ -221,10 +226,14 @@ func mapErr(err error) error {
 // Needs pages open PO lines.
 func (r *Repo) Needs(ctx context.Context, f NeedFilter) ([]Need, int64, error) {
 	c := listq.New()
-	if f.Linkable {
+	// A named PO may be delivered.
+	if f.Linkable || f.PoID != nil {
 		c.And("po.status <> 'CANCELLED'")
 	} else {
-		c.And("po.status IN ('PENDING', 'UPLOADED', 'ON_PROGRESS') AND c.open_qty > c.ordered_qty")
+		c.And("po.status IN ('PENDING', 'UPLOADED', 'ON_PROGRESS')")
+	}
+	if !f.Linkable {
+		c.And("c.open_qty > c.ordered_qty")
 	}
 	if f.Q != "" {
 		p := c.Arg(listq.Contains(f.Q))
@@ -315,7 +324,11 @@ func (r *Repo) Orders(ctx context.Context, f OrderFilter) ([]PoOrder, int64, err
 	c := listq.New()
 	if f.Q != "" {
 		p := c.Arg(listq.Contains(f.Q))
-		c.And("(o.po_number ILIKE " + p + " OR o.client_name ILIKE " + p + ")")
+		no := p
+		if period, ok := listq.Period(f.Q); ok {
+			no = c.Arg(period)
+		}
+		c.And("(o.po_number ILIKE " + p + " OR o.po_number ILIKE " + no + " OR o.client_name ILIKE " + p + ")")
 	}
 	if len(f.States) > 0 {
 		c.And("o.state = ANY(" + c.Arg(f.States) + "::text[])")

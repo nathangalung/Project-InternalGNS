@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,6 +47,8 @@ func TestHandler_List(t *testing.T) {
 	b := mk("2026-11-15", "NOTA-B", "100", true)
 	c := mk("2026-12-01", "NOTA-C", "200", false)
 	base := fmt.Sprintf("/purchases?vendorId=%d", vendor)
+	// PB-00001/GNS/XII/2026 -> XII/2026
+	period := strings.SplitN(a.PurchaseNo, "/", 3)[2]
 
 	for _, tc := range []struct {
 		query string
@@ -59,6 +62,8 @@ func TestHandler_List(t *testing.T) {
 		{"&status=received,cancelled", []purchases.Purchase{b}, "1"},
 		{"&dateFrom=2026-11-10&dateTo=2026-11-30", []purchases.Purchase{b}, "1"},
 		{"&q=nota-c", []purchases.Purchase{c}, "1"},
+		{"&q=" + url.QueryEscape(period), []purchases.Purchase{c, b, a}, "3"},
+		{"&q=" + url.QueryEscape("1/1999"), nil, "0"},
 		{"&noReceipt=1", []purchases.Purchase{c, a}, "2"},
 		{"&limit=1&offset=2", []purchases.Purchase{a}, "3"},
 	} {
@@ -200,11 +205,14 @@ func TestHandler_Needs(t *testing.T) {
 	needs, _ = needsOf(t, srv, fmt.Sprintf("ids=%d,x&clientId=1", f.lines[1]))
 	assert.Equal(t, []int64{f.lines[1]}, needIDs(needs))
 
-	// Delivered POs are not listed.
+	// Delivered POs list by name only.
 	_, err = tx.Exec(ctx, `UPDATE purchase_orders SET status = 'DELIVERED', purchase_tracked = TRUE WHERE id = $1`, f.po)
 	require.NoError(t, err)
-	needs, _ = needsOf(t, srv, fmt.Sprintf("poId=%d", f.po))
+	needs, _ = needsOf(t, srv, "q="+urlQuery(n.ItemName))
 	assert.Empty(t, needs)
+	// Ordered lines never fill the page.
+	needs, _ = needsOf(t, srv, fmt.Sprintf("poId=%d", f.po))
+	assert.Equal(t, []int64{f.lines[0], f.lines[1]}, needIDs(needs))
 	// A late nota still links.
 	needs, _ = needsOf(t, srv, fmt.Sprintf("linkable=1&poId=%d", f.po))
 	assert.Len(t, needs, 3)

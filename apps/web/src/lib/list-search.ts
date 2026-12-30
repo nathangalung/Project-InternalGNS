@@ -96,6 +96,14 @@ export function amount(v: unknown): string | undefined {
   return digits ? digits : undefined
 }
 
+// Typed totals, dots group thousands.
+export function totalError(min: string, max: string): string | null {
+  const [low, high] = [amount(min), amount(max)]
+  return low && high && Number(low) > Number(high)
+    ? "Total minimum tidak boleh lebih dari total maksimum."
+    : null
+}
+
 // Object without undefined keys.
 export function compact<T extends object>(obj: T): T {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T

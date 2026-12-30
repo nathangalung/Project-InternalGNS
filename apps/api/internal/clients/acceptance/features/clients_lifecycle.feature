@@ -92,14 +92,14 @@ Feature: Client lifecycle
     Given an existing client
     When the user adds a contact with only a name
     Then the response status is 422
-    And the phone field error reads "Isi email atau nomor HP."
+    And the phone field error reads "Isi email atau nomor telepon."
 
   Scenario: Clearing the last channel is refused
     Given an existing client
     And the client has a contact with an email and a title
     When the user clears the contact email without a phone
     Then the response status is 422
-    And the email field error reads "Isi email atau nomor HP."
+    And the email field error reads "Isi email atau nomor telepon."
 
   Scenario: Logo PATCH rejects a key outside the entity prefix
     Given an existing client

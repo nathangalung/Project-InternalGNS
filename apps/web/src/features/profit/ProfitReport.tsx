@@ -135,9 +135,7 @@ export default function ProfitReport() {
               )}
               {rows.map((r) => (
                 <tr key={r.poId} className={ui.tr}>
-                  <td
-                    className={`${ui.tdTightCenter} font-bold text-primary-700 [overflow-wrap:anywhere]`}
-                  >
+                  <td className={`${ui.tdTightCenter} break-words font-bold text-primary-700`}>
                     <EntityLink kind="purchaseOrder" quotationId={r.quotationId}>
                       {r.poNumber ?? "Belum ada No. PO"}
                     </EntityLink>

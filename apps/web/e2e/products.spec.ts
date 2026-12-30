@@ -28,7 +28,7 @@ test("Tambah Produk adds an item the Katalog search finds", async ({ page, seed 
   const id = await seed.adopt("item", name)
   expect((await api<{ kind: string }>("GET", `/items/${id}`)).kind).toBe("delivery")
 
-  await page.getByPlaceholder("Cari kode IMPA, nama, kategori produk...").fill(name)
+  await page.getByPlaceholder("Cari kode IMPA atau nama produk...").fill(name)
   const row = page.getByRole("row", { name: new RegExp(name) })
   await expect(row).toContainText(impa)
   await expect(row).toContainText("PCS")
@@ -151,6 +151,9 @@ test("a taken IMPA code is reported once, on its field", async ({ page, seed }) 
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0)
   // The holder is one click away.
   await page.getByRole("link", { name: `“${taken.name}”` }).click()
+  // The refused code is still unsaved.
+  const leave = page.getByRole("dialog", { name: "Tinggalkan Halaman Ini?" })
+  await leave.getByRole("button", { name: "Tinggalkan", exact: true }).click()
   await expect(page).toHaveURL(`/products/${taken.id}`)
   await expect(page.getByRole("heading", { name: taken.name, level: 2 })).toBeVisible()
 })
@@ -210,10 +213,10 @@ test("a deactivated product is found by name under the Nonaktif filter", async (
   const filter = page.getByRole("dialog", { name: "Filter Produk" })
   await filter.getByRole("button", { name: "Nonaktif" }).click()
   await filter.getByRole("button", { name: "Terapkan" }).click()
-  await page.getByPlaceholder("Cari kode IMPA, nama, kategori produk...").fill(dropped.name)
+  await page.getByPlaceholder("Cari kode IMPA atau nama produk...").fill(dropped.name)
   const row = page.getByRole("row", { name: new RegExp(dropped.name) })
   // Badge only shows on search hits.
-  await expect(row).toContainText("EXACT")
+  await expect(row).toContainText("COCOK")
   await expect(row).toContainText("NONAKTIF")
   await expect(page.getByRole("link", { name: kept.name, exact: true })).toHaveCount(0)
 })

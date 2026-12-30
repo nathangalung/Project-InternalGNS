@@ -23,6 +23,19 @@ export function resolveUnit(index: UnitIndex, text: string): UnitRow | undefined
   return index.get(normalizeUnitText(text))
 }
 
+export const UNKNOWN_UNIT = "Satuan tidak dikenali. Pilih dari daftar, atau kosongkan."
+
+// Typed but unpicked text names a unit too.
+export function typedUnit(
+  units: UnitRow[],
+  code: string,
+  typed: string,
+): UnitRow | "unknown" | null {
+  const text = code || typed.trim()
+  if (!text) return null
+  return units.find((u) => u.code === text) ?? resolveUnit(unitIndex(units), text) ?? "unknown"
+}
+
 // Unknown text stays upper-cased for fixing.
 export function unitCode(index: UnitIndex, text: string): string {
   return resolveUnit(index, text)?.code ?? text.trim().toUpperCase()

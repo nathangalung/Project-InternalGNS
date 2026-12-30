@@ -18,6 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/sheet"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 )
 
@@ -259,6 +260,17 @@ func (h *Handler) UpdateDates(w http.ResponseWriter, r *http.Request) {
 	}
 	ifMatch, ok := httpx.RequireIfMatch(w, r)
 	if !ok {
+		return
+	}
+	fields := validate.Fields{}
+	if req.InvoiceDate != nil {
+		fields.Add("invoiceDate", validate.OldDay(*req.InvoiceDate))
+	}
+	if req.DueDate != nil {
+		fields.Add("dueDate", validate.OldDay(*req.DueDate))
+	}
+	if len(fields) > 0 {
+		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
 	actor := deps.CurrentUserID(r.Context())

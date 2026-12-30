@@ -27,7 +27,11 @@ export default function PurchaseFilter({
   const [vendor, setVendor] = useState(
     initialValues.vendorId ? { id: initialValues.vendorId, name: vendorName } : null,
   )
+  const [query, setQuery] = useState(vendor?.name ?? "")
+  // Remounts the picker empty
+  const [cleared, setCleared] = useState(0)
   const [tried, setTried] = useState(false)
+  const unpicked = query.trim() !== "" && vendor === null
   const range = tried ? rangeError(f.dateFrom, f.dateTo) : null
   const id = useId()
   const dirty = JSON.stringify(f) !== JSON.stringify(PURCHASE_FILTERS)
@@ -41,12 +45,15 @@ export default function PurchaseFilter({
           onReset={() => {
             setF(PURCHASE_FILTERS)
             setVendor(null)
+            setQuery("")
+            setCleared((n) => n + 1)
           }}
-          canReset={dirty}
+          canReset={dirty || query !== ""}
           onCancel={onClose}
           onApply={() => {
             setTried(true)
-            if (rangeError(f.dateFrom, f.dateTo)) return focusInvalid()
+            // Typed text alone filters nothing
+            if (unpicked || rangeError(f.dateFrom, f.dateTo)) return focusInvalid()
             onApply(f)
             onClose()
           }}
@@ -97,7 +104,11 @@ export default function PurchaseFilter({
             Vendor
           </label>
           <VendorPicker
+            key={cleared}
             value={vendor}
+            onQuery={setQuery}
+            invalid={tried && unpicked}
+            describedBy={tried && unpicked ? `${id}-vendor-error` : undefined}
             onPick={(v) => {
               setVendor(v)
               setF((p) => ({ ...p, vendorId: v?.id ?? null }))
@@ -105,6 +116,11 @@ export default function PurchaseFilter({
             inputId={`${id}-vendor`}
             className={`${ui.fieldInput} pr-9! font-sans`}
           />
+          {tried && unpicked && (
+            <p id={`${id}-vendor-error`} role="alert" className={`m-0 ${ui.fieldError}`}>
+              Pilih vendor dari daftar.
+            </p>
+          )}
         </div>
       </div>
 

@@ -2,7 +2,7 @@ import { type DiscountLine, filedLines } from "@/features/quotations/discount"
 import { ApiError } from "@/lib/api-client"
 import { errorMessage, isVersionConflict, problemCode } from "@/lib/errors"
 import { type FormErrors, formErrors } from "@/lib/form-errors"
-import { toNum } from "@/lib/format"
+import { formatRupiah, toNum } from "@/lib/format"
 import type {
   InvoiceBackendStatus,
   PoCompletenessIssue,
@@ -65,10 +65,12 @@ export function poDetailsErrors(err: unknown): PoDetailsErrors | null {
   return formErrors(err, PO_DETAILS_FIELDS, "Gagal memperbarui detail PO.")
 }
 
-export function shortDocNo(no: string): string {
-  const slash = no.indexOf("/")
-  if (slash === -1) return no
-  return `${no.slice(0, slash)}…`
+// What Dikirim sets off.
+export function deliveredEffect(products: { hargaSatuan: number }[], shipping: number): string {
+  const made = "Invoice langsung dibuat dari data PO ini."
+  return shipping > 0 && products.some((p) => p.hargaSatuan > 0)
+    ? `${made} Biaya pengiriman ${formatRupiah(shipping)} tidak ikut ditagih di invoice itu.`
+    : made
 }
 
 // Delivered or cancelled keeps file.
@@ -133,7 +135,7 @@ export function isInvoiceFiled(status: InvoiceBackendStatus | undefined): boolea
 }
 
 export const PO_CONFLICT_MESSAGE =
-  "Data PO sudah diubah pengguna lain. Halaman dimuat ulang, periksa lalu simpan kembali."
+  "Data PO sudah diubah pengguna lain. Periksa versi terbarunya, lalu simpan kembali."
 
 // PO lock refusal code.
 export const PO_LOCKED_CODE = "po_locked"

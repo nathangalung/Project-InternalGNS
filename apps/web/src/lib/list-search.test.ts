@@ -10,6 +10,7 @@ import {
   positiveInt,
   readList,
   readRange,
+  totalError,
   trimmed,
   writeList,
   writeRange,
@@ -31,6 +32,20 @@ const schema: ListSchema<Filters, SortKey> = {
     tags: f.tags.length > 0 ? f.tags.join(",") : undefined,
   }),
 }
+
+describe("totalError", () => {
+  it.each([
+    ["5.000.000", "10", true],
+    ["10", "5.000.000", false],
+    ["10", "10", false],
+    ["", "10", false],
+    ["10", "", false],
+  ])("%s to %s", (min, max, refused) => {
+    expect(totalError(min, max)).toBe(
+      refused ? "Total minimum tidak boleh lebih dari total maksimum." : null,
+    )
+  })
+})
 
 describe("field parsers", () => {
   it.each<[unknown, string | undefined]>([

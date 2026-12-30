@@ -17,6 +17,7 @@ import {
   moveError,
   needLabel,
   needParts,
+  orderedElsewhere,
   orderParams,
   type PurchaseForm,
   poLabel,
@@ -35,6 +36,7 @@ import {
   searchPoRows,
   serverErrors,
   untukOptions,
+  zeroPriced,
 } from "./helpers"
 import { PURCHASE_FILTERS } from "./list-search"
 
@@ -501,7 +503,7 @@ describe("server errors", () => {
   it("says a stale save plainly", () => {
     const err = new ApiError(409, problem(409, { code: "version_conflict" }), "x")
     expect(serverErrors(err).banner).toBe(
-      "Pembelian ini baru saja diubah orang lain. Muat ulang halaman lalu ulangi.",
+      "Pembelian ini baru saja diubah orang lain, jadi isian ini belum tersimpan. Buka notanya di tab lain untuk mencocokkan, lalu muat ulang halaman ini.",
     )
     expect(serverErrors(new Error("offline")).banner).toBe("offline")
     expect(serverErrors(new ApiError(500, null, "Server galat.")).banner).toBe("Server galat.")
@@ -630,6 +632,37 @@ describe("needs per vendor", () => {
   })
 })
 
+describe("zeroPriced", () => {
+  const line = { ...emptyLine("a"), itemName: "Baut" }
+  const form = (unitPrice: string) => ({
+    ...formFromNeeds([], "2026-12-30"),
+    lines: [{ ...line, unitPrice }],
+  })
+  it("asks before a free line is saved", () => {
+    expect(zeroPriced(form("0"))).toBe(
+      "Harga masih 0: Baut. Simpan sekali lagi kalau memang gratis.",
+    )
+    expect(zeroPriced(form("1000"))).toBeNull()
+  })
+})
+
+describe("orderedElsewhere", () => {
+  const form = (qty: string) => filled({ lines: [{ ...emptyLine("a"), poItemId: 31, qty }] })
+
+  it("names a line another nota already ordered", () => {
+    expect(orderedElsewhere(form("41"), [need])).toBe(
+      "Sudah dipesan di nota lain: Tali Tambat (10 PCS). Simpan sekali lagi kalau memang mau membeli lebih.",
+    )
+    expect(orderedElsewhere(form("40"), [need])).toBeNull()
+    expect(orderedElsewhere(form("60"), [{ ...need, orderedQty: "0" }])).toBeNull()
+  })
+
+  it("leaves out what this nota ordered itself", () => {
+    const stored = { lines: [{ poItemId: 31, poQty: "10.000" }] } as PurchaseRow
+    expect(orderedElsewhere(form("60"), [need], stored)).toBeNull()
+  })
+})
+
 describe("Beli Ulang", () => {
   const line = {
     id: 11,
@@ -645,6 +678,7 @@ describe("Beli Ulang", () => {
   const nota = {
     vendorId: 4,
     vendorName: "Toko Baut",
+    status: "ordered",
     purchaseDate: "2026-12-01",
     expectedDate: "2026-12-05",
     receiptNo: "NT-1",
@@ -667,6 +701,14 @@ describe("Beli Ulang", () => {
       { qty: "12", unitPrice: "1000", poItemId: 31 },
       { qty: "3", poItemId: null },
     ])
+  })
+
+  it("leaves out what another nota ordered after a cancel", () => {
+    const cancelled = { ...nota, status: "cancelled" as const }
+    const left = (over: Partial<PurchaseNeedRow>) =>
+      formAgain(cancelled, [{ ...need, ...over }], today).lines.map((l) => l.qty)
+    expect(left({ coveredQty: "35.000" })).toEqual(["5", "3"])
+    expect(left({ orderedQty: "50.000" })).toEqual(["3"])
   })
 
   it("asks only for what is still missing", () => {

@@ -22,6 +22,12 @@ test.afterEach(async () => {
   }
 })
 
+// Picks a nota status from its menu.
+async function moveNota(page: Page, no: string | undefined, label: string) {
+  await page.getByRole("button", { name: new RegExp(`^Status ${no} `) }).click()
+  await page.getByRole("menuitem", { name: `Ubah ke ${label}` }).click()
+}
+
 // PO with one line.
 async function orderWithNeed(seed: SalesSeed) {
   const client = await seed.client()
@@ -168,12 +174,11 @@ test.describe("as the operational head", () => {
     await expect(row).toContainText("Dipesan")
 
     const nota = notas.find((n) => n.vendorId === vendors[0].id)
-    const status = page.getByLabel(`Status ${nota?.purchaseNo}`)
-    await status.selectOption("shipped")
+    await moveNota(page, nota?.purchaseNo, "Dikirim")
     await expect(row).toContainText("Dikirim")
     // Receiving waits for the nota file.
     await expect(page.getByText("Belum Ada Nota")).toHaveCount(2)
-    await status.selectOption("received")
+    await moveNota(page, nota?.purchaseNo, "Diterima")
     const receive = page.getByRole("dialog", { name: `Terima Barang ${nota?.purchaseNo}` })
     await receive.getByRole("button", { name: "Unggah dan Terima" }).click()
     await expect(receive.getByRole("alert")).toHaveText(
@@ -236,7 +241,7 @@ test.describe("as the operational head", () => {
     await expect(page.getByRole("button", { name: /^Lihat berkas nota/ })).toBeVisible()
 
     await page.goto(`/purchases/po/${po.id}`)
-    await page.getByLabel(`Status ${late.purchaseNo}`).selectOption("cancelled")
+    await moveNota(page, late.purchaseNo, "Dibatalkan")
     const dialog = page.getByRole("dialog", { name: `Batalkan Pembelian ${late.purchaseNo}?` })
     await dialog.getByLabel(/^Alasan Pembatalan/).fill("Terlalu lama")
     await dialog.getByRole("button", { name: "Batalkan Pembelian" }).click()
@@ -258,6 +263,9 @@ test.describe("as the operational head", () => {
     await page.getByLabel("Jumlah baris 1").fill("10")
     await page.getByLabel("Harga satuan baris 1").fill("11.000")
     await page.getByLabel("Berkas Nota").setInputFiles(notaFile)
+    await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
+    // Asked once, the second save goes through.
+    await expect(page.getByText(/^Sudah dipesan di nota lain/)).toBeVisible()
     await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
     await track(page)
     await expect(page.getByText("Diterima", { exact: true }).first()).toBeVisible()

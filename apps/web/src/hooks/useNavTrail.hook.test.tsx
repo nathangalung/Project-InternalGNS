@@ -47,6 +47,8 @@ function setup(start: string) {
     createRoute({
       getParentRoute: () => root,
       path,
+      // The old page stays while this loads.
+      loader: () => new Promise((done) => setTimeout(done, 5)),
       component: () => (label ? <Named label={label} /> : <Plain />),
     })
   const router = createRouter({
@@ -75,6 +77,7 @@ async function open(router: TestRouter) {
 async function follow(router: TestRouter, href: string) {
   await act(async () => {
     await router.navigate({ href, state: seen.state })
+    await router.load()
   })
   await settle()
 }
@@ -82,6 +85,16 @@ async function follow(router: TestRouter, href: string) {
 const path = (router: TestRouter) => router.state.location.pathname
 
 afterEach(unmount)
+
+describe("usePageName", () => {
+  it("never names the page opened after it", async () => {
+    const router = setup("/vendors/1")
+    await open(router)
+    expect(seen.here.label).toBe("Vendor Maju")
+    await follow(router, "/products")
+    expect(seen.here.label).toBe(listCrumb("/products").label)
+  })
+})
 
 describe("useNavTrail", () => {
   it("names a list by its section and a detail by its own label", async () => {

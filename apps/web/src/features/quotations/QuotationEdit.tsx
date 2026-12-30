@@ -5,6 +5,7 @@ import Modal from "@/components/shared/Modal"
 import NavTrail from "@/components/shared/NavTrail"
 import NotFoundState from "@/components/shared/NotFoundState"
 import StateMessage from "@/components/shared/StateMessage"
+import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useMe } from "@/features/auth/hooks"
 import { clientCardInfo, documentContact, pickedContact } from "@/features/clients/clientCard"
 import { getCompanyInitials } from "@/features/clients/helpers"
@@ -23,6 +24,7 @@ import {
 import { useUnits } from "@/features/units/hooks"
 import { resolveUnit } from "@/features/units/match"
 import { useNavTrail } from "@/hooks/useNavTrail"
+import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
 import { errorMessage } from "@/lib/errors"
 import { formatRupiah as formatRp, type StepValue } from "@/lib/format"
 import { listCrumb, pageCrumb } from "@/lib/nav-trail"
@@ -54,8 +56,6 @@ type QuotationEditProps = {
 // Who else holds the header
 const headerNotice =
   "rounded-md border border-[rgba(245,158,11,0.3)] bg-[rgba(245,158,11,0.08)] px-3.5 py-2.5 text-xs font-medium text-[#92400E]"
-
-const ignore = () => undefined
 
 // Live multi-user edit of a draft.
 export default function QuotationEdit({ quotationId, startStep, startLine }: QuotationEditProps) {
@@ -221,6 +221,16 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     clientRefNo,
   }
 
+  // Header input not saved yet
+  const headerDirty =
+    detail !== undefined &&
+    seeded &&
+    ((holdsHeader &&
+      JSON.stringify(headerInput(detail, headerFields)) !==
+        JSON.stringify(headerInput(detail, toSeed(detail)))) ||
+      selectedContactId !== (detail.contactId || undefined))
+  const { blocker, release: allowLeave } = useUnsavedGuard(headerDirty)
+
   const {
     totalHargaBeli: summaryTotalHargaBeli,
     total: summaryTotal,
@@ -238,9 +248,12 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     nav.leaveTo(trailFallback[1])
   }
 
-  // Refusals toast in the hook.
-  function change(run: () => Promise<unknown>): Promise<void> {
-    return live.mutateAsync(run).then(ignore, ignore)
+  // False once refused, the hook toasts.
+  function change(run: () => Promise<unknown>): Promise<boolean> {
+    return live.mutateAsync(run).then(
+      () => true,
+      () => false,
+    )
   }
 
   function lineInput(p: ProductItem) {
@@ -265,31 +278,26 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     if (line) void openLine(line)
   })
 
-  // Saving line keeps its claim.
-  const savingLine = useRef<number | null>(null)
-
-  function saveLine(data: ProductAddFormData) {
-    if (qid === undefined) return
+  async function saveLine(data: ProductAddFormData): Promise<boolean> {
+    if (qid === undefined) return false
     const editing = editingProduct
     const [line] = upsertProduct(editing ? [editing] : [], editing, data)
     if (!editing) {
       // A line deleted meanwhile, it goes last.
       const before = products.some((p) => p.id === insertBefore) ? insertBefore : undefined
-      void change(() => quotationsApi.addLines(qid, [lineInput(line)], before))
-      return
+      return change(() => quotationsApi.addLines(qid, [lineInput(line)], before))
     }
-    savingLine.current = editing.id
-    void change(() => quotationsApi.updateLine(qid, editing.id, lineInput(line))).finally(() => {
-      savingLine.current = null
-      void release(linePart(editing.id))
-    })
+    const saved = await change(() => quotationsApi.updateLine(qid, editing.id, lineInput(line)))
+    // The server drops the hidden price.
+    if (saved && !pricing && line.itemId !== editing.itemId) {
+      toast.info("Produk diganti, jadi harga jualnya perlu diisi lagi oleh Kepala Operasional.")
+    }
+    return saved
   }
 
-  // Closing unsaved frees the line.
+  // Closing frees the line.
   function setLineOpen(open: boolean) {
-    if (!open && editingProduct && savingLine.current !== editingProduct.id) {
-      void release(linePart(editingProduct.id))
-    }
+    if (!open && editingProduct) void release(linePart(editingProduct.id))
     setProductAddOpen(open)
   }
 
@@ -442,6 +450,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     })
     if (!saved) return
     leaving.current = true
+    allowLeave()
     // Frees it sooner than leaving would.
     void release(HEADER_PART)
     goToDetail()
@@ -710,6 +719,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
           onClose={closeClientChange}
         />
       )}
+      <UnsavedDialog blocker={blocker} />
       {pendingDelete !== null && (
         <Modal
           title="Hapus Produk Ini dari Quotation?"

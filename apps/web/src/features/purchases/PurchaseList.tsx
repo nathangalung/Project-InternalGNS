@@ -123,7 +123,7 @@ export default function PurchaseList() {
               {!isLoading &&
                 rows.map((r) => (
                   <tr key={r.id} className={ui.tr}>
-                    <td className={ui.tdCenter}>
+                    <td className={`${ui.tdCenter} whitespace-nowrap`}>
                       <EntityLink kind="purchase" id={r.id}>
                         {r.purchaseNo}
                       </EntityLink>

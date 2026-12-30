@@ -15,7 +15,7 @@ import { useTrailState } from "@/hooks/useNavTrail"
 import { downloadPdf, fetchObjectUrl } from "@/lib/api-client"
 import { errorMessage } from "@/lib/errors"
 import { fileNameFromKey } from "@/lib/file-preview"
-import { computeTaxBreakdown, toNum } from "@/lib/format"
+import { computeTaxBreakdown, formatRupiah, toNum } from "@/lib/format"
 import { managesInvoices, managesPOs } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
@@ -229,10 +229,16 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
         clientId={inv.companyClientId}
         clientInitials={getCompanyInitials(inv.companyName)}
         clientInfo={clientInfoOf(inv)}
-        shippingAlamat={shipping.alamat}
+        shippingAlamat={shipping.alamat || undefined}
         contactLabel="Penerima"
         onChangeContact={recipientEditable ? () => setChangingRecipient(true) : undefined}
       />
+      {toNum(inv.unbilledDelivery) > 0 && (
+        <p role="note" className="m-0 rounded-md bg-[#FEF3C7] p-4 text-sm text-[#92400E]">
+          Biaya pengiriman {formatRupiah(inv.unbilledDelivery)} di PO tidak ikut ditagih di invoice
+          ini. Tagih lewat quotation jasa pengiriman tersendiri.
+        </p>
+      )}
       {totalShip > 0 && <ShippingTable shipping={shipping} showDays={false} />}
       <ProductTable products={products} showProfit={hasCost} showRequest={false} />
       <CostBreakdown

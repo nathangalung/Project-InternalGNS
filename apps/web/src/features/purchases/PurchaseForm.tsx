@@ -16,6 +16,7 @@ import { listCrumb, pageCrumb } from "@/lib/nav-trail"
 import { ui } from "@/lib/ui"
 import { validateAsset } from "@/lib/upload-validation"
 import type { PurchaseRow } from "@/types/api"
+import { needs } from "./api"
 import {
   emptyLine,
   formAgain,
@@ -26,6 +27,7 @@ import {
   type LineField,
   type LineForm,
   NOTA_FIRST,
+  orderedElsewhere,
   type PurchaseErrors,
   type PurchaseForm as PurchaseFormState,
   preview,
@@ -37,6 +39,7 @@ import {
   relinkUnit,
   serverErrors,
   untukOptions,
+  zeroPriced,
 } from "./helpers"
 import {
   useNeeds,
@@ -90,15 +93,16 @@ export default function PurchaseForm({ purchaseId, againId, needIds = [] }: Purc
     )
   }
   const today = todayInJakarta()
-  const needs = prefill.data?.rows ?? []
-  const initial = stored.data ? formAgain(stored.data, needs, today) : formFromNeeds(needs, today)
+  const open = prefill.data?.rows ?? []
+  const initial = stored.data ? formAgain(stored.data, open, today) : formFromNeeds(open, today)
   const nothing = ids.length > 0 && initial.lines.every((l) => l.itemId === null)
   return (
     <Editor
+      again={stored.data && isOpenPurchase(stored.data.status) ? stored.data : undefined}
       initial={initial}
       notice={
         nothing
-          ? "Tidak ada baris PO yang perlu dibeli. PO-nya sudah dibatalkan atau barangnya sudah lengkap."
+          ? "Tidak ada baris PO yang perlu dibeli. PO-nya sudah dibatalkan, atau barangnya sudah lengkap atau dipesan di nota lain."
           : undefined
       }
     />
@@ -107,6 +111,8 @@ export default function PurchaseForm({ purchaseId, againId, needIds = [] }: Purc
 
 type EditorProps = {
   stored?: PurchaseRow
+  // Open nota bought again on purpose
+  again?: PurchaseRow
   initial: PurchaseFormState
   // Why nothing was prefilled
   notice?: string
@@ -118,7 +124,7 @@ const caption = "mt-1 block text-[12px] text-dark-500 [overflow-wrap:anywhere]"
 // Room for the clear button
 const pickerInput = `${cellInput} pr-9!`
 
-function Editor({ stored, initial, notice }: EditorProps) {
+function Editor({ stored, again, initial, notice }: EditorProps) {
   const id = useId()
   const nextKey = useRef(0)
   const addRef = useRef<HTMLButtonElement>(null)
@@ -198,12 +204,21 @@ function Editor({ stored, initial, notice }: EditorProps) {
     setFileError(badFile)
     if (hasErrors(found) || badFile) return focusInvalid()
     const input = purchaseInput(form)
+    const ids = form.lines.flatMap((l) => (l.poItemId === null ? [] : [l.poItemId]))
+    // Fresh, another buyer may have ordered.
+    const now =
+      ids.length > 0 ? await needs({ ids, linkable: 1, limit: 200 }).catch(() => null) : null
+    const ask = [zeroPriced(form), orderedElsewhere(form, now?.rows ?? [], stored ?? again)]
+      .filter(Boolean)
+      .join(" ")
+    // The second press confirms.
+    if (ask && ask !== banner) return setBanner(ask)
     try {
       const saved = await save.mutateAsync(
         stored ? { id: stored.id, rowVersion: stored.rowVersion, input } : { input },
       )
       // Saved already, a failure only toasts.
-      if (receive) await move.run(saved, "received", file ?? undefined)
+      if (receive) await move.run(saved, "received", file ?? undefined, true)
       else if (file) await upload.mutateAsync({ id: saved.id, file }).catch(() => undefined)
       release()
       nav.leaveTo(pageCrumb(`/purchases/${saved.id}`, `Pembelian ${saved.purchaseNo}`))
@@ -581,12 +596,12 @@ function UntukSelect({
   describedBy?: string
   onPick: (poItemId: number | null, poLabel: string | undefined) => void
 }) {
-  const needs = useNeeds(
+  const rows = useNeeds(
     line.itemId !== null && line.unitId !== null
       ? { itemId: line.itemId, unitId: line.unitId, linkable: 1, limit: 200 }
       : null,
-  ).data
-  const options = untukOptions(line, needs?.rows ?? [])
+  ).data?.rows
+  const options = untukOptions(line, rows ?? [])
   const chosen = options.find((o) => o.value === line.poItemId)?.label
   return (
     <>

@@ -38,6 +38,8 @@ func TestHandler_UpdateDetails(t *testing.T) {
 		{name: "missing If-Match", poNumber: "PO/1", poDate: "2026-01-15", ifMatch: "none", want: http.StatusBadRequest},
 		{name: "bad json", raw: "{", want: http.StatusBadRequest},
 		{name: "blank number clears it before work", poNumber: "  ", poDate: "2026-01-15", want: http.StatusNoContent},
+		{name: "typo in the year", poNumber: "PO/1", poDate: "0026-01-15",
+			want: http.StatusUnprocessableEntity, wantField: "poDate", wantMsg: "Tanggal terlalu lama. Cek tahunnya."},
 		{name: "impossible date", poNumber: "PO/1", poDate: "2026-13-45",
 			want: http.StatusUnprocessableEntity, wantField: "poDate", wantMsg: "Tanggal PO tidak valid. Pilih tanggal dari kalender."},
 		{name: "date with time", poNumber: "PO/1", poDate: "2026-01-15T00:00:00Z",
@@ -233,7 +235,7 @@ func TestHandler_UpdateDetails_DuplicateForClient(t *testing.T) {
 		purchaseorders.UpdateDetailsRequest{PoNumber: "PO/DUP/1", PoDate: "2026-01-15"}, currentIfMatch(t, ctx, tx, second))
 	defer res.Body.Close()
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
-	assert.Equal(t, "sudah dipakai PO lain untuk klien ini", readProblem(t, res).Fields["poNumber"])
+	assert.Equal(t, "No. PO ini sudah dipakai PO lain milik klien ini.", readProblem(t, res).Fields["poNumber"])
 }
 
 // currentIfMatch names the stored version.

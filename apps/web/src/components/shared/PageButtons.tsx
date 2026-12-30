@@ -44,7 +44,7 @@ export default function PageButtons({
       </button>
       {getPageNumbers(currentPage, totalPages).map((n, i) =>
         n === null ? (
-          <span key={`e${i}`} className="select-none self-center px-0.5 text-[13px] text-[#9CA3AF]">
+          <span key={`e${i}`} className="select-none self-center px-0.5 text-[13px] text-dark-500">
             …
           </span>
         ) : (

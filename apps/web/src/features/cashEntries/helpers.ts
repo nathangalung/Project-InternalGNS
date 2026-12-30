@@ -104,10 +104,14 @@ const MAX_CATEGORY = 60
 const MAX_DESCRIPTION = 500
 
 // Mirrors the API's cashentries/validate.go.
-export function cashFieldErrors(form: CashForm): CashFieldErrors {
+export function cashFieldErrors(form: CashForm, today: string): CashFieldErrors {
   const out: CashFieldErrors = {}
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.entryDate)) {
     out.entryDate = "Tanggal wajib diisi dengan format yang benar."
+  } else if (form.entryDate > today) {
+    out.entryDate = "Tanggal tidak boleh setelah hari ini."
+  } else if (form.entryDate < "2000") {
+    out.entryDate = "Tanggal terlalu lama. Cek tahunnya."
   }
   if (form.direction === "") out.direction = "Pilih Masuk atau Keluar."
   const category = form.category.trim()

@@ -83,6 +83,9 @@ func accountErrors(in *AccountInput) map[string]string {
 		f.Add("openingBalance", "Saldo awal harus angka dengan paling banyak 2 desimal.")
 	}
 	day(f, "openingDate", in.OpeningDate)
+	if in.OpeningDate < "2000-01-01" && f["openingDate"] == "" {
+		f.Add("openingDate", "Tanggal terlalu lama. Cek tahunnya.")
+	}
 	return f.Result()
 }
 

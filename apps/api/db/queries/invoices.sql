@@ -133,7 +133,16 @@ SELECT inv.id,
        rb.id AS replaced_by_invoice_id,
        rp.coretax_exported_at AS replaces_coretax_exported_at,
        COALESCE(fn_terms_days(inv.payment_terms) IS NULL
-                AND inv.due_date = inv.invoice_date + 30, FALSE) AS due_date_defaulted
+                AND inv.due_date = inv.invoice_date + 30, FALSE) AS due_date_defaulted,
+       -- Older invoices billed theirs, by name.
+       (SELECT SUM(pi.subtotal)::text
+        FROM purchase_order_items pi
+        WHERE pi.po_id = inv.po_id AND pi.subtotal > 0
+          AND pi.id NOT IN (SELECT b.line_id FROM fn_po_billed_lines(inv.po_id) b)
+          AND NOT EXISTS (SELECT 1 FROM invoice_items ii
+                          WHERE ii.invoice_id = inv.id
+                            AND (ii.item_name = pi.item_name OR ii.line_type = pi.item_type AND pi.item_type = 'shipping'))
+       ) AS unbilled_delivery
 FROM invoices inv
 JOIN quotations q ON q.id = inv.quotation_id
 JOIN company_client cc ON cc.id = inv.company_client_id
@@ -160,10 +169,11 @@ SELECT fn_change_invoice_status($1::bigint, $2::text, $3::bigint, $4::text, $5::
 
 -- name: invoices.history
 -- Status timeline, oldest first; $1=invoice id.
-SELECT id, from_status, to_status, note, payment_proof_key, changed_by, changed_at
-FROM invoice_status_history
-WHERE invoice_id = $1
-ORDER BY changed_at, id;
+SELECT h.id, h.from_status, h.to_status, h.note, h.payment_proof_key, h.changed_by, u.name AS changed_by_name, h.changed_at
+FROM invoice_status_history h
+JOIN users u ON u.id = h.changed_by
+WHERE h.invoice_id = $1
+ORDER BY h.changed_at, h.id;
 
 -- name: invoices.lock_for_replace
 -- Locks the invoice before its PO.

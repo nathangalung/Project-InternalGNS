@@ -40,7 +40,15 @@ function event(
   toStatus: InvoiceBackendStatus,
   extra: Partial<InvoiceStatusEvent> = {},
 ): InvoiceStatusEvent {
-  return { id, fromStatus, toStatus, changedBy: 1, changedAt: `2026-09-0${id}T03:00:00Z`, ...extra }
+  return {
+    id,
+    fromStatus,
+    toStatus,
+    changedBy: 1,
+    changedByName: "Admin",
+    changedAt: `2026-09-0${id}T03:00:00Z`,
+    ...extra,
+  }
 }
 
 describe("invoiceDisplayStatus", () => {
@@ -197,10 +205,10 @@ describe("historyItems", () => {
         event(2, "sent", "paid", { paymentProofKey: "invoices/9/payment/1-bukti.pdf" }),
       ],
     })
-    expect(items.map((i) => [i.action, i.hasProof])).toEqual([
-      ["Dibuat sebagai Draf", false],
-      ["Draf → Dikirim", false],
-      ["Dikirim → Dibayar", true],
+    expect(items.map((i) => [i.action, i.hasProof, i.by])).toEqual([
+      ["Dibuat sebagai Draf", false, undefined],
+      ["Draf → Dikirim", false, "Admin"],
+      ["Dikirim → Dibayar", true, "Admin"],
     ])
   })
 

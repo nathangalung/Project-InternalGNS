@@ -5,14 +5,17 @@ import { ui } from "@/lib/ui"
 type ReasonModalProps = {
   // e.g. "Dibatalkan"
   statusLabel: string
+  // What it does, when no reason is needed
+  effect?: string
   submitting: boolean
   onClose: () => void
   onSubmit: (note: string) => void
 }
 
-// Required reason before a move.
+// Asked before a final move.
 export default function ReasonModal({
   statusLabel,
+  effect,
   submitting,
   onClose,
   onSubmit,
@@ -33,7 +36,7 @@ export default function ReasonModal({
           <button
             type="button"
             className={ui.modalSubmit}
-            disabled={trimmed === "" || submitting}
+            disabled={(!effect && trimmed === "") || submitting}
             onClick={() => onSubmit(trimmed)}
           >
             {submitting ? "Menyimpan..." : "Simpan"}
@@ -43,9 +46,10 @@ export default function ReasonModal({
     >
       <div className={ui.modalSection}>
         <p className="m-0 text-[13px] leading-[1.5] text-[#4A4455]">
-          Status {statusLabel} bersifat final. Alasannya tersimpan di riwayat status PO.
+          Status {statusLabel} bersifat final.{" "}
+          {effect ?? "Alasannya tersimpan di riwayat status PO."}
         </p>
-        <div className={ui.field}>
+        <div className={ui.field} hidden={effect !== undefined}>
           <label htmlFor={id} className={ui.fieldLabel}>
             Alasan <span className="text-[#DC2626]">*</span>
           </label>

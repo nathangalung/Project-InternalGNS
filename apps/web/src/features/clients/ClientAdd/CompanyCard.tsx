@@ -90,7 +90,7 @@ export default function CompanyCard({
         <textarea
           id={`${id}-address`}
           className={`${inputCls} resize-none font-sans leading-5`}
-          placeholder="Alamat lengkap operasional (min. 20 karakter)"
+          placeholder="Alamat lengkap operasional (min. 10 karakter)"
           value={form.alamat}
           onChange={(e) => onChange("alamat", e.target.value)}
           rows={3}

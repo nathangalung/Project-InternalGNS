@@ -12,6 +12,7 @@ import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { downloadPdf, downloadXml } from "@/lib/api-client"
+import { dateRangeText, totalRangeText } from "@/lib/filter-chips"
 import { formatDate, formatNumber, PENDING_FIGURE } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
 import { queryKeys } from "@/lib/query-keys"
@@ -95,14 +96,14 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
     if (activeFilters.createdPreset !== "semua") {
       out.push({
         key: "created",
-        label: `Dibuat: ${activeFilters.createdStart} s/d ${activeFilters.createdEnd}`,
+        label: `Dibuat: ${dateRangeText(activeFilters.createdStart, activeFilters.createdEnd)}`,
         onRemove: () => patchFilters((p) => ({ ...p, createdPreset: "semua" })),
       })
     }
     if (activeFilters.duePreset !== "semua") {
       out.push({
         key: "due",
-        label: `Jatuh tempo: ${activeFilters.dueStart} s/d ${activeFilters.dueEnd}`,
+        label: `Jatuh tempo: ${dateRangeText(activeFilters.dueStart, activeFilters.dueEnd)}`,
         onRemove: () => patchFilters((p) => ({ ...p, duePreset: "semua" })),
       })
     }
@@ -116,7 +117,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
     if (activeFilters.minHarga !== "" || activeFilters.maxHarga !== "") {
       out.push({
         key: "total",
-        label: `Total: ${activeFilters.minHarga || "0"} - ${activeFilters.maxHarga || "tanpa batas"}`,
+        label: `Total: ${totalRangeText(activeFilters.minHarga, activeFilters.maxHarga)}`,
         onRemove: () => patchFilters((p) => ({ ...p, minHarga: "", maxHarga: "" })),
       })
     }

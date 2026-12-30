@@ -4,7 +4,7 @@ export const PHONE_ERROR = "Nomor telepon harus 9 sampai 15 digit angka."
 
 export const EMAIL_ERROR = "Format email tidak valid."
 
-export const ADDRESS_ERROR = "Alamat harus minimal 20 karakter dan mengandung huruf."
+export const ADDRESS_ERROR = "Alamat harus minimal 10 karakter dan mengandung huruf."
 
 // Matches company_contacts_phone_check.
 const PHONE_MIN_DIGITS = 9
@@ -32,7 +32,7 @@ export function isValidEmail(s: string): boolean {
 
 export function isValidAddress(s: string): boolean {
   const t = s.trim()
-  return t.length >= 20 && /[a-zA-Z]/.test(t)
+  return t.length >= 10 && /[a-zA-Z]/.test(t)
 }
 
 // Optional phone, checked once filled.
@@ -63,7 +63,7 @@ export function optionalNpwpError(s: string, countryCode: string): string | null
 }
 
 // Mirrors clients.MsgContactReach.
-export const CONTACT_REACH_ERROR = "Isi email atau nomor HP."
+export const CONTACT_REACH_ERROR = "Isi email atau nomor telepon."
 
 // Email or phone, at least one.
 export function contactReachError(email: string, phone: string): string | null {

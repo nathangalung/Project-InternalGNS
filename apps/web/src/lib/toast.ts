@@ -24,6 +24,9 @@ function emit() {
 
 // Push toast, cap queue.
 function push(message: string, variant: ToastVariant) {
+  // The same words show once.
+  const same = items.find((t) => t.message === message && t.variant === variant)
+  if (same) dismiss(same.id)
   counter += 1
   const id = counter
   items = [...items, { id, message, variant }].slice(-MAX_VISIBLE)

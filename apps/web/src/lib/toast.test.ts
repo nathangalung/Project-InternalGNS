@@ -27,6 +27,13 @@ describe("toast", () => {
     expect(late).toEqual([[{ id: 1, message: "Halo", variant: "info" }]])
   })
 
+  it("shows the same words once", async () => {
+    const { mod, seen } = await load()
+    mod.toast.success("Disimpan.")
+    const again = mod.toast.success("Disimpan.")
+    expect(last(seen)).toEqual([{ id: again, message: "Disimpan.", variant: "success" }])
+  })
+
   it("tags each message with its variant and a rising id", async () => {
     const { mod, seen } = await load()
     const a = mod.toast.success("Disimpan.")

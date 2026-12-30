@@ -32,7 +32,7 @@ const MsgClientNameRequired = "Nama klien wajib diisi."
 const MsgContactNameRequired = "Nama narahubung wajib diisi."
 
 // MsgContactReach asks for email or phone.
-const MsgContactReach = "Isi email atau nomor HP."
+const MsgContactReach = "Isi email atau nomor telepon."
 
 // reachable reports an email or phone.
 func reachable(email, phone *string) bool {

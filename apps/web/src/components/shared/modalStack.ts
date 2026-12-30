@@ -25,8 +25,15 @@ export function modalStackDepth(): number {
 // Escape and outside click: topmost only.
 export type CloseDecision = "ignore" | "cancel" | "close"
 
-export function closeDecision(open: boolean, reason: string, isTop: boolean): CloseDecision {
+export function closeDecision(
+  open: boolean,
+  reason: string,
+  isTop: boolean,
+  typed = false,
+): CloseDecision {
   if (open) return "ignore"
+  // A stray click never drops input.
+  if (typed && reason === "outside-press") return "cancel"
   if (!isTop && (reason === "escape-key" || reason === "outside-press")) return "cancel"
   return "close"
 }

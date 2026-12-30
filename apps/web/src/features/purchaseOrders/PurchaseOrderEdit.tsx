@@ -88,10 +88,11 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   const role = useMe().data?.role
   const pricing = setsPrices(role)
   const [step, setStep] = useState(1)
+  // Someone saved first, input stays
+  const [conflict, setConflict] = useState(false)
 
   const { refetch: refetchPo } = usePurchaseOrderByQuotation(po.quotationId)
   const {
-    data: poItems,
     refetch: refetchItems,
     isError: itemsError,
     isFetching: itemsFetching,
@@ -107,7 +108,9 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   // Costs the save must keep
   const { data: coverage } = usePoCoverage(seesCost(role) ? po.id : undefined)
 
-  const [hydrated, setHydrated] = useState(false)
+  // The PO these lines belong to
+  const [loaded, setLoaded] = useState<PurchaseOrderRow | null>(null)
+  const hydrated = loaded !== null
   const [showProductAdd, setShowProductAdd] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [showDiscountModal, setShowDiscountModal] = useState(false)
@@ -154,7 +157,8 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
       setShippingTime(ship?.shippingDays ? String(ship.shippingDays) : "")
       setShippingCost(ship ? String(toNum(ship.sellingPrice)) : "")
       setBase(null)
-      setHydrated(true)
+      setConflict(false)
+      setLoaded(source)
     },
     [unitNameById],
   )
@@ -189,19 +193,26 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
 
   // Else a failed load leaves Lanjut disabled.
   const unitsFailed = unitsError && !unitsData
-  const itemsFailed = itemsError && !poItems
+  const itemsFailed = itemsError
   const loadFailed = !hydrated && (unitsFailed || itemsFailed)
+
+  // PO first: a save in between then conflicts.
+  const load = useCallback(async () => {
+    const fresh = await refetchPo()
+    const items = await refetchItems()
+    if (fresh.data && items.isSuccess) hydrate(fresh.data, items.data)
+  }, [refetchPo, refetchItems, hydrate])
 
   function retryLoad() {
     if (unitsFailed) void refetchUnits()
-    if (itemsFailed) void refetchItems()
+    else void load()
   }
 
-  // Once PO, lines and units load.
+  // Never from cached lines.
+  const hasUnits = unitsData !== undefined
   useEffect(() => {
-    if (hydrated || !poItems || !unitsData) return
-    hydrate(po, poItems)
-  }, [hydrated, po, poItems, unitsData, hydrate])
+    if (!hydrated && hasUnits) void load()
+  }, [hydrated, hasUnits, load])
 
   // Typing an address keeps days and cost.
   function changeTime(v: string) {
@@ -275,13 +286,13 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
 
   async function handleSave() {
     // The summary names each reason
-    if (blocked) return
+    if (blocked || !loaded) return
     const shipDays = Number(shippingTime)
     const input: PoUpdateItemsInput = {
       discountPct: String(discountPct),
       discountSteps: toApiSteps(discountSteps),
       // Server overwrites notes, so resend them.
-      notes: po.notes,
+      notes: loaded.notes,
       shippingAddress: shippingAddress.trim() || undefined,
       shippingDays: Number.isFinite(shipDays) && shipDays > 0 ? shipDays : undefined,
       shippingCost: shippingCost || undefined,
@@ -293,7 +304,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
       items: products.map((p) => lineToInput(p, unitByText)),
     }
     try {
-      await updateMutation.mutateAsync({ id: po.id, input, rowVersion: po.rowVersion })
+      await updateMutation.mutateAsync({ id: po.id, input, rowVersion: loaded.rowVersion })
       release()
       nav.leaveTo(trailFallback[1])
     } catch (err) {
@@ -303,13 +314,8 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
         nav.leaveTo(trailFallback[1])
         return
       }
-      // Someone saved first: reload their version.
-      if (!isVersionConflict(err)) return
-      const [fresh, items] = await Promise.all([refetchPo(), refetchItems()])
-      if (fresh.data && items.data) {
-        hydrate(fresh.data, items.data)
-        setStep(1)
-      }
+      // The user picks when to reload.
+      if (isVersionConflict(err)) setConflict(true)
     }
   }
 
@@ -356,6 +362,26 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
             )}
           </div>
         </div>
+
+        {conflict && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[#FEF3C7] p-4 text-sm text-[#92400E]"
+          >
+            <p className="m-0 min-w-0 flex-1 basis-60">
+              PO ini sudah diubah pengguna lain, jadi perubahan di halaman ini belum tersimpan.
+              Catat dulu yang perlu, lalu muat versi terbarunya. Isian di halaman ini akan diganti.
+            </p>
+            <button
+              type="button"
+              className={ui.btnOutline}
+              disabled={itemsFetching}
+              onClick={() => void load().then(() => setStep(1))}
+            >
+              {itemsFetching ? "Memuat..." : "Muat Versi Terbaru"}
+            </button>
+          </div>
+        )}
 
         {loadFailed ? (
           <StateMessage
