@@ -66,6 +66,22 @@ describe("useQuotationWizard", () => {
     expect(result.current.products).toEqual([])
   })
 
+  it("inserts above a line once, then appends again", () => {
+    const { result } = wizard()
+    act(() => result.current.saveProduct(FORM))
+    act(() => result.current.insertProduct(result.current.products[0].id))
+    expect(result.current.showProductAdd).toBe(true)
+    act(() => {
+      result.current.saveProduct(FORM)
+      result.current.setProductAddOpen(false)
+    })
+    expect(result.current.products.map((p) => p.id)).toEqual([2, 1])
+    act(() => result.current.saveProduct(FORM))
+    expect(result.current.products.map((p) => p.id)).toEqual([2, 1, 3])
+    act(() => result.current.moveProduct(3, 1))
+    expect(result.current.products.map((p) => p.id)).toEqual([3, 2, 1])
+  })
+
   it("closing the product form drops the edited line", () => {
     const { result } = wizard()
     act(() => result.current.saveProduct(FORM))

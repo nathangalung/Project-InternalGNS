@@ -83,10 +83,10 @@ test("a page opened directly falls back to its list", async ({ page, seed }) => 
   const { vendor, item } = await quoted(seed)
 
   await page.goto(`/products/${item.id}`)
-  await expectTrail(page, ["Katalog Produk"], `Produk ${item.name}`)
-  await page.getByRole("button", { name: "Kembali ke Katalog Produk" }).click()
+  await expectTrail(page, ["Produk & Jasa"], `Produk ${item.name}`)
+  await page.getByRole("button", { name: "Kembali ke Produk & Jasa" }).click()
   await expect(page).toHaveURL(/\/products$/)
-  await expect(page.getByRole("heading", { name: "Katalog Produk" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Produk & Jasa" })).toBeVisible()
 
   await page.goto(`/vendors/${vendor.id}`)
   await crumbs(page).getByRole("link", { name: "Daftar Vendor" }).click()

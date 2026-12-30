@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test"
 import { CONTACT_REACH_ERROR } from "../src/lib/validation"
 import type { PurchaseOrderItemRow } from "../src/types/generated"
+import { openMenu } from "./fixtures"
 import { type ApiError, api, deactivate, idFrom, rupiah } from "./support/sales"
 import { expect, test } from "./support/seed"
 
@@ -81,7 +82,7 @@ test("renaming and deactivating a client saves both", async ({ page, seed }) => 
     })
     .toEqual([renamed, false])
 
-  await page.getByRole("complementary").getByRole("link", { name: "Daftar Klien" }).click()
+  await openMenu(page, "Klien")
   await page.getByPlaceholder("Cari nama klien...").fill(seed.prefix)
   const row = page.getByRole("row", { name: new RegExp(renamed) })
   await expect(row).toContainText("NONAKTIF")

@@ -114,7 +114,7 @@ describe("purchase writes", () => {
     m.moveToStock.mockResolvedValue({ id: 1 } as never)
     const s = renderQueryHook(() => useChangePurchaseStatus())
     await act(() =>
-      s.result.current.mutateAsync({ id: 1, rowVersion: 3, input: { to: "received" } }),
+      s.result.current.mutateAsync({ p: { id: 1, rowVersion: 3 }, input: { to: "received" } }),
     )
     expect(m.changeStatus).toHaveBeenCalledWith(1, { to: "received" }, 3)
     const mv = renderQueryHook(() => useMoveToStock())
@@ -172,6 +172,30 @@ describe("purchase monitoring", () => {
     m.changeStatus.mockRejectedValueOnce(new ApiError(422, null, "Tidak bisa."))
     await act(() => result.current.run(nota, "shipped"))
     expect(toast.error).toHaveBeenLastCalledWith("Tidak bisa.")
+  })
+
+  it("uploads the nota, then receives at the new version", async () => {
+    const file = new File(["x"], "a.pdf", { type: "application/pdf" })
+    m.presignReceiptUpload.mockResolvedValue({ objectKey: "purchases/7/1-a.pdf" } as never)
+    m.attachReceipt.mockResolvedValue(undefined)
+    m.changeStatus.mockResolvedValue({ ...nota, lines: [] })
+    m.get.mockResolvedValueOnce(nota).mockResolvedValueOnce({ ...nota, rowVersion: 4 })
+    const { result } = renderQueryHook(() => usePurchaseMove())
+    await expect(act(() => result.current.run(nota, "received", file))).resolves.toBe(true)
+    expect(m.changeStatus).toHaveBeenLastCalledWith(7, { to: "received" }, 4)
+
+    // Another user's save stops it.
+    m.changeStatus.mockClear()
+    m.get.mockResolvedValueOnce(nota).mockResolvedValueOnce({ ...nota, rowVersion: 5 })
+    await expect(act(() => result.current.run(nota, "received", file))).resolves.toBe(false)
+    expect(m.changeStatus).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenLastCalledWith(expect.stringMatching(/baru saja berubah/))
+
+    // A stale page uploads nothing.
+    m.attachReceipt.mockClear()
+    m.get.mockResolvedValueOnce({ ...nota, rowVersion: 4 })
+    await expect(act(() => result.current.run(nota, "received", file))).resolves.toBe(false)
+    expect(m.attachReceipt).not.toHaveBeenCalled()
   })
 
   it("uploads a nota file and refuses other types", async () => {

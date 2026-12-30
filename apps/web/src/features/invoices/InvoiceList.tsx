@@ -167,7 +167,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
     <>
       <div className={ui.pageContent}>
         <div className={ui.pageHeader}>
-          <h1 className={ui.pageTitle}>Daftar Invoice</h1>
+          <h1 className={ui.pageTitle}>Catatan Penjualan</h1>
           <div className={ui.pageActionsTight}>
             <button
               type="button"

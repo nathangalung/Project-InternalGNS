@@ -1,7 +1,7 @@
 import { api, deactivate, uniqueImpa } from "./support/sales"
 import { expect, test } from "./support/seed"
 
-// Katalog Produk flows.
+// Produk & Jasa flows.
 
 type ItemVendor = {
   vendorId: number
@@ -185,7 +185,7 @@ test.describe("as finance", () => {
     const vendor = await seed.vendor()
     const item = await seed.item({ vendor })
     await page.goto("/products")
-    await expect(page.getByRole("heading", { name: "Katalog Produk" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Produk & Jasa" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Tambah Produk" })).toHaveCount(0)
     await page.goto(`/products/${item.id}`)
     await expect(page.getByRole("heading", { name: item.name, level: 2 })).toBeVisible()

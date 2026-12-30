@@ -34,7 +34,7 @@ export default function BatchNotaModal({
     for (const [i, g] of left.entries()) {
       try {
         const form = { ...formFromNeeds(g.rows, today), expectedDate: expected }
-        await save.mutateAsync({ input: purchaseInput(form, false) })
+        await save.mutateAsync({ input: purchaseInput(form) })
       } catch (err) {
         setLeft(left.slice(i))
         setSaving(false)

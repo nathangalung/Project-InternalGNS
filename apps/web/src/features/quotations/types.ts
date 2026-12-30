@@ -15,6 +15,9 @@ export type ClientInfo = {
   lokasi?: string
 }
 
+// Who touched a line, when.
+export type LineAuthor = { name: string; at: string }
+
 export type ProductRow = {
   // Offered or requested catalog item
   itemId?: number
@@ -38,6 +41,10 @@ export type ProductRow = {
   noOffer?: boolean
   // Draft line nobody checked yet
   unchecked?: boolean
+  // Team only, never on PDFs
+  internalNote?: string
+  createdBy?: LineAuthor
+  editedBy?: LineAuthor
 }
 
 export type ShippingRow = {

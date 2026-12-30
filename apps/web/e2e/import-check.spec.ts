@@ -140,7 +140,7 @@ test.describe("RFQ import and Sudah Dicek in the wizard", () => {
     await expect(page.getByText("160 belum ada di katalog", { exact: false })).toBeVisible()
 
     const main = page.locator("main")
-    await main.getByRole("button", { name: "32", exact: true }).click()
+    await main.getByRole("button", { name: "32", exact: true }).first().click()
     await expect(page.getByText("Menampilkan 156-160 dari 160 produk")).toBeVisible()
     await expect(main.getByText(names[159], { exact: true })).toBeVisible()
     const last = checkbox(page, 160)
@@ -150,7 +150,7 @@ test.describe("RFQ import and Sudah Dicek in the wizard", () => {
     // Toggle stays snappy with 160 lines.
     expect(Date.now() - t0).toBeLessThan(2_000)
     await expect(main.getByText("Belum dicek", { exact: true })).toHaveCount(4)
-    await main.getByRole("button", { name: "1", exact: true }).click()
+    await main.getByRole("button", { name: "1", exact: true }).first().click()
     await expect(checkbox(page, 1)).not.toBeChecked()
   })
 

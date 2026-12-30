@@ -1,59 +1,40 @@
-import { expect, test } from "./fixtures"
+import { expect, openMenu, test } from "./fixtures"
 import { adminCredentials, type Role } from "./support/env"
 
-const allSections = [
-  "Ringkasan",
-  "Finansial",
-  "Operasional",
+// Links in menu order, per role.
+const master = ["Produk & Jasa", "Vendor", "Klien"]
+const operations = [
   "Quotation",
   "Purchase Order",
-  "Invoice",
   "Tambah Pembelian",
-  "Daftar Pembelian",
+  "Monitoring Pembelian",
   "Stok Barang",
-  "Laporan Laba",
-  "Kas Lain",
-  "Katalog Produk",
-  "Daftar Vendor",
-  "Daftar Klien",
-  "Manajemen Pengguna",
-] as const
-
-const purchasing = ["Tambah Pembelian", "Daftar Pembelian", "Stok Barang"] as const
-const masterData = ["Katalog Produk", "Daftar Vendor", "Daftar Klien"] as const
-
-const visible: Record<Role, readonly (typeof allSections)[number][]> = {
-  superadmin: allSections,
-  operational: [
-    "Ringkasan",
-    "Operasional",
-    "Quotation",
-    "Purchase Order",
-    ...purchasing,
-    "Laporan Laba",
-    ...masterData,
-  ],
-  operational_input: [
-    "Ringkasan",
-    "Operasional",
-    "Quotation",
-    "Purchase Order",
-    ...purchasing,
-    ...masterData,
-  ],
-  finance: [
-    "Ringkasan",
-    "Finansial",
-    "Quotation",
-    "Purchase Order",
-    "Invoice",
-    "Daftar Pembelian",
-    "Stok Barang",
-    "Laporan Laba",
+]
+const menu: Record<Role, readonly string[]> = {
+  superadmin: [
+    "Dashboard",
+    ...operations,
+    "Catatan Pembelian",
+    "Catatan Penjualan",
     "Kas Lain",
-    ...masterData,
+    "Laporan Laba",
+    ...master,
+    "Manajemen Pengguna",
   ],
-  finance_input: ["Ringkasan", "Purchase Order", "Invoice", "Kas Lain", ...masterData],
+  operational: ["Dashboard", ...operations, "Laporan Laba", ...master],
+  operational_input: ["Dashboard", ...operations, ...master],
+  finance: [
+    "Dashboard",
+    "Quotation",
+    "Purchase Order",
+    "Stok Barang",
+    "Catatan Pembelian",
+    "Catatan Penjualan",
+    "Kas Lain",
+    "Laporan Laba",
+    ...master,
+  ],
+  finance_input: ["Dashboard", "Purchase Order", "Catatan Penjualan", "Kas Lain", ...master],
 }
 
 test.describe("login", () => {
@@ -67,22 +48,29 @@ test.describe("login", () => {
     await page.getByRole("button", { name: "Masuk" }).click()
     await expect(page).toHaveURL(/\/$/)
     await expect(
-      page.getByRole("navigation").getByRole("link", { name: "Ringkasan", exact: true }),
+      page.getByRole("navigation").getByRole("link", { name: "Dashboard", exact: true }),
     ).toBeVisible()
   })
 })
 
-for (const role of Object.keys(visible) as Role[]) {
+for (const role of Object.keys(menu) as Role[]) {
   test.describe(`${role} shell`, () => {
     test.use({ session: role })
 
-    test("shows exactly the sections the role may open", async ({ page }) => {
+    test("shows exactly the pages the role may open", async ({ page }) => {
       await page.goto("/")
-      const nav = page.getByRole("navigation")
-      for (const name of allSections) {
-        const link = nav.getByRole("link", { name, exact: true })
-        if (visible[role].includes(name)) await expect(link).toBeVisible()
-        else await expect(link).toHaveCount(0)
+      const nav = page.locator("aside nav")
+      await expect(nav.getByRole("button", { name: "Master Data" })).toBeVisible()
+      // Folded groups stay in the page.
+      await expect(nav.locator("a")).toHaveText([...menu[role]])
+    })
+
+    test("every link opens its page", async ({ page }) => {
+      await page.goto("/")
+      for (const name of menu[role]) {
+        await openMenu(page, name)
+        await expect(page.locator("aside nav a[aria-current=page]")).toHaveText(name)
+        await expect(page.locator("main h1")).toBeVisible()
       }
     })
   })

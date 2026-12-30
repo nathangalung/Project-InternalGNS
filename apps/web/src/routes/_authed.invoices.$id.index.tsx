@@ -48,7 +48,7 @@ function InvoiceDetailRoute() {
       <NotFoundState
         title="Invoice Tidak Ditemukan"
         size="page"
-        backTo={{ to: "/invoices", label: "Kembali ke Daftar Invoice" }}
+        backTo={{ to: "/invoices", label: "Kembali ke Catatan Penjualan" }}
       />
     )
   }

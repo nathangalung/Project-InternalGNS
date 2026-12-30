@@ -75,6 +75,8 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     setProductAddOpen,
     editingProduct,
     setEditingProduct,
+    insertBefore,
+    insertProduct,
     showDiscountModal,
     setShowDiscountModal,
     discountPct,
@@ -271,7 +273,9 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     const editing = editingProduct
     const [line] = upsertProduct(editing ? [editing] : [], editing, data)
     if (!editing) {
-      void change(() => quotationsApi.addLines(qid, [lineInput(line)]))
+      // A line deleted meanwhile, it goes last.
+      const before = products.some((p) => p.id === insertBefore) ? insertBefore : undefined
+      void change(() => quotationsApi.addLines(qid, [lineInput(line)], before))
       return
     }
     savingLine.current = editing.id
@@ -410,6 +414,10 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     setPendingDelete(null)
     if (qid === undefined || id === null) return
     void change(() => quotationsApi.deleteLine(qid, id))
+  }
+
+  function moveLine(id: number, position: number) {
+    if (qid !== undefined) void change(() => quotationsApi.moveLine(qid, id, position))
   }
 
   function importLines(lines: ProductItem[]) {
@@ -589,6 +597,8 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             deleteProduct={deleteLine}
             toggleNoOffer={toggleLine}
             toggleChecked={checkLine}
+            insertProduct={insertProduct}
+            moveProduct={moveLine}
             editProduct={(p) => void openLine(p)}
             lockedBy={owners.lines}
             setEditingProduct={setEditingProduct}

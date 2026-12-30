@@ -14,6 +14,7 @@ export type Section =
   | "vendors"
   | "products"
   | "purchases"
+  | "purchase-notas"
   | "purchase-needs"
   | "stock"
   | "profit-report"
@@ -21,7 +22,7 @@ export type Section =
 const COMMON: Section[] = ["dashboard", "clients", "vendors", "products"]
 
 // Purchasing pages, finance never buys.
-const PURCHASING: Section[] = ["purchases", "purchase-needs", "stock"]
+const PURCHASING: Section[] = ["purchases", "purchase-notas", "purchase-needs", "stock"]
 
 // Mirrors the API mount gates.
 const EXTRA: Record<Role, Section[]> = {
@@ -50,7 +51,7 @@ const EXTRA: Record<Role, Section[]> = {
     "cash-entries",
     "quotation",
     "purchase-orders",
-    "purchases",
+    "purchase-notas",
     "stock",
     "profit-report",
   ],
@@ -134,7 +135,7 @@ export function needsPaymentProof(role: Role | undefined): boolean {
 
 // Pathname to its section.
 export function sectionFromPathname(pathname: string): Section {
-  const first = pathname.split("/").filter(Boolean)[0] ?? ""
+  const [first = "", second = ""] = pathname.split("/").filter(Boolean)
   switch (first) {
     case "dashboard-financial":
       return "dashboard-financial"
@@ -157,7 +158,8 @@ export function sectionFromPathname(pathname: string): Section {
     case "products":
       return "products"
     case "purchases":
-      return "purchases"
+      if (second === "add") return "purchase-needs"
+      return second === "" || second === "po" ? "purchases" : "purchase-notas"
     case "purchase-needs":
       return "purchase-needs"
     case "stock":

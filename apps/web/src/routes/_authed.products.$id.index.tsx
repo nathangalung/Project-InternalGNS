@@ -24,7 +24,7 @@ function ProductDetailRoute() {
       <NotFoundState
         title="Produk Tidak Ditemukan"
         size="page"
-        backTo={{ to: "/products", label: "Kembali ke Katalog Produk" }}
+        backTo={{ to: "/products", label: "Kembali ke Produk & Jasa" }}
       />
     )
   }

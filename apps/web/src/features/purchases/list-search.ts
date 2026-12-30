@@ -9,7 +9,7 @@ import {
   type RawSearch,
   trimmed,
 } from "@/lib/list-search"
-import type { PoOrderState, PurchaseStatus } from "@/types/api"
+import type { PoOrderState, PoRowStatus, PurchaseStatus } from "@/types/api"
 
 const ID_MAX = Number.MAX_SAFE_INTEGER
 
@@ -98,6 +98,30 @@ export const orderListSchema: ListSchema<OrderFilterValues, never, { status?: Or
 }
 
 export const validateOrderSearch = listSearchValidator(orderListSchema)
+
+export const PO_ROW_STATUSES: readonly PoRowStatus[] = [
+  "open",
+  "cancelled",
+  "late",
+  "ordered",
+  "shipped",
+  "received",
+  "stock",
+]
+
+export type PoRowFilterValues = { status: PoRowStatus | null }
+
+function readPoRowFilters(raw: RawSearch): PoRowFilterValues {
+  return { status: oneOf(raw.status, PO_ROW_STATUSES) ?? null }
+}
+
+export const poRowSchema: ListSchema<PoRowFilterValues, never, { status?: PoRowStatus }> = {
+  filters: readPoRowFilters({}),
+  readFilters: readPoRowFilters,
+  writeFilters: (f) => compact({ status: f.status ?? undefined }),
+}
+
+export const validatePoRowSearch = listSearchValidator(poRowSchema)
 
 export type NeedFilterValues = { clientId: number | null; poId: number | null }
 

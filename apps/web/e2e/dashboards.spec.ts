@@ -167,7 +167,7 @@ test.describe("finance", () => {
     for (const label of [...FINANCIAL_CARDS, ...COMMON_CARDS]) await expectLinked(page, label, true)
     await page.getByRole("button").filter({ hasText: "Total Invoice Dibayar" }).click()
     await expect(page).toHaveURL(/\/invoices\?status=paid$/)
-    await expect(page.getByRole("heading", { name: "Daftar Invoice" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Catatan Penjualan" })).toBeVisible()
   })
 
   test("finance downloads the dashboard workbook", async ({ page }) => {

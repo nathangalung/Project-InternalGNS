@@ -60,11 +60,13 @@ export default function CostSection({ poId, cancelled, writes }: CostSectionProp
           Pembelian dan Stok
         </h2>
         <div className="flex flex-wrap items-center gap-4">
-          <span className="text-sm">
-            <EntityLink kind="poPurchasing" id={poId}>
-              Lihat Daftar Pembelian
-            </EntityLink>
-          </span>
+          {writes && (
+            <span className="text-sm">
+              <EntityLink kind="poPurchasing" id={poId}>
+                Lihat Monitoring Pembelian
+              </EntityLink>
+            </span>
+          )}
           {writes && !cancelled && (
             <Link
               to="/purchase-needs"

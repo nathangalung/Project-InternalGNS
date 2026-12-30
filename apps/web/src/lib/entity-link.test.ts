@@ -59,16 +59,7 @@ describe("entityTarget", () => {
     },
     {
       role: "finance",
-      allowed: [
-        "client",
-        "vendor",
-        "product",
-        "quotation",
-        "purchaseOrder",
-        "invoice",
-        "purchase",
-        "poPurchasing",
-      ],
+      allowed: ["client", "vendor", "product", "quotation", "purchaseOrder", "invoice", "purchase"],
     },
     { role: "finance_input", allowed: ["client", "vendor", "product", "purchaseOrder", "invoice"] },
     { role: undefined, allowed: ["client", "vendor", "product"] },

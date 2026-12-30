@@ -90,7 +90,7 @@ describe("useNavTrail", () => {
     expect(seen.here).toEqual({
       href: "/products",
       path: "/products",
-      label: "Katalog Produk",
+      label: "Produk & Jasa",
       index: 0,
     })
     await follow(router, "/quotations/12")
@@ -104,7 +104,7 @@ describe("useNavTrail", () => {
     await follow(router, "/products/7")
     await follow(router, "/vendors/2")
     expect(seen.nav.crumbs.map((c) => c.label)).toEqual([
-      "Katalog Produk",
+      "Produk & Jasa",
       "Quotation Q-00012",
       "Produk Tali Tambat",
     ])

@@ -6,7 +6,9 @@ import type { QuotationDetail } from "@/types/api"
 import {
   countUnknownUnits,
   linesToFix,
+  moveLine,
   type ProductItem,
+  positionError,
   seedFromDetail,
   unitIssue,
   upsertProduct,
@@ -164,22 +166,22 @@ describe("wizardSummary", () => {
   })
 })
 
-describe("upsertProduct", () => {
-  const form: ProductAddFormData = {
-    requestedKodeImpa: "",
-    requestedNama: "",
-    kodeImpa: "232001",
-    nama: "LAMP LED",
-    jumlahProduk: "3",
-    satuan: "PCS",
-    namaVendor: "CV Laut",
-    hargaBeli: "70",
-    hargaJual: "120",
-    itemId: 9,
-    vendorId: 4,
-    vendorProductId: 5,
-  }
+const form: ProductAddFormData = {
+  requestedKodeImpa: "",
+  requestedNama: "",
+  kodeImpa: "232001",
+  nama: "LAMP LED",
+  jumlahProduk: "3",
+  satuan: "PCS",
+  namaVendor: "CV Laut",
+  hargaBeli: "70",
+  hargaJual: "120",
+  itemId: 9,
+  vendorId: 4,
+  vendorProductId: 5,
+}
 
+describe("upsertProduct", () => {
   it("appends a new line after the highest id", () => {
     const out = upsertProduct([product(1), product(4)], null, form)
     expect(out).toHaveLength(3)
@@ -461,5 +463,41 @@ describe("wizardSummary discount steps", () => {
   it("caps steps above the product gross", () => {
     const s = wizardSummary(lines, 0, "", true, true, [{ kind: "nominal", value: 20000 }])
     expect(s).toMatchObject({ nominalDiskon: 10000, subTotal: 0 })
+  })
+})
+
+describe("line order", () => {
+  const ids = (ps: { id: number }[]) => ps.map((p) => p.id)
+  const lines = [product(1), product(2), product(3)]
+
+  it("inserts above the named line, else appends", () => {
+    expect(ids(upsertProduct(lines, null, form, 2))).toEqual([1, 4, 2, 3])
+    expect(ids(upsertProduct(lines, null, form, 99))).toEqual([1, 2, 3, 4])
+  })
+
+  it.each([
+    [3, 1, [3, 1, 2]],
+    [1, 3, [2, 3, 1]],
+    [2, 2, [1, 2, 3]],
+    [9, 1, [1, 2, 3]],
+  ])("moves %i to number %i", (id, to, want) => {
+    expect(ids(moveLine(lines, id, to))).toEqual(want)
+  })
+
+  it.each(["", "0", "4", "1.5", "x"])("refuses %j of 3", (typed) => {
+    expect(positionError(typed, 3)).toBe("Nomor harus antara 1 dan 3.")
+  })
+
+  it("takes 1 to the last number", () => {
+    expect(positionError("1", 3)).toBeNull()
+    expect(positionError("3", 3)).toBeNull()
+  })
+
+  it("trims the note, blank clears, absent keeps", () => {
+    const note = (internalNote?: string) =>
+      upsertProduct(lines, null, { ...form, internalNote })[3].internalNote
+    expect(note(" cek ")).toBe("cek")
+    expect(note("")).toBe("")
+    expect(note()).toBeUndefined()
   })
 })

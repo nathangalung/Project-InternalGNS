@@ -25,6 +25,7 @@ import {
   isOpenPurchase,
   type LineField,
   type LineForm,
+  NOTA_FIRST,
   type PurchaseErrors,
   type PurchaseForm as PurchaseFormState,
   preview,
@@ -40,6 +41,7 @@ import {
 import {
   useNeeds,
   useNeedsStart,
+  usePurchaseMove,
   usePurchaseStart,
   useSavePurchase,
   useUploadReceipt,
@@ -56,7 +58,7 @@ export type PurchaseFormProps = {
   againId?: number
 }
 
-const listFallback = [listCrumb("/purchases")]
+const listFallback = [listCrumb("/purchases/notas")]
 
 // Loads the editor's start.
 export default function PurchaseForm({ purchaseId, againId, needIds = [] }: PurchaseFormProps) {
@@ -128,7 +130,10 @@ function Editor({ stored, initial, notice }: EditorProps) {
   const upload = useUploadReceipt()
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
-  const busy = save.isPending || upload.isPending
+  const move = usePurchaseMove()
+  const busy = save.isPending || upload.isPending || move.isPending
+  // Replacing a stored one is on the detail
+  const hasNota = Boolean(stored?.receiptObjectKey)
   const { blocker, release } = useUnsavedGuard(form !== start || file !== null)
   const detail = stored && pageCrumb(`/purchases/${stored.id}`, `Pembelian ${stored.purchaseNo}`)
   const fallback = detail ? [...listFallback, detail] : listFallback
@@ -187,14 +192,19 @@ function Editor({ stored, initial, notice }: EditorProps) {
     const found = purchaseErrors(form)
     setErrors(found)
     setBanner(null)
-    if (hasErrors(found) || fileError) return focusInvalid()
-    const input = purchaseInput(form, receive)
+    const noFile = receive && !file && !hasNota
+    // Only receiving needs a file.
+    const badFile = noFile ? NOTA_FIRST : file && fileError
+    setFileError(badFile)
+    if (hasErrors(found) || badFile) return focusInvalid()
+    const input = purchaseInput(form)
     try {
       const saved = await save.mutateAsync(
         stored ? { id: stored.id, rowVersion: stored.rowVersion, input } : { input },
       )
       // Saved already, a failure only toasts.
-      if (file) await upload.mutateAsync({ id: saved.id, file }).catch(() => undefined)
+      if (receive) await move.run(saved, "received", file ?? undefined)
+      else if (file) await upload.mutateAsync({ id: saved.id, file }).catch(() => undefined)
       release()
       nav.leaveTo(pageCrumb(`/purchases/${saved.id}`, `Pembelian ${saved.purchaseNo}`))
     } catch (err) {
@@ -331,7 +341,7 @@ function Editor({ stored, initial, notice }: EditorProps) {
               </p>
             )}
           </div>
-          {!stored && (
+          {!hasNota && (
             <div className={ui.field}>
               <label htmlFor={`${id}-file`} className={ui.fieldLabel}>
                 Berkas Nota
@@ -346,7 +356,7 @@ function Editor({ stored, initial, notice }: EditorProps) {
                 aria-describedby={`${id}-file-hint ${described("file", fileError) ?? ""}`}
               />
               <p id={`${id}-file-hint`} className="m-0 text-[12px] text-dark-500">
-                PDF atau foto (JPG, PNG), paling besar 20 MB.
+                PDF atau foto (JPG, PNG), paling besar 20 MB. Wajib ada sebelum barang diterima.
               </p>
               {fileError && (
                 <p id={`${id}-file-error`} className={fieldError}>

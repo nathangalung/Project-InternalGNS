@@ -15,9 +15,9 @@ import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import { ORDER_BADGE, ORDER_LABEL, orderParams, poLabel } from "./helpers"
 import { usePoOrders } from "./hooks"
 import { ORDER_FILTERS, ORDER_VIEWS, orderListSchema } from "./list-search"
-import PurchaseTabs from "./PurchaseTabs"
+import PurchaseHeader from "./PurchaseHeader"
 
-// Daftar Pembelian, one PO each.
+// Monitoring Pembelian, one PO each.
 export default function OrderList() {
   const list = useListScreen(orderListSchema, "/purchases")
   const { debouncedSearch, filters, itemsPerPage, startIndex } = list
@@ -41,7 +41,11 @@ export default function OrderList() {
 
   return (
     <div className={ui.pageContent}>
-      <PurchaseTabs active="po" hint="Barang yang dibeli untuk tiap PO, beserta statusnya." />
+      <PurchaseHeader
+        title="Monitoring Pembelian"
+        hint="Barang yang dibeli untuk tiap PO, beserta statusnya."
+        active="purchases"
+      />
 
       <div className="flex items-center gap-4 max-sm:flex-col max-sm:items-stretch">
         <SearchInput

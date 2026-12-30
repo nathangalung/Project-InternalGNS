@@ -21,7 +21,7 @@ const ENTITY_ROUTES = {
   purchaseOrder: { to: "/purchase-orders/$id", section: "purchase-orders" },
   invoice: { to: "/invoices/$id", section: "invoices" },
   user: { to: "/users/$id", section: "users" },
-  purchase: { to: "/purchases/$id", section: "purchases" },
+  purchase: { to: "/purchases/$id", section: "purchase-notas" },
   // Its id is the PO id.
   poPurchasing: { to: "/purchases/po/$id", section: "purchases" },
 } as const satisfies Record<EntityKind, { to: string; section: Section }>

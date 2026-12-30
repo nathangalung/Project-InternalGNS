@@ -13,6 +13,7 @@ import type { QuotationDetail } from "@/types/api"
 import { toWizardProduct } from "./adapters"
 import { type DiscountLine, filedLines, fromApiSteps, linesTotal, previewLines } from "./discount"
 import { type LineProblem, parseQty, qtyIssue } from "./lines"
+import type { LineAuthor } from "./types"
 
 // One wizard product line.
 export type ProductItem = {
@@ -43,6 +44,10 @@ export type ProductItem = {
   newName?: string
   // Recommendation found stock
   inStock?: boolean
+  // Team only, never on PDFs
+  internalNote?: string
+  createdBy?: LineAuthor
+  editedBy?: LineAuthor
 }
 
 export const WIZARD_STEPS = [
@@ -143,11 +148,13 @@ export function wizardSummary(
   }
 }
 
-// Replaces in place, or appends.
+// Replaces in place, inserts, or appends.
 export function upsertProduct(
   products: ProductItem[],
   editing: ProductItem | null,
   data: ProductAddFormData,
+  // Line the new one goes above
+  before?: number,
 ): ProductItem[] {
   const fields = productFields(data)
   if (editing) {
@@ -158,7 +165,25 @@ export function upsertProduct(
         : p,
     )
   }
-  return [...products, { id: nextLineId(products), ...fields }]
+  const at = products.findIndex((p) => p.id === before)
+  const line = { id: nextLineId(products), ...fields }
+  return at < 0 ? [...products, line] : [...products.slice(0, at), line, ...products.slice(at)]
+}
+
+// Other lines shift, order kept.
+export function moveLine(products: ProductItem[], id: number, position: number): ProductItem[] {
+  const line = products.find((p) => p.id === id)
+  if (!line) return products
+  const rest = products.filter((p) => p.id !== id)
+  return [...rest.slice(0, position - 1), line, ...rest.slice(position - 1)]
+}
+
+// Mirrors fn_quotation_move_line.
+export function positionError(typed: string, total: number): string | null {
+  const n = Number(typed)
+  return typed.trim() && Number.isInteger(n) && n >= 1 && n <= total
+    ? null
+    : `Nomor harus antara 1 dan ${total}.`
 }
 
 // One past the highest id.
@@ -169,7 +194,7 @@ export function nextLineId(products: { id: number }[]): number {
 // Qty kept as typed for validation.
 export function productFields(
   data: ProductAddFormData,
-): Omit<ProductItem, "id" | "noOffer" | "checked" | "newName"> {
+): Omit<ProductItem, "id" | "noOffer" | "checked" | "newName" | "createdBy" | "editedBy"> {
   const nama = data.nama.trim()
   return {
     itemId: data.itemId,
@@ -187,6 +212,7 @@ export function productFields(
     hargaJual: Number(data.hargaJual) || 0,
     productUrl: data.productUrl,
     kind: data.kind,
+    internalNote: data.internalNote?.trim(),
   }
 }
 

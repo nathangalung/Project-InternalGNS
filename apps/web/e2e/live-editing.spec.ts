@@ -259,6 +259,50 @@ test.describe("live quotation editing", () => {
       .toEqual([[fresh, true]])
   })
 
+  test("insert, move and note a line in the middle", async ({ page, seed }) => {
+    const client = await seed.client()
+    const items = [await seed.item(), await seed.item(), await seed.item()]
+    const q = await seed.quotation({
+      client,
+      lines: items.slice(0, 2).map((item, i) => ({ item, qty: i + 1, price: 25_000 })),
+    })
+    const order = async () =>
+      (await seed.getQuotation(q.id)).items
+        .filter((it) => it.itemType === "product")
+        .map((it) => [it.lineNumber, it.requestedName, Number(it.qty)])
+
+    await page.goto(`/quotations/${q.id}/edit`)
+    await toStep(page, 2)
+    await page.getByRole("button", { name: "Sisipkan produk di atas produk 2" }).click()
+    const product = page.getByRole("dialog", { name: "Tambah Produk ke Quotation" })
+    await product.getByLabel("Nama Produk Request *").fill(items[2].name)
+    await product.getByLabel("Nama Produk Offer *").fill(items[2].name)
+    await page.getByRole("option", { name: items[2].name }).click()
+    await product.getByLabel("Jumlah Produk *").fill("9")
+    await product.getByLabel("Note Internal").fill("Beli di toko langganan")
+    await product.getByRole("button", { name: "Simpan Data" }).click()
+    await expect(product).toBeHidden()
+    await expect.poll(order).toEqual([
+      [1, items[0].name, 1],
+      [2, items[2].name, 9],
+      [3, items[1].name, 2],
+    ])
+    await expect(page.locator("main")).toContainText("Note Internal: Beli di toko langganan")
+    await expect(page.getByText(/^Dimasukkan /).first()).toBeVisible()
+
+    await page.getByRole("button", { name: "Pindah produk 3 ke nomor lain" }).click()
+    const move = page.getByRole("dialog", { name: "Pindah ke Nomor" })
+    await move.getByLabel(/^Nomor Baru/).fill("4")
+    await expect(move.getByRole("button", { name: "Pindahkan" })).toBeDisabled()
+    await move.getByLabel(/^Nomor Baru/).fill("1")
+    await move.getByRole("button", { name: "Pindahkan" }).click()
+    await expect.poll(order).toEqual([
+      [1, items[1].name, 2],
+      [2, items[0].name, 1],
+      [3, items[2].name, 9],
+    ])
+  })
+
   // Product table keeps a page.
   test("deleting the last line on the last page shows the page before", async ({ page, seed }) => {
     const client = await seed.client()
@@ -268,17 +312,17 @@ test.describe("live quotation editing", () => {
 
     await page.goto(`/quotations/${q.id}/edit`)
     await toStep(page, 2)
-    await page.getByRole("button", { name: "2", exact: true }).click()
-    await expect(page.getByText("Menampilkan 6-6 dari 6 produk")).toBeVisible()
+    await page.getByRole("button", { name: "2", exact: true }).last().click()
+    await expect(page.getByText("Menampilkan 6-6 dari 6 produk").first()).toBeVisible()
     await page.getByRole("button", { name: "Hapus produk 6" }).click()
     await page
       .getByRole("dialog", { name: "Hapus Produk Ini dari Quotation?" })
       .getByRole("button", { name: "Hapus Produk" })
       .click()
 
-    await expect(page.getByText("Menampilkan 1-5 dari 5 produk")).toBeVisible()
+    await expect(page.getByText("Menampilkan 1-5 dari 5 produk").first()).toBeVisible()
     await expect(page.getByRole("button", { name: "Hapus produk 5" })).toBeVisible()
-    await expect(page.getByRole("button", { name: "1", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: "1", exact: true }).first()).toHaveAttribute(
       "aria-current",
       "page",
     )

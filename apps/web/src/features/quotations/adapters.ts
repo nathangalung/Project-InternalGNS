@@ -1,5 +1,10 @@
 import { storedCost } from "@/features/items/helpers"
-import type { ProductRow, QuotationData, ShippingRow } from "@/features/quotations/types"
+import type {
+  LineAuthor,
+  ProductRow,
+  QuotationData,
+  ShippingRow,
+} from "@/features/quotations/types"
 import { formatDate, formatDateTime, formatNumber, toNum } from "@/lib/format"
 import type {
   QuotationDetail as ApiQuotationDetail,
@@ -38,6 +43,16 @@ function offered(it: ApiQuotationItem): { kode: string; nama: string } {
   }
 }
 
+function lineAuthors(it: ApiQuotationItem): { createdBy: LineAuthor; editedBy?: LineAuthor } {
+  return {
+    createdBy: { name: it.createdByName, at: it.createdAt },
+    editedBy:
+      it.editedByName !== undefined && it.editedAt !== undefined
+        ? { name: it.editedByName, at: it.editedAt }
+        : undefined,
+  }
+}
+
 // Request kept for toItemInput.
 export function toWizardProduct(
   it: ApiQuotationItem,
@@ -64,6 +79,8 @@ export function toWizardProduct(
     hargaJual: Number.isFinite(sell) ? sell : 0,
     noOffer: it.itemType === "product" && !it.isAvailable ? true : undefined,
     checked: it.isChecked,
+    internalNote: it.internalNote,
+    ...lineAuthors(it),
   }
 }
 
@@ -77,6 +94,7 @@ export function toItemInput(p: ProductItem, unitId: number, pricing = true): Quo
     qty: String(p.jumlah),
     unitId,
     isChecked: p.checked,
+    internalNote: p.internalNote,
   }
   if (p.noOffer) return { ...base, sellingPrice: "0", isAvailable: false }
   return {
@@ -122,6 +140,8 @@ function toProductRow(
     productUrl: it.productUrl,
     vendorStoreUrl: it.vendorStoreUrl,
     noOffer: !it.isAvailable,
+    internalNote: it.internalNote,
+    ...lineAuthors(it),
   }
 }
 

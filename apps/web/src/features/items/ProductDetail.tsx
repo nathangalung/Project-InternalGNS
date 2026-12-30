@@ -353,7 +353,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                   </div>
                   <div id={statusHintId} className="mt-1 text-caption font-normal text-[#4A4455]">
                     Produk nonaktif tidak muncul di pencarian produk saat menyusun quotation baru.
-                    Produk tetap tercantum di Katalog Produk dan pada quotation yang sudah ada.
+                    Produk tetap tercantum di Produk & Jasa dan pada quotation yang sudah ada.
                   </div>
                 </div>
                 <button
