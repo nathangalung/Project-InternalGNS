@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import FilePreviewModal from "@/components/shared/FilePreviewModal"
 import Modal from "@/components/shared/Modal"
 import { useMe } from "@/features/auth/hooks"
 import { getCompanyInitials } from "@/features/clients/helpers"
@@ -11,6 +12,7 @@ import ShippingTable from "@/features/quotations/QuotationDetail/ShippingTable"
 import type { ClientInfo, ProductRow } from "@/features/quotations/types"
 import { useNavTrail } from "@/hooks/useNavTrail"
 import { downloadFile } from "@/lib/api-client"
+import { previewKind } from "@/lib/file-preview"
 import { formatDate, toNum } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog, managesPOs, roleCanAccess, seesCost, seesPoFile } from "@/lib/rbac"
@@ -23,6 +25,7 @@ import {
   useChangePoClient,
   useChangePoStatus,
   useDeliveryNoteDownload,
+  usePoFileUrl,
   usePoHistory,
   usePoItems,
   usePoReadiness,
@@ -35,7 +38,6 @@ import CompletenessModal from "./CompletenessModal"
 import CostSection from "./CostSection"
 import DeliveryNoteModal from "./DeliveryNoteModal"
 import FileCard from "./FileCard"
-import FilePreviewModal from "./FilePreviewModal"
 import Header from "./Header"
 import HistoryCard from "./HistoryCard"
 import {
@@ -46,7 +48,6 @@ import {
   poClientEditable,
   poEditLockReason,
   poErrorMessage,
-  previewKind,
   uploadRules,
 } from "./helpers"
 import ProfitCard from "./ProfitCard"
@@ -79,6 +80,10 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
   const [showReason, setShowReason] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
+  const fileUrl = usePoFileUrl(
+    po.id,
+    showPreview && previewKind(po.fileName) !== "none" ? (po.objectKey ?? undefined) : undefined,
+  )
   const [showDnNotes, setShowDnNotes] = useState(false)
   // Line whose store link is being set
   const [linkRow, setLinkRow] = useState<ProductRow | null>(null)
@@ -345,9 +350,9 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
 
       {showPreview && po.objectKey && po.fileName && (
         <FilePreviewModal
-          poId={po.id}
-          objectKey={po.objectKey}
+          title="Pratinjau Berkas PO"
           fileName={po.fileName}
+          address={fileUrl}
           onDownload={() => void handleDownload()}
           onClose={() => setShowPreview(false)}
         />

@@ -13,6 +13,7 @@ import ShippingTable from "@/features/quotations/QuotationDetail/ShippingTable"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { downloadPdf, fetchObjectUrl } from "@/lib/api-client"
 import { errorMessage } from "@/lib/errors"
+import { fileNameFromKey } from "@/lib/file-preview"
 import { computeTaxBreakdown, toNum } from "@/lib/format"
 import { managesInvoices, managesPOs, needsPaymentProof } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
@@ -41,7 +42,6 @@ import HistoryCard from "./HistoryCard"
 import {
   clientInfoOf,
   datesLocked,
-  fileNameFromKey,
   historyItems,
   invoiceActions,
   invoiceDisplayStatus,

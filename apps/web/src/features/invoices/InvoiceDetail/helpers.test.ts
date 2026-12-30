@@ -14,7 +14,6 @@ import {
   datesLocked,
   datesPatch,
   datesProblem,
-  fileNameFromKey,
   historyItems,
   invoiceActions,
   invoiceDisplayStatus,
@@ -143,17 +142,6 @@ describe("datesPatch", () => {
     ],
   ])("%s", (_name, invoiceDate, dueDate, want) => {
     expect(datesPatch(inv, invoiceDate, dueDate)).toEqual(want)
-  })
-})
-
-describe("fileNameFromKey", () => {
-  it.each<[string | undefined, string]>([
-    ["invoices/12/1700000000-receipt.pdf", "receipt.pdf"],
-    ["invoices/12/payment/1700000000-bukti-bayar.pdf", "bukti-bayar.pdf"],
-    ["plain.pdf", "plain.pdf"],
-    [undefined, ""],
-  ])("%s", (key, want) => {
-    expect(fileNameFromKey(key)).toBe(want)
   })
 })
 

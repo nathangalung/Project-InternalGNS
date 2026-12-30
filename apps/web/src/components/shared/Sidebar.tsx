@@ -46,7 +46,12 @@ const navGroups: readonly { heading?: string; items: readonly NavItem[] }[] = [
   {
     heading: "Pembelian",
     items: [
-      { label: "Perlu Dibeli", icon: "clipboard", page: "purchase-needs", to: "/purchase-needs" },
+      {
+        label: "Tambah Pembelian",
+        icon: "clipboard",
+        page: "purchase-needs",
+        to: "/purchase-needs",
+      },
       { label: "Daftar Pembelian", icon: "receipt", page: "purchases", to: "/purchases" },
       { label: "Stok Barang", icon: "box", page: "stock", to: "/stock" },
     ],

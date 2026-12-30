@@ -92,14 +92,6 @@ export function datesPatch(
   return out
 }
 
-// Strips the folder and timestamp prefix.
-export function fileNameFromKey(objectKey: string | undefined): string {
-  if (!objectKey) return ""
-  const last = objectKey.split("/").pop() ?? ""
-  const dash = last.indexOf("-")
-  return dash >= 0 ? last.slice(dash + 1) : last
-}
-
 // Label for a company recipient.
 export const COMPANY_RECIPIENT = "Email Perusahaan"
 

@@ -1,29 +1,28 @@
 import Modal from "@/components/shared/Modal"
 import { useObjectUrlState } from "@/hooks/useObjectUrl"
+import { previewKind } from "@/lib/file-preview"
 import { ui } from "@/lib/ui"
-import { usePoFileUrl } from "../hooks"
-import { previewKind } from "./helpers"
 
 type FilePreviewModalProps = {
-  poId: number
-  objectKey: string
+  title: string
   fileName: string
+  // Presigned address, caller asks for it
+  address: { data?: { downloadUrl: string }; isError: boolean }
   onDownload: () => void
   onClose: () => void
 }
 
 const frame = "h-[70vh] w-full rounded-md border border-dark-200 bg-dark-100"
 
-// PO file inline, unmount revokes URL.
+// File inline, unmount revokes URL.
 export default function FilePreviewModal({
-  poId,
-  objectKey,
+  title,
   fileName,
+  address,
   onDownload,
   onClose,
 }: FilePreviewModalProps) {
   const kind = previewKind(fileName)
-  const address = usePoFileUrl(poId, kind === "none" ? undefined : objectKey)
   const { url, failed } = useObjectUrlState(address.data?.downloadUrl)
   const loadFailed = failed || address.isError
 
@@ -38,7 +37,7 @@ export default function FilePreviewModal({
     if (loadFailed) {
       return (
         <p role="alert" className="m-0 text-sm text-error">
-          Gagal memuat berkas PO. Unduh berkas untuk membukanya.
+          Gagal memuat berkas. Unduh berkas untuk membukanya.
         </p>
       )
     }
@@ -53,7 +52,7 @@ export default function FilePreviewModal({
 
   return (
     <Modal
-      title="Pratinjau Berkas PO"
+      title={title}
       onClose={onClose}
       className="w-[min(1040px,94vw)] max-w-[94vw]"
       footer={

@@ -4,11 +4,12 @@ import {
   isoDay,
   type ListSchema,
   listSearchValidator,
+  oneOf,
   positiveInt,
   type RawSearch,
   trimmed,
 } from "@/lib/list-search"
-import type { PurchaseStatus } from "@/types/api"
+import type { PoOrderState, PurchaseStatus } from "@/types/api"
 
 const ID_MAX = Number.MAX_SAFE_INTEGER
 
@@ -17,12 +18,21 @@ function id(v: unknown): number | null {
   return positiveInt(v, ID_MAX) ?? null
 }
 
-export const PURCHASE_STATUSES: readonly PurchaseStatus[] = ["ordered", "received", "cancelled"]
+// Terlambat is derived, never stored.
+export type PurchaseView = PurchaseStatus | "late"
+
+export const PURCHASE_STATUSES: readonly PurchaseView[] = [
+  "ordered",
+  "shipped",
+  "late",
+  "received",
+  "cancelled",
+]
 
 export type PurchaseSort = "date" | "no" | "total"
 
 export type PurchaseFilterValues = {
-  statuses: PurchaseStatus[]
+  statuses: PurchaseView[]
   vendorId: number | null
   dateFrom: string
   dateTo: string
@@ -68,6 +78,27 @@ export const purchaseListSchema: ListSchema<
 
 export const validatePurchaseSearch = listSearchValidator(purchaseListSchema)
 
+export type OrderView = PoOrderState | "late"
+
+export const ORDER_VIEWS: readonly OrderView[] = ["need", "waiting", "late", "done"]
+
+export type OrderFilterValues = { view: OrderView | null }
+
+function readOrderFilters(raw: RawSearch): OrderFilterValues {
+  return { view: oneOf(raw.status, ORDER_VIEWS) ?? null }
+}
+
+export const ORDER_FILTERS = readOrderFilters({})
+
+// Newest PO first, server side.
+export const orderListSchema: ListSchema<OrderFilterValues, never, { status?: OrderView }> = {
+  filters: ORDER_FILTERS,
+  readFilters: readOrderFilters,
+  writeFilters: (f) => compact({ status: f.view ?? undefined }),
+}
+
+export const validateOrderSearch = listSearchValidator(orderListSchema)
+
 export type NeedFilterValues = { clientId: number | null; poId: number | null }
 
 export type NeedFilterSearch = { client?: number; po?: number }
@@ -87,8 +118,8 @@ export const needListSchema: ListSchema<NeedFilterValues, never, NeedFilterSearc
 
 export const validateNeedSearch = listSearchValidator(needListSchema)
 
-// Prefill for Tambah Pembelian.
-export type PurchaseAddSearch = { po?: number; needs?: string }
+// PO lines, or a nota again.
+export type PurchaseAddSearch = { needs?: string; again?: number }
 
 // PO line ids, repeats dropped.
 export function needIds(csv: string | undefined): number[] {
@@ -102,5 +133,5 @@ export function needIds(csv: string | undefined): number[] {
 
 export function validatePurchaseAddSearch(raw: RawSearch): PurchaseAddSearch {
   const needs = needIds(trimmed(raw.needs)).join(",")
-  return compact({ po: positiveInt(raw.po, ID_MAX), needs: needs || undefined })
+  return compact({ needs: needs || undefined, again: positiveInt(raw.again, ID_MAX) })
 }

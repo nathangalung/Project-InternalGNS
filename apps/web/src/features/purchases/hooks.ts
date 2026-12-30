@@ -9,10 +9,15 @@ import {
 import { profitKey } from "@/features/profit/hooks"
 import { stockKeys } from "@/features/stock/api"
 import { ApiError } from "@/lib/api-client"
+import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { queryKeys } from "@/lib/query-keys"
-import type { PurchaseInput, PurchaseStatusInput } from "@/types/api"
+import { uploadWithFreshKey } from "@/lib/storage-upload"
+import { toast } from "@/lib/toast"
+import { validateAsset } from "@/lib/upload-validation"
+import type { PurchaseInput, PurchaseRow, PurchaseStatus, PurchaseStatusInput } from "@/types/api"
 import * as purchasesApi from "./api"
 import { purchaseKeys } from "./api"
+import { REFRESHED_PURCHASE, receivedText } from "./helpers"
 
 // Reads a cost write moves.
 export function invalidatePurchasing(qc: QueryClient): Promise<void> {
@@ -56,6 +61,25 @@ export function usePurchaseHistory(id: number) {
   return useQuery({
     queryKey: purchaseKeys.history(id),
     queryFn: () => purchasesApi.history(id),
+    throwOnError: false,
+  })
+}
+
+// Daftar Pembelian per PO.
+export function usePoOrders(params: purchasesApi.OrderParams) {
+  return useQuery({
+    queryKey: purchaseKeys.orders(params),
+    queryFn: () => purchasesApi.orders(params),
+    placeholderData: keepPreviousData,
+    throwOnError: false,
+  })
+}
+
+// Berkas Nota address, null skips.
+export function useReceiptUrl(id: number, objectKey: string | null) {
+  return useQuery({
+    queryKey: purchaseKeys.receipt(id, objectKey ?? undefined),
+    queryFn: objectKey ? () => purchasesApi.presignReceiptDownload(id) : skipToken,
     throwOnError: false,
   })
 }
@@ -127,5 +151,45 @@ export function useMoveToStock() {
       purchasesApi.moveToStock(args.id, args.lineId, { qty: args.qty }, args.rowVersion),
     onSuccess: () => invalidatePurchasing(qc),
     onError: (err) => refreshRefused(qc, err),
+  })
+}
+
+const MOVED: Record<PurchaseStatus, (after: PurchaseRow) => string> = {
+  ordered: () => "Status kembali ke Dipesan.",
+  shipped: () => "Status menjadi Dikirim.",
+  received: receivedText,
+  cancelled: () => "Pembelian dibatalkan.",
+}
+
+// Moves needing no reason.
+export function usePurchaseMove() {
+  const change = useChangePurchaseStatus()
+  async function run(p: PurchaseRow, to: PurchaseStatus) {
+    try {
+      const after = await change.mutateAsync({ id: p.id, rowVersion: p.rowVersion, input: { to } })
+      toast.success(MOVED[to](after))
+    } catch (err) {
+      toast.error(
+        isVersionConflict(err) ? REFRESHED_PURCHASE : errorMessage(err, "Gagal mengubah status."),
+      )
+    }
+  }
+  return { run, isPending: change.isPending }
+}
+
+// Failures toast, the nota stays.
+export function useUploadReceipt() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, file }: { id: number; file: File }) => {
+      validateAsset("purchaseReceipt", file)
+      const key = await uploadWithFreshKey(
+        () => purchasesApi.presignReceiptUpload(id, file.name),
+        file,
+      )
+      await purchasesApi.attachReceipt(id, key)
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: purchaseKeys.all }),
+    onError: (err) => toast.error(errorMessage(err, "Gagal mengunggah berkas nota.")),
   })
 }

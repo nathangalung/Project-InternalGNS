@@ -85,6 +85,25 @@ describe("purchases api", () => {
     ],
     ["history", () => api.history(7), { path: "/purchases/7/history" }],
     ["by PO", () => api.byPo(9), { path: "/purchases/by-po/9" }],
+    [
+      "receipt upload",
+      () => api.presignReceiptUpload(7, "nota a.pdf"),
+      { path: "/purchases/7/receipt/upload-url?fileName=nota+a.pdf" },
+    ],
+    [
+      "receipt download",
+      () => api.presignReceiptDownload(7),
+      { path: "/purchases/7/receipt/download-url" },
+    ],
+    [
+      "receipt attach",
+      () => api.attachReceipt(7, "purchases/7/1-a.pdf"),
+      {
+        path: "/purchases/7/receipt",
+        method: "PATCH",
+        body: { objectKey: "purchases/7/1-a.pdf" },
+      },
+    ],
   ])("%s", async (_name, call, req) => {
     await call()
     expect(apiRequest).toHaveBeenCalledWith(req)

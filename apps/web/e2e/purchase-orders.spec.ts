@@ -1211,7 +1211,7 @@ test.describe("purchase order costs", () => {
 
     await page.goto(`/purchase-orders/${q.id}`)
     const section = page.getByRole("region", { name: "Pembelian dan Stok" })
-    await expect(section.getByRole("link", { name: "Buat Pembelian" })).toBeVisible()
+    await expect(section.getByRole("link", { name: "Tambah Pembelian" })).toBeVisible()
     const row = section.getByRole("row").filter({ hasText: item.name })
     await expect(row.getByRole("link", { name: bought.purchaseNo })).toBeVisible()
     await expect(row).toContainText(vendor.name)

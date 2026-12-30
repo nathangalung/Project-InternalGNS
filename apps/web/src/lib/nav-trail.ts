@@ -40,7 +40,7 @@ const SECTION_LABEL: Record<Section, string> = {
   clients: "Daftar Klien",
   users: "Manajemen Pengguna",
   purchases: "Daftar Pembelian",
-  "purchase-needs": "Perlu Dibeli",
+  "purchase-needs": "Tambah Pembelian",
   stock: "Stok Barang",
   "profit-report": "Laporan Laba",
 }

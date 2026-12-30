@@ -11,6 +11,7 @@ const KINDS: EntityKind[] = [
   "invoice",
   "user",
   "purchase",
+  "poPurchasing",
 ]
 
 describe("entityTarget", () => {
@@ -25,6 +26,7 @@ describe("entityTarget", () => {
       "/invoices/$id",
       "/users/$id",
       "/purchases/$id",
+      "/purchases/po/$id",
     ])
     expect(entityTarget("invoice", 42, "superadmin")?.params).toEqual({ id: "42" })
   })
@@ -33,15 +35,40 @@ describe("entityTarget", () => {
     { role: "superadmin", allowed: KINDS },
     {
       role: "operational",
-      allowed: ["client", "vendor", "product", "quotation", "purchaseOrder", "purchase"],
+      allowed: [
+        "client",
+        "vendor",
+        "product",
+        "quotation",
+        "purchaseOrder",
+        "purchase",
+        "poPurchasing",
+      ],
     },
     {
       role: "operational_input",
-      allowed: ["client", "vendor", "product", "quotation", "purchaseOrder", "purchase"],
+      allowed: [
+        "client",
+        "vendor",
+        "product",
+        "quotation",
+        "purchaseOrder",
+        "purchase",
+        "poPurchasing",
+      ],
     },
     {
       role: "finance",
-      allowed: ["client", "vendor", "product", "quotation", "purchaseOrder", "invoice", "purchase"],
+      allowed: [
+        "client",
+        "vendor",
+        "product",
+        "quotation",
+        "purchaseOrder",
+        "invoice",
+        "purchase",
+        "poPurchasing",
+      ],
     },
     { role: "finance_input", allowed: ["client", "vendor", "product", "purchaseOrder", "invoice"] },
     { role: undefined, allowed: ["client", "vendor", "product"] },

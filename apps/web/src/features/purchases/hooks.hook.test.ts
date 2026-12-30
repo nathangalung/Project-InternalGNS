@@ -2,19 +2,24 @@ import { act } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api-client"
 import { queryKeys } from "@/lib/query-keys"
+import { toast } from "@/lib/toast"
 import { problem } from "@/test/problem"
 import { invalidated, renderQueryHook, seed, until } from "@/test/query"
-import type { PurchaseInput } from "@/types/api"
+import type { PurchaseInput, PurchaseRow } from "@/types/api"
 import * as api from "./api"
 import {
   useChangePurchaseStatus,
   useMoveToStock,
   useNeeds,
   usePoCoverage,
+  usePoOrders,
   usePurchase,
   usePurchaseHistory,
+  usePurchaseMove,
   usePurchases,
+  useReceiptUrl,
   useSavePurchase,
+  useUploadReceipt,
 } from "./hooks"
 
 vi.mock("./api", async (importOriginal) => {
@@ -30,8 +35,19 @@ vi.mock("./api", async (importOriginal) => {
     history: vi.fn(),
     needs: vi.fn(),
     byPo: vi.fn(),
+    orders: vi.fn(),
+    presignReceiptUpload: vi.fn(),
+    presignReceiptDownload: vi.fn(),
+    attachReceipt: vi.fn(),
   }
 })
+
+vi.mock("@/lib/storage-upload", () => ({
+  uploadWithFreshKey: vi.fn(async (presign: () => Promise<{ objectKey: string }>) => {
+    return (await presign()).objectKey
+  }),
+}))
+vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const m = vi.mocked(api)
 const input = {
@@ -67,7 +83,7 @@ describe("purchase reads", () => {
 
   it("reads needs and coverage only when asked", async () => {
     m.needs.mockResolvedValue({ rows: [], total: 0 })
-    m.byPo.mockResolvedValue({ poId: 9, lines: [] })
+    m.byPo.mockResolvedValue({ poId: 9 } as never)
     expect(renderQueryHook(() => useNeeds(null)).result.current.fetchStatus).toBe("idle")
     expect(renderQueryHook(() => usePurchase(undefined)).result.current.fetchStatus).toBe("idle")
     expect(renderQueryHook(() => usePoCoverage(undefined)).result.current.fetchStatus).toBe("idle")
@@ -116,5 +132,60 @@ describe("purchase writes", () => {
         .catch(() => undefined),
     )
     expect(invalidated(mv.qc, moved)).toEqual(moved)
+  })
+})
+
+describe("purchase monitoring", () => {
+  const nota = { id: 7, rowVersion: 3, status: "ordered", late: false } as PurchaseRow
+
+  it("lists POs and reads a file only when asked", async () => {
+    m.orders.mockResolvedValue({ rows: [], total: 0 })
+    m.presignReceiptDownload.mockResolvedValue({ downloadUrl: "/x", expiresAt: 1 })
+    const o = renderQueryHook(() => usePoOrders({ late: 1 }))
+    expect(renderQueryHook(() => useReceiptUrl(7, null)).result.current.fetchStatus).toBe("idle")
+    const f = renderQueryHook(() => useReceiptUrl(7, "purchases/7/1-a.pdf"))
+    await until(() => expect(o.result.current.isSuccess).toBe(true))
+    await until(() => expect(f.result.current.data?.downloadUrl).toBe("/x"))
+    expect(m.orders).toHaveBeenCalledWith({ late: 1 })
+  })
+
+  it.each([
+    ["shipped", "Status menjadi Dikirim."],
+    ["ordered", "Status kembali ke Dipesan."],
+    ["received", "Barang diterima."],
+    ["cancelled", "Pembelian dibatalkan."],
+  ] as const)("moves to %s and says so", async (to, text) => {
+    m.changeStatus.mockResolvedValue({ ...nota, lines: [] })
+    const { result } = renderQueryHook(() => usePurchaseMove())
+    await act(() => result.current.run(nota, to))
+    expect(m.changeStatus).toHaveBeenCalledWith(7, { to }, 3)
+    expect(toast.success).toHaveBeenCalledWith(text)
+  })
+
+  it("says a stale or refused move", async () => {
+    const { result } = renderQueryHook(() => usePurchaseMove())
+    m.changeStatus.mockRejectedValueOnce(
+      new ApiError(409, problem(409, { code: "version_conflict" }), "x"),
+    )
+    await act(() => result.current.run(nota, "shipped"))
+    expect(toast.error).toHaveBeenLastCalledWith(expect.stringMatching(/baru saja berubah/))
+    m.changeStatus.mockRejectedValueOnce(new ApiError(422, null, "Tidak bisa."))
+    await act(() => result.current.run(nota, "shipped"))
+    expect(toast.error).toHaveBeenLastCalledWith("Tidak bisa.")
+  })
+
+  it("uploads a nota file and refuses other types", async () => {
+    m.presignReceiptUpload.mockResolvedValue({ objectKey: "purchases/7/1-a.pdf" } as never)
+    m.attachReceipt.mockResolvedValue(undefined)
+    const { qc, result } = renderQueryHook(() => useUploadReceipt())
+    seed(qc, [api.purchaseKeys.detail(7)])
+    const file = new File(["x"], "a.pdf", { type: "application/pdf" })
+    await act(() => result.current.mutateAsync({ id: 7, file }))
+    expect(m.attachReceipt).toHaveBeenCalledWith(7, "purchases/7/1-a.pdf")
+    expect(invalidated(qc, [api.purchaseKeys.detail(7)])).toHaveLength(1)
+    const sheet = new File(["x"], "a.xlsx")
+    await act(() => result.current.mutateAsync({ id: 7, file: sheet }).catch(() => undefined))
+    expect(m.attachReceipt).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Format berkas nota/))
   })
 })

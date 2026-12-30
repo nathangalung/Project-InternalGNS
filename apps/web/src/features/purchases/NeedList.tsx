@@ -1,107 +1,132 @@
-import { useNavigate } from "@tanstack/react-router"
-import { useMemo, useState } from "react"
+import { Link } from "@tanstack/react-router"
+import { useId, useMemo, useState } from "react"
 import ActiveFilters from "@/components/shared/ActiveFilters"
 import EntityLink from "@/components/shared/EntityLink"
 import LoadError from "@/components/shared/LoadError"
-import Pagination from "@/components/shared/Pagination"
+import LoadingState from "@/components/shared/LoadingState"
 import SearchInput from "@/components/shared/SearchInput"
-import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
-import { useMe } from "@/features/auth/hooks"
 import TakeStockModal from "@/features/stock/TakeStockModal"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { filterChips } from "@/lib/filter-chips"
-import { formatNumber, formatRupiah } from "@/lib/format"
+import { formatNumber, formatRupiah, toNum } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
 import { lookupFailure } from "@/lib/lookup"
-import { canWriteCatalog } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
-import { useListScreen, usePageWithin } from "@/lib/useListScreen"
+import { useListScreen } from "@/lib/useListScreen"
 import type { PurchaseNeedRow } from "@/types/api"
-import { needParts, poLabel } from "./helpers"
-import { useNeeds } from "./hooks"
+import BatchNotaModal from "./BatchNotaModal"
+import { groupNeeds, isReadyGroup, type NeedGroup, needParts, poLabel } from "./helpers"
+import { useNeeds, usePoOrders } from "./hooks"
 import { NEED_FILTERS, needListSchema } from "./list-search"
 
-// Perlu Dibeli, open PO lines.
+// The API's page limit.
+const LIMIT = 200
+
+// Tambah Pembelian, one group per vendor.
 export default function NeedList() {
-  const canWrite = canWriteCatalog(useMe().data?.role)
-  const navigate = useNavigate()
-  const trail = useTrailState()
-  const [picked, setPicked] = useState<number[]>([])
+  // Ticked until the user unticks.
+  const [skipped, setSkipped] = useState<number[]>([])
   const [taking, setTaking] = useState<PurchaseNeedRow | null>(null)
+  const [batch, setBatch] = useState<NeedGroup[] | null>(null)
   const list = useListScreen(needListSchema, "/purchase-needs")
-  const { debouncedSearch, filters, itemsPerPage, startIndex } = list
+  const trail = useTrailState()
+  const { debouncedSearch, filters } = list
   const params = useMemo(
     () => ({
       q: debouncedSearch || undefined,
       clientId: filters.clientId ?? undefined,
       poId: filters.poId ?? undefined,
-      limit: itemsPerPage,
-      offset: startIndex,
+      // A chosen PO may be delivered.
+      linkable: filters.poId ? (1 as const) : undefined,
+      limit: LIMIT,
     }),
-    [debouncedSearch, filters, itemsPerPage, startIndex],
+    [debouncedSearch, filters],
   )
   const query = useNeeds(params)
-  const { data, isLoading } = query
+  const orders = usePoOrders({ state: "need", limit: LIMIT }).data?.rows ?? []
   const failure = lookupFailure(query)
-  const rows = data?.rows ?? []
-  const totalItems = data?.total ?? 0
-  usePageWithin(list, data?.total)
-  const first = rows[0]
+  const rows = (query.data?.rows ?? []).filter((n) => toNum(n.needQty) > 0)
+  const total = query.data?.total ?? 0
   const takingNow = rows.find((n) => n.poItemId === taking?.poItemId)
+  const groups = groupNeeds(rows)
+  const picked = (g: NeedGroup) => ({
+    ...g,
+    rows: g.rows.filter((n) => !skipped.includes(n.poItemId)),
+  })
+  const ready = groups.map(picked).filter(isReadyGroup)
+  const known = orders.some((o) => o.poId === filters.poId)
 
   const chips = filterChips(
     { term: debouncedSearch, clear: list.clearSearch },
     filters,
     NEED_FILTERS,
     {
-      clientId: () => `Klien: ${first?.clientName ?? "terpilih"}`,
-      poId: () => (first ? poLabel(first.poNumber) : "PO terpilih"),
+      clientId: () => `Klien: ${rows[0]?.clientName ?? "terpilih"}`,
+      poId: () => (rows[0] ? poLabel(rows[0].poNumber) : "PO terpilih"),
     },
     list.patchFilters,
   )
 
   const toggle = (id: number) =>
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
-  const cols = canWrite ? 8 : 6
+    setSkipped((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
 
   return (
     <>
       <div className={ui.pageContent}>
         <div className={ui.pageHeader}>
           <div>
-            <h1 className={ui.pageTitle}>Perlu Dibeli</h1>
+            <h1 className={ui.pageTitle}>Tambah Pembelian</h1>
             <p className="m-0 mt-1 text-sm text-dark-500">
-              Baris PO yang masih berjalan dan belum terpenuhi oleh pembelian atau stok.
-              {canWrite && " Centang barisnya, lalu pilih Buat Pembelian."} Pembelian untuk PO yang
-              sudah dikirim dicatat dari halaman PO-nya.
+              Barang PO yang belum dibeli, sudah dikelompokkan per vendor. Satu vendor jadi satu
+              nota.
             </p>
           </div>
-          {canWrite && (
-            <div className={ui.pageActions}>
+          <div className={`${ui.pageActions} flex-wrap sm:justify-end`}>
+            <Link
+              to="/purchases/add"
+              state={trail}
+              className={`${ui.btnOutline} whitespace-nowrap no-underline`}
+            >
+              Pembelian Tanpa PO
+            </Link>
+            {ready.length > 1 && (
               <button
                 type="button"
-                className={`${ui.btnPrimary} min-w-[180px] whitespace-nowrap`}
-                disabled={picked.length === 0}
-                onClick={() =>
-                  void navigate({
-                    to: "/purchases/add",
-                    search: { needs: picked.join(",") },
-                    state: trail,
-                  })
-                }
+                className={`${ui.btnPrimary} whitespace-nowrap`}
+                onClick={() => setBatch(ready)}
               >
-                Buat Pembelian{picked.length > 0 ? ` (${picked.length})` : ""}
+                Buat {ready.length} Nota Sekaligus
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        <div className="flex">
+        <div className="flex items-center gap-4 max-sm:flex-col max-sm:items-stretch">
           <SearchInput
             value={list.search}
             onChange={list.setSearch}
             placeholder="Cari PO, klien, atau produk..."
           />
+          <select
+            aria-label="Pilih PO"
+            className={`${ui.fieldInput} font-sans sm:w-[320px]`}
+            value={filters.poId ?? ""}
+            onChange={(e) =>
+              list.applyFilters({ ...filters, poId: Number(e.target.value) || null })
+            }
+          >
+            <option value="">Semua PO</option>
+            {filters.poId && !known && (
+              <option value={filters.poId}>
+                {rows[0] ? poLabel(rows[0].poNumber) : "PO terpilih"}
+              </option>
+            )}
+            {orders.map((o) => (
+              <option key={o.poId} value={o.poId}>
+                {poLabel(o.poNumber)}, {o.clientName}
+              </option>
+            ))}
+          </select>
         </div>
 
         <ActiveFilters
@@ -112,124 +137,39 @@ export default function NeedList() {
           }}
         />
 
-        <div className={ui.tableWrap}>
-          <table className="w-full min-w-[1000px] border-collapse">
-            <thead>
-              <tr className={ui.theadRow}>
-                {canWrite && (
-                  <th className={`${ui.thCenter} w-[50px]`}>
-                    <span className="sr-only">Pilih</span>
-                  </th>
-                )}
-                <th className={`${ui.thCenter} w-[140px]`}>PO</th>
-                <th className={`${ui.thCenter} w-[160px]`}>Klien</th>
-                <th className={ui.thCenter}>Produk</th>
-                <th className={`${ui.thCenter} w-[170px]`}>Perlu Dibeli</th>
-                <th className={`${ui.thCenter} w-[110px]`}>Stok Tersedia</th>
-                <th className={`${ui.thCenter} w-[160px]`}>Vendor Terakhir</th>
-                {canWrite && <th className={`${ui.thCenter} w-[120px]`}>Aksi</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading && <TableLoadingRow colSpan={cols} />}
-              {failure && (
-                <tr>
-                  <td colSpan={cols} className={ui.td}>
-                    <LoadError message="Gagal memuat kebutuhan PO." {...failure} />
-                  </td>
-                </tr>
-              )}
-              {query.isSuccess && rows.length === 0 && (
-                <TableEmptyRow colSpan={cols}>
-                  {emptyListText(list, "Semua kebutuhan PO sudah terpenuhi atau dipesan.")}
-                </TableEmptyRow>
-              )}
-              {!isLoading &&
-                rows.map((n) => {
-                  const unit = n.unitCode
-                  const stock = Number(n.stockQty)
-                  return (
-                    <tr key={n.poItemId} className={ui.tr}>
-                      {canWrite && (
-                        <td className={ui.tdCenter}>
-                          <input
-                            type="checkbox"
-                            className={`h-4 w-4 ${ui.focusRing}`}
-                            checked={picked.includes(n.poItemId)}
-                            onChange={() => toggle(n.poItemId)}
-                            aria-label={`Pilih ${n.itemName} untuk ${poLabel(n.poNumber)}`}
-                          />
-                        </td>
-                      )}
-                      <td className={ui.tdCenter}>
-                        <EntityLink kind="purchaseOrder" quotationId={n.quotationId}>
-                          {poLabel(n.poNumber)}
-                        </EntityLink>
-                        <span className="block text-[12px] text-dark-500">
-                          Baris {n.lineNumber}
-                        </span>
-                      </td>
-                      <td className={ui.tdCenter}>{n.clientName}</td>
-                      <td className={ui.td}>
-                        {n.itemCode ? `${n.itemCode} - ${n.itemName}` : n.itemName}
-                      </td>
-                      <td className={ui.tdCenter}>
-                        <span className="font-bold text-[#191C1E]">
-                          {formatNumber(n.needQty)} {unit}
-                        </span>
-                        <span className="block text-[12px] text-dark-500">{needParts(n)}</span>
-                      </td>
-                      <td className={ui.tdCenter}>
-                        {stock > 0 ? `${formatNumber(stock)} ${unit}` : "-"}
-                      </td>
-                      <td className={ui.tdCenter}>
-                        {n.vendorName ? (
-                          <>
-                            <EntityLink kind="vendor" id={n.vendorId} tone="name">
-                              {n.vendorName}
-                            </EntityLink>
-                            {n.unitCost && (
-                              <span className="block text-[12px] text-dark-500">
-                                {formatRupiah(n.unitCost)}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          "-"
-                        )}
-                      </td>
-                      {canWrite && (
-                        <td className={ui.tdCenter}>
-                          {stock > 0 && (
-                            <button
-                              type="button"
-                              className={`rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
-                              aria-label={`Ambil ${n.itemName} dari stok`}
-                              onClick={() => setTaking(n)}
-                            >
-                              Ambil dari Stok
-                            </button>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  )
-                })}
-            </tbody>
-          </table>
-          <Pagination
-            totalItems={totalItems}
-            startIndex={startIndex}
-            itemsPerPage={itemsPerPage}
-            currentPage={list.currentPage}
-            totalPages={list.totalPagesOf(totalItems)}
-            resourceLabel="Baris"
-            onItemsPerPage={list.setItemsPerPage}
-            onPage={list.setCurrentPage}
+        {total > LIMIT && (
+          <p role="note" className="m-0 rounded-md bg-[#FEF3C7] p-4 text-sm text-[#92400E]">
+            Baru {LIMIT} dari {formatNumber(total)} barang yang tampil. Pilih PO atau cari untuk
+            mempersempit.
+          </p>
+        )}
+        {query.isLoading && <LoadingState label="Memuat kebutuhan PO…" />}
+        {failure && <LoadError message="Gagal memuat kebutuhan PO." {...failure} />}
+        {query.isSuccess && rows.length === 0 && (
+          <p className={`${ui.panel} m-0 text-center text-sm text-dark-500`}>
+            {filters.poId && !debouncedSearch
+              ? "Semua barang PO ini sudah terpenuhi atau dipesan."
+              : emptyListText(list, "Semua kebutuhan PO sudah terpenuhi atau dipesan.")}
+          </p>
+        )}
+        {groups.map((g) => (
+          <VendorGroup
+            key={g.vendorId ?? 0}
+            group={g}
+            picked={picked(g).rows}
+            onToggle={toggle}
+            onTake={setTaking}
           />
-        </div>
+        ))}
       </div>
 
+      {batch && (
+        <BatchNotaModal
+          groups={batch}
+          onDone={() => setBatch(null)}
+          onClose={() => setBatch(null)}
+        />
+      )}
       {taking && (
         <TakeStockModal
           need={{
@@ -240,10 +180,118 @@ export default function NeedList() {
             openQty: takingNow?.needQty ?? "0",
             stockQty: takingNow?.stockQty ?? taking.stockQty,
           }}
-          onTaken={() => setPicked((p) => p.filter((x) => x !== taking.poItemId))}
           onClose={() => setTaking(null)}
         />
       )}
     </>
+  )
+}
+
+// One vendor, one nota.
+function VendorGroup({
+  group,
+  picked,
+  onToggle,
+  onTake,
+}: {
+  group: NeedGroup
+  picked: PurchaseNeedRow[]
+  onToggle: (poItemId: number) => void
+  onTake: (n: PurchaseNeedRow) => void
+}) {
+  const id = useId()
+  const trail = useTrailState()
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id={id} className={`${ui.sectionTitle} [overflow-wrap:anywhere]`}>
+          {group.vendorId ? (
+            <EntityLink kind="vendor" id={group.vendorId} tone="name">
+              {group.vendorName}
+            </EntityLink>
+          ) : (
+            "Belum Ada Vendor"
+          )}
+        </h2>
+        {picked.length > 0 && (
+          <Link
+            to="/purchases/add"
+            search={{ needs: picked.map((n) => n.poItemId).join(",") }}
+            state={trail}
+            aria-label={`Buat nota ${group.vendorId ? group.vendorName : "tanpa vendor"}`}
+            className={`${ui.btnPrimary} whitespace-nowrap no-underline`}
+          >
+            Buat Nota ({picked.length} Barang)
+          </Link>
+        )}
+      </div>
+      <div className={ui.tableWrap}>
+        <table className="w-full min-w-[900px] table-fixed border-collapse">
+          <thead>
+            <tr className={ui.theadRow}>
+              <th className={`${ui.thTight} w-[50px]`}>
+                <span className="sr-only">Pilih</span>
+              </th>
+              <th className={`${ui.thTight} w-[170px]`}>PO</th>
+              <th className={ui.thTight}>Nama Barang</th>
+              <th className={`${ui.thTight} w-[140px]`}>Perlu Dibeli</th>
+              <th className={`${ui.thTight} w-[130px]`}>Harga Satuan</th>
+              <th className={`${ui.thTight} w-[150px]`}>Stok Tersedia</th>
+            </tr>
+          </thead>
+          <tbody>
+            {group.rows.map((n) => {
+              const stock = toNum(n.stockQty)
+              return (
+                <tr key={n.poItemId} className={ui.tr}>
+                  <td className={ui.tdTightCenter}>
+                    <input
+                      type="checkbox"
+                      className={`h-4 w-4 ${ui.focusRing}`}
+                      checked={picked.includes(n)}
+                      onChange={() => onToggle(n.poItemId)}
+                      aria-label={`Pilih ${n.itemName} untuk ${poLabel(n.poNumber)}`}
+                    />
+                  </td>
+                  <td className={ui.tdTightCenter}>
+                    <EntityLink kind="poPurchasing" id={n.poId}>
+                      {poLabel(n.poNumber)}
+                    </EntityLink>
+                    <span className="block text-[12px] text-dark-500">
+                      No. {n.lineNumber}, {n.clientName}
+                    </span>
+                  </td>
+                  <td className={ui.tdTight}>
+                    {n.itemCode ? `${n.itemCode} - ${n.itemName}` : n.itemName}
+                  </td>
+                  <td className={ui.tdTightCenter}>
+                    <span className="font-bold text-[#191C1E]">
+                      {formatNumber(n.needQty)} {n.unitCode}
+                    </span>
+                    <span className="block text-[12px] text-dark-500">{needParts(n)}</span>
+                  </td>
+                  <td className={ui.tdTightCenter}>
+                    {toNum(n.unitCost) > 0 ? formatRupiah(n.unitCost) : "Belum ada harga"}
+                  </td>
+                  <td className={ui.tdTightCenter}>
+                    {stock > 0 ? `${formatNumber(stock)} ${n.unitCode}` : "-"}
+                    {stock > 0 && (
+                      <button
+                        type="button"
+                        className={`mx-auto mt-1 block rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
+                        aria-label={`Ambil ${n.itemName} dari stok`}
+                        onClick={() => onTake(n)}
+                      >
+                        Ambil dari Stok
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   )
 }

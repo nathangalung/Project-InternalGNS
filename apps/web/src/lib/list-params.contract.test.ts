@@ -27,6 +27,7 @@ const purchaseParams: Required<purchases.PurchaseParams> = {
   sortDir: "asc",
   ...page,
 }
+const orderParams: Required<purchases.OrderParams> = { q: "a", state: "need", late: 1, ...page }
 const needParams: Required<purchases.NeedParams> = {
   q: "a",
   clientId: 1,
@@ -66,8 +67,9 @@ function sent(): string[] {
 describe("list query names match the API", () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it("purchases and needs", async () => {
+  it("purchases, orders and needs", async () => {
     await purchases.list(purchaseParams)
+    await purchases.orders(orderParams)
     await purchases.needs(needParams)
     expect(sent()).toEqual(table.purchases)
   })

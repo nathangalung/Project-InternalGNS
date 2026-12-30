@@ -68,7 +68,8 @@ const EXTRA: Record<Role, Section[]> = {
     "purchase-orders",
     "invoices",
     "cash-entries",
-    ...PURCHASING,
+    "purchases",
+    "stock",
     "profit-report",
   ],
   finance_input: ["purchase-orders", "invoices", "cash-entries"],
@@ -140,6 +141,8 @@ describe("roleCanOpen", () => {
     ["operational_input", "/purchases/7/edit", true],
     ["operational_input", "/stock/4/19", true],
     ["operational_input", "/profit-report", false],
+    ["finance", "/purchase-needs", false],
+    ["finance", "/purchases/po/7", true],
     ["finance_input", "/purchase-needs", false],
     ["finance_input", "/stock", false],
   ])("%s %s", (role, path, want) => {
