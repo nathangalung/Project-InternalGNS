@@ -389,6 +389,18 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   leaves it out of the PO, and accepting needs at least one offered line.
   Putting it back on offer restores no price, so operational input marks
   only an unpriced line (see Roles), and the web toasts the refusal.
+  Line numbers run 1 to n with no gap (00150). `beforeLineId` on
+  `POST /quotations/{id}/lines` inserts before a line (Sisipkan), and
+  `PATCH /quotations/{id}/lines/{lineId}/position` moves one (Pindah ke
+  Nomor). `fn_quotation_place_lines` renumbers in one statement under a
+  deferrable unique constraint, and a delete closes its gap, so an offer
+  never changes with its number. Note Internal (`internal_note`, 500
+  characters, absent keeps, blank clears) is the team's own note per line:
+  a revision copies it, Tambah Pembelian and Monitoring show it live, and
+  no PDF prints it. Each line names who entered it and who last changed its
+  content (`edited_by`, `edited_at`, from 00150 on; a move and Sudah Dicek are
+  no change),
+  shown as coloured initials (`AuthorMarks`).
   Sudah Dicek (`quotation_items.is_checked`, 00137, TRUE on every line
   before it and on the shipping line) is a person's confirmation of a
   product line. The RFQ import starts every line it makes unchecked
@@ -1349,10 +1361,19 @@ ledger, and turns a PO's planned harga beli into its actual cost
   Perkiraan Tiba, `expected_date`) is the one rule the list, its filter and
   the PDF read. The nota keeps its file (PDF or photo) in the
   `purchase-receipts` bucket (`receipt_object_key`).
-- Daftar Pembelian has two tabs: Per PO (`/purchases`, `GET
-  /purchases/orders`) and Per Nota (`/purchases/notas`).
+- A nota is received only once its file is attached: `fn_change_purchase_status`
+  refuses Diterima without `receipt_object_key` (00150), so
+  `POST /purchases` only orders and never receives. The web uploads, reads
+  the new version and then moves (`changeStatus` in the hooks), asks for the
+  file in `ReceiveModal`, and marks a nota without one Belum Ada Nota.
+- Purchases have two lists: Per PO (`/purchases`, `GET
+  /purchases/orders`), which is Monitoring Pembelian and only for the
+  roles that buy, and Per Nota (`/purchases/notas`), which is Catatan
+  Pembelian. Finance input opens neither.
   `/purchases/po/$id` shows one PO's lines in the PO's own order (No, Nama
-  Barang, Qty, Satuan, Vendor, Status), changes every nota's status in one
+  Barang, Qty, Satuan, Vendor, Status) with a search and status chips that
+  count what the search leaves (`searchPoRows`, `poRowCounts`, kept in the
+  URL), changes every nota's status in one
   place and downloads the list as a PDF without prices (`GET
   /purchases/by-po/{poId}/pdf`). A late or cancelled nota offers Beli Ulang
   (`/purchases/add?again=<id>`), which starts a new nota from its PO lines.
@@ -1383,8 +1404,8 @@ ledger, and turns a PO's planned harga beli into its actual cost
 - Routes: `/purchases`, `/stock` (superadmin and both operational roles
   write, finance reads, finance input none) and `/profit` (superadmin,
   operational and finance). The web pages are Tambah Pembelian (the roles
-  that write purchases only), Daftar Pembelian, Stok Barang and Laporan Laba under the Pembelian and Keuangan
-  menu groups.
+  that write purchases only), Monitoring Pembelian (the same roles),
+  Catatan Pembelian, Stok Barang and Laporan Laba.
 
 ## Frontend layout (`apps/web`)
 
@@ -1413,6 +1434,14 @@ allowlisted in `apps/api/cmd/gentypes`; CI regenerates it and fails on any
 diff. `types/api.ts` re-exports it under the app's names and adds
 only what Go does not carry: narrowed unions for text the database fixes and
 query-only types. There is no OpenAPI spec.
+
+The menu (`Sidebar`) has at most five items per group and one group open
+at a time, the active page's: Dashboard, Operasional, Pencatatan, Keuangan,
+Master Data and Manajemen Pengguna. A group with one visible page shows as a
+plain link. The three dashboards are tabs (`PageTabs`) of the one Dashboard
+link. A page heading follows its menu name (Produk & Jasa, Catatan
+Penjualan for invoices). The operational roles reach Catatan Pembelian from
+Monitoring, so their menu leaves it out (`hiddenFor`).
 
 The app shell lives in the layout route. `routes/_authed.tsx` renders
 the shell with the `Sidebar` and a scrolling `<main>` around the `Outlet`, so page
