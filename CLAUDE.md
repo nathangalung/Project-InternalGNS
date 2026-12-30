@@ -206,7 +206,9 @@ Every request that met the ended session waits and is replayed after the
 login, a later one too, and the edit locks are claimed again. The replay
 runs only for the same user and role (`sameOwner`): another user's login
 clears the query cache, drops the waiting requests and opens `/`. Closing
-the dialog asks once, then leaves for `/login`. A login in another tab
+the dialog asks once, then leaves for `/login`. A page opened while signed
+out comes back after the login (`?next=`, `lib/next-path`, paths of this
+app only). A login in another tab
 resumes the page too, and a logout there leaves it waiting. Without the
 shell a failed refresh just ends the session.
 
@@ -380,6 +382,8 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   The client's own reference (No. Referensi Klien, `client_ref_no`, printed
   as Your Ref No.) is typed in the wizard's summary step and saved with the
   header; the client's four-digit number never stands in for it.
+  Syarat Pembayaran is free text: a bare number is saved as "N days", and a
+  day count outside 1 to 365 is refused in the web (`termsError`).
   Validity and shipping days run from 1 to 365 (`validate.MaxDays`, a 422
   on the field; the database refuses only below 1), on the PO's shipping
   days too, and the web inputs carry the same bound. Shipping address, cost
@@ -880,7 +884,8 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   too): the delivery of a goods or service order is billed on a jasa
   quotation of its own, with its own PO, note, invoice and faktur. The
   quotation, PO, delivery note and their totals still show it, so a PO's
-  total can exceed its invoice's. A Jasa or Pengiriman line files as a
+  total can exceed its invoice's. The dialog that confirms Dikirim says so,
+  and the invoice page notes the delivery it left out (`unbilledDelivery`). A Jasa or Pengiriman line files as a
   service (`goods_or_service` J, Opt `B`), a Barang line as goods. The
   invoice's DPP and discount count only the billed lines, and in steps
   mode a discount share left out with a Pengiriman line makes the
@@ -1052,7 +1057,10 @@ changes the name only, wherever the product is used: a quotation past draft
 keeps its frozen offer, and PO and invoice lines their own name, so a
 rename reaches only the catalog and the drafts that read it, exactly as the
 product page Ubah (`PUT /items/{id}`) always has. Items carry no row
-version, so the rename takes no `If-Match`. The product page Ubah and the
+version, so the rename takes no `If-Match`. The client, vendor and product
+pages carry none either: on Simpan they read the record again and send only
+the typed fields over it (`useRecordForm`, `keepOthers`), so another
+user's change to a field nobody touched here is kept. The product page Ubah and the
 catalog's Tambah Produk link the holder's name to its page instead.
 
 ## IMPA codes
@@ -1168,7 +1176,9 @@ or code within the import, and added rows never match each other by
 similarity, so two new sizes stay two products, even 100 rows apart in
 another chunk. A product added under a code also claims its text, and
 the dedup key is the clipped name (`clipName`, 500 characters, cut
-between words), so neither twin makes a second product. An RFQ name
+between words), so neither twin makes a second product. A CSV may split
+its cells by comma, semicolon (Indonesian Excel) or tab, whichever finds
+the most columns in the header (`bestCSV`). An RFQ name
 cell holds up to 4000 characters (`rfqMaxName`), a code or unit cell
 500. The banner counts each
 group (from an earlier quotation, catalog, not in the catalog or added to
@@ -1285,7 +1295,9 @@ apart. Superadmin and the finance roles reach the page; finance input
 lists, adds and edits, and only the finance head and superadmin delete or
 export. An edit needs `If-Match` with the entry's `rowVersion`. A linked
 entry is not edited: a wrong payment is deleted and recorded again, which
-locks its document first and returns a paid invoice to Dikirim. The page
+locks its document first and returns a paid invoice to Dikirim. A payment
+a refund rests on is not deleted before that refund (`fn_cash_delete`,
+00152), and an entry is dated from 2000 to today (`validate.PastDay`). The page
 totals Masuk, Keluar and their difference over the current filter. Entries
 do not feed the financial dashboard or Laba Bersih, which stay paid product
 DPP minus cost of goods: a capital injection or a loan is not profit.
@@ -1321,7 +1333,8 @@ Money rules (`internal/ledger`, `features/ledger`, 00151):
   due 30 days after its date (`v_payables`). Only superadmin and the finance
   head see payables or pay vendors.
 - Nota prices are before PPN. `purchases.ppn_amount` is owed to the vendor
-  but never enters the cost, since it is creditable. The buyers type it on
+  but never enters the cost, since it is creditable. It is at most 12% of
+  goods plus ongkir, rounded up (`fn_purchase_ppn_check`, 00152). The buyers type it on
   the nota, and the finance head sets it with the faktur number and date
   (`PUT /payables/{id}/tax`), also after the nota arrived. While a faktur is
   stored, the buyers can change neither the PPN nor the vendor, and a nota
@@ -1401,13 +1414,19 @@ ledger, and turns a PO's planned harga beli into its actual cost
   all of it clears the PO link. Both are noted in the purchase history.
 - A qty is typed by the money rule (dots group, a comma starts the
   decimals), and SQL messages print one through `fn_qty_text`. A purchase
-  or opening dated before 2000 is refused as a typo of the year.
+  or opening dated before 2000 is refused as a typo of the year, and so
+  are a PO date and the invoice dates (`validate.OldDay`).
 - A refused purchasing write (stale version, stock gone) reloads what the
   page shows (`refreshRefused`), and dialogs read their line from the
   fresh rows.
-- The purchase form and Ubah PO ask before typed input is lost
+- The purchase form, Ubah PO, the quotation wizard and draft editor, and
+  the client, vendor and product pages ask before typed input is lost
   (`useUnsavedGuard`, `UnsavedDialog`), on a link, back or a closed tab,
-  never on a save or the way to `/login`.
+  never on a save or the way to `/login`. A version conflict in Ubah PO
+  keeps what was typed until the user presses Muat Versi Terbaru.
+- The nota form asks once more, by a banner and a second save, when a line
+  has price 0 (`zeroPriced`) or another nota already ordered its PO line
+  (`orderedElsewhere`, read fresh on save).
 - The status belongs to the nota, never to one line: ordered, shipped
   (Dikirim, 00149), received, cancelled. Ordered and shipped are the open
   ones, both editable, and a nota moves between them freely. Terlambat is
@@ -1442,6 +1461,11 @@ ledger, and turns a PO's planned harga beli into its actual cost
   ongkir, since it prefills the next nota. `linkable=1`, sent by the nota form,
   lists every line still not covered on any PO not cancelled, ordered
   elsewhere or delivered included, so another vendor can still fill it.
+  A named `poId` without it lists that PO's lines still to order, a
+  delivered PO included.
+- Monitoring shows what a cancelled nota leaves open under that nota, the
+  newest cancelled one first, and only the rest as Belum Dipesan
+  (`monitorRows`).
 - Cancelling a received nota takes its goods out of stock at the value they
   came in with, the whole remaining value when nothing else is left, or
   the average when the stock left is worth no more than they were.
@@ -1482,7 +1506,8 @@ src/
 ```
 
 Server state is TanStack Query; `lib/api-client.ts` attaches the in-memory
-JWT from `lib/session.ts` and maps errors. The API contract is
+JWT from `lib/session.ts` and maps errors. An identical write still in
+flight is not sent twice, so a double click saves once. The API contract is
 `types/generated.ts`, written by `make gen-types` from the Go DTOs
 allowlisted in `apps/api/cmd/gentypes`; CI regenerates it and fails on any
 diff. `types/api.ts` re-exports it under the app's names and adds
@@ -1544,8 +1569,10 @@ Shared pieces in `components/shared`, reuse them instead of copying markup:
   without a trail.
 - `Modal` is the dialog shell: focus trap, Escape to close, scroll lock,
   focus returned to the opener, and a stack so only the top modal reacts.
+  Once something is typed, a click beside it no longer closes it.
 - `FilterFooter` is the Hapus Filter, Batal, Terapkan footer of every filter
-  modal.
+  modal. Its `error` (reversed dates, Min above Max) shows there and
+  disables Terapkan.
 - `PermanentDelete` is the Hapus Permanen button and its confirm dialog on
   the client and vendor pages. It names the record, says the delete cannot
   be undone, and shows any failure inline, so its mutation hooks only toast
@@ -1595,7 +1622,8 @@ in an `<img>`, a PDF in an `<iframe>` with Buka di Tab Baru for a browser
 that shows no PDF inline, and a spreadsheet only downloads
 (`previewKind`, by the extensions `storage/policy.go` allows). Closing the
 modal unmounts it, which revokes the URL. Product photos are shrunk
-in the browser before upload (`lib/image-shrink`, WebP within 1600px). A
+in the browser before upload (`lib/image-shrink`, WebP within 1600px), and
+a file the browser cannot open as a photo is refused. A
 product keeps up to eight (`item_images`, `MaxItemImages`, enforced by
 `fn_item_image_add`); `items.image_object_key` names the cover (Foto Utama),
 which every list, search hit and thumbnail reads. `features/items/ProductPhoto`
