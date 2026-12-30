@@ -1469,6 +1469,10 @@ ledger, and turns a PO's planned harga beli into its actual cost
 - Cancelling a received nota takes its goods out of stock at the value they
   came in with, the whole remaining value when nothing else is left, or
   the average when the stock left is worth no more than they were.
+- Retiring master data never strands an open order (00153): a nota keeps
+  the vendor it has once that vendor is inactive, and an inactive product
+  can still be bought for the PO line that names it. A new pick of either
+  is refused.
 - Every purchasing write locks in one order: the purchase, its POs by id,
   its items by id, then the counters and vendor links.
 - Terkini (Biaya, Laba) is the best known cost, planned where goods are not
@@ -1762,6 +1766,16 @@ and every chip removes only its own filter.
   invoice and checks each against a Go oracle (`expectBilled`) and the
   header sums, and `TestProperty_FiledUnitFitsLineType` walks every DJP
   unit on both line types.
+- Flows across features live in `internal/journeys/acceptance`: each
+  scenario tests a handover between two flows that already have their own
+  suite, and `TestJourneys` fails when a scenario adds no new pair of
+  neighbouring moves, so none repeats another. After every step the books
+  must balance (`balanced`: payments, stock value, cost, status, history)
+  and a refused move must say why and change nothing.
+  `TestProperty_RandomWalk` strings random moves together (`GNS_WALKS`
+  sets how many, `GNS_PROPERTY_SEED` the order), then proves every open PO
+  can still reach a paid invoice. The page side is `e2e/journeys.spec.ts`,
+  for handovers between pages only.
 - Mutation tests: `TestMutation_BilledLinesRule` replaces
   `fn_po_billed_lines` with each broken variant inside the test
   transaction and needs the oracle to catch every one, so a rule kept in

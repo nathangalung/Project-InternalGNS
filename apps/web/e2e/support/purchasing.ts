@@ -58,11 +58,12 @@ export class PurchaseSeed {
   private readonly purchases: number[] = []
   private readonly pos = new Set<number>()
 
-  // One received nota.
+  // One nota, received unless told.
   async purchase(opts: {
     vendor: SeedVendor
     lines: BuyLine[]
     shippingCost?: number
+    receive?: boolean
   }): Promise<PurchaseRow> {
     const unitId = await pcs()
     const created = await api<PurchaseRow>("POST", "/purchases", {
@@ -79,7 +80,18 @@ export class PurchaseSeed {
     })
     this.purchases.push(created.id)
     for (const l of created.lines ?? []) if (l.poId) this.pos.add(l.poId)
-    return receiveNota(created.id)
+    return opts.receive === false ? created : receiveNota(created.id)
+  }
+
+  // Made on the page, undone too.
+  adopt(id: number, poId: number): void {
+    this.purchases.push(id)
+    this.pos.add(poId)
+  }
+
+  // Takes clicked on the page.
+  track(poId: number): void {
+    this.pos.add(poId)
   }
 
   // Stok Awal, never undone.
