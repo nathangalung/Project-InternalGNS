@@ -1275,13 +1275,13 @@ Finance input keeps its rights and sees neither. The amount is a
 
 Purchasing records what the company buys from vendors, keeps a stock
 ledger, and turns a PO's planned harga beli into its actual cost
-(migrations 00143 to 00146).
+(migrations 00143 to 00149).
 
 - A purchase (Pembelian, `purchases`, `internal/purchases`) is one vendor
   nota: a `PB-00001/GNS/XII/2026` number from `fn_next_doc_no('PB')`, the
   vendor, date, the nota's own number (`receipt_no`), ongkir and lines.
-  Statuses are ordered, received and cancelled (Dipesan, Diterima,
-  Dibatalkan), each move a `purchase_status_history` row. One live nota
+  Statuses are ordered, shipped, received and cancelled (Dipesan, Dikirim,
+  Diterima, Dibatalkan), each move a `purchase_status_history` row. One live nota
   number per vendor (`uq_purchases_vendor_receipt`, case blind, cancelled
   left out). One nota may serve several POs and stock at once.
 - Each line (`purchase_lines`) names its item, unit, qty and harga, and
@@ -1311,7 +1311,7 @@ ledger, and turns a PO's planned harga beli into its actual cost
   blocks Aktual and costs nothing once the PO is tracked. Laba is Aktual
   when every billed goods line is covered, else Estimasi.
   `purchase_orders.purchase_tracked` is FALSE on every PO before 00143 and
-  TRUE after, so Perlu Dibeli lists only new orders and an old PO keeps
+  TRUE after, so Tambah Pembelian lists only new orders and an old PO keeps
   its plan until someone records its purchases.
 - A recommended price older than 6 months is never offered:
   `fn_price_is_fresh` is the one owner of the limit, and the reads send
@@ -1330,7 +1330,7 @@ ledger, and turns a PO's planned harga beli into its actual cost
   (`fn_po_line_cost_state`), and a PO with recorded costs is not cancelled
   (`fn_po_has_costs`).
 - Pindahkan ke Stok (`fn_purchase_move_to_stock`) works on a received and
-  on an ordered nota. On an ordered one it splits the line, so the moved
+  on an open nota. On an open one it splits the line, so the moved
   qty is a stock line of its own that arrives with the goods, and moving
   all of it clears the PO link. Both are noted in the purchase history.
 - A qty is typed by the money rule (dots group, a comma starts the
@@ -1342,7 +1342,27 @@ ledger, and turns a PO's planned harga beli into its actual cost
 - The purchase form and Ubah PO ask before typed input is lost
   (`useUnsavedGuard`, `UnsavedDialog`), on a link, back or a closed tab,
   never on a save or the way to `/login`.
-- Perlu Dibeli (`GET /purchases/needs`) lists a billed line of an open PO
+- The status belongs to the nota, never to one line: ordered, shipped
+  (Dikirim, 00149), received, cancelled. Ordered and shipped are the open
+  ones, both editable, and a nota moves between them freely. Terlambat is
+  derived, never set: `fn_purchase_effective_status` (an open nota past its
+  Perkiraan Tiba, `expected_date`) is the one rule the list, its filter and
+  the PDF read. The nota keeps its file (PDF or photo) in the
+  `purchase-receipts` bucket (`receipt_object_key`).
+- Daftar Pembelian has two tabs: Per PO (`/purchases`, `GET
+  /purchases/orders`) and Per Nota (`/purchases/notas`).
+  `/purchases/po/$id` shows one PO's lines in the PO's own order (No, Nama
+  Barang, Qty, Satuan, Vendor, Status), changes every nota's status in one
+  place and downloads the list as a PDF without prices (`GET
+  /purchases/by-po/{poId}/pdf`). A late or cancelled nota offers Beli Ulang
+  (`/purchases/add?again=<id>`), which starts a new nota from its PO lines.
+  A late nota stays until a user cancels it, and what then arrives beyond
+  the PO goes to stock.
+- Tambah Pembelian (`/purchase-needs`) builds the notas from the open PO
+  lines, grouped by vendor, each line naming its PO number and its place on
+  that PO. One vendor or every ready vendor becomes a nota at once. The
+  vendor comes from the PO line first, then from the recommendation.
+- Tambah Pembelian (`GET /purchases/needs`) lists a billed line of an open PO
   until its open qty is ordered. Its last price is the nota's own, without
   ongkir, since it prefills the next nota. `linkable=1`, sent by the nota form,
   lists every line still not covered on any PO not cancelled, ordered
@@ -1362,8 +1382,8 @@ ledger, and turns a PO's planned harga beli into its actual cost
   the web never drift apart on a filter, sort or page name.
 - Routes: `/purchases`, `/stock` (superadmin and both operational roles
   write, finance reads, finance input none) and `/profit` (superadmin,
-  operational and finance). The web pages are Perlu Dibeli, Daftar
-  Pembelian, Stok Barang and Laporan Laba under the Pembelian and Keuangan
+  operational and finance). The web pages are Tambah Pembelian (the roles
+  that write purchases only), Daftar Pembelian, Stok Barang and Laporan Laba under the Pembelian and Keuangan
   menu groups.
 
 ## Frontend layout (`apps/web`)
@@ -1609,7 +1629,7 @@ and every chip removes only its own filter.
   restores its session from the refresh cookie and is scored as itself, not
   as `/login`. Fix a failing audit at its cause; never lower a threshold or
   drop a URL.
-- `docs/example` holds one file of every export (the three PDFs, the
+- `docs/example` holds one file of every export (the four PDFs, the
   Coretax XML and workbook, and the list, dashboard and Kas Lain
   workbooks). `make examples` makes them by walking one invented sale
   through the real API (`apps/web/e2e/examples.ts`) on the throwaway
@@ -1686,7 +1706,8 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
    dates, and document-number periods are business-zone. Go-side date
    formatting goes through `shared/tz`, never `time.Local`. Do not remove the
    pin or the startup timezone assertion.
-8. All three PDF templates print the same letterhead, running header and
+8. The three client PDF templates (the purchase list, internal, shares the
+   letterhead, margins and sizes but its own table) print the same letterhead, running header and
    head: A4 portrait at every length, content from the top, the title with
    the document number centred and large under it (`\DocTitle`), then the
    party block and the table with no lead-in sentence. Each `.tex.tmpl`

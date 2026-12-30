@@ -17,6 +17,7 @@ as Estimasi at its planned harga beli.
 | File | Route | What it is |
 | --- | --- | --- |
 | `quotation.pdf` | `GET /api/v1/quotations/{id}/pdf` | Quotation PDF |
+| `purchase-list.pdf` | `GET /api/v1/purchases/by-po/{id}/pdf` | Daftar Pembelian of one PO, no prices, PDF |
 | `delivery-note.pdf` | `GET /api/v1/purchase-orders/{id}/delivery-note.pdf` | Surat Jalan (delivery note) PDF |
 | `invoice.pdf` | `GET /api/v1/invoices/{id}/pdf` | Invoice PDF |
 | `coretax-faktur.xml` | `GET /api/v1/invoices/{id}/coretax.xml` | Coretax XML of one invoice |
