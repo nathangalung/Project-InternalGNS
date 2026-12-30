@@ -40,13 +40,14 @@ func optionalID(v string) *int64 {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := ListFilter{
-		Q:        strings.TrimSpace(q.Get("q")),
-		Statuses: httpx.ListParam(q, "status"),
-		VendorID: optionalID(q.Get("vendorId")),
-		DateFrom: httpx.ParseDateParam(q.Get("dateFrom")),
-		DateTo:   httpx.ParseDateParam(q.Get("dateTo")),
-		SortBy:   q.Get("sortBy"),
-		SortDir:  q.Get("sortDir"),
+		Q:         strings.TrimSpace(q.Get("q")),
+		Statuses:  httpx.ListParam(q, "status"),
+		VendorID:  optionalID(q.Get("vendorId")),
+		NoReceipt: q.Get("noReceipt") == "1",
+		DateFrom:  httpx.ParseDateParam(q.Get("dateFrom")),
+		DateTo:    httpx.ParseDateParam(q.Get("dateTo")),
+		SortBy:    q.Get("sortBy"),
+		SortDir:   q.Get("sortDir"),
 	}
 	f.Limit, f.Offset = paginate.Parse(r)
 	rows, total, err := h.repo.List(r.Context(), f)

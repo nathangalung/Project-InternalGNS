@@ -43,6 +43,10 @@ func normalize(in *Input) {
 	if in.ShippingCost == "" {
 		in.ShippingCost = "0"
 	}
+	in.PpnAmount = strings.TrimSpace(in.PpnAmount)
+	if in.PpnAmount == "" {
+		in.PpnAmount = "0"
+	}
 	in.ExpectedDate = trimmed(in.ExpectedDate)
 	in.ReceiptNo, in.Notes = trimmed(in.ReceiptNo), trimmed(in.Notes)
 	for i := range in.Lines {
@@ -83,6 +87,9 @@ func fieldErrors(in Input) map[string]string {
 	}
 	if !moneyText.MatchString(in.ShippingCost) {
 		f.Add("shippingCost", "Ongkir harus angka 0 atau lebih dengan paling banyak 2 desimal.")
+	}
+	if !moneyText.MatchString(in.PpnAmount) {
+		f.Add("ppnAmount", "PPN harus angka 0 atau lebih dengan paling banyak 2 desimal.")
 	}
 	if tooLong(in.Notes, maxNotes) {
 		f.Add("notes", fmt.Sprintf("Catatan paling banyak %d karakter.", maxNotes))

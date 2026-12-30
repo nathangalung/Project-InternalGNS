@@ -35,13 +35,15 @@ type ListFilter struct {
 	Statuses []string
 	VendorID *int64
 	// Notas buying for one PO
-	PoID     *int64
-	DateFrom *time.Time
-	DateTo   *time.Time
-	SortBy   string
-	SortDir  string
-	Limit    int
-	Offset   int
+	PoID *int64
+	// File still to upload
+	NoReceipt bool
+	DateFrom  *time.Time
+	DateTo    *time.Time
+	SortBy    string
+	SortDir   string
+	Limit     int
+	Offset    int
 }
 
 // NeedFilter narrows Perlu Dibeli.
@@ -64,7 +66,7 @@ var listOrder = listq.Whitelist{
 	Columns: map[string]listq.Column{
 		"date":  {Expr: "p.purchase_date", Dir: listq.Desc},
 		"no":    {Expr: listq.DocNoOrder("p.purchase_no"), Dir: listq.Desc},
-		"total": {Expr: "(t.goods + p.shipping_cost)", Dir: listq.Desc},
+		"total": {Expr: "(t.goods + p.shipping_cost + p.ppn_amount)", Dir: listq.Desc},
 	},
 }
 
@@ -91,6 +93,9 @@ func listConditions(f ListFilter) *listq.Conditions {
 	if f.PoID != nil {
 		c.And("EXISTS (SELECT 1 FROM purchase_lines ql JOIN purchase_order_items qi ON qi.id = ql.po_item_id" +
 			" WHERE ql.purchase_id = p.id AND qi.po_id = " + c.Arg(*f.PoID) + ")")
+	}
+	if f.NoReceipt {
+		c.And("p.status <> 'cancelled' AND p.receipt_object_key IS NULL")
 	}
 	if f.DateFrom != nil {
 		c.And("p.purchase_date >= " + c.Arg(*f.DateFrom) + "::date")
@@ -188,7 +193,7 @@ func (r *Repo) Save(ctx context.Context, id int64, ifMatch int32, in Input, user
 	}
 	var out int64
 	err = r.db.QueryRow(ctx, r.store.Get("purchases.save"), target, ifMatch, userID, in.VendorID,
-		in.PurchaseDate, in.ReceiptNo, in.ShippingCost, in.Notes, string(lines), in.ExpectedDate).Scan(&out)
+		in.PurchaseDate, in.ReceiptNo, in.ShippingCost, in.Notes, string(lines), in.ExpectedDate, in.PpnAmount).Scan(&out)
 	return out, mapErr(err)
 }
 

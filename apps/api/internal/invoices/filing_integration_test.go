@@ -310,7 +310,7 @@ func TestChangeStatus_FinanceInputNeedsProof(t *testing.T) {
 				var p httperr.Error
 				require.NoError(t, json.NewDecoder(res.Body).Decode(&p))
 				assert.Equal(t, map[string]string{
-					"paymentProofKey": "Lampirkan bukti pembayaran untuk menandai invoice Dibayar.",
+					"paymentProofKey": "Lampirkan bukti pembayaran untuk mencatat pembayaran invoice.",
 				}, p.Fields)
 			}
 		})

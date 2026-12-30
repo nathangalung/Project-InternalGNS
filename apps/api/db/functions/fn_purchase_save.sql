@@ -1,5 +1,5 @@
--- Canonical current body of fn_purchase_save (deployed by migration 00150).
-CREATE OR REPLACE FUNCTION public.fn_purchase_save(p_id bigint, p_if_match integer, p_user_id bigint, p_vendor_id bigint, p_date date, p_receipt_no text, p_shipping_cost numeric, p_notes text, p_lines jsonb, p_expected_date date)
+-- Canonical current body of fn_purchase_save (deployed by migration 00151).
+CREATE OR REPLACE FUNCTION public.fn_purchase_save(p_id bigint, p_if_match integer, p_user_id bigint, p_vendor_id bigint, p_date date, p_receipt_no text, p_shipping_cost numeric, p_notes text, p_lines jsonb, p_expected_date date, p_ppn_amount numeric DEFAULT 0)
  RETURNS bigint
  LANGUAGE plpgsql
 AS $function$
@@ -7,6 +7,9 @@ DECLARE
   v_id      BIGINT := p_id;
   v_status  TEXT;
   v_version INT;
+  v_vendor  BIGINT;
+  v_ppn     NUMERIC;
+  v_faktur  TEXT;
   v_receipt TEXT := NULLIF(BTRIM(p_receipt_no), '');
   v_n       INT := CASE jsonb_typeof(p_lines) WHEN 'array' THEN jsonb_array_length(p_lines) ELSE 0 END;
   v_line    JSONB;
@@ -20,7 +23,8 @@ DECLARE
   r         RECORD;
 BEGIN
   IF v_id IS NOT NULL THEN
-    SELECT status, row_version INTO v_status, v_version FROM purchases WHERE id = v_id FOR UPDATE;
+    SELECT status, row_version, vendor_id, ppn_amount, faktur_no INTO v_status, v_version, v_vendor, v_ppn, v_faktur
+    FROM purchases WHERE id = v_id FOR UPDATE;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Pembelian tidak ditemukan. Muat ulang halaman.'
         USING ERRCODE = 'P0011';
@@ -32,6 +36,16 @@ BEGIN
     IF v_status NOT IN ('ordered', 'shipped') THEN
       RAISE EXCEPTION 'Pembelian yang sudah diterima atau dibatalkan tidak dapat diubah.'
         USING ERRCODE = 'P0013';
+    END IF;
+    -- Filed tax and paid money stay.
+    IF v_faktur IS NOT NULL AND (p_vendor_id IS DISTINCT FROM v_vendor OR COALESCE(p_ppn_amount, 0) <> v_ppn) THEN
+      RAISE EXCEPTION 'Pembelian ini sudah punya faktur pajak. Minta Kepala Keuangan mengosongkan fakturnya dulu.'
+        USING ERRCODE = 'P0014',
+              COLUMN = CASE WHEN p_vendor_id IS DISTINCT FROM v_vendor THEN 'vendorId' ELSE 'ppnAmount' END;
+    END IF;
+    IF p_vendor_id IS DISTINCT FROM v_vendor AND EXISTS (SELECT 1 FROM cash_entries WHERE purchase_id = v_id) THEN
+      RAISE EXCEPTION 'Pembelian ini sudah dibayar ke vendor sebelumnya. Vendornya tidak bisa diganti.'
+        USING ERRCODE = 'P0014', COLUMN = 'vendorId';
     END IF;
   END IF;
   IF v_receipt IS NOT NULL AND EXISTS (
@@ -61,6 +75,10 @@ BEGIN
     RAISE EXCEPTION 'Ongkir tidak boleh negatif.'
       USING ERRCODE = 'P0014', COLUMN = 'shippingCost';
   END IF;
+  IF COALESCE(p_ppn_amount, 0) < 0 THEN
+    RAISE EXCEPTION 'PPN tidak boleh negatif.'
+      USING ERRCODE = 'P0014', COLUMN = 'ppnAmount';
+  END IF;
   IF v_n = 0 THEN
     RAISE EXCEPTION 'Isi minimal satu baris pembelian.'
       USING ERRCODE = 'P0014', COLUMN = 'lines';
@@ -77,16 +95,16 @@ BEGIN
   ORDER BY id FOR SHARE;
 
   IF v_id IS NULL THEN
-    INSERT INTO purchases (purchase_no, vendor_id, purchase_date, receipt_no, shipping_cost, notes, expected_date, created_by, updated_by)
+    INSERT INTO purchases (purchase_no, vendor_id, purchase_date, receipt_no, shipping_cost, ppn_amount, notes, expected_date, created_by, updated_by)
     VALUES (fn_next_doc_no('PB'), p_vendor_id, p_date, v_receipt, COALESCE(p_shipping_cost, 0),
-            NULLIF(BTRIM(p_notes), ''), p_expected_date, p_user_id, p_user_id)
+            COALESCE(p_ppn_amount, 0), NULLIF(BTRIM(p_notes), ''), p_expected_date, p_user_id, p_user_id)
     RETURNING id INTO v_id;
     INSERT INTO purchase_status_history (purchase_id, from_status, to_status, note, changed_by)
     VALUES (v_id, NULL, 'ordered', 'Pembelian dibuat', p_user_id);
   ELSE
     UPDATE purchases
        SET vendor_id = p_vendor_id, purchase_date = p_date, receipt_no = v_receipt,
-           shipping_cost = COALESCE(p_shipping_cost, 0), notes = NULLIF(BTRIM(p_notes), ''),
+           shipping_cost = COALESCE(p_shipping_cost, 0), ppn_amount = COALESCE(p_ppn_amount, 0), notes = NULLIF(BTRIM(p_notes), ''),
            expected_date = p_expected_date, updated_by = p_user_id
      WHERE id = v_id;
     DELETE FROM purchase_lines WHERE purchase_id = v_id;

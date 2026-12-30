@@ -14,7 +14,9 @@ const lineOrderMigration = "00150_quotation_line_order.sql"
 // Old marks stay empty, gaps close.
 func TestMigration00150_LineOrder(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	_, err := tx.Exec(ctx, downSQL(t, lineOrderMigration))
+	_, err := tx.Exec(ctx, downSQL(t, moneyMigration))
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, downSQL(t, lineOrderMigration))
 	require.NoError(t, err)
 
 	var budi, quotation int64

@@ -21,6 +21,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/rolegate"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
+	"github.com/nathangalung/internalgns/apps/api/internal/storage"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
@@ -37,7 +38,7 @@ func server(t *testing.T, role string) (*httptest.Server, pgx.Tx) {
 			next.ServeHTTP(w, req.WithContext(ctx))
 		})
 	})
-	r.Mount("/cash-entries", cashentries.Routes(deps.Deps{Pool: tx, Queries: testutil.Store(t)}))
+	r.Mount("/cash-entries", cashentries.Routes(deps.Deps{Pool: tx, Queries: testutil.Store(t), Storage: &storage.Client{}}))
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
 	return srv, tx
@@ -234,7 +235,7 @@ func headRouter(t *testing.T, tx pgx.Tx) http.Handler {
 			next.ServeHTTP(w, req.WithContext(ctx))
 		})
 	})
-	r.Mount("/cash-entries", cashentries.Routes(deps.Deps{Pool: tx, Queries: testutil.Store(t)}))
+	r.Mount("/cash-entries", cashentries.Routes(deps.Deps{Pool: tx, Queries: testutil.Store(t), Storage: &storage.Client{}}))
 	return r
 }
 

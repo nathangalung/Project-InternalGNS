@@ -48,6 +48,7 @@ func Routes(d deps.Deps) chi.Router {
 	r.With(header).Patch("/{id}/delivery-note", h.UpdateDeliveryNote)
 	// The first download of any role issues.
 	r.Get("/{id}/delivery-note/number", h.DeliveryNoteNumber)
+	r.Get("/{id}/labels.xlsx", h.ExportLabels)
 	r.Put("/{id}/items", h.UpdateItems)
 
 	if d.TemplatesRoot != "" {

@@ -170,19 +170,10 @@ Feature: Dashboard financial figures
     When operational reads the "profit" series by month from "2031-05-01" to "2031-03-01"
     Then the response status is 403
 
-  Scenario Outline: The Menunggu Pengganti count is a financial figure
+  Scenario: A cancelled invoice waits for its Pengganti
     Given an invoice for 2 units at 100000 costing 40000 each
     And the invoice is cancelled
-    When <role> reads the dashboard summary
-    Then the response status is 200
-    And the dashboard counts <n> invoices awaiting replacement
-
-    Examples:
-      | role              | n |
-      | finance           | 1 |
-      | superadmin        | 1 |
-      | operational       | 0 |
-      | finance_input     | 0 |
+    Then the dashboard counts 1 invoices awaiting replacement
 
   Scenario Outline: Laba Bersih leaves shipping out while Pendapatan keeps it
     Given an invoice for 2 units at 100000 costing 40000 each with shipping 50000 <tax>

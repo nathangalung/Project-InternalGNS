@@ -17,7 +17,7 @@ func TestContract_ListParams(t *testing.T) {
 	require.NoError(t, err)
 	var want map[string][]string
 	require.NoError(t, json.Unmarshal(raw, &want))
-	require.Len(t, want, 3)
+	require.Len(t, want, 4)
 	read := regexp.MustCompile(`q\.Get\("(\w+)"\)|ListParam\(q, "(\w+)"\)`)
 	for pkg, names := range want {
 		t.Run(pkg, func(t *testing.T) {

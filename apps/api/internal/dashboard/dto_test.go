@@ -10,18 +10,17 @@ import (
 
 func TestSummary_StripFinancial(t *testing.T) {
 	s := dashboard.Summary{
-		TotalRevenue:                "5000000",
-		TotalExpenses:               "3000000",
-		TotalProfit:                 "2000000",
-		TotalPpn:                    "600000",
-		TotalQuotations:             12,
-		TotalQuotationsRejected:     3,
-		TotalPo:                     7,
-		TotalInvoices:               9,
-		TotalInvoicesPaid:           4,
-		InvoicesDueSoon:             2,
-		InvoicesOverdue:             1,
-		InvoicesAwaitingReplacement: 2,
+		TotalRevenue:            "5000000",
+		TotalExpenses:           "3000000",
+		TotalProfit:             "2000000",
+		TotalPpn:                "600000",
+		TotalQuotations:         12,
+		TotalQuotationsRejected: 3,
+		TotalPo:                 7,
+		TotalInvoices:           9,
+		TotalInvoicesPaid:       4,
+		InvoicesDueSoon:         2,
+		InvoicesOverdue:         1,
 	}
 	s.StripFinancial()
 
@@ -34,7 +33,6 @@ func TestSummary_StripFinancial(t *testing.T) {
 	assert.Zero(t, s.TotalInvoicesPaid)
 	assert.Zero(t, s.InvoicesDueSoon)
 	assert.Zero(t, s.InvoicesOverdue)
-	assert.Zero(t, s.InvoicesAwaitingReplacement)
 
 	// Operational counts preserved.
 	assert.Equal(t, int64(12), s.TotalQuotations)

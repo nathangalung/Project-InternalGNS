@@ -1,5 +1,6 @@
 {
-  "purchases": ["clientId", "dateFrom", "dateTo", "ids", "itemId", "late", "limit", "linkable", "offset", "poId", "q", "sortBy", "sortDir", "state", "status", "unitId", "vendorId"],
+  "purchases": ["clientId", "dateFrom", "dateTo", "ids", "itemId", "late", "limit", "linkable", "noReceipt", "offset", "poId", "q", "sortBy", "sortDir", "state", "status", "unitId", "vendorId"],
+  "ledger": ["dateFrom", "dateTo", "late", "limit", "offset", "q", "sortBy", "sortDir", "state"],
   "stock": ["empty", "limit", "offset", "q", "sortBy", "sortDir"],
   "profit": ["clientId", "dateFrom", "dateTo", "label", "limit", "offset", "sortBy", "sortDir"]
 }

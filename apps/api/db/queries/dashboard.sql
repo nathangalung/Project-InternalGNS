@@ -54,12 +54,6 @@ exp AS (
     CROSS JOIN LATERAL fn_quotation_cost(fp.quotation_id) c
    WHERE ($1::date IS NULL OR fp.first_date >= $1::date)
      AND ($2::date IS NULL OR fp.first_date <  $2::date)
-),
--- Queue state, never cut by period.
-awaiting AS (
-  SELECT COUNT(*) AS n
-    FROM invoices
-   WHERE status = 'cancelled' AND fn_invoice_awaits_replacement(id)
 )
 SELECT paid_inv.revenue                  AS total_revenue,
        exp.expenses                      AS total_expenses,
@@ -71,9 +65,8 @@ SELECT paid_inv.revenue                  AS total_revenue,
        inv.total_count                   AS total_invoices,
        paid_inv.paid_count               AS total_invoices_paid,
        inv.due_soon                      AS invoices_due_soon,
-       inv.overdue                       AS invoices_overdue,
-       awaiting.n                        AS invoices_awaiting_replacement
-  FROM paid_inv, inv, qstat, po, exp, awaiting;
+       inv.overdue                       AS invoices_overdue
+  FROM paid_inv, inv, qstat, po, exp;
 
 -- name: dashboard.status_counts
 -- Invoices count by effective status.
@@ -163,3 +156,37 @@ expm AS (
 SELECT month, expenses::text AS value
   FROM expm
  ORDER BY month;
+
+-- Each task equals its list.
+-- name: dashboard.task_receivables_late
+SELECT COUNT(*), COALESCE(SUM(due), 0)::text FROM v_receivables WHERE days_late > 0;
+
+-- name: dashboard.task_payables_late
+SELECT COUNT(*), COALESCE(SUM(due), 0)::text FROM v_payables WHERE days_late > 0;
+
+-- name: dashboard.task_invoices_due_soon
+SELECT COUNT(*), NULL::text
+  FROM invoices
+ WHERE fn_invoice_effective_status(status, due_date) IN ('draft', 'sent')
+   AND due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 7;
+
+-- name: dashboard.task_invoices_awaiting
+SELECT COUNT(*), NULL::text
+  FROM invoices
+ WHERE status = 'cancelled' AND fn_invoice_awaits_replacement(id);
+
+-- name: dashboard.task_notas_late
+SELECT COUNT(*), NULL::text
+  FROM purchases
+ WHERE fn_purchase_effective_status(status, expected_date) = 'late';
+
+-- name: dashboard.task_lines_to_order
+SELECT COUNT(*), NULL::text
+  FROM purchase_orders po
+ CROSS JOIN LATERAL fn_po_line_coverage(po.id) c
+ WHERE po.status IN ('PENDING', 'UPLOADED', 'ON_PROGRESS') AND c.billed AND c.open_qty > c.ordered_qty;
+
+-- name: dashboard.task_notas_without_file
+SELECT COUNT(*), NULL::text
+  FROM purchases
+ WHERE status <> 'cancelled' AND receipt_object_key IS NULL;

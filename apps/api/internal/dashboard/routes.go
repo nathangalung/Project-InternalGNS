@@ -12,6 +12,7 @@ func Routes(d deps.Deps) chi.Router {
 	h := NewHandler(NewRepo(d.Pool, d.Queries))
 
 	r.Get("/summary", h.Summary)
+	r.Get("/tasks", h.Tasks)
 	r.Get("/timeseries", h.Timeseries)
 	r.Get("/export.xlsx", h.Export)
 

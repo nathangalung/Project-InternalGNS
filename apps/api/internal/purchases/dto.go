@@ -26,7 +26,9 @@ type Purchase struct {
 	ShippingCost string  `db:"shipping_cost" json:"shippingCost"`
 	// Sum of line totals
 	GoodsTotal string `db:"goods_total" json:"goodsTotal"`
-	// Goods plus ongkir
+	// PPN on the nota, never cost
+	PpnAmount string `db:"ppn_amount" json:"ppnAmount"`
+	// Goods, ongkir and PPN
 	Total       string  `db:"total"           json:"total"`
 	Notes       *string `db:"notes"           json:"notes,omitempty"`
 	Status      Status  `db:"status"          json:"status"`
@@ -82,13 +84,15 @@ type Transition struct {
 
 // Input creates or replaces nota.
 type Input struct {
-	VendorID     int64       `json:"vendorId"`
-	PurchaseDate string      `json:"purchaseDate"`
-	ExpectedDate *string     `json:"expectedDate,omitempty"`
-	ReceiptNo    *string     `json:"receiptNo,omitempty"`
-	ShippingCost string      `json:"shippingCost"`
-	Notes        *string     `json:"notes,omitempty"`
-	Lines        []LineInput `json:"lines"`
+	VendorID     int64   `json:"vendorId"`
+	PurchaseDate string  `json:"purchaseDate"`
+	ExpectedDate *string `json:"expectedDate,omitempty"`
+	ReceiptNo    *string `json:"receiptNo,omitempty"`
+	ShippingCost string  `json:"shippingCost"`
+	// Absent is a nota without PPN
+	PpnAmount string      `json:"ppnAmount,omitempty"`
+	Notes     *string     `json:"notes,omitempty"`
+	Lines     []LineInput `json:"lines"`
 }
 
 // LineInput is one nota line.

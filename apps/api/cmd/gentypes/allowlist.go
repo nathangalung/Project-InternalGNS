@@ -40,6 +40,22 @@ var allowlist = []pkg{
 		{Go: "EntryValues", TS: "CashEntryValues"},
 		{Go: "HistoryEntry", TS: "CashHistoryEntry"},
 	}},
+	{"internal/ledger", []entry{
+		{Go: "Account", TS: "BankAccountRow"},
+		{Go: "AccountInput", TS: "BankAccountInput", Input: true},
+		{Go: "BillState", TS: "BillState"},
+		{Go: "Receivable", TS: "ReceivableRow"},
+		{Go: "Payable", TS: "PayableRow"},
+		{Go: "Aging", TS: "BillAging"},
+		{Go: "Payment", TS: "PaymentRow"},
+		{Go: "InvoicePaymentInput", TS: "InvoicePaymentInput", Input: true},
+		{Go: "PaymentSlipInput", TS: "PaymentSlipInput", Input: true},
+		{Go: "PurchasePaymentInput", TS: "PurchasePaymentInput", Input: true},
+		{Go: "PurchaseTaxInput", TS: "PurchaseTaxInput", Input: true},
+		{Go: "TaxKind", TS: "TaxKind"},
+		{Go: "TaxDocument", TS: "TaxDocumentRow"},
+		{Go: "TaxRecap", TS: "TaxRecap"},
+	}},
 	{"internal/clients", []entry{
 		{Go: "Client", TS: "ClientRow"},
 		{Go: "Contact", TS: "ContactRow"},
@@ -198,6 +214,7 @@ var allowlist = []pkg{
 	{"internal/dashboard", []entry{
 		{Go: "Summary", TS: "DashboardSummary"},
 		{Go: "StatusCount", TS: "DashboardStatusCount"},
+		{Go: "Task", TS: "DashboardTask"},
 		{Go: "TimeseriesPoint", TS: "DashboardTimeseriesPoint"},
 	}},
 	{"internal/shared/assetproxy", []entry{

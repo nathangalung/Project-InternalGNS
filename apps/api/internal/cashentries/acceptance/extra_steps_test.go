@@ -123,7 +123,7 @@ func (s *state) exportRows(tbl *godog.Table) error {
 		return err
 	}
 	defer f.Close()
-	rows, err := f.GetRows("Kas Lain")
+	rows, err := f.GetRows("Kas & Bank")
 	if err != nil {
 		return err
 	}

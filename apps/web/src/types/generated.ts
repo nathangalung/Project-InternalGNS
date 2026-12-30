@@ -43,11 +43,48 @@ export type AdvancedSearchResponse = {
     counts: Record<string, number>;
 };
 
+// From ledger/dto.go
+export type BankAccountInput = {
+    name: string;
+    accountNo?: string;
+    openingBalance: string;
+    openingDate: string;
+    isActive: boolean;
+};
+
+// From ledger/dto.go
+export type BankAccountRow = {
+    id: number;
+    name: string;
+    accountNo?: string;
+    openingBalance?: string;
+    openingDate: string;
+    isActive: boolean;
+    rowVersion: number;
+    balance?: string;
+};
+
+// From ledger/dto.go
+export type BillAging = {
+    total: string;
+    count: number;
+    current: string;
+    late30: string;
+    late60: string;
+    lateMore: string;
+    lateCount: number;
+    overpaid: string;
+};
+
+// From ledger/dto.go
+export type BillState = "over" | "paid" | "partial" | "unpaid";
+
 // From cashentries/dto.go
 export type CashDirection = "in" | "out";
 
 // From cashentries/dto.go
 export type CashEntryInput = {
+    accountId?: number;
     entryDate: string;
     direction: CashDirection;
     category: string;
@@ -63,6 +100,16 @@ export type CashEntryRow = {
     category: string;
     amount: string;
     description: string;
+    accountId: number;
+    accountName: string;
+    invoiceId?: number;
+    quotationId?: number;
+    invoiceNo?: string;
+    purchaseId?: number;
+    purchaseNo?: string;
+    pphAmount?: string;
+    pphDocNo?: string;
+    hasProof: boolean;
     rowVersion: number;
     createdAt: string;
     updatedAt: string;
@@ -76,6 +123,9 @@ export type CashEntryValues = {
     category: string;
     amount: string;
     description: string;
+    accountName?: string;
+    pphAmount?: string;
+    pphDocNo?: string;
 };
 
 // From cashentries/dto.go
@@ -289,10 +339,16 @@ export type DashboardSummary = {
     totalInvoicesPaid: number;
     invoicesDueSoon: number;
     invoicesOverdue: number;
-    invoicesAwaitingReplacement: number;
     quotationStatuses: DashboardStatusCount[];
     poStatuses: DashboardStatusCount[];
     invoiceStatuses: DashboardStatusCount[];
+};
+
+// From dashboard/tasks.go
+export type DashboardTask = {
+    key: string;
+    count: number;
+    amount?: string;
 };
 
 // From dashboard/dto.go
@@ -416,6 +472,17 @@ export type InvoiceItemRow = {
 export type InvoiceLineDescriptionInput = {
     lineId: number;
     description: string;
+};
+
+// From ledger/dto.go
+export type InvoicePaymentInput = {
+    accountId?: number;
+    entryDate: string;
+    amount: string;
+    pphAmount?: string;
+    pphDocNo?: string;
+    paymentProofKey?: string;
+    note?: string;
 };
 
 // From invoices/dto.go
@@ -630,6 +697,48 @@ export type MoveToStockInput = {
 // From assetproxy/assetproxy.go
 export type ObjectKeyInput = {
     objectKey: string;
+};
+
+// From ledger/dto.go
+export type PayableRow = {
+    purchaseId: number;
+    purchaseNo: string;
+    receiptNo?: string;
+    vendorName: string;
+    purchaseDate: string;
+    dueDate: string;
+    status: string;
+    statusLabel: string;
+    total: string;
+    ppnAmount: string;
+    fakturNo?: string;
+    fakturDate?: string;
+    paid: string;
+    due: string;
+    daysLate: number;
+    state: BillState;
+    hasReceipt: boolean;
+    rowVersion: number;
+};
+
+// From ledger/dto.go
+export type PaymentRow = {
+    id: number;
+    entryDate: string;
+    direction: string;
+    accountName: string;
+    amount: string;
+    pphAmount: string;
+    pphDocNo?: string;
+    description: string;
+    hasProof: boolean;
+    createdByName: string;
+    rowVersion: number;
+};
+
+// From ledger/dto.go
+export type PaymentSlipInput = {
+    pphDocNo?: string;
 };
 
 // From purchaseorders/dto.go
@@ -943,6 +1052,7 @@ export type PurchaseInput = {
     expectedDate?: string;
     receiptNo?: string;
     shippingCost: string;
+    ppnAmount?: string;
     notes?: string;
     lines: PurchaseLineInput[];
 };
@@ -1083,6 +1193,15 @@ export type PurchaseOrderRow = {
     allowedTransitions: PoTransition[];
 };
 
+// From ledger/dto.go
+export type PurchasePaymentInput = {
+    accountId?: number;
+    entryDate: string;
+    direction: string;
+    amount: string;
+    note?: string;
+};
+
 // From purchases/dto.go
 export type PurchaseRow = {
     id: number;
@@ -1094,6 +1213,7 @@ export type PurchaseRow = {
     expectedDate?: string;
     shippingCost: string;
     goodsTotal: string;
+    ppnAmount: string;
     total: string;
     notes?: string;
     status: PurchaseStatus;
@@ -1115,6 +1235,13 @@ export type PurchaseStatus = "cancelled" | "ordered" | "received" | "shipped";
 export type PurchaseStatusInput = {
     to: PurchaseStatus;
     reason?: string;
+};
+
+// From ledger/dto.go
+export type PurchaseTaxInput = {
+    ppnAmount: string;
+    fakturNo?: string;
+    fakturDate?: string;
 };
 
 // From purchases/dto.go
@@ -1460,6 +1587,22 @@ export type QuotationTransition = {
     requiresNote: boolean;
 };
 
+// From ledger/dto.go
+export type ReceivableRow = {
+    invoiceId: number;
+    quotationId: number;
+    invoiceNo: string;
+    clientName: string;
+    invoiceDate: string;
+    dueDate?: string;
+    total: string;
+    paid: string;
+    due: string;
+    daysLate: number;
+    state: BillState;
+    rowVersion: number;
+};
+
 // From items/dto.go
 export type RenameItemInput = {
     name: string;
@@ -1532,6 +1675,35 @@ export type StockSummary = {
 export type StockTakeInput = {
     poItemId: number;
     qty: string;
+};
+
+// From ledger/dto.go
+export type TaxDocumentRow = {
+    kind: TaxKind;
+    date: string;
+    documentNo: string;
+    taxNo?: string;
+    party: string;
+    npwp?: string;
+    base: string;
+    amount: string;
+    quotationId?: number;
+    invoiceId?: number;
+    purchaseId?: number;
+};
+
+// From ledger/dto.go
+export type TaxKind = "input" | "output" | "withheld";
+
+// From ledger/dto.go
+export type TaxRecap = {
+    outputVat: string;
+    inputVat: string;
+    netVat: string;
+    withheld: string;
+    missingSlips: number;
+    missingFaktur: number;
+    documents: TaxDocumentRow[];
 };
 
 // From units/dto.go
