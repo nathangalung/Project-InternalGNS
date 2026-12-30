@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test"
+import { openMenu } from "./fixtures"
 import type { SalesSeed } from "./support/sales"
 import { expect, test } from "./support/seed"
 
@@ -110,7 +111,7 @@ test.describe("list state", () => {
     await expect(page).toHaveURL(/\/products\/\d+$/)
     await expect.poll(() => scrollTop(page)).toBe(0)
 
-    await page.getByRole("button", { name: "Kembali ke Katalog Produk" }).click()
+    await page.getByRole("button", { name: "Kembali ke Produk & Jasa" }).click()
     await expect(page).toHaveURL(/\/products\?/)
     const params = new URL(page.url()).searchParams
     expect(Object.fromEntries(params)).toEqual({
@@ -160,7 +161,7 @@ test.describe("list state", () => {
   }) => {
     const client = await seedQuotations(seed)
     await page.goto("/")
-    await page.getByRole("link", { name: "Quotation", exact: true }).click()
+    await openMenu(page, "Quotation")
     await page.getByPlaceholder(SEARCH).pressSequentially(seed.prefix, { delay: 20 })
     await expect(rows(page, client.name)).toHaveCount(10)
     await page.getByRole("button", { name: "2", exact: true }).click()

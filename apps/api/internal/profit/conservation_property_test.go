@@ -133,10 +133,18 @@ func runCosts(t *testing.T, ctx context.Context, tx pgx.Tx, s costScenario) erro
 					item, testutil.FixtureUnitID, 1+(o.A+7*k)%15, 1000+37*o.B, target))
 			}
 			var id int64
-			err = step(ctx, sp, &id, `SELECT fn_purchase_save(NULL, NULL, 1, $1, CURRENT_DATE, NULL, $2, NULL, $3::jsonb, $4, NULL)`,
-				testutil.SeedVendorID, 100*o.C, "["+strings.Join(nota, ",")+"]", o.A%2 == 0)
-			if id != 0 {
-				purchases = append(purchases, id)
+			err = step(ctx, sp, &id, `SELECT fn_purchase_save(NULL, NULL, 1, $1, CURRENT_DATE, NULL, $2, NULL, $3::jsonb, NULL)`,
+				testutil.SeedVendorID, 100*o.C, "["+strings.Join(nota, ",")+"]")
+			if id == 0 {
+				break
+			}
+			purchases = append(purchases, id)
+			if _, err := sp.Exec(ctx, `UPDATE purchases SET receipt_object_key = 'uji.pdf' WHERE id = $1`, id); err != nil {
+				return err
+			}
+			if o.A%2 == 0 {
+				err = step(ctx, sp, nil, `SELECT fn_change_purchase_status(id, row_version, 'received', 1, NULL)
+					FROM purchases WHERE id = $1`, id)
 			}
 		case 1: // receive an ordered nota
 			if len(purchases) == 0 {

@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import ActiveFilters from "@/components/shared/ActiveFilters"
+import { DashboardTabs } from "@/components/shared/PageTabs"
 import StatCard from "@/components/shared/StatCard"
 import {
   DropdownMenu,
@@ -195,6 +196,7 @@ export default function Dashboard() {
           </DropdownMenu>
         </div>
       </div>
+      <DashboardTabs active="dashboard" />
       <SummaryError show={summaryError} />
       {year !== null && (
         <ActiveFilters

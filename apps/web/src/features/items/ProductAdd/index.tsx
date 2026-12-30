@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import Modal from "@/components/shared/Modal"
+import { optionalCls } from "@/features/clients/ClientAdd/helpers"
 import * as itemsApi from "@/features/items/api"
 import { costMissing, findVendorByName, ZERO_COST_ERROR } from "@/features/items/helpers"
 import {
@@ -107,6 +108,7 @@ function formFrom(initialData: ProductAddInitialData): ProductAddFormData {
     vendorProductId: initialData.vendorProductId,
     vendorId: initialData.vendorId,
     productUrl: initialData.productUrl,
+    internalNote: initialData.internalNote,
   }
 }
 
@@ -138,6 +140,7 @@ function ProductAddDialog({
   const [form, setForm] = useState<ProductAddFormData>(() =>
     initialData ? formFrom(initialData) : INITIAL_FORM,
   )
+  const noteId = useId()
   const [openDropdown, setOpenDropdown] = useState<DropdownKey | null>(null)
 
   const [initialPrices, setInitialPrices] = useState<{ beli: number | null; jual: number | null }>(
@@ -639,6 +642,28 @@ function ProductAddDialog({
               storeLinks ? (url) => setForm((prev) => ({ ...prev, productUrl: url })) : undefined
             }
           />
+
+          {!po && (
+            <div className={ui.modalSection}>
+              <div className={ui.field}>
+                <label htmlFor={noteId} className={ui.fieldLabel}>
+                  Note Internal <span className={optionalCls}>(Opsional)</span>
+                </label>
+                <textarea
+                  id={noteId}
+                  className={`${ui.fieldInput} min-h-20 font-sans`}
+                  maxLength={500}
+                  placeholder="Misalnya spesifikasi yang harus dicek saat pembelian"
+                  aria-describedby={`${noteId}-hint`}
+                  value={form.internalNote ?? ""}
+                  onChange={(e) => handleChange("internalNote", e.target.value)}
+                />
+                <p id={`${noteId}-hint`} className="m-0 text-xs text-dark-600">
+                  Hanya untuk tim. Tidak dicetak di PDF klien dan tampil lagi saat pembelian.
+                </p>
+              </div>
+            </div>
+          )}
         </Modal>
       </div>
 

@@ -1,4 +1,4 @@
--- Canonical current body of fn_quotation_set_line_offer (deployed by migration 00078).
+-- Canonical current body of fn_quotation_set_line_offer (deployed by migration 00150).
 CREATE OR REPLACE FUNCTION public.fn_quotation_set_line_offer(p_quotation_id bigint, p_line_id bigint, p_available boolean, p_user_id bigint)
  RETURNS void
  LANGUAGE plpgsql
@@ -10,12 +10,13 @@ BEGIN
 
   IF p_available THEN
     -- Back on offer: the line is priced again by hand.
-    UPDATE quotation_items SET is_available = TRUE, updated_by = p_user_id WHERE id = p_line_id;
+    UPDATE quotation_items SET is_available = TRUE, edited_by = p_user_id, edited_at = NOW(), updated_by = p_user_id WHERE id = p_line_id;
   ELSE
     -- Tidak Ditawarkan, as fn_prepare_quotation_lines stores it.
     UPDATE quotation_items
     SET is_available = FALSE, selling_price = 0, cost_price = NULL,
-        vendor_product_id = NULL, update_vendor_price = FALSE, updated_by = p_user_id
+        vendor_product_id = NULL, update_vendor_price = FALSE,
+        edited_by = p_user_id, edited_at = NOW(), updated_by = p_user_id
     WHERE id = p_line_id;
   END IF;
 

@@ -89,8 +89,6 @@ type Input struct {
 	ShippingCost string      `json:"shippingCost"`
 	Notes        *string     `json:"notes,omitempty"`
 	Lines        []LineInput `json:"lines"`
-	// Save, then receive
-	Receive bool `json:"receive,omitempty"`
 }
 
 // LineInput is one nota line.
@@ -134,9 +132,11 @@ type Need struct {
 	ItemID      int64   `db:"item_id"      json:"itemId"`
 	ItemName    string  `db:"item_name"    json:"itemName"`
 	ItemCode    *string `db:"item_code"    json:"itemCode,omitempty"`
-	UnitID      int16   `db:"unit_id"      json:"unitId"`
-	UnitCode    string  `db:"unit_code"    json:"unitCode"`
-	Qty         string  `db:"qty"          json:"qty"`
+	// Note Internal of its quotation line
+	InternalNote *string `db:"internal_note" json:"internalNote,omitempty"`
+	UnitID       int16   `db:"unit_id"      json:"unitId"`
+	UnitCode     string  `db:"unit_code"    json:"unitCode"`
+	Qty          string  `db:"qty"          json:"qty"`
 	// Received plus taken
 	CoveredQty string `db:"covered_qty" json:"coveredQty"`
 	OrderedQty string `db:"ordered_qty" json:"orderedQty"`
@@ -189,6 +189,8 @@ type MonitorRow struct {
 	StatusLabel string    `json:"statusLabel"`
 	PurchaseID  *int64    `json:"purchaseId,omitempty"`
 	PurchaseNo  *string   `json:"purchaseNo,omitempty"`
+	// Note Internal of its quotation line
+	InternalNote *string `json:"internalNote,omitempty"`
 }
 
 // OrderState is a PO's progress.
@@ -225,6 +227,8 @@ type LineCoverage struct {
 	ItemID     *int64  `db:"item_id"      json:"itemId,omitempty"`
 	ItemName   string  `db:"item_name"    json:"itemName"`
 	ItemCode   *string `db:"item_code"    json:"itemCode,omitempty"`
+	// Note Internal of its quotation line
+	InternalNote *string `db:"internal_note" json:"internalNote,omitempty"`
 	// Vendor named on the PO
 	PlannedVendor *string `db:"planned_vendor" json:"plannedVendor,omitempty"`
 	Kind          string  `db:"kind"         json:"kind"`

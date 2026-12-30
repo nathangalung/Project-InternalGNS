@@ -10,6 +10,7 @@ import {
   purchaseListSchema,
   validateNeedSearch,
   validateOrderSearch,
+  validatePoRowSearch,
   validatePurchaseAddSearch,
   validatePurchaseSearch,
 } from "./list-search"
@@ -55,6 +56,16 @@ describe("PO list search", () => {
     expect(readList(orderListSchema, {}).filters).toEqual(ORDER_FILTERS)
     expect(validateOrderSearch({ status: "late", q: "a" })).toEqual({ status: "late", q: "a" })
     expect(validateOrderSearch({ status: "ordered" })).toEqual({})
+  })
+})
+
+describe("one PO's row search", () => {
+  it("keeps one known status", () => {
+    expect(validatePoRowSearch({ status: "open", q: "tali" })).toEqual({
+      status: "open",
+      q: "tali",
+    })
+    expect(validatePoRowSearch({ status: "apa" })).toEqual({})
   })
 })
 

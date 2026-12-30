@@ -24,6 +24,7 @@ import CancelPurchaseModal from "./CancelPurchaseModal"
 import {
   canBuyAgain,
   isOpenPurchase,
+  missingNota,
   PURCHASE_BADGE,
   PURCHASE_STATUS_LABEL,
   poLabel,
@@ -31,11 +32,13 @@ import {
 } from "./helpers"
 import { usePurchase, usePurchaseHistory, usePurchaseMove } from "./hooks"
 import MoveToStockModal from "./MoveToStockModal"
+import NoNotaBadge from "./NoNotaBadge"
 import ReceiptFile from "./ReceiptFile"
+import ReceiveModal from "./ReceiveModal"
 
 export type PurchaseDetailProps = { purchaseId: number }
 
-const fallback = [listCrumb("/purchases")]
+const fallback = [listCrumb("/purchases/notas")]
 
 // Move button names.
 const MOVE_LABEL: Record<PurchaseStatus, string> = {
@@ -62,6 +65,7 @@ function Body({ p }: { p: PurchaseRow }) {
   const trail = useTrailState()
   const move = usePurchaseMove()
   const [cancelling, setCancelling] = useState(false)
+  const [receiving, setReceiving] = useState(false)
   const [moving, setMoving] = useState<number | null>(null)
   const lines = p.lines ?? []
   const movingLine = lines.find((l) => l.id === moving)
@@ -96,6 +100,7 @@ function Body({ p }: { p: PurchaseRow }) {
               <StatusBadge bg={badge.bg} color={badge.color}>
                 {p.statusLabel}
               </StatusBadge>
+              <NoNotaBadge p={p} />
             </div>
           </div>
         </div>
@@ -127,7 +132,11 @@ function Body({ p }: { p: PurchaseRow }) {
                 type="button"
                 className={t.to === "received" ? ui.btnPrimary : ui.btnOutline}
                 disabled={move.isPending}
-                onClick={() => (t.requiresNote ? setCancelling(true) : void move.run(p, t.to))}
+                onClick={() => {
+                  if (t.requiresNote) setCancelling(true)
+                  else if (t.to === "received" && missingNota(p)) setReceiving(true)
+                  else void move.run(p, t.to)
+                }}
               >
                 {MOVE_LABEL[t.to]}
               </button>
@@ -214,6 +223,7 @@ function Body({ p }: { p: PurchaseRow }) {
 
       <History id={p.id} />
 
+      {receiving && <ReceiveModal p={p} onClose={() => setReceiving(false)} />}
       {cancelling && <CancelPurchaseModal p={p} onClose={() => setCancelling(false)} />}
       {movingLine && (
         <MoveToStockModal

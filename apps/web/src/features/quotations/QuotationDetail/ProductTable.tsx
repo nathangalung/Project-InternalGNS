@@ -7,6 +7,8 @@ import type { ProductRow } from "@/features/quotations/types"
 import { formatRupiah as formatRp } from "@/lib/format"
 import { clampPage, PAGE_SIZE_OPTIONS, pageCount } from "@/lib/pagination"
 import { linkAction, ui } from "@/lib/ui"
+import AuthorMarks from "../AuthorMarks"
+import InternalNote from "../InternalNote"
 import RequestOffer from "../RequestOffer"
 import { qe } from "../wizard-styles"
 import { offerDiffers } from "./helpers"
@@ -184,6 +186,16 @@ export default function ProductTable({
                             {showVendor && !p.noOffer && (
                               <VendorNote row={p} onEditStoreLink={onEditStoreLink} />
                             )}
+                            <InternalNote note={p.internalNote} />
+                            {p.createdBy && (
+                              <div className="mt-1.5">
+                                <AuthorMarks
+                                  createdBy={p.createdBy}
+                                  editedBy={p.editedBy}
+                                  compact
+                                />
+                              </div>
+                            )}
                           </>
                         }
                       />
@@ -206,11 +218,19 @@ export default function ProductTable({
               </tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between border-t border-dark-200 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dark-200 p-6">
             <span className="text-sm text-[#4A4455]">
               Menampilkan {total === 0 ? 0 : start + 1}-{Math.min(start + pageSize, total)} dari{" "}
               {total} Produk
             </span>
+            {totalPages > 1 && (
+              <PageButtons
+                currentPage={page}
+                totalPages={totalPages}
+                onPage={setPage}
+                dimDisabled
+              />
+            )}
           </div>
         </div>
       )}

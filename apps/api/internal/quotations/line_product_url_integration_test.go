@@ -53,7 +53,7 @@ func TestRepo_LineProductURL(t *testing.T) {
 		}},
 		{"add line", func(t *testing.T, ctx context.Context, repo *quotations.Repo, line quotations.CreateItem) {
 			q := newLiveDraft(t, ctx, repo)
-			_, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{line}, seedUserID)
+			_, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{line}, nil, seedUserID)
 			require.NoError(t, err)
 		}},
 		{"update line", func(t *testing.T, ctx context.Context, repo *quotations.Repo, line quotations.CreateItem) {

@@ -27,8 +27,7 @@ export default function CancelPurchaseModal({
     }
     try {
       await move.mutateAsync({
-        id: p.id,
-        rowVersion: p.rowVersion,
+        p,
         input: { to: "cancelled", reason: reason.trim() },
       })
       toast.success("Pembelian dibatalkan.")

@@ -77,7 +77,7 @@ func (h *Handler) Unlock(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// AddLines appends product lines.
+// AddLines adds or inserts product lines.
 func (h *Handler) AddLines(w http.ResponseWriter, r *http.Request) {
 	id, _, ok := pathIDs(w, r, false)
 	if !ok {
@@ -98,7 +98,7 @@ func (h *Handler) AddLines(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(fields))
 		return
 	}
-	ids, err := h.repo.AddLines(r.Context(), id, req.Items, deps.CurrentUserID(r.Context()))
+	ids, err := h.repo.AddLines(r.Context(), id, req.Items, req.BeforeLineID, deps.CurrentUserID(r.Context()))
 	if err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
@@ -179,6 +179,23 @@ func (h *Handler) SetLineCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.repo.SetLineCheck(r.Context(), id, lineID, req.IsChecked, deps.CurrentUserID(r.Context())); err != nil {
+		httperr.RenderDBErrCtx(r.Context(), w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// MoveLine renumbers one line.
+func (h *Handler) MoveLine(w http.ResponseWriter, r *http.Request) {
+	id, lineID, ok := pathIDs(w, r, true)
+	if !ok {
+		return
+	}
+	var req MoveLineRequest
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.repo.MoveLine(r.Context(), id, lineID, req.Position, deps.CurrentUserID(r.Context())); err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}

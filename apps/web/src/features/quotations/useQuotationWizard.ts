@@ -7,6 +7,7 @@ import { countInvalidQty, linesToComplete, qtyErrorIndexes, qtyErrorsById } from
 import {
   countUnknownUnits,
   linesToFix,
+  moveLine,
   type ProductItem,
   upsertProduct,
   type WizardSeed,
@@ -23,6 +24,8 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
 
   const [showProductAdd, setShowProductAdd] = useState(false)
   const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null)
+  // Line the new one goes above
+  const [insertBefore, setInsertBefore] = useState<number | undefined>(undefined)
   const [showDiscountModal, setShowDiscountModal] = useState(false)
   const [discountPct, setDiscountPct] = useState<number>(0)
   // Stacked steps, else null
@@ -88,14 +91,26 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
   }
 
   function saveProduct(data: ProductAddFormData) {
-    setProducts((prev) => upsertProduct(prev, editingProduct, data))
+    setProducts((prev) => upsertProduct(prev, editingProduct, data, insertBefore))
     setEditingProduct(null)
+  }
+
+  function insertProduct(before: number) {
+    setEditingProduct(null)
+    setInsertBefore(before)
+    setShowProductAdd(true)
+  }
+
+  function moveProduct(id: number, position: number) {
+    setProducts((prev) => moveLine(prev, id, position))
   }
 
   // Closing drops the edited line.
   function setProductAddOpen(open: boolean) {
     setShowProductAdd(open)
-    if (!open) setEditingProduct(null)
+    if (open) return
+    setEditingProduct(null)
+    setInsertBefore(undefined)
   }
 
   // Last stored contact.
@@ -175,6 +190,9 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
     toggleNoOffer,
     toggleChecked,
     saveProduct,
+    insertBefore,
+    insertProduct,
+    moveProduct,
     prodPageSize,
     setProdPageSize,
     prodPage,

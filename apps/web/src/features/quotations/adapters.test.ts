@@ -25,6 +25,8 @@ function item(over: Partial<QuotationItemRow>): QuotationItemRow {
     subtotal: "200",
     isAvailable: true,
     isChecked: true,
+    createdByName: "Budi",
+    createdAt: "2026-09-01T00:00:00Z",
     ...over,
   }
 }
@@ -550,5 +552,35 @@ describe("Sudah Dicek", () => {
     expect(toQuotationData(d, () => "").products.map((r) => r.unchecked)).toEqual([false, true])
     const sent = { ...d, status: "sent" as const }
     expect(toQuotationData(sent, () => "").products.map((r) => r.unchecked)).toEqual([false, false])
+  })
+})
+
+describe("Note Internal and line authors", () => {
+  const stored = item({
+    internalNote: "Cek ukuran",
+    editedByName: "Siti",
+    editedAt: "2026-09-02T00:00:00Z",
+  })
+  const authors = {
+    createdBy: { name: "Budi", at: "2026-09-01T00:00:00Z" },
+    editedBy: { name: "Siti", at: "2026-09-02T00:00:00Z" },
+  }
+
+  it("reach the wizard and the detail", () => {
+    expect(toWizardProduct(stored, 1, "PCS")).toMatchObject({
+      internalNote: "Cek ukuran",
+      ...authors,
+    })
+    expect(toQuotationData(detail([stored]), () => "").products[0]).toMatchObject({
+      internalNote: "Cek ukuran",
+      ...authors,
+    })
+    expect(toWizardProduct(item({}), 1, "PCS").editedBy).toBeUndefined()
+  })
+
+  it("saves the note, Tidak Ditawarkan included", () => {
+    const p = toWizardProduct(stored, 1, "PCS")
+    expect(toItemInput(p, 2).internalNote).toBe("Cek ukuran")
+    expect(toItemInput({ ...p, noOffer: true }, 2).internalNote).toBe("Cek ukuran")
   })
 })

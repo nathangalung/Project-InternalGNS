@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/purchases"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/db"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
@@ -75,6 +76,14 @@ func server(t *testing.T, tx pgx.Tx) *httptest.Server {
 }
 
 // call sends and decodes JSON.
+func receiveByHTTP(t *testing.T, ctx context.Context, srv *httptest.Server, q db.Executor, p *purchases.Purchase) {
+	t.Helper()
+	v, err := attachNota(ctx, q, p.ID)
+	require.NoError(t, err)
+	code, prob := call(t, srv, http.MethodPatch, path(p.ID, "/status"), purchases.StatusInput{To: purchases.StatusReceived}, &v, p)
+	require.Equal(t, http.StatusOK, code, prob.Detail)
+}
+
 func call(t *testing.T, srv *httptest.Server, method, path string, body any, ifMatch *int32, out any) (int, httperr.Error) {
 	t.Helper()
 	var h map[string]string
@@ -138,9 +147,16 @@ func TestHandler_CreateGetAndEdit(t *testing.T) {
 	assert.True(t, sameDec(edited.Lines[0].LandedUnitCost, "2175"))
 	assert.Equal(t, p.RowVersion+1, edited.RowVersion)
 
-	// Receive, then edits are refused.
+	// Receiving needs the nota file.
 	var got purchases.Purchase
-	code, prob = call(t, srv, http.MethodPatch, path(p.ID, "/status"), purchases.StatusInput{To: purchases.StatusReceived}, &edited.RowVersion, &got)
+	code, prob = call(t, srv, http.MethodPatch, path(p.ID, "/status"), purchases.StatusInput{To: purchases.StatusReceived}, &edited.RowVersion, nil)
+	assert.Equal(t, http.StatusUnprocessableEntity, code)
+	assert.Equal(t, "Unggah berkas nota dulu sebelum barang diterima.", prob.Fields["receipt"])
+	version, err := attachNota(ctx, tx, p.ID)
+	require.NoError(t, err)
+
+	// Receive, then edits are refused.
+	code, prob = call(t, srv, http.MethodPatch, path(p.ID, "/status"), purchases.StatusInput{To: purchases.StatusReceived}, &version, &got)
 	require.Equal(t, http.StatusOK, code, prob.Detail)
 	assert.Equal(t, "Diterima", got.StatusLabel)
 	code, prob = call(t, srv, http.MethodPut, path(p.ID, ""), in, &got.RowVersion, nil)

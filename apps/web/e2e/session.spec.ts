@@ -42,7 +42,7 @@ test("a second tab shares the session without signing the first out", async ({ p
   await expect(second.getByRole("heading", { name: "Daftar Klien" })).toBeVisible()
 
   // The first tab still reaches the API.
-  await openAt(page, "/invoices", "Daftar Invoice")
+  await openAt(page, "/invoices", "Catatan Penjualan")
   expect(refused).toEqual([])
 })
 

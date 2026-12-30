@@ -19,6 +19,8 @@ export type ProductAddFormData = {
   productUrl?: string
   // Offered product's Jenis Produk
   kind?: string
+  // Team only, blank clears
+  internalNote?: string
 }
 
 // Stored row for form hydration.
@@ -42,6 +44,7 @@ export type ProductAddInitialData = {
   productUrl?: string
   // Import's name to create
   newName?: string
+  internalNote?: string
 }
 
 export type VendorOption = {

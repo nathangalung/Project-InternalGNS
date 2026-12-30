@@ -53,7 +53,7 @@ export type PurchaseOrder = PurchaseOrderRow
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 // Superadmin token saved by auth.setup.ts.
-function adminToken(): string {
+export function adminToken(): string {
   return (JSON.parse(readFileSync(authFile("superadmin"), "utf8")) as Tokens).token
 }
 

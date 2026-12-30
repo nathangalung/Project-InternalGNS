@@ -141,13 +141,15 @@ describe("listCrumb and pageLabel", () => {
     ["/quotations", "Daftar Quotation"],
     ["/quotations/12/edit", "Daftar Quotation"],
     ["/purchase-orders", "Daftar Purchase Order"],
-    ["/invoices", "Daftar Invoice"],
+    ["/invoices", "Catatan Penjualan"],
     ["/cash-entries", "Kas Lain"],
-    ["/products", "Katalog Produk"],
+    ["/products", "Produk & Jasa"],
     ["/vendors", "Daftar Vendor"],
     ["/clients", "Daftar Klien"],
     ["/users", "Manajemen Pengguna"],
-    ["/purchases", "Daftar Pembelian"],
+    ["/purchases", "Monitoring Pembelian"],
+    ["/purchases/notas", "Catatan Pembelian"],
+    ["/purchases/7", "Catatan Pembelian"],
     ["/purchase-needs", "Tambah Pembelian"],
     ["/stock", "Stok Barang"],
     ["/profit-report", "Laporan Laba"],
@@ -167,7 +169,7 @@ describe("listCrumb and pageLabel", () => {
     expect(listCrumb("/products")).toEqual({
       href: "/products",
       path: "/products",
-      label: "Katalog Produk",
+      label: "Produk & Jasa",
     })
   })
 })

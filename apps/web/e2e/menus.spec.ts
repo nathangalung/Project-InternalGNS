@@ -31,7 +31,7 @@ test("the mobile drawer leaves the tab order closed and closes on Escape", async
   await page.setViewportSize({ width: 375, height: 700 })
   await page.goto("/quotations")
   const menuBtn = page.getByRole("button", { name: "Buka menu" })
-  const nav = page.getByRole("link", { name: "Katalog Produk" })
+  const nav = page.locator("aside nav").getByRole("link", { name: "Quotation" })
   await expect(nav).toBeHidden()
 
   // Tab skips the closed drawer.
@@ -78,55 +78,63 @@ test("the page-size menu picks a size and leaves the page scrollable", async ({ 
 })
 
 test.describe("grouped sidebar", () => {
-  test("a group heading folds its links and the active group reopens", async ({ page }) => {
+  test("one group is open at a time and the page's own group reopens", async ({ page }) => {
     await page.goto("/quotations")
     const nav = page.locator("aside nav")
-    const sales = nav.getByRole("button", { name: "Penjualan", exact: true })
-    const buying = nav.getByRole("button", { name: "Pembelian", exact: true })
+    const operations = nav.getByRole("button", { name: "Operasional", exact: true })
+    const records = nav.getByRole("button", { name: "Pencatatan", exact: true })
     const quotations = nav.getByRole("link", { name: "Quotation", exact: true })
-    await expect(sales).toHaveAttribute("aria-expanded", "true")
-    await expect(buying).toHaveAttribute("aria-expanded", "true")
+    await expect(operations).toHaveAttribute("aria-expanded", "true")
+    await expect(records).toHaveAttribute("aria-expanded", "false")
     await expect(quotations).toBeVisible()
 
-    await buying.click()
-    await expect(buying).toHaveAttribute("aria-expanded", "false")
-    await expect(nav.getByRole("link", { name: "Stok Barang" })).toBeHidden()
-    await buying.click()
-    await expect(nav.getByRole("link", { name: "Stok Barang" })).toBeVisible()
-
-    await sales.click()
+    await records.click()
+    await expect(operations).toHaveAttribute("aria-expanded", "false")
     await expect(quotations).toBeHidden()
-    await nav.getByRole("link", { name: "Stok Barang" }).click()
-    await expect(page.getByRole("heading", { name: "Stok Barang", level: 1 })).toBeVisible()
-    await expect(sales).toHaveAttribute("aria-expanded", "false")
-    // Going back reopens Penjualan.
+    await nav.getByRole("link", { name: "Catatan Penjualan" }).click()
+    await expect(page.getByRole("heading", { name: "Catatan Penjualan", level: 1 })).toBeVisible()
+    await expect(records).toHaveAttribute("aria-expanded", "true")
+    // Going back reopens Operasional.
     await page.goBack()
     await expect(page).toHaveURL(/\/quotations$/)
-    await expect(sales).toHaveAttribute("aria-expanded", "true")
+    await expect(operations).toHaveAttribute("aria-expanded", "true")
     await expect(quotations).toBeVisible()
   })
 
   test("a page in the same group reopens it", async ({ page }) => {
     await page.goto("/quotations")
-    const sales = page.locator("aside nav").getByRole("button", { name: "Penjualan", exact: true })
-    await sales.click()
-    await expect(sales).toHaveAttribute("aria-expanded", "false")
+    const operations = page
+      .locator("aside nav")
+      .getByRole("button", { name: "Operasional", exact: true })
+    await operations.click()
+    await expect(operations).toHaveAttribute("aria-expanded", "false")
     await page.getByRole("button", { name: "Quotation Baru" }).click()
     await expect(page).toHaveURL(/\/quotations\/add$/)
-    await expect(sales).toHaveAttribute("aria-expanded", "true")
+    await expect(operations).toHaveAttribute("aria-expanded", "true")
+  })
+
+  test("the dashboards are tabs of one menu link", async ({ page }) => {
+    await page.goto("/")
+    const tabs = page.getByRole("navigation", { name: "Tampilan Dashboard" })
+    await tabs.getByRole("link", { name: "Finansial" }).click()
+    await expect(page.getByRole("heading", { name: "Dashboard Finansial" })).toBeVisible()
+    await tabs.getByRole("link", { name: "Operasional" }).click()
+    await expect(page.getByRole("heading", { name: "Dashboard Operasional" })).toBeVisible()
+    await expect(tabs.getByRole("link", { name: "Operasional" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
   })
 
   test.describe("as finance input", () => {
     test.use({ session: "finance_input" })
 
-    test("only the groups the role opens are listed", async ({ page }) => {
-      await page.goto("/invoices")
+    test("a group with one page is a plain link", async ({ page }) => {
+      await page.goto("/")
       const nav = page.locator("aside nav")
-      await expect(nav.getByRole("button", { name: "Keuangan", exact: true })).toBeVisible()
       await expect(nav.getByRole("link", { name: "Kas Lain" })).toBeVisible()
-      await expect(nav.getByRole("button", { name: "Pembelian", exact: true })).toHaveCount(0)
-      await expect(nav.getByRole("link", { name: "Laporan Laba" })).toHaveCount(0)
-      await expect(nav.getByRole("link", { name: "Stok Barang" })).toHaveCount(0)
+      await expect(nav.getByRole("button")).toHaveText(["Master Data"])
+      await expect(page.getByRole("navigation", { name: "Tampilan Dashboard" })).toHaveCount(0)
     })
   })
 })

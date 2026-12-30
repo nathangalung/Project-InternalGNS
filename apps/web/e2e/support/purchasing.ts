@@ -5,13 +5,42 @@ import type {
   PurchaseRow,
   StockMovement,
 } from "../../src/types/generated"
+import { apiURL } from "./env"
 import { wibDay } from "./finance"
-import { api, type SeedItem, type SeedVendor } from "./sales"
+import { adminToken, api, type SeedItem, type SeedVendor } from "./sales"
 import { test as seedTest } from "./seed"
 
 export { expect } from "./seed"
 
 type BuyLine = { item: SeedItem; qty: number; price: number; poItemId?: number }
+
+export const notaFile = {
+  name: "nota.pdf",
+  mimeType: "application/pdf",
+  buffer: Buffer.from("%PDF-1.4\n%e2e nota\n%%EOF\n"),
+}
+
+// Uploads the file, then receives.
+export async function receiveNota(id: number): Promise<PurchaseRow> {
+  const { uploadUrl, objectKey } = await api<{ uploadUrl: string; objectKey: string }>(
+    "GET",
+    `/purchases/${id}/receipt/upload-url?fileName=nota.pdf`,
+  )
+  const put = await fetch(`${apiURL}${uploadUrl}`, {
+    method: "PUT",
+    headers: { authorization: `Bearer ${adminToken()}`, "content-type": notaFile.mimeType },
+    body: notaFile.buffer,
+  })
+  if (!put.ok) throw new Error(`upload nota: ${put.status} ${await put.text()}`)
+  await api("PATCH", `/purchases/${id}/receipt`, { objectKey })
+  const { rowVersion } = await api<PurchaseRow>("GET", `/purchases/${id}`)
+  return api<PurchaseRow>(
+    "PATCH",
+    `/purchases/${id}/status`,
+    { to: "received" },
+    { "If-Match": String(rowVersion) },
+  )
+}
 
 let pcsId: number | undefined
 
@@ -29,12 +58,11 @@ export class PurchaseSeed {
   private readonly purchases: number[] = []
   private readonly pos = new Set<number>()
 
-  // One nota, received unless told.
+  // One received nota.
   async purchase(opts: {
     vendor: SeedVendor
     lines: BuyLine[]
     shippingCost?: number
-    receive?: boolean
   }): Promise<PurchaseRow> {
     const unitId = await pcs()
     const created = await api<PurchaseRow>("POST", "/purchases", {
@@ -48,11 +76,10 @@ export class PurchaseSeed {
         unitPrice: String(l.price),
         poItemId: l.poItemId,
       })),
-      receive: opts.receive ?? true,
     })
     this.purchases.push(created.id)
     for (const l of created.lines ?? []) if (l.poId) this.pos.add(l.poId)
-    return created
+    return receiveNota(created.id)
   }
 
   // Stok Awal, never undone.

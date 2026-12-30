@@ -1,21 +1,19 @@
 import { Link } from "@tanstack/react-router"
+import { PurchaseTabs } from "@/components/shared/PageTabs"
 import { useMe } from "@/features/auth/hooks"
 import { useTrailState } from "@/hooks/useNavTrail"
-import { canWriteCatalog } from "@/lib/rbac"
-import { chip, ui } from "@/lib/ui"
+import { canWriteCatalog, type Section } from "@/lib/rbac"
+import { ui } from "@/lib/ui"
 
-const TABS = [
-  { key: "po", label: "Per PO", to: "/purchases" },
-  { key: "nota", label: "Per Nota", to: "/purchases/notas" },
-] as const
-
-// Heading shared by both tabs.
-export default function PurchaseTabs({
-  active,
+// Head of both purchase lists.
+export default function PurchaseHeader({
+  title,
   hint,
+  active,
 }: {
-  active: (typeof TABS)[number]["key"]
+  title: string
   hint: string
+  active: Section
 }) {
   const canWrite = canWriteCatalog(useMe().data?.role)
   const trail = useTrailState()
@@ -23,7 +21,7 @@ export default function PurchaseTabs({
     <>
       <div className={ui.pageHeader}>
         <div>
-          <h1 className={ui.pageTitle}>Daftar Pembelian</h1>
+          <h1 className={ui.pageTitle}>{title}</h1>
           <p className="m-0 mt-1 text-sm text-dark-500">{hint}</p>
         </div>
         {canWrite && (
@@ -38,18 +36,7 @@ export default function PurchaseTabs({
           </div>
         )}
       </div>
-      <nav aria-label="Tampilan Daftar Pembelian" className="flex gap-2">
-        {TABS.map((t) => (
-          <Link
-            key={t.key}
-            to={t.to}
-            aria-current={t.key === active ? "page" : undefined}
-            className={`${chip(t.key === active)} no-underline`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <PurchaseTabs active={active} />
     </>
   )
 }

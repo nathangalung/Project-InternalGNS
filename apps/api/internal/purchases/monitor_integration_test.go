@@ -66,8 +66,12 @@ func rowText(rows []purchases.MonitorRow) []string {
 	return out
 }
 
-func moveTo(t *testing.T, ctx context.Context, r *purchases.Repo, id int64, to purchases.Status) {
+func moveTo(t *testing.T, ctx context.Context, q db.Executor, r *purchases.Repo, id int64, to purchases.Status) {
 	t.Helper()
+	if to == purchases.StatusReceived {
+		_, err := attachNota(ctx, q, id)
+		require.NoError(t, err)
+	}
 	p, err := r.Get(ctx, id)
 	require.NoError(t, err)
 	reason := "Uji"
@@ -95,7 +99,7 @@ func TestLate_FollowsPerkiraanTiba(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			id, err := r.Save(ctx, 0, 0, due(past, c.expected, line(item, "1", "1", 0)), seedUser)
 			require.NoError(t, err)
-			moveTo(t, ctx, r, id, c.status)
+			moveTo(t, ctx, tx, r, id, c.status)
 			p, err := r.Get(ctx, id)
 			require.NoError(t, err)
 			assert.Equal(t, c.label, p.StatusLabel)
@@ -128,7 +132,7 @@ func TestSave_ExpectedDate(t *testing.T) {
 	code, prob := call(t, srv, http.MethodPost, "/purchases", due("2026-12-01", "2026-12-01", line(item, "1", "1", 0)), nil, &p)
 	require.Equal(t, http.StatusCreated, code, prob.Detail)
 	// A shipped nota stays editable.
-	moveTo(t, ctx, repoOf(t, tx), p.ID, purchases.StatusShipped)
+	moveTo(t, ctx, tx, repoOf(t, tx), p.ID, purchases.StatusShipped)
 	v, err := versionOf(ctx, tx, p.ID)
 	require.NoError(t, err)
 	in := nota(testutil.SeedVendorID, "2026-12-01", "500", line(item, "2", "7", 0))
@@ -146,12 +150,12 @@ func TestShipped_CountsAsOrdered(t *testing.T) {
 	id, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "7", "1000", f.lines[0])), seedUser)
 	require.NoError(t, err)
 	for _, to := range []purchases.Status{purchases.StatusShipped, purchases.StatusOrdered, purchases.StatusShipped} {
-		moveTo(t, ctx, r, id, to)
+		moveTo(t, ctx, tx, r, id, to)
 		cov, err := r.ByPO(ctx, f.po)
 		require.NoError(t, err)
 		assert.True(t, sameDec(cov.Lines[0].OrderedQty, "7"), "%s", to)
 	}
-	moveTo(t, ctx, r, id, purchases.StatusReceived)
+	moveTo(t, ctx, tx, r, id, purchases.StatusReceived)
 	stock, _, err := stockOf(ctx, tx, f.items[0])
 	require.NoError(t, err)
 	assert.True(t, sameDec(stock, "2"), "the surplus still reaches stock")
@@ -171,7 +175,7 @@ func TestByPO_MonitorRows(t *testing.T) {
 	require.NoError(t, err)
 	dropped, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, past, "0", line(f.items[1], "4", "1000", f.lines[1])), seedUser)
 	require.NoError(t, err)
-	moveTo(t, ctx, r, dropped, purchases.StatusCancelled)
+	moveTo(t, ctx, tx, r, dropped, purchases.StatusCancelled)
 	amount := "3000"
 	testutil.PostStock(t, ctx, tx, f.items[0], "opening", "3", &amount, nil, nil)
 	testutil.PostStock(t, ctx, tx, f.items[0], "take", "-3", nil, &f.po, &f.lines[0])
@@ -191,7 +195,7 @@ func TestByPO_MonitorRows(t *testing.T) {
 	// Bought again, the cancelled row goes.
 	again, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, past, "0", line(f.items[1], "4", "1000", f.lines[1])), seedUser)
 	require.NoError(t, err)
-	moveTo(t, ctx, r, again, purchases.StatusReceived)
+	moveTo(t, ctx, tx, r, again, purchases.StatusReceived)
 	cov, err = r.ByPO(ctx, f.po)
 	require.NoError(t, err)
 	assert.Equal(t, "2 Diterima 4", rowText(cov.Rows)[3])
@@ -232,7 +236,7 @@ func TestHandler_Orders(t *testing.T) {
 	assert.Equal(t, int32(1), rows[0].LateCount)
 	assert.Empty(t, get("&state=need,done"))
 
-	moveTo(t, ctx, r, id, purchases.StatusReceived)
+	moveTo(t, ctx, tx, r, id, purchases.StatusReceived)
 	rows = get("&state=done")
 	require.Len(t, rows, 1)
 	assert.Equal(t, "Lengkap", rows[0].StateLabel)
@@ -357,4 +361,20 @@ func TestExport_PDF_LogsOnlyFailedWrites(t *testing.T) {
 
 	h.ServeHTTP(goneWriter{httptest.NewRecorder()}, req)
 	assert.Contains(t, logs.String(), "client went away")
+}
+
+func TestInternalNote_ReachesPurchasing(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	f := newPO(t, ctx, tx, testutil.POLine{Name: "Catatan Uji", Qty: "2", Price: "2000", Cost: "1000"})
+	note := "Beli di toko langganan"
+	_, err := tx.Exec(ctx, `UPDATE quotation_items SET internal_note = $2
+		WHERE id = (SELECT quotation_item_id FROM purchase_order_items WHERE id = $1)`, f.lines[0], note)
+	require.NoError(t, err)
+
+	needs, _ := needsOf(t, server(t, tx), fmt.Sprintf("poId=%d", f.po))
+	require.Len(t, needs, 1)
+	assert.Equal(t, &note, needs[0].InternalNote)
+	cov, err := repoOf(t, tx).ByPO(ctx, f.po)
+	require.NoError(t, err)
+	assert.Equal(t, &note, cov.Rows[0].InternalNote)
 }

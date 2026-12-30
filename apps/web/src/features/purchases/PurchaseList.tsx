@@ -16,8 +16,9 @@ import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import { PURCHASE_BADGE, PURCHASE_STATUS_LABEL, purchaseParams, purchaseView } from "./helpers"
 import { usePurchases } from "./hooks"
 import { PURCHASE_FILTERS, purchaseListSchema } from "./list-search"
+import NoNotaBadge from "./NoNotaBadge"
 import PurchaseFilter from "./PurchaseFilter"
-import PurchaseTabs from "./PurchaseTabs"
+import PurchaseHeader from "./PurchaseHeader"
 
 // Per Nota, stock ones included.
 export default function PurchaseList() {
@@ -57,7 +58,11 @@ export default function PurchaseList() {
   return (
     <>
       <div className={ui.pageContent}>
-        <PurchaseTabs active="nota" hint="Nota pembelian dari vendor, untuk PO maupun stok." />
+        <PurchaseHeader
+          title="Catatan Pembelian"
+          hint="Nota pembelian dari vendor, untuk PO maupun stok."
+          active="purchase-notas"
+        />
 
         <div className="flex items-center gap-4">
           <SearchInput
@@ -131,7 +136,12 @@ export default function PurchaseList() {
                     <td className={ui.tdCenter}>
                       {r.expectedDate ? formatDate(r.expectedDate) : "-"}
                     </td>
-                    <td className={ui.tdCenter}>{r.receiptNo ?? "-"}</td>
+                    <td className={ui.tdCenter}>
+                      <span className="flex flex-col items-center gap-1">
+                        {r.receiptNo ?? "-"}
+                        <NoNotaBadge p={r} />
+                      </span>
+                    </td>
                     <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>
                       {formatRupiah(r.total)}
                     </td>

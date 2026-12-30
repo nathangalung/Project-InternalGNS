@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { test as base, expect } from "@playwright/test"
+import { test as base, expect, type Page } from "@playwright/test"
 import { ownIp, type Tokens } from "./support/api"
 import { guardCsp, takeViolations } from "./support/csp"
 import { adminCredentials, authFile, type Role } from "./support/env"
@@ -21,6 +21,22 @@ function credentials(role: Role): { email: string; password: string } {
   const { email, password } = savedTokens(role)
   if (!email || !password) throw new Error(`setup saved no credentials for ${role}`)
   return { email, password }
+}
+
+// Opens the link's group first.
+export async function openMenu(page: Page, name: string): Promise<void> {
+  const nav = page.locator("aside nav")
+  // Every role sees it, once known.
+  await expect(nav.getByRole("button", { name: "Master Data" })).toBeVisible()
+  const link = nav.getByRole("link", { name, exact: true, includeHidden: true })
+  if (!(await link.isVisible())) {
+    await nav
+      .locator("div:has(> button)")
+      .filter({ has: page.locator("a", { hasText: new RegExp(`^${name}$`) }) })
+      .getByRole("button")
+      .click()
+  }
+  await link.click()
 }
 
 // Own login, cookie and address per context.

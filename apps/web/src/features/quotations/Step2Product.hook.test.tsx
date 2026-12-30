@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { unitIndex } from "@/features/units/match"
 import { formatRupiah } from "@/lib/format"
-import { button, byRole, click, mount, unmount } from "@/test/dom"
+import { button, byRole, click, mount, type, unmount } from "@/test/dom"
 import { PO_QTY_ERROR, QTY_ERROR } from "./lines"
 import Step2Product from "./Step2Product"
 import type { ProductItem } from "./wizard"
@@ -165,5 +165,44 @@ describe("Step2Product Sudah Dicek", () => {
     await mount(<Step2Product {...base} products={[{ ...line(1), checked: false }]} />)
     expect(box(1)).toBeNull()
     expect(document.body.textContent).not.toContain("Belum dicek")
+  })
+})
+
+describe("Step2Product order, note and authors", () => {
+  const five = [1, 2, 3].map((id) => ({ ...line(1), id, nama: `Barang ${id}` }))
+
+  it("inserts, moves and shows who touched the line", async () => {
+    const insertProduct = vi.fn()
+    const moveProduct = vi.fn()
+    const setProdPage = vi.fn()
+    five[1] = {
+      ...five[1],
+      internalNote: "Cek ukuran",
+      createdBy: { name: "Budi Santoso", at: "2026-12-30T03:00:00Z" },
+    }
+    await mount(
+      <Step2Product
+        {...base}
+        prodPageSize={2}
+        products={five}
+        insertProduct={insertProduct}
+        moveProduct={moveProduct}
+        setProdPage={setProdPage}
+      />,
+    )
+    expect(document.body.textContent).toContain("Note Internal: Cek ukuran")
+    expect(document.body.textContent).toContain("Dimasukkan Budi Santoso, ")
+    await click(button("Sisipkan produk di atas produk 2"))
+    expect(insertProduct).toHaveBeenCalledWith(2)
+    await click(button("Pindah produk 1 ke nomor lain"))
+    const input = document.querySelector<HTMLInputElement>('input[type="number"]')
+    if (!input) throw new Error("no number input")
+    await type(input, "3")
+    await click(button("Pindahkan"))
+    expect(moveProduct).toHaveBeenCalledWith(1, 3)
+    // Follows the line's new page.
+    expect(setProdPage).toHaveBeenCalledWith(2)
+    // Pager above and below.
+    expect(document.querySelectorAll('[aria-label="Halaman berikutnya"]')).toHaveLength(2)
   })
 })

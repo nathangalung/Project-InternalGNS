@@ -22,6 +22,7 @@ import type {
   QuotationItemRequestRow,
   QuotationItemRequestUpdateInput,
   QuotationLineCheckInput,
+  QuotationLineMoveInput,
   QuotationLineOfferInput,
   QuotationLinesAdded,
   QuotationListParams,
@@ -107,13 +108,26 @@ export async function unlockPart(id: number, part: string, keepalive = false): P
   })
 }
 
-export async function addLines(id: number, items: QuotationItemInput[]): Promise<number[]> {
+// Without beforeLineId they go last.
+export async function addLines(
+  id: number,
+  items: QuotationItemInput[],
+  beforeLineId?: number,
+): Promise<number[]> {
   const res = await apiRequest<QuotationLinesAdded>({
     path: `/quotations/${id}/lines`,
     method: "POST",
-    body: { items } satisfies QuotationAddLinesInput,
+    body: { items, beforeLineId } satisfies QuotationAddLinesInput,
   })
   return res.ids
+}
+
+export async function moveLine(id: number, lineId: number, position: number): Promise<void> {
+  await apiRequest<void>({
+    path: `/quotations/${id}/lines/${lineId}/position`,
+    method: "PATCH",
+    body: { position } satisfies QuotationLineMoveInput,
+  })
 }
 
 export async function updateLine(

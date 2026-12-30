@@ -5,6 +5,7 @@ import EntityLink from "@/components/shared/EntityLink"
 import LoadError from "@/components/shared/LoadError"
 import LoadingState from "@/components/shared/LoadingState"
 import SearchInput from "@/components/shared/SearchInput"
+import InternalNote from "@/features/quotations/InternalNote"
 import TakeStockModal from "@/features/stock/TakeStockModal"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { filterChips } from "@/lib/filter-chips"
@@ -263,6 +264,7 @@ function VendorGroup({
                   </td>
                   <td className={ui.tdTight}>
                     {n.itemCode ? `${n.itemCode} - ${n.itemName}` : n.itemName}
+                    <InternalNote note={n.internalNote} />
                   </td>
                   <td className={ui.tdTightCenter}>
                     <span className="font-bold text-[#191C1E]">

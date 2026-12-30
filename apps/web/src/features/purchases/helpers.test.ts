@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { ApiError } from "@/lib/api-client"
 import { problem } from "@/test/problem"
-import type { PurchaseNeedRow, PurchaseRow } from "@/types/api"
+import type { PoMonitorRow, PurchaseNeedRow, PurchaseRow } from "@/types/api"
 import {
   canBuyAgain,
   emptyLine,
@@ -12,6 +12,7 @@ import {
   groupNeeds,
   hasErrors,
   isReadyGroup,
+  missingNota,
   movedText,
   moveError,
   needLabel,
@@ -19,6 +20,7 @@ import {
   orderParams,
   type PurchaseForm,
   poLabel,
+  poRowCounts,
   preview,
   purchaseErrors,
   purchaseInput,
@@ -30,6 +32,7 @@ import {
   receivedText,
   relinkItem,
   relinkUnit,
+  searchPoRows,
   serverErrors,
   untukOptions,
 } from "./helpers"
@@ -333,7 +336,7 @@ describe("stock messages", () => {
 
 describe("purchase body", () => {
   it("trims and leaves blanks out", () => {
-    expect(purchaseInput(filled(), true)).toEqual({
+    expect(purchaseInput(filled())).toEqual({
       vendorId: 4,
       purchaseDate: "2026-12-01",
       receiptNo: "NT-1",
@@ -342,14 +345,60 @@ describe("purchase body", () => {
         { itemId: 5, unitId: 2, qty: "2.5", unitPrice: "1000.1", poItemId: 31 },
         { itemId: 6, unitId: 2, qty: "1", unitPrice: "500" },
       ],
-      receive: true,
     })
-    expect(purchaseInput(filled({ shippingCost: "", notes: "Cepat" }), false)).toMatchObject({
+    expect(purchaseInput(filled({ shippingCost: "", notes: "Cepat" }))).toMatchObject({
       shippingCost: "0",
       notes: "Cepat",
     })
-    expect(purchaseInput(filled(), false)).not.toHaveProperty("receive")
-    expect(purchaseInput(filled({ receiptNo: " " }), false)).not.toHaveProperty("receiptNo")
+    expect(purchaseInput(filled({ receiptNo: " " }))).not.toHaveProperty("receiptNo")
+  })
+})
+
+describe("nota file", () => {
+  it("is missing until uploaded, never on a cancelled nota", () => {
+    expect(missingNota({ status: "ordered" })).toBe(true)
+    expect(missingNota({ status: "ordered", receiptObjectKey: "a.pdf" })).toBe(false)
+    expect(missingNota({ status: "cancelled" })).toBe(false)
+  })
+})
+
+describe("one PO's rows", () => {
+  const row = (over: Partial<PoMonitorRow>) =>
+    ({
+      itemName: "Tali Tambang",
+      status: "open",
+      statusLabel: "Belum Dipesan",
+      ...over,
+    }) as PoMonitorRow
+  const rows = [
+    row({ itemCode: "210101", internalNote: "Cari warna biru" }),
+    row({
+      itemName: "Cat Merah",
+      vendorName: "Toko Jaya",
+      status: "late",
+      statusLabel: "Terlambat",
+    }),
+    row({ itemName: "Baut", purchaseNo: "PB-00007/GNS/XII/2026", vendorName: "Toko Jaya" }),
+  ]
+
+  it.each([
+    ["", 3],
+    ["tali", 1],
+    ["210101", 1],
+    ["jaya", 2],
+    ["cat jaya", 1],
+    ["pb-00007", 1],
+    ["biru", 1],
+    ["paku", 0],
+  ])("finds %j", (q, n) => {
+    expect(searchPoRows(rows, q)).toHaveLength(n)
+  })
+
+  it("counts only the statuses present, in work order", () => {
+    expect(poRowCounts(rows)).toEqual([
+      { status: "open", label: "Belum Dipesan", count: 2 },
+      { status: "late", label: "Terlambat", count: 1 },
+    ])
   })
 })
 
@@ -390,10 +439,8 @@ describe("purchase checks", () => {
       purchaseErrors(filled({ expectedDate })).fields.expectedDate
     expect(at("2026-11-30")).toBe("Perkiraan tiba tidak boleh sebelum tanggal pembelian.")
     expect(at("2026-12-01")).toBeUndefined()
-    expect(purchaseInput(filled({ expectedDate: "2026-12-05" }), false).expectedDate).toBe(
-      "2026-12-05",
-    )
-    expect(purchaseInput(filled(), false)).not.toHaveProperty("expectedDate")
+    expect(purchaseInput(filled({ expectedDate: "2026-12-05" })).expectedDate).toBe("2026-12-05")
+    expect(purchaseInput(filled())).not.toHaveProperty("expectedDate")
   })
 
   it("needs a line and value for ongkir", () => {

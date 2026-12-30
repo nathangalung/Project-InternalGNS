@@ -6,6 +6,7 @@ import { landedUnitCost, lineTotal, spreadShipping } from "@/lib/landed-cost"
 import type { ListSort } from "@/lib/list-search"
 import { moneyFromStored, moneyShown, moneyTyped } from "@/lib/money-input"
 import type {
+  PoMonitorRow,
   PoRowStatus,
   PurchaseInput,
   PurchaseLineInput,
@@ -14,7 +15,13 @@ import type {
   PurchaseStatus,
 } from "@/types/api"
 import type { OrderParams, PurchaseParams } from "./api"
-import type { OrderView, PurchaseFilterValues, PurchaseSort, PurchaseView } from "./list-search"
+import {
+  type OrderView,
+  PO_ROW_STATUSES,
+  type PurchaseFilterValues,
+  type PurchaseSort,
+  type PurchaseView,
+} from "./list-search"
 
 export const PURCHASE_STATUS_LABEL: Record<PurchaseView, string> = {
   ordered: "Dipesan",
@@ -64,6 +71,13 @@ export function purchaseView(p: NotaState): PurchaseView {
 // Late or cancelled, so buy again.
 export function canBuyAgain(p: NotaState): boolean {
   return p.late || p.status === "cancelled"
+}
+
+export const NOTA_FIRST = "Unggah berkas nota dulu sebelum barang diterima."
+
+// Cancelled notas need none.
+export function missingNota(p: Pick<PurchaseRow, "status" | "receiptObjectKey">): boolean {
+  return p.status !== "cancelled" && !p.receiptObjectKey
 }
 
 // Editable until it arrives.
@@ -167,6 +181,27 @@ export function relinkItem(line: LineForm, item: ItemPick | null): Partial<LineF
 
 export function relinkUnit(line: LineForm, unitId: number | null): LinkPatch {
   return relink(line, line.itemId, unitId)
+}
+
+// One PO's rows, searched.
+export function searchPoRows(rows: PoMonitorRow[], q: string): PoMonitorRow[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  return rows.filter((r) => {
+    const text = [r.itemCode, r.itemName, r.vendorName, r.purchaseNo, r.internalNote]
+      .join(" ")
+      .toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+}
+
+// Statuses present, in work order.
+export function poRowCounts(
+  rows: PoMonitorRow[],
+): { status: PoRowStatus; label: string; count: number }[] {
+  return PO_ROW_STATUSES.flatMap((status) => {
+    const own = rows.filter((r) => r.status === status)
+    return own.length > 0 ? [{ status, label: own[0].statusLabel, count: own.length }] : []
+  })
 }
 
 export type PurchaseForm = {
@@ -332,7 +367,7 @@ export function formFromPurchase(p: PurchaseRow): PurchaseForm {
   }
 }
 
-export function purchaseInput(form: PurchaseForm, receive: boolean): PurchaseInput {
+export function purchaseInput(form: PurchaseForm): PurchaseInput {
   const receiptNo = form.receiptNo.trim()
   const notes = form.notes.trim()
   return {
@@ -352,7 +387,6 @@ export function purchaseInput(form: PurchaseForm, receive: boolean): PurchaseInp
       if (l.poItemId !== null) line.poItemId = l.poItemId
       return line
     }),
-    ...(receive ? { receive } : {}),
   }
 }
 

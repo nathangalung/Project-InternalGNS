@@ -33,10 +33,13 @@ func TestHandler_List(t *testing.T) {
 	require.NoError(t, tx.QueryRow(ctx, `SELECT name FROM items WHERE id = $1`, item).Scan(&itemName))
 	mk := func(date, receipt, price string, receive bool) purchases.Purchase {
 		in := nota(vendor, date, "0", line(item, "1", price, 0))
-		in.ReceiptNo, in.Receive = &receipt, receive
+		in.ReceiptNo = &receipt
 		var p purchases.Purchase
 		code, prob := call(t, srv, http.MethodPost, "/purchases", in, nil, &p)
 		require.Equal(t, http.StatusCreated, code, prob.Detail)
+		if receive {
+			receiveByHTTP(t, ctx, srv, tx, &p)
+		}
 		return p
 	}
 	a := mk("2026-11-01", "NOTA-A", "300", false)
@@ -141,8 +144,7 @@ func TestHandler_Needs(t *testing.T) {
 		line(f.items[0], "4", "1000", f.lines[0]), line(f.items[2], "3", "1000", f.lines[2])), seedUser)
 	require.NoError(t, err)
 	in := nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "3", "1000", f.lines[0]))
-	in.Receive = true
-	_, err = r.Save(ctx, 0, 0, in, seedUser)
+	_, err = saveReceived(ctx, r, tx, in)
 	require.NoError(t, err)
 	amount := "5000"
 	testutil.PostStock(t, ctx, tx, f.items[0], "opening", "5", &amount, nil, nil)
@@ -220,9 +222,8 @@ func TestHandler_ByPO(t *testing.T) {
 	var today string
 	require.NoError(t, tx.QueryRow(ctx, `SELECT CURRENT_DATE::text`).Scan(&today))
 	in := nota(testutil.SeedVendorID, today, "0", line(f.items[0], "6", "1100", f.lines[0]))
-	in.Receive = true
 	r := repoOf(t, tx)
-	id, err := r.Save(ctx, 0, 0, in, seedUser)
+	id, err := saveReceived(ctx, r, tx, in)
 	require.NoError(t, err)
 	// Cancelled notas are no source.
 	gone, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[1], "1", "900", f.lines[1])), seedUser)

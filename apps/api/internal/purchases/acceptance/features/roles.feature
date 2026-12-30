@@ -8,6 +8,7 @@ Feature: Who reaches Pembelian
     And I record purchase "PB 1" from "Toko Jaya" on "2026-12-01" with ongkir "0":
       | product  | qty | price | for |
       | Pipa PVC | 2   | 1000  | PO  |
+    And purchase "PB 1" has its nota file
 
   Scenario Outline: <role> calls <method> <route>
     Given I act as <role>

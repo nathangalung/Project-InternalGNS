@@ -3,6 +3,7 @@ import { useMemo, useState } from "react"
 import ActiveFilters from "@/components/shared/ActiveFilters"
 import EntityLink from "@/components/shared/EntityLink"
 import FilterButton from "@/components/shared/FilterButton"
+import { DashboardTabs } from "@/components/shared/PageTabs"
 import StatCard from "@/components/shared/StatCard"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
@@ -79,6 +80,7 @@ export default function DashboardOperational() {
             <FilterButton onClick={() => setShowFilter(true)} />
           </div>
         </div>
+        <DashboardTabs active="dashboard-operational" />
 
         <SummaryError show={summaryError} />
 

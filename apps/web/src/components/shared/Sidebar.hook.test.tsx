@@ -1,10 +1,12 @@
 import { act, useSyncExternalStore } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { button, click, mount, unmount } from "@/test/dom"
+import type { Role } from "@/types/api"
 import Sidebar from "./Sidebar"
 
 // Minimal router store, pathname only.
 let pathname = "/quotations"
+let role: Role = "superadmin"
 const listeners = new Set<() => void>()
 function go(path: string) {
   pathname = path
@@ -30,26 +32,73 @@ vi.mock("@tanstack/react-router", () => ({
     }),
 }))
 vi.mock("@/features/auth/hooks", () => ({
-  useMe: () => ({ data: { role: "superadmin" } }),
+  useMe: () => ({ data: { role } }),
   useAuth: () => ({ logout: vi.fn() }),
 }))
 vi.mock("@/features/users/ChangeOwnPasswordModal", () => ({ default: () => null }))
 
 afterEach(unmount)
 
+const links = () => [...document.querySelectorAll("nav a")].map((a) => a.textContent)
+const isOpen = (label: string) => button(label).getAttribute("aria-expanded") === "true"
+
 describe("Sidebar groups", () => {
-  it("shows headings in Title Case", async () => {
+  beforeEach(() => {
+    role = "superadmin"
+    pathname = "/quotations"
+  })
+
+  it("opens only the group of the page", async () => {
     await mount(<Sidebar />)
-    expect(button("Penjualan").className).not.toMatch(/\buppercase\b/)
+    expect(["Operasional", "Pencatatan", "Keuangan", "Master Data"].filter(isOpen)).toEqual([
+      "Operasional",
+    ])
+    await click(button("Keuangan"))
+    expect(isOpen("Keuangan")).toBe(true)
+    expect(isOpen("Operasional")).toBe(false)
+    await click(button("Keuangan"))
+    expect(isOpen("Keuangan")).toBe(false)
   })
 
   it("opens the group again on any new page", async () => {
-    go("/quotations")
     await mount(<Sidebar />)
-    const heading = button("Penjualan")
-    await click(heading)
-    expect(heading.getAttribute("aria-expanded")).toBe("false")
+    await click(button("Operasional"))
+    expect(isOpen("Operasional")).toBe(false)
     await act(async () => go("/purchase-orders"))
-    expect(heading.getAttribute("aria-expanded")).toBe("true")
+    expect(isOpen("Operasional")).toBe(true)
+    await act(async () => go("/purchases/notas"))
+    expect(isOpen("Pencatatan")).toBe(true)
+  })
+
+  it.each<[Role, number]>([
+    ["superadmin", 14],
+    ["operational", 10],
+    ["operational_input", 9],
+    ["finance", 11],
+    ["finance_input", 7],
+  ])("%s gets %i links", async (who, count) => {
+    role = who
+    await mount(<Sidebar />)
+    expect(links()).toHaveLength(count)
+  })
+
+  it("shows a one item group as a plain link", async () => {
+    role = "finance_input"
+    await mount(<Sidebar />)
+    expect(links().slice(0, 4)).toEqual([
+      "Dashboard",
+      "Purchase Order",
+      "Catatan Penjualan",
+      "Kas Lain",
+    ])
+    expect(document.querySelectorAll("nav button")).toHaveLength(1)
+  })
+
+  it("keeps a nota page under Monitoring for operations", async () => {
+    role = "operational"
+    pathname = "/purchases/7"
+    await mount(<Sidebar />)
+    expect(isOpen("Operasional")).toBe(true)
+    expect(links()).not.toContain("Catatan Pembelian")
   })
 })

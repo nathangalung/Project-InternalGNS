@@ -149,7 +149,7 @@ test("an expired access token is renewed without a trip to the login page", asyn
     await page.goto("/invoices")
     await refused
     await replayed
-    await expect(page.getByRole("heading", { name: "Daftar Invoice" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Catatan Penjualan" })).toBeVisible()
     await expect(page).toHaveURL(/\/invoices$/)
   } finally {
     await context.close()

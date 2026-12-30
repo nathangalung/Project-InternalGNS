@@ -135,7 +135,7 @@ func TestSave_ChecksQuotationBeforeLines(t *testing.T) {
 		bad := vendorOnly(newVendor(t, ctx, tx, true))
 		writes := map[string]func() error{
 			"add": func() error {
-				_, err := repo.AddLines(ctx, id, []quotations.CreateItem{bad}, seedUserID)
+				_, err := repo.AddLines(ctx, id, []quotations.CreateItem{bad}, nil, seedUserID)
 				return err
 			},
 			"line": func() error { return repo.UpdateLine(ctx, id, d.Items[0].ID, bad, seedUserID) },
@@ -233,7 +233,7 @@ func TestChangeStatus_SendNeedsCompleteLines(t *testing.T) {
 		ctx, repo, _ := newRepo(t)
 		id := createWith(t, ctx, repo, offered())
 		_, err := repo.AddLines(ctx, id,
-			[]quotations.CreateItem{missing(func(l *quotations.CreateItem) { l.UnitID = 0 })}, seedUserID)
+			[]quotations.CreateItem{missing(func(l *quotations.CreateItem) { l.UnitID = 0 })}, nil, seedUserID)
 		require.NoError(t, err)
 		err = repo.ChangeStatus(ctx, id, quotations.StatusSent, nil, seedUserID)
 		assert.Equal(t,

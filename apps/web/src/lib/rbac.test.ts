@@ -32,6 +32,7 @@ const ALL: Section[] = [
   "vendors",
   "products",
   "purchases",
+  "purchase-notas",
   "purchase-needs",
   "stock",
   "profit-report",
@@ -39,7 +40,7 @@ const ALL: Section[] = [
 
 const ROLES: Role[] = ["superadmin", "operational", "operational_input", "finance", "finance_input"]
 
-const PURCHASING: Section[] = ["purchases", "purchase-needs", "stock"]
+const PURCHASING: Section[] = ["purchases", "purchase-notas", "purchase-needs", "stock"]
 
 // Sections beyond the common four, per role.
 const EXTRA: Record<Role, Section[]> = {
@@ -68,7 +69,7 @@ const EXTRA: Record<Role, Section[]> = {
     "purchase-orders",
     "invoices",
     "cash-entries",
-    "purchases",
+    "purchase-notas",
     "stock",
     "profit-report",
   ],
@@ -142,7 +143,10 @@ describe("roleCanOpen", () => {
     ["operational_input", "/stock/4/19", true],
     ["operational_input", "/profit-report", false],
     ["finance", "/purchase-needs", false],
-    ["finance", "/purchases/po/7", true],
+    ["finance", "/purchases/po/7", false],
+    ["finance", "/purchases", false],
+    ["finance", "/purchases/notas", true],
+    ["operational", "/purchases/po/7", true],
     ["finance_input", "/purchase-needs", false],
     ["finance_input", "/stock", false],
   ])("%s %s", (role, path, want) => {
@@ -163,7 +167,12 @@ describe("sectionFromPathname every section", () => {
     ["/clients/2", "clients"],
     ["/vendors/3", "vendors"],
     ["/products/5", "products"],
-    ["/purchases/7/edit", "purchases"],
+    ["/purchases", "purchases"],
+    ["/purchases/po/7", "purchases"],
+    ["/purchases/notas", "purchase-notas"],
+    ["/purchases/7", "purchase-notas"],
+    ["/purchases/7/edit", "purchase-notas"],
+    ["/purchases/add", "purchase-needs"],
     ["/purchase-needs", "purchase-needs"],
     ["/stock/4/19", "stock"],
     ["/profit-report", "profit-report"],

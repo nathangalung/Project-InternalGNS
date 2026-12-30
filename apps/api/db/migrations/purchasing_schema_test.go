@@ -25,8 +25,10 @@ func TestMigration00143_PurchasingSchema(t *testing.T) {
 	}
 	require.Equal(t, 4, tables())
 
-	// Its view reads the functions.
-	_, err := tx.Exec(ctx, downSQL(t, "00149_purchase_monitoring.sql"))
+	// Later migrations replace its functions.
+	_, err := tx.Exec(ctx, downSQL(t, "00150_quotation_line_order.sql"))
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, downSQL(t, "00149_purchase_monitoring.sql"))
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, purchasingMigration))
 	require.NoError(t, err)

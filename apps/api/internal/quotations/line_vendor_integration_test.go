@@ -37,7 +37,7 @@ func TestRepo_LineVendorMustMatchProduct(t *testing.T) {
 		other := insertItem(t, ctx, tx, "Barang Lain Vendor Salah")
 		q := newLiveDraft(t, ctx, repo)
 		err := attempt(t, ctx, tx, func() error {
-			_, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{mismatch(other)}, seedUserID)
+			_, err := repo.AddLines(ctx, q.id, []quotations.CreateItem{mismatch(other)}, nil, seedUserID)
 			return err
 		})
 		status, _, detail := errCode(err)

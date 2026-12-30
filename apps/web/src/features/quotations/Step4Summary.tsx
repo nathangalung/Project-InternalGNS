@@ -8,6 +8,7 @@ import { clampPage, pageCount } from "@/lib/pagination"
 import { entityLink, totalFigure, ui } from "@/lib/ui"
 import { isValidAddress, optionalAddressError } from "@/lib/validation"
 import type { DiscountLine } from "./discount"
+import InternalNote from "./InternalNote"
 import LineProblemList from "./LineProblemList"
 import { anyUnchecked, type LineProblem, requestDiffers, requestedCode } from "./lines"
 import RequestOffer from "./RequestOffer"
@@ -551,6 +552,7 @@ export default function Step4Summary({
                           offer={{ kode: p.kodeImpa, nama: p.nama }}
                           differs={isDifferent}
                         />
+                        <InternalNote note={p.internalNote} />
                         <div className={qep.cardBody}>
                           <div className={qep.col}>
                             <div className={qep.field}>
@@ -594,6 +596,15 @@ export default function Step4Summary({
                     )
                   })}
                 </div>
+                {totalPages > 1 && (
+                  <PageButtons
+                    currentPage={page}
+                    totalPages={totalPages}
+                    onPage={setProdPage}
+                    className="mt-4 flex items-center justify-end gap-1"
+                    dimDisabled
+                  />
+                )}
               </div>
             )}
           </div>

@@ -8,11 +8,14 @@ import { errorMessage } from "@/lib/errors"
 import { formatPercent, type StepValue } from "@/lib/format"
 import { clampPage, pageCount } from "@/lib/pagination"
 import { entityLink, totalFigure, ui } from "@/lib/ui"
+import AuthorMarks from "./AuthorMarks"
 import { parseRfq } from "./api"
 import { type DiscountLine, discountButtonLabel } from "./discount"
+import InternalNote from "./InternalNote"
 import { importedLines, importReview, importSummary } from "./import"
 import LineProblemList from "./LineProblemList"
 import { type LineProblem, lineGaps, qtyIssue, requestDiffers, requestedCode } from "./lines"
+import MoveLineModal from "./MoveLineModal"
 import PpnSwitch from "./PpnSwitch"
 import QuotationReviewCard from "./QuotationReviewCard"
 import RequestOffer from "./RequestOffer"
@@ -81,6 +84,10 @@ type Step2ProductProps = {
   toggleNoOffer?: (id: number) => void
   // Marks a line Sudah Dicek
   toggleChecked?: (id: number) => void
+  // Opens a new line above it
+  insertProduct?: (before: number) => void
+  // Other lines shift
+  moveProduct?: (id: number, position: number) => void
   // Import creates unknown products.
   autoCreate?: boolean
   // Opens a line, claiming it first.
@@ -143,6 +150,8 @@ export default function Step2Product({
   clientId,
   toggleNoOffer,
   toggleChecked,
+  insertProduct,
+  moveProduct,
   autoCreate = false,
   editProduct,
   lockedBy = {},
@@ -161,6 +170,8 @@ export default function Step2Product({
   const [prodExpanded, setProdExpanded] = useState(true)
 
   const [importing, setImporting] = useState(false)
+  const [moving, setMoving] = useState<{ line: ProductItem; position: number } | null>(null)
+  const listTop = useRef<HTMLDivElement>(null)
 
   async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -329,6 +340,7 @@ export default function Step2Product({
       <div>
         {/* Toolbar */}
         <div
+          ref={listTop}
           className={`flex flex-wrap items-center justify-between gap-3 border border-[rgba(204,195,216,0.2)] bg-white px-5 py-3 ${
             prodExpanded ? "rounded-t-lg border-b-[rgba(204,195,216,0.15)]" : "rounded-lg"
           }`}
@@ -434,6 +446,27 @@ export default function Step2Product({
                         {editor && <span className={editorBadge}>Sedang diedit oleh {editor}</span>}
                       </div>
                       <div className="flex flex-wrap items-center justify-end gap-3">
+                        {insertProduct && (
+                          <button
+                            type="button"
+                            onClick={() => insertProduct(p.id)}
+                            aria-label={`Sisipkan produk di atas produk ${globalIndex}`}
+                            title="Sisipkan produk baru di atas baris ini"
+                            className={noOfferToggle}
+                          >
+                            Sisipkan
+                          </button>
+                        )}
+                        {moveProduct && totalProds > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setMoving({ line: p, position: globalIndex })}
+                            aria-label={`Pindah produk ${globalIndex} ke nomor lain`}
+                            className={noOfferToggle}
+                          >
+                            Pindah ke Nomor
+                          </button>
+                        )}
                         {toggleChecked && (
                           <label className={checkToggle}>
                             <input
@@ -513,6 +546,7 @@ export default function Step2Product({
                       offer={{ kode: p.kodeImpa, nama: p.nama }}
                       differs={isDifferent}
                     />
+                    <InternalNote note={p.internalNote} />
                     <div className={qep.cardBody}>
                       <div className={qep.col}>
                         <div className={qep.field}>
@@ -581,13 +615,40 @@ export default function Step2Product({
                         </div>
                       )}
                     </div>
+                    <AuthorMarks createdBy={p.createdBy} editedBy={p.editedBy} />
                   </div>
                 )
               })
             )}
+            {totalPages > 1 && (
+              <PageButtons
+                currentPage={page}
+                totalPages={totalPages}
+                onPage={(n) => {
+                  setProdPage(n)
+                  // The new page starts above.
+                  listTop.current?.scrollIntoView({ block: "start" })
+                }}
+                className="flex items-center justify-end gap-1"
+                dimDisabled
+              />
+            )}
           </div>
         )}
       </div>
+
+      {moving && (
+        <MoveLineModal
+          name={moving.line.nama || moving.line.requestedNama}
+          position={moving.position}
+          total={totalProds}
+          onMove={(position) => {
+            moveProduct?.(moving.line.id, position)
+            setProdPage(Math.ceil(position / prodPageSize))
+          }}
+          onClose={() => setMoving(null)}
+        />
+      )}
 
       {/* Rincian Biaya */}
       <div className="rounded-lg border border-[rgba(204,195,216,0.1)] bg-dark-50 p-6">

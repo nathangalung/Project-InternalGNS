@@ -103,6 +103,8 @@ export function usePoCoverage(poId: number | undefined) {
   })
 }
 
+type Versioned = Pick<PurchaseRow, "id" | "rowVersion">
+
 type SaveArgs = { input: PurchaseInput } & ({ id?: undefined } | { id: number; rowVersion: number })
 
 // Failures show in the form.
@@ -137,10 +139,10 @@ export function useNeedsStart(params: purchasesApi.NeedParams | null) {
 export function useChangePurchaseStatus() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (args: { id: number; rowVersion: number; input: PurchaseStatusInput }) =>
-      purchasesApi.changeStatus(args.id, args.input, args.rowVersion),
+    mutationFn: changeStatus,
     onSuccess: () => invalidatePurchasing(qc),
-    onError: (err) => refreshRefused(qc, err),
+    // The file may be stored already.
+    onError: (err, { file }) => (file ? invalidatePurchasing(qc) : refreshRefused(qc, err)),
   })
 }
 
@@ -154,6 +156,27 @@ export function useMoveToStock() {
   })
 }
 
+// The file goes up first.
+async function changeStatus({
+  p,
+  input,
+  file,
+}: {
+  p: Versioned
+  input: PurchaseStatusInput
+  file?: File
+}): Promise<PurchaseRow> {
+  if (!file) return purchasesApi.changeStatus(p.id, input, p.rowVersion)
+  // A stale page never replaces the file.
+  const now = await purchasesApi.get(p.id)
+  if (now.rowVersion !== p.rowVersion) throw new Error(REFRESHED_PURCHASE)
+  await attachNota(p.id, file)
+  const fresh = await purchasesApi.get(p.id)
+  // Someone else changed it meanwhile.
+  if (fresh.rowVersion !== p.rowVersion + 1) throw new Error(REFRESHED_PURCHASE)
+  return purchasesApi.changeStatus(p.id, input, fresh.rowVersion)
+}
+
 const MOVED: Record<PurchaseStatus, (after: PurchaseRow) => string> = {
   ordered: () => "Status kembali ke Dipesan.",
   shipped: () => "Status menjadi Dikirim.",
@@ -161,34 +184,35 @@ const MOVED: Record<PurchaseStatus, (after: PurchaseRow) => string> = {
   cancelled: () => "Pembelian dibatalkan.",
 }
 
-// Moves needing no reason.
+// Moves needing no reason, true when done.
 export function usePurchaseMove() {
   const change = useChangePurchaseStatus()
-  async function run(p: PurchaseRow, to: PurchaseStatus) {
+  async function run(p: Versioned, to: PurchaseStatus, file?: File): Promise<boolean> {
     try {
-      const after = await change.mutateAsync({ id: p.id, rowVersion: p.rowVersion, input: { to } })
+      const after = await change.mutateAsync({ p, input: { to }, file })
       toast.success(MOVED[to](after))
+      return true
     } catch (err) {
       toast.error(
         isVersionConflict(err) ? REFRESHED_PURCHASE : errorMessage(err, "Gagal mengubah status."),
       )
+      return false
     }
   }
   return { run, isPending: change.isPending }
+}
+
+async function attachNota(id: number, file: File): Promise<void> {
+  validateAsset("purchaseReceipt", file)
+  const key = await uploadWithFreshKey(() => purchasesApi.presignReceiptUpload(id, file.name), file)
+  await purchasesApi.attachReceipt(id, key)
 }
 
 // Failures toast, the nota stays.
 export function useUploadReceipt() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, file }: { id: number; file: File }) => {
-      validateAsset("purchaseReceipt", file)
-      const key = await uploadWithFreshKey(
-        () => purchasesApi.presignReceiptUpload(id, file.name),
-        file,
-      )
-      await purchasesApi.attachReceipt(id, key)
-    },
+    mutationFn: ({ id, file }: { id: number; file: File }) => attachNota(id, file),
     onSuccess: () => qc.invalidateQueries({ queryKey: purchaseKeys.all }),
     onError: (err) => toast.error(errorMessage(err, "Gagal mengunggah berkas nota.")),
   })

@@ -1,5 +1,5 @@
--- Canonical current body of fn_purchase_save (deployed by migration 00149).
-CREATE OR REPLACE FUNCTION public.fn_purchase_save(p_id bigint, p_if_match integer, p_user_id bigint, p_vendor_id bigint, p_date date, p_receipt_no text, p_shipping_cost numeric, p_notes text, p_lines jsonb, p_receive boolean, p_expected_date date)
+-- Canonical current body of fn_purchase_save (deployed by migration 00150).
+CREATE OR REPLACE FUNCTION public.fn_purchase_save(p_id bigint, p_if_match integer, p_user_id bigint, p_vendor_id bigint, p_date date, p_receipt_no text, p_shipping_cost numeric, p_notes text, p_lines jsonb, p_expected_date date)
  RETURNS bigint
  LANGUAGE plpgsql
 AS $function$
@@ -71,19 +71,10 @@ BEGIN
   END IF;
 
   -- POs before lines, id order.
-  IF p_receive THEN
-    PERFORM 1 FROM purchase_orders
-    WHERE id IN (SELECT pi.po_id FROM purchase_order_items pi
-                 WHERE pi.id IN (SELECT NULLIF(e->>'poItemId', '')::BIGINT FROM jsonb_array_elements(p_lines) e))
-    ORDER BY id FOR UPDATE;
-    -- Items lock before vendor links.
-    PERFORM fn_stock_lock(ARRAY(SELECT NULLIF(e->>'itemId', '')::BIGINT FROM jsonb_array_elements(p_lines) e));
-  ELSE
-    PERFORM 1 FROM purchase_orders
-    WHERE id IN (SELECT pi.po_id FROM purchase_order_items pi
-                 WHERE pi.id IN (SELECT NULLIF(e->>'poItemId', '')::BIGINT FROM jsonb_array_elements(p_lines) e))
-    ORDER BY id FOR SHARE;
-  END IF;
+  PERFORM 1 FROM purchase_orders
+  WHERE id IN (SELECT pi.po_id FROM purchase_order_items pi
+               WHERE pi.id IN (SELECT NULLIF(e->>'poItemId', '')::BIGINT FROM jsonb_array_elements(p_lines) e))
+  ORDER BY id FOR SHARE;
 
   IF v_id IS NULL THEN
     INSERT INTO purchases (purchase_no, vendor_id, purchase_date, receipt_no, shipping_cost, notes, expected_date, created_by, updated_by)
@@ -164,11 +155,6 @@ BEGIN
   PERFORM fn_link_vendor_item(p_vendor_id, l.item_id, 0, p_user_id)
   FROM (SELECT DISTINCT item_id FROM purchase_lines WHERE purchase_id = v_id ORDER BY item_id) l;
   PERFORM fn_purchase_spread_shipping(v_id);
-
-  IF p_receive THEN
-    SELECT row_version INTO v_version FROM purchases WHERE id = v_id;
-    PERFORM fn_change_purchase_status(v_id, v_version, 'received', p_user_id, NULL);
-  END IF;
   RETURN v_id;
 END;
 $function$

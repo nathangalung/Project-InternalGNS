@@ -40,8 +40,13 @@ SELECT qi.id, qi.quotation_id, qi.line_number, qi.item_type,
        qi.selling_price::text, qi.cost_price::text,
        qi.discount_pct::text, qi.total_selling::text,
        qi.discount_amount::text, qi.subtotal::text,
-       qi.is_available, qi.is_checked, qi.ship_destination, qi.shipping_days
+       qi.is_available, qi.is_checked, qi.ship_destination, qi.shipping_days,
+       qi.internal_note,
+       cu.name AS created_by_name, qi.created_at,
+       eu.name AS edited_by_name, qi.edited_at
 FROM quotation_items qi
+JOIN users cu ON cu.id = qi.created_by
+LEFT JOIN users eu ON eu.id = qi.edited_by
 LEFT JOIN items oi ON oi.id = qi.offered_item_id
 LEFT JOIN vendor_products vp ON vp.id = qi.vendor_product_id
 LEFT JOIN vendors v ON v.id = vp.vendor_id
@@ -176,7 +181,8 @@ WHERE l.quotation_id = $1 AND l.expires_at > NOW()
 ORDER BY l.part;
 
 -- name: quotations.add_lines
-SELECT fn_quotation_add_lines($1, $2::jsonb, $3);
+-- NULL $4 adds after the last.
+SELECT fn_quotation_add_lines($1, $2::jsonb, $3, $4::bigint);
 
 -- name: quotations.update_line
 SELECT fn_quotation_update_line($1, $2, $3::jsonb, $4);
@@ -186,6 +192,9 @@ SELECT fn_quotation_set_line_offer($1, $2, $3, $4);
 
 -- name: quotations.set_line_check
 SELECT fn_quotation_set_line_check($1, $2, $3, $4);
+
+-- name: quotations.move_line
+SELECT fn_quotation_move_line($1, $2, $3::int, $4);
 
 -- name: quotations.delete_line
 SELECT fn_quotation_delete_line($1, $2, $3);

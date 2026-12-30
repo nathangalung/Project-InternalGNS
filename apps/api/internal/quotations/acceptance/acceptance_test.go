@@ -387,6 +387,7 @@ func initScenario(t *testing.T, clean *testutil.Cleaner) func(*godog.ScenarioCon
 		registerOfferSnapshotSteps(sc, state)
 		registerChangeClientSteps(sc, state)
 		registerLineCheckSteps(sc, state)
+		registerLineOrderSteps(sc, state)
 		registerLiveRulesSteps(sc, state)
 		registerCrossRulesSteps(sc, state)
 

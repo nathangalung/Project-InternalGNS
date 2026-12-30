@@ -66,6 +66,8 @@ export default function QuotationAdd() {
     fixLines,
     unsentLines,
     saveProduct,
+    insertProduct,
+    moveProduct,
     prodPageSize,
     setProdPageSize,
     prodPage,
@@ -275,6 +277,8 @@ export default function QuotationAdd() {
             deleteProduct={deleteProduct}
             toggleNoOffer={toggleNoOffer}
             toggleChecked={toggleChecked}
+            insertProduct={insertProduct}
+            moveProduct={moveProduct}
             setEditingProduct={setEditingProduct}
             setShowProductAdd={setShowProductAdd}
             prodPageSize={prodPageSize}

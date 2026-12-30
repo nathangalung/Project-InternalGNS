@@ -5,22 +5,37 @@ import LoadingState from "@/components/shared/LoadingState"
 import NavTrail from "@/components/shared/NavTrail"
 import NotFoundState from "@/components/shared/NotFoundState"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
+import SearchInput from "@/components/shared/SearchInput"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
+import InternalNote from "@/features/quotations/InternalNote"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { isMissing } from "@/lib/errors"
 import { formatDate, formatNumber } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
-import { linkAction, ui } from "@/lib/ui"
+import { chip, linkAction, ui } from "@/lib/ui"
+import { useListScreen } from "@/lib/useListScreen"
 import type { PoCoverage, PurchaseRow } from "@/types/api"
 import { downloadPoPdf } from "./api"
 import CancelPurchaseModal from "./CancelPurchaseModal"
-import { canBuyAgain, PURCHASE_BADGE, poLabel, purchaseView, ROW_BADGE } from "./helpers"
+import {
+  canBuyAgain,
+  missingNota,
+  PURCHASE_BADGE,
+  poLabel,
+  poRowCounts,
+  purchaseView,
+  ROW_BADGE,
+  searchPoRows,
+} from "./helpers"
 import { usePoCoverage, usePurchaseMove } from "./hooks"
+import { poRowSchema } from "./list-search"
+import NoNotaBadge from "./NoNotaBadge"
 import ReceiptFile from "./ReceiptFile"
+import ReceiveModal from "./ReceiveModal"
 
 const fallback = [listCrumb("/purchases")]
 
@@ -115,48 +130,91 @@ function Body({ po }: { po: PoCoverage }) {
 
 // In the PO's own order.
 function Goods({ po }: { po: PoCoverage }) {
+  const list = useListScreen(poRowSchema, "/purchases/po/$id")
+  const { status } = list.filters
+  const found = searchPoRows(po.rows, list.search)
+  const counts = poRowCounts(found)
+  const rows = status ? found.filter((r) => r.status === status) : found
+  // A picked status stays, even at zero.
+  const pick = (next: typeof status) => list.applyFilters({ status: next })
   return (
-    <div className={ui.tableWrap}>
-      <table className="w-full min-w-[820px] border-collapse">
-        <thead>
-          <tr className={ui.theadRow}>
-            <th className={`${ui.thCenter} w-[70px]`}>No</th>
-            <th className={ui.thCenter}>Nama Barang</th>
-            <th className={`${ui.thCenter} w-[90px]`}>Qty</th>
-            <th className={`${ui.thCenter} w-[90px]`}>Satuan</th>
-            <th className={`${ui.thCenter} w-[200px]`}>Vendor</th>
-            <th className={`${ui.thCenter} w-[190px]`}>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {po.rows.length === 0 && (
-            <TableEmptyRow colSpan={6}>PO ini tidak punya barang untuk dibeli.</TableEmptyRow>
-          )}
-          {po.rows.map((r, i) => (
-            // A split line repeats its number.
-            <tr key={`${r.poItemId}-${r.purchaseId ?? r.status}-${i}`} className={ui.tr}>
-              <td className={ui.tdCenter}>{r.lineNumber}</td>
-              <td className={ui.td}>{r.itemCode ? `${r.itemCode} - ${r.itemName}` : r.itemName}</td>
-              <td className={ui.tdCenter}>{formatNumber(r.qty)}</td>
-              <td className={ui.tdCenter}>{r.unitCode ?? "-"}</td>
-              <td className={ui.tdCenter}>{r.vendorName ?? "-"}</td>
-              <td className={ui.tdCenter}>
-                <span className="flex flex-col items-center gap-1">
-                  <StatusBadge {...ROW_BADGE[r.status]}>{r.statusLabel}</StatusBadge>
-                  {r.purchaseId && (
-                    <span className="text-[12px]">
-                      <EntityLink kind="purchase" id={r.purchaseId}>
-                        {r.purchaseNo}
-                      </EntityLink>
-                    </span>
-                  )}
-                </span>
-              </td>
+    <>
+      <SearchInput
+        value={list.search}
+        onChange={list.setSearch}
+        placeholder="Cari barang, kode, vendor, atau nomor pembelian..."
+      />
+      <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
+        <legend className="sr-only">Saring status barang</legend>
+        <button
+          type="button"
+          aria-pressed={status === null}
+          className={chip(status === null)}
+          onClick={() => pick(null)}
+        >
+          Semua ({found.length})
+        </button>
+        {counts.map((c) => (
+          <button
+            key={c.status}
+            type="button"
+            aria-pressed={status === c.status}
+            className={chip(status === c.status)}
+            onClick={() => pick(status === c.status ? null : c.status)}
+          >
+            {c.label} ({c.count})
+          </button>
+        ))}
+      </fieldset>
+      <div className={ui.tableWrap}>
+        <table className="w-full min-w-[820px] border-collapse">
+          <thead>
+            <tr className={ui.theadRow}>
+              <th className={`${ui.thCenter} w-[70px]`}>No</th>
+              <th className={ui.thCenter}>Nama Barang</th>
+              <th className={`${ui.thCenter} w-[90px]`}>Qty</th>
+              <th className={`${ui.thCenter} w-[90px]`}>Satuan</th>
+              <th className={`${ui.thCenter} w-[200px]`}>Vendor</th>
+              <th className={`${ui.thCenter} w-[190px]`}>Status</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <TableEmptyRow colSpan={6}>
+                {po.rows.length === 0
+                  ? "PO ini tidak punya barang untuk dibeli."
+                  : "Tidak ada barang yang cocok."}
+              </TableEmptyRow>
+            )}
+            {rows.map((r, i) => (
+              // A split line repeats its number.
+              <tr key={`${r.poItemId}-${r.purchaseId ?? r.status}-${i}`} className={ui.tr}>
+                <td className={ui.tdCenter}>{r.lineNumber}</td>
+                <td className={ui.td}>
+                  {r.itemCode ? `${r.itemCode} - ${r.itemName}` : r.itemName}
+                  <InternalNote note={r.internalNote} />
+                </td>
+                <td className={ui.tdCenter}>{formatNumber(r.qty)}</td>
+                <td className={ui.tdCenter}>{r.unitCode ?? "-"}</td>
+                <td className={ui.tdCenter}>{r.vendorName ?? "-"}</td>
+                <td className={ui.tdCenter}>
+                  <span className="flex flex-col items-center gap-1">
+                    <StatusBadge {...ROW_BADGE[r.status]}>{r.statusLabel}</StatusBadge>
+                    {r.purchaseId && (
+                      <span className="text-[12px]">
+                        <EntityLink kind="purchase" id={r.purchaseId}>
+                          {r.purchaseNo}
+                        </EntityLink>
+                      </span>
+                    )}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }
 
@@ -164,6 +222,9 @@ function Notas({ rows, canWrite }: { rows: PurchaseRow[]; canWrite: boolean }) {
   const trail = useTrailState()
   const move = usePurchaseMove()
   const [cancelling, setCancelling] = useState<PurchaseRow | null>(null)
+  // Id, so a retry reads the new version
+  const [receivingId, setReceivingId] = useState<number | null>(null)
+  const receiving = rows.find((r) => r.id === receivingId)
 
   return (
     <div className={ui.tableWrap}>
@@ -210,6 +271,7 @@ function Notas({ rows, canWrite }: { rows: PurchaseRow[]; canWrite: boolean }) {
                         onChange={(e) => {
                           const to = moves.find((t) => t.to === e.target.value)
                           if (to?.requiresNote) setCancelling(p)
+                          else if (to?.to === "received" && missingNota(p)) setReceivingId(p.id)
                           else if (to) void move.run(p, to.to)
                         }}
                       >
@@ -237,13 +299,17 @@ function Notas({ rows, canWrite }: { rows: PurchaseRow[]; canWrite: boolean }) {
                   </span>
                 </td>
                 <td className={ui.tdCenter}>
-                  <ReceiptFile p={p} canWrite={canWrite} />
+                  <span className="flex flex-col items-center gap-1">
+                    <NoNotaBadge p={p} />
+                    <ReceiptFile p={p} canWrite={canWrite} />
+                  </span>
                 </td>
               </tr>
             )
           })}
         </tbody>
       </table>
+      {receiving && <ReceiveModal p={receiving} onClose={() => setReceivingId(null)} />}
       {cancelling && <CancelPurchaseModal p={cancelling} onClose={() => setCancelling(null)} />}
     </div>
   )

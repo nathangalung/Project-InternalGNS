@@ -198,6 +198,20 @@ describe("quotation live api", () => {
       method: "POST",
       body: { items: [{ qty: "1" }] },
     })
+    vi.mocked(apiRequest).mockResolvedValueOnce({ ids: [10] })
+    await api.addLines(5, [], 8)
+    expect(apiRequest).toHaveBeenLastCalledWith(
+      expect.objectContaining({ body: { items: [], beforeLineId: 8 } }),
+    )
+  })
+
+  it("moves a line to a number", async () => {
+    await api.moveLine(5, 8, 2)
+    expect(apiRequest).toHaveBeenLastCalledWith({
+      path: "/quotations/5/lines/8/position",
+      method: "PATCH",
+      body: { position: 2 },
+    })
   })
 
   it("opens the change stream", async () => {

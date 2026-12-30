@@ -188,7 +188,7 @@ func (r *Repo) Save(ctx context.Context, id int64, ifMatch int32, in Input, user
 	}
 	var out int64
 	err = r.db.QueryRow(ctx, r.store.Get("purchases.save"), target, ifMatch, userID, in.VendorID,
-		in.PurchaseDate, in.ReceiptNo, in.ShippingCost, in.Notes, string(lines), in.Receive, in.ExpectedDate).Scan(&out)
+		in.PurchaseDate, in.ReceiptNo, in.ShippingCost, in.Notes, string(lines), in.ExpectedDate).Scan(&out)
 	return out, mapErr(err)
 }
 

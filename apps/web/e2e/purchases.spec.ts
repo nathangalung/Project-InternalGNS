@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test"
 import type { PoCoverage, PurchaseNeedRow, PurchaseRow } from "../src/types/generated"
 import { wibDay } from "./support/finance"
+import { notaFile, receiveNota } from "./support/purchasing"
 import { api, type SalesSeed, type SeedItem, type SeedVendor } from "./support/sales"
 import { expect, test } from "./support/seed"
 
@@ -56,10 +57,9 @@ async function apiPurchase(
         poItemId: opts.poItemId,
       },
     ],
-    receive: opts.receive,
   })
   made.push(p.id)
-  return p
+  return opts.receive ? receiveNota(p.id) : p
 }
 
 // Picks a search hit.
@@ -69,6 +69,13 @@ async function pick(page: Page, label: RegExp | string, query: string) {
     .getByRole("option", { name: new RegExp(query) })
     .first()
     .click()
+}
+
+// Fills the receive dialog.
+async function receiveWithFile(page: Page) {
+  const dialog = page.getByRole("dialog", { name: /^Terima Barang PB-/ })
+  await dialog.getByLabel(/^Berkas Nota/).setInputFiles(notaFile)
+  await dialog.getByRole("button", { name: "Unggah dan Terima" }).click()
 }
 
 // Tracks the opened purchase.
@@ -102,6 +109,7 @@ test.describe("as the operational head", () => {
     await page.getByLabel("Ongkir", { exact: true }).fill("20.000")
     // Live landed cost preview.
     await expect(page.getByRole("row").filter({ hasText: "Rp12.000" })).toHaveCount(1)
+    await page.getByLabel("Berkas Nota").setInputFiles(notaFile)
     await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
 
     await track(page)
@@ -117,8 +125,8 @@ test.describe("as the operational head", () => {
     const client = await seed.client()
     const vendors = [await seed.vendor(), await seed.vendor()]
     const items = [
-      await seed.item({ vendor: vendors[0], cost: 10_000 }),
-      await seed.item({ vendor: vendors[1], cost: 5_000 }),
+      await seed.item({ vendor: vendors[0], cost: 10_000, label: "Lampu" }),
+      await seed.item({ vendor: vendors[1], cost: 5_000, label: "Tali" }),
     ]
     const q = await seed.quotation({
       client,
@@ -163,14 +171,29 @@ test.describe("as the operational head", () => {
     const status = page.getByLabel(`Status ${nota?.purchaseNo}`)
     await status.selectOption("shipped")
     await expect(row).toContainText("Dikirim")
+    // Receiving waits for the nota file.
+    await expect(page.getByText("Belum Ada Nota")).toHaveCount(2)
     await status.selectOption("received")
+    const receive = page.getByRole("dialog", { name: `Terima Barang ${nota?.purchaseNo}` })
+    await receive.getByRole("button", { name: "Unggah dan Terima" }).click()
+    await expect(receive.getByRole("alert")).toHaveText(
+      "Unggah berkas nota dulu sebelum barang diterima.",
+    )
+    await receive.getByLabel(/^Berkas Nota/).setInputFiles(notaFile)
+    await receive.getByRole("button", { name: "Unggah dan Terima" }).click()
+    await expect(receive).toBeHidden()
     await expect(row).toContainText("Diterima")
+    await expect(page.getByText("Belum Ada Nota")).toHaveCount(1)
 
-    await page.getByLabel(`Pilih berkas nota ${nota?.purchaseNo}`).setInputFiles({
-      name: "nota.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4\n%e2e nota\n%%EOF\n"),
-    })
+    // Find one line among many.
+    await goods.getByRole("button", { name: "Diterima (1)" }).click()
+    await expect(goods.getByRole("row")).toHaveCount(2)
+    await expect(page).toHaveURL(/status=received/)
+    await goods.getByRole("button", { name: "Semua (2)" }).click()
+    await goods.getByRole("textbox").fill("tali")
+    await expect(goods.getByRole("row")).toHaveCount(2)
+    await expect(goods.getByRole("button", { name: "Dipesan (1)" })).toBeVisible()
+    await goods.getByRole("textbox").fill("")
     await page.getByRole("button", { name: `Lihat berkas nota ${nota?.purchaseNo}` }).click()
     const preview = page.getByRole("dialog", { name: `Berkas Nota ${nota?.purchaseNo}` })
     await expect(preview.locator("iframe")).toBeVisible()
@@ -234,6 +257,7 @@ test.describe("as the operational head", () => {
     await pick(page, /^Vendor/, other.name)
     await page.getByLabel("Jumlah baris 1").fill("10")
     await page.getByLabel("Harga satuan baris 1").fill("11.000")
+    await page.getByLabel("Berkas Nota").setInputFiles(notaFile)
     await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
     await track(page)
     await expect(page.getByText("Diterima", { exact: true }).first()).toBeVisible()
@@ -241,6 +265,7 @@ test.describe("as the operational head", () => {
     // The late goods become stock.
     await page.goto(`/purchases/${late.id}`)
     await page.getByRole("button", { name: "Terima Barang" }).click()
+    await receiveWithFile(page)
     await expect(page.getByRole("row").filter({ hasText: item.name })).toContainText(
       "Masuk stok 10 PCS",
     )
@@ -257,6 +282,7 @@ test.describe("as the operational head", () => {
     await page.getByLabel("Jumlah baris 1").fill("5")
     await page.getByLabel("Harga satuan baris 1").fill("2.500")
     await expect(page.getByLabel("Untuk baris 1")).toHaveValue("")
+    await page.getByLabel("Berkas Nota").setInputFiles(notaFile)
     await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
     await track(page)
     await expect(page.getByRole("row").filter({ hasText: item.name })).toContainText("Stok")
@@ -266,6 +292,18 @@ test.describe("as the operational head", () => {
     const row = page.getByRole("row").filter({ hasText: item.name })
     await expect(row).toContainText("5")
     await expect(row).toContainText("Rp12.500")
+  })
+
+  test("Nota yang belum ada berkasnya tetap bisa disimpan", async ({ page, seed }) => {
+    const { need } = await orderWithNeed(seed)
+    await page.goto(`/purchases/add?needs=${need.poItemId}`)
+    await expect(page.getByLabel("Harga satuan baris 1")).not.toHaveValue("")
+    await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
+    const refusal = page.getByText("Unggah berkas nota dulu sebelum barang diterima.")
+    await expect(refusal).toBeVisible()
+    await page.getByRole("button", { name: "Simpan sebagai Dipesan" }).click()
+    await track(page)
+    await expect(page.getByText("Belum Ada Nota")).toBeVisible()
   })
 
   test("Batalkan pembelian dengan alasan", async ({ page, seed }) => {
@@ -323,6 +361,7 @@ test.describe("as the operational head", () => {
     // The nota splits, nothing arrives yet.
     await expect(page.getByRole("row").filter({ hasText: item.name })).toHaveCount(2)
     await page.getByRole("button", { name: "Terima Barang" }).click()
+    await receiveWithFile(page)
     await expect(page.getByText("Barang diterima.")).toBeVisible()
     await expect(page.getByRole("cell", { name: "Stok", exact: true })).toBeVisible()
   })
@@ -333,13 +372,9 @@ test.describe("as the operational head", () => {
     const p = await apiPurchase(seed, vendor, item)
     await page.goto(`/purchases/${p.id}`)
     await expect(page.getByRole("button", { name: "Terima Barang" })).toBeVisible()
-    await api(
-      "PATCH",
-      `/purchases/${p.id}/status`,
-      { to: "received" },
-      { "If-Match": String(p.rowVersion) },
-    )
+    await receiveNota(p.id)
     await page.getByRole("button", { name: "Terima Barang" }).click()
+    await receiveWithFile(page)
     await expect(page.getByText(/^Pembelian ini baru saja berubah\./)).toBeVisible()
     await expect(page.getByText("Diterima", { exact: true }).first()).toBeVisible()
   })
@@ -410,10 +445,10 @@ test.describe("as the finance head", () => {
     const vendor = await seed.vendor()
     const item = await seed.item()
     const p = await apiPurchase(seed, vendor, item)
-    await page.goto("/purchases")
-    await expect(page.getByRole("heading", { name: "Daftar Pembelian" })).toBeVisible()
+    await page.goto("/purchases/notas")
+    await expect(page.getByRole("heading", { name: "Catatan Pembelian" })).toBeVisible()
     await expect(page.getByRole("link", { name: "Tambah Pembelian" })).toHaveCount(0)
-    await page.getByRole("link", { name: "Per Nota" }).click()
+    await expect(page.getByRole("link", { name: "Per PO" })).toHaveCount(0)
     await expect(page.getByRole("link", { name: p.purchaseNo })).toBeVisible()
     await page.goto(`/purchases/${p.id}`)
     await expect(page.getByRole("heading", { name: `Pembelian ${p.purchaseNo}` })).toBeVisible()

@@ -36,13 +36,13 @@ func (r *Repo) EditLocks(ctx context.Context, id int64) ([]EditLock, error) {
 }
 
 // AddLines appends product lines.
-func (r *Repo) AddLines(ctx context.Context, id int64, items []CreateItem, userID int64) ([]int64, error) {
+func (r *Repo) AddLines(ctx context.Context, id int64, items []CreateItem, before *int64, userID int64) ([]int64, error) {
 	raw, err := itemsToJSONB(items)
 	if err != nil {
 		return nil, err
 	}
 	var ids []int64
-	err = r.db.QueryRow(ctx, r.store.Get("quotations.add_lines"), id, raw, userID).Scan(&ids)
+	err = r.db.QueryRow(ctx, r.store.Get("quotations.add_lines"), id, raw, userID, before).Scan(&ids)
 	return ids, err
 }
 
@@ -65,6 +65,12 @@ func (r *Repo) SetLineOffer(ctx context.Context, id, lineID int64, available boo
 // SetLineCheck marks a line checked.
 func (r *Repo) SetLineCheck(ctx context.Context, id, lineID int64, checked bool, userID int64) error {
 	_, err := r.db.Exec(ctx, r.store.Get("quotations.set_line_check"), id, lineID, checked, userID)
+	return err
+}
+
+// MoveLine gives a line another number.
+func (r *Repo) MoveLine(ctx context.Context, id, lineID int64, position int32, userID int64) error {
+	_, err := r.db.Exec(ctx, r.store.Get("quotations.move_line"), id, lineID, position, userID)
 	return err
 }
 

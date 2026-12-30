@@ -126,7 +126,7 @@ func TestLiveSaves_LearnOnlyNewMatches(t *testing.T) {
 	}
 	add := func(item quotations.CreateItem) func() error {
 		return func() error {
-			_, err := repo.AddLines(ctx, id, []quotations.CreateItem{item}, seedUserID)
+			_, err := repo.AddLines(ctx, id, []quotations.CreateItem{item}, nil, seedUserID)
 			return err
 		}
 	}

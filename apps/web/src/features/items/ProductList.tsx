@@ -137,7 +137,7 @@ export default function ProductList({ onViewDetail }: ProductListProps) {
     <>
       <div className={ui.pageContent}>
         <div className={ui.pageHeader}>
-          <h1 className={ui.pageTitle}>Katalog Produk</h1>
+          <h1 className={ui.pageTitle}>Produk & Jasa</h1>
           {canWrite && (
             <div className={ui.pageActions}>
               <button
