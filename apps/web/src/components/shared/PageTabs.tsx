@@ -16,6 +16,11 @@ const PURCHASES: readonly Tab[] = [
   { section: "purchase-notas", label: "Per Nota", to: "/purchases/notas" },
 ]
 
+const BILLS: readonly Tab[] = [
+  { section: "receivables", label: "Piutang", to: "/receivables" },
+  { section: "payables", label: "Hutang", to: "/payables" },
+]
+
 // Sibling pages the role opens.
 function PageTabs({
   tabs,
@@ -48,6 +53,10 @@ function PageTabs({
 
 export function DashboardTabs({ active }: { active: Section }) {
   return <PageTabs tabs={DASHBOARD} label="Tampilan Dashboard" active={active} />
+}
+
+export function BillTabs({ active }: { active: Section }) {
+  return <PageTabs tabs={BILLS} label="Tampilan Piutang dan Hutang" active={active} />
 }
 
 export function PurchaseTabs({ active }: { active: Section }) {

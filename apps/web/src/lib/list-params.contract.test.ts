@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import * as ledger from "@/features/ledger/api"
 import * as profit from "@/features/profit/api"
 import * as purchases from "@/features/purchases/api"
 import * as stock from "@/features/stock/api"
@@ -10,7 +11,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 }))
 
 // The API's names, by glob.
-const tables = import.meta.glob<Record<"purchases" | "stock" | "profit", string[]>>(
+const tables = import.meta.glob<Record<"purchases" | "stock" | "profit" | "ledger", string[]>>(
   "../../../api/internal/app/testdata/list_params.json",
   { eager: true, import: "default" },
 )
@@ -23,6 +24,7 @@ const purchaseParams: Required<purchases.PurchaseParams> = {
   vendorId: 1,
   dateFrom: "2026-01-01",
   dateTo: "2026-01-31",
+  noReceipt: 1,
   sortBy: "date",
   sortDir: "asc",
   ...page,
@@ -55,6 +57,15 @@ const profitParams: Required<profit.ProfitParams> = {
   ...page,
 }
 
+const billParams: Required<ledger.BillParams> = {
+  q: "a",
+  state: "unpaid",
+  late: 1,
+  sortBy: "due",
+  sortDir: "asc",
+  ...page,
+}
+
 // Names every list call sent.
 function sent(): string[] {
   const keys = vi
@@ -77,6 +88,14 @@ describe("list query names match the API", () => {
   it("stock", async () => {
     await stock.list(stockParams)
     expect(sent()).toEqual(table.stock)
+  })
+
+  it("ledger", async () => {
+    await ledger.receivables(billParams)
+    await ledger.payables(billParams)
+    expect([...sent(), "dateFrom", "dateTo"].sort()).toEqual(table.ledger)
+    const tax: Required<ledger.TaxParams> = { dateFrom: "2026-01-01", dateTo: "2026-01-31" }
+    expect(Object.keys(tax)).toEqual(["dateFrom", "dateTo"])
   })
 
   it("profit", async () => {

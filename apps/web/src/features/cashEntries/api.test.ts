@@ -22,6 +22,7 @@ const filter: api.CashEntryParams = {
   q: "bank",
   direction: "in",
   category: "Modal",
+  accountId: 2,
   dateFrom: "2026-09-01",
   dateTo: "2026-09-30",
   limit: 10,
@@ -36,24 +37,24 @@ describe("cash entries api", () => {
     expect(apiList).toHaveBeenLastCalledWith({ path: "/cash-entries" })
     await api.list(filter)
     expect(apiList).toHaveBeenLastCalledWith({
-      path: "/cash-entries?q=bank&direction=in&category=Modal&dateFrom=2026-09-01&dateTo=2026-09-30&limit=10&offset=20",
+      path: "/cash-entries?q=bank&direction=in&category=Modal&accountId=2&dateFrom=2026-09-01&dateTo=2026-09-30&limit=10&offset=20",
     })
   })
 
   it("totals and exports without the page", async () => {
     await api.summary(filter)
     expect(apiRequest).toHaveBeenLastCalledWith({
-      path: "/cash-entries/summary?q=bank&direction=in&category=Modal&dateFrom=2026-09-01&dateTo=2026-09-30",
+      path: "/cash-entries/summary?q=bank&direction=in&category=Modal&accountId=2&dateFrom=2026-09-01&dateTo=2026-09-30",
     })
     await api.summary()
     expect(apiRequest).toHaveBeenLastCalledWith({ path: "/cash-entries/summary" })
     await api.exportXlsx(filter)
     expect(downloadXlsx).toHaveBeenLastCalledWith(
-      "/cash-entries/export.xlsx?q=bank&direction=in&category=Modal&dateFrom=2026-09-01&dateTo=2026-09-30",
-      "kas-lain.xlsx",
+      "/cash-entries/export.xlsx?q=bank&direction=in&category=Modal&accountId=2&dateFrom=2026-09-01&dateTo=2026-09-30",
+      "kas-bank.xlsx",
     )
     await api.exportXlsx()
-    expect(downloadXlsx).toHaveBeenLastCalledWith("/cash-entries/export.xlsx", "kas-lain.xlsx")
+    expect(downloadXlsx).toHaveBeenLastCalledWith("/cash-entries/export.xlsx", "kas-bank.xlsx")
   })
 
   it.each<[string, () => Promise<unknown>, Parameters<typeof apiRequest>[0]]>([

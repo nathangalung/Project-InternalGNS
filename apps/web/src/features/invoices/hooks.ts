@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import * as invApi from "@/features/invoices/api"
+import { ledgerKeys } from "@/features/ledger/api"
 import { completenessIssues } from "@/features/purchaseOrders/PurchaseOrderDetail/helpers"
 import { ApiError } from "@/lib/api-client"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
@@ -14,7 +15,6 @@ import { uploadWithFreshKey } from "@/lib/storage-upload"
 import { toast } from "@/lib/toast"
 import { validateAsset } from "@/lib/upload-validation"
 import type { InvoiceLineDescriptionInput, UpdateInvoiceRecipientInput } from "@/types/api"
-import { toApiDate } from "./InvoiceDetail/helpers"
 import type { UpdateInvoiceDatesInput } from "./types"
 
 export function useInvoices(params: invApi.ListParams = {}) {
@@ -64,13 +64,9 @@ function useInvalidateInvoices() {
     Promise.all([
       qc.invalidateQueries({ queryKey: queryKeys.invoices.all }),
       qc.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+      qc.invalidateQueries({ queryKey: ledgerKeys.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.cashEntries.all }),
     ])
-}
-
-// Validated proof upload.
-async function uploadPaymentProof(id: number, file: File): Promise<string> {
-  validateAsset("paymentProof", file)
-  return uploadWithFreshKey(() => invApi.presignPaymentProofUpload(id, file.name), file)
 }
 
 // Draft to sent.
@@ -83,34 +79,6 @@ export function useSendInvoice() {
       toast.success("Invoice ditandai Dikirim.")
     },
     onError: (err) => toast.error(errorMessage(err, "Gagal mengubah status invoice.")),
-  })
-}
-
-// Sent or overdue to paid.
-export function useMarkInvoicePaid() {
-  const invalidate = useInvalidateInvoices()
-  return useMutation({
-    mutationFn: async ({
-      id,
-      proof,
-      paidDate,
-    }: {
-      id: number
-      proof?: File
-      paidDate?: string
-    }) => {
-      const paymentProofKey = proof ? await uploadPaymentProof(id, proof) : undefined
-      await invApi.changeStatus(id, {
-        status: "paid",
-        paymentProofKey,
-        paidDate: paidDate ? toApiDate(paidDate) : undefined,
-      })
-    },
-    onSuccess: async () => {
-      await invalidate()
-      toast.success("Invoice ditandai Dibayar.")
-    },
-    onError: (err) => toast.error(errorMessage(err, "Gagal menandai invoice dibayar.")),
   })
 }
 

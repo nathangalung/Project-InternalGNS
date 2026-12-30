@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { toast } from "@/lib/toast"
 import { renderQueryHook, throwingQueryClient, until } from "@/test/query"
 import * as api from "./api"
-import { useDashboardExport, useDashboardSummary, useDashboardTimeseries } from "./hooks"
+import {
+  useDashboardExport,
+  useDashboardPeriod,
+  useDashboardSummary,
+  useDashboardTasks,
+  useDashboardTimeseries,
+} from "./hooks"
 
 vi.mock("./api")
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
@@ -17,6 +23,32 @@ describe("dashboard queries", () => {
     m.summary.mockResolvedValue({ quotationCount: 3 } as never)
     const { result } = renderQueryHook(() => useDashboardSummary())
     await until(() => expect(result.current.data).toEqual({ quotationCount: 3 }))
+  })
+
+  it("reads the tasks", async () => {
+    m.tasks.mockResolvedValue([{ key: "notas_late", count: 1 }])
+    const { result } = renderQueryHook(() => useDashboardTasks())
+    await until(() => expect(result.current.data).toEqual([{ key: "notas_late", count: 1 }]))
+  })
+
+  it("opens on this year beside the span before, then all time alone", async () => {
+    m.summary.mockResolvedValue({ totalPo: 1 } as never)
+    const { result } = renderQueryHook(() => useDashboardPeriod())
+    await until(() => expect(result.current.previous).toBeDefined())
+    const { year, before } = result.current
+    expect(result.current.settled, "this year still runs").toBe(false)
+    expect(m.summary.mock.calls).toEqual([
+      [`${year}-01-01`, `${year + 1}-01-01`],
+      [before?.from, before?.to],
+    ])
+    m.summary.mockClear()
+    act(() => result.current.setFilters(null))
+    await until(() => expect(m.summary.mock.calls).toEqual([[undefined, undefined]]))
+    expect(result.current.period).toBeNull()
+    act(() => result.current.setFilters({ year: year - 1, month: null }))
+    expect(result.current.settled).toBe(true)
+    act(() => result.current.setFilters(null))
+    expect(result.current.before).toBeNull()
   })
 
   it("reads one metric over a window", async () => {

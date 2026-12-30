@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { apiRequest, downloadXlsx } from "@/lib/api-client"
-import { exportXlsx, summary, timeseries } from "./api"
+import { exportXlsx, summary, tasks, timeseries } from "./api"
 
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
@@ -13,6 +13,11 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 
 describe("dashboard api", () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it("reads the tasks", async () => {
+    await tasks()
+    expect(apiRequest).toHaveBeenCalledWith({ path: "/dashboard/tasks" })
+  })
 
   it("reads the summary", async () => {
     await summary()

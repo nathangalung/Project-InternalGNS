@@ -30,6 +30,8 @@ type HeaderProps = {
   // Tooltip while onEdit is off
   editLockReason?: string
   onDownloadDeliveryNote?: () => void
+  // Excel for the label printer
+  onDownloadLabels: () => void
 }
 
 export default function Header({
@@ -44,6 +46,7 @@ export default function Header({
   onEdit,
   editLockReason,
   onDownloadDeliveryNote,
+  onDownloadLabels,
 }: HeaderProps) {
   const badge = PO_STATUS_CONFIG[status]
   return (
@@ -111,6 +114,13 @@ export default function Header({
               Ubah
             </button>
           )}
+          <button
+            type="button"
+            className={`${ui.btnOutline} min-w-[130px]`}
+            onClick={onDownloadLabels}
+          >
+            Unduh Label
+          </button>
           <button
             type="button"
             className={`${ui.btnPrimary} min-w-[130px]`}

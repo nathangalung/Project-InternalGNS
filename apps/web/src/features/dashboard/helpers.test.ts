@@ -3,62 +3,19 @@ import { validateInvoiceSearch } from "@/features/invoices/list-search"
 import { validatePoSearch } from "@/features/purchaseOrders/list-search"
 import { validateQuotationSearch } from "@/features/quotations/list-search"
 import { quotationBadge } from "@/lib/status"
-import type { DashboardStatusCount, InvoiceBackendRow, QuotationListRow, Role } from "@/types/api"
+import type { DashboardStatusCount, InvoiceBackendRow, QuotationListRow } from "@/types/api"
 import {
   ACTIVE_PO,
-  type CardKey,
-  cardRoute,
+  changeText,
   documentSearch,
   dueSoonSearch,
   invoiceSearch,
   NEUTRAL_BADGE,
-  statusCount,
+  openTasks,
+  previousSpan,
   toRecentInvoices,
   toRecentQuotation,
 } from "./helpers"
-
-// Card gating per role
-describe("cardRoute", () => {
-  const cases: { role: Role | undefined; key: CardKey; want: string | null }[] = [
-    { role: "superadmin", key: "invoices", want: "/invoices" },
-    { role: "superadmin", key: "quotations", want: "/quotations" },
-    { role: "superadmin", key: "purchaseOrders", want: "/purchase-orders" },
-    { role: "finance", key: "invoices", want: "/invoices" },
-    { role: "finance", key: "quotations", want: "/quotations" },
-    { role: "finance", key: "purchaseOrders", want: "/purchase-orders" },
-    { role: "finance_input", key: "quotations", want: null },
-    { role: "finance_input", key: "purchaseOrders", want: "/purchase-orders" },
-    { role: "operational_input", key: "invoices", want: null },
-    { role: "operational", key: "invoices", want: null },
-    { role: "operational", key: "quotations", want: "/quotations" },
-    { role: "operational", key: "purchaseOrders", want: "/purchase-orders" },
-    { role: undefined, key: "quotations", want: null },
-  ]
-  for (const c of cases) {
-    it(`${c.role ?? "no role"} ${c.key}`, () => {
-      expect(cardRoute(c.key, c.role)).toBe(c.want)
-    })
-  }
-})
-
-// Status list lookup
-describe("statusCount", () => {
-  const list: DashboardStatusCount[] = [
-    { status: "rejected", label: "Ditolak", count: 3 },
-    { status: "cancelled", label: "Dibatalkan", count: 0 },
-  ]
-  const cases = [
-    { name: "present", list, status: "rejected", want: 3 },
-    { name: "zero stays zero", list, status: "cancelled", want: 0 },
-    { name: "absent", list, status: "accepted", want: undefined },
-    { name: "no list", list: undefined, status: "rejected", want: undefined },
-  ]
-  for (const c of cases) {
-    it(c.name, () => {
-      expect(statusCount(c.list, c.status)).toBe(c.want)
-    })
-  }
-})
 
 // Raw API rows, unknown statuses included.
 function quotation(status: string): QuotationListRow {
@@ -244,5 +201,74 @@ describe("card and alert links", () => {
     }
     expect(dueSoonSearch("2026-12-28")).toEqual(want)
     expect(validateInvoiceSearch(want)).toEqual(want)
+  })
+})
+
+describe("previousSpan", () => {
+  it.each([
+    ["a past year, whole", { year: 2025, month: null }, "2026-12-30", "2024-01-01", "2025-01-01"],
+    ["this year, same days", { year: 2026, month: null }, "2026-03-10", "2025-01-01", "2025-03-11"],
+    ["January, last December", { year: 2026, month: 0 }, "2026-12-30", "2025-12-01", "2026-01-01"],
+    ["this month, same days", { year: 2026, month: 11 }, "2026-12-01", "2026-11-01", "2026-11-02"],
+    ["a longer month, capped", { year: 2026, month: 2 }, "2026-03-31", "2026-02-01", "2026-03-01"],
+  ])("%s", (_name, filters, today, from, to) => {
+    expect(previousSpan(filters, today)).toEqual({ from, to })
+  })
+
+  it("has none for a month not begun", () => {
+    expect(previousSpan({ year: 2026, month: 5 }, "2026-05-31")).toBeNull()
+  })
+})
+
+describe("changeText", () => {
+  it.each([
+    [112, 100, "Naik 12%"],
+    [50, 100, "Turun 50%"],
+    [100, 100, "Tetap"],
+    [0, 0, "Tetap"],
+    [5, 0, "Naik dari 0"],
+    [-5, 0, "Turun dari 0"],
+    [1001, 1000, "Naik kurang dari 1%"],
+    // A smaller loss is a rise.
+    [-50, -100, "Naik 50%"],
+    [20000, 100, "Naik 19.900%"],
+  ])("%d after %d", (now, before, want) => {
+    expect(changeText(now, before)).toBe(want)
+  })
+})
+
+describe("openTasks", () => {
+  it("keeps work in API order and skips empty or unknown keys", () => {
+    const rows = openTasks(
+      [
+        { key: "receivables_late", count: 2, amount: "5000.00" },
+        { key: "payables_late", count: 0, amount: "0" },
+        { key: "toString", count: 1 },
+        { key: "invoices_due_soon", count: 1 },
+      ],
+      "2026-12-28",
+    )
+    expect(rows.map((r) => [r.key, r.count, r.link.to])).toEqual([
+      ["receivables_late", 2, "/receivables"],
+      ["invoices_due_soon", 1, "/invoices"],
+    ])
+  })
+
+  it("opens the list each task counts", () => {
+    const today = "2026-12-28"
+    const want: Record<string, object> = {
+      receivables_late: { to: "/receivables", search: { late: 1 } },
+      payables_late: { to: "/payables", search: { late: 1 } },
+      invoices_due_soon: { to: "/invoices", search: dueSoonSearch(today) },
+      invoices_awaiting: { to: "/invoices", search: { awaiting: 1 } },
+      notas_late: { to: "/purchases/notas", search: { status: "late" } },
+      lines_to_order: { to: "/purchase-needs" },
+      notas_without_file: { to: "/purchases/notas", search: { nofile: 1 } },
+    }
+    const rows = openTasks(
+      Object.keys(want).map((key) => ({ key, count: 1 })),
+      today,
+    )
+    expect(Object.fromEntries(rows.map((r) => [r.key, r.link]))).toEqual(want)
   })
 })

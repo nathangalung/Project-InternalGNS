@@ -1,6 +1,7 @@
 import { useId, useState } from "react"
 import FilterFooter from "@/components/shared/FilterFooter"
 import Modal from "@/components/shared/Modal"
+import { useAccounts } from "@/features/ledger/hooks"
 import { chip, ui } from "@/lib/ui"
 import {
   CASH_FILTERS,
@@ -22,16 +23,17 @@ const DIRECTIONS: { value: DirectionFilter; label: string }[] = [
   { value: "out", label: DIRECTION_LABEL.out },
 ]
 
-// Kas Lain filters.
+// Kas & Bank filters.
 export default function CashEntryFilter({ initialValues, onApply, onClose }: CashEntryFilterProps) {
   const [f, setF] = useState<CashFilterValues>(initialValues)
   const { data: categories } = useCashCategories()
+  const { data: accounts } = useAccounts()
   const id = useId()
   const dirty = JSON.stringify(f) !== JSON.stringify(CASH_FILTERS)
 
   return (
     <Modal
-      title="Filter Kas Lain"
+      title="Filter Kas & Bank"
       onClose={onClose}
       footer={
         <FilterFooter
@@ -83,6 +85,25 @@ export default function CashEntryFilter({ initialValues, onApply, onClose }: Cas
             <option key={c} value={c} />
           ))}
         </datalist>
+      </div>
+
+      <div className={ui.modalSection}>
+        <label htmlFor={`${id}-account`} className={`block ${ui.modalSectionHeading}`}>
+          Rekening
+        </label>
+        <select
+          id={`${id}-account`}
+          className={`${ui.fieldInput} font-sans`}
+          value={f.accountId ?? ""}
+          onChange={(e) => setF((p) => ({ ...p, accountId: Number(e.target.value) || null }))}
+        >
+          <option value="">Semua</option>
+          {(accounts ?? []).map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className={`${ui.modalSection} ${ui.row2}`}>

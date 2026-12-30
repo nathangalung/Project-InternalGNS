@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
+import { invalidateMoney } from "@/features/ledger/hooks"
 import { errorMessage } from "@/lib/errors"
 import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
@@ -50,7 +51,7 @@ export function useSaveCashEntry() {
       args.id === undefined
         ? cashApi.create(args.input)
         : cashApi.update(args.id, args.input, args.rowVersion),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.cashEntries.all }),
+    onSuccess: () => invalidateMoney(qc),
   })
 }
 
@@ -59,7 +60,7 @@ export function useDeleteCashEntry() {
   return useMutation({
     mutationFn: cashApi.remove,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.cashEntries.all })
+      void invalidateMoney(qc)
       toast.success("Catatan kas dihapus.")
     },
     onError: (err) => toast.error(errorMessage(err, "Gagal menghapus catatan kas.")),

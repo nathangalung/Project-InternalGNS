@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures"
 // Compare values within the page only.
 
 const SCREENS = [
-  { path: "/", heading: /^Tren Performa \d{4}$/ },
+  { path: "/dashboard-operational", heading: /^Tren Performa Operasional \d{4}$/ },
   { path: "/dashboard-financial", heading: /^Tren Performa Finansial \d{4}$/ },
 ] as const
 

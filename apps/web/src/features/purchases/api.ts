@@ -33,6 +33,7 @@ export type PurchaseParams = {
   vendorId?: number
   dateFrom?: string
   dateTo?: string
+  noReceipt?: 1
   sortBy?: PurchaseSort
   sortDir?: "asc" | "desc"
   limit?: number

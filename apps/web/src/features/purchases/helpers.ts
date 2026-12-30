@@ -110,6 +110,7 @@ export function purchaseParams(
     vendorId: f.vendorId ?? undefined,
     dateFrom: f.dateFrom || undefined,
     dateTo: f.dateTo || undefined,
+    noReceipt: f.noFile ? 1 : undefined,
     sortBy: sort?.key,
     sortDir: sort?.dir,
     ...page,
@@ -212,6 +213,8 @@ export type PurchaseForm = {
   expectedDate: string
   receiptNo: string
   shippingCost: string
+  // Beside the prices, never in cost
+  ppnAmount: string
   notes: string
   lines: LineForm[]
 }
@@ -236,6 +239,7 @@ export function emptyPurchaseForm(today: string): PurchaseForm {
     expectedDate: "",
     receiptNo: "",
     shippingCost: "0",
+    ppnAmount: "",
     notes: "",
     lines: [emptyLine("baris-1")],
   }
@@ -352,6 +356,7 @@ export function formFromPurchase(p: PurchaseRow): PurchaseForm {
     expectedDate: p.expectedDate ?? "",
     receiptNo: p.receiptNo ?? "",
     shippingCost: moneyFromStored(p.shippingCost),
+    ppnAmount: toNum(p.ppnAmount) > 0 ? moneyFromStored(p.ppnAmount) : "",
     notes: p.notes ?? "",
     lines: (p.lines ?? []).map((l) => ({
       key: `line-${l.id}`,
@@ -376,6 +381,7 @@ export function purchaseInput(form: PurchaseForm): PurchaseInput {
     ...(form.expectedDate ? { expectedDate: form.expectedDate } : {}),
     ...(receiptNo ? { receiptNo } : {}),
     shippingCost: form.shippingCost.trim() || "0",
+    ppnAmount: form.ppnAmount.trim() || "0",
     ...(notes ? { notes } : {}),
     lines: form.lines.map((l) => {
       const line: PurchaseLineInput = {
@@ -391,7 +397,14 @@ export function purchaseInput(form: PurchaseForm): PurchaseInput {
 }
 
 type TopField =
-  "vendorId" | "purchaseDate" | "expectedDate" | "receiptNo" | "shippingCost" | "notes" | "lines"
+  | "vendorId"
+  | "purchaseDate"
+  | "expectedDate"
+  | "receiptNo"
+  | "shippingCost"
+  | "ppnAmount"
+  | "notes"
+  | "lines"
 export type LineField = "item" | "unit" | "qty" | "unitPrice" | "target"
 
 export type PurchaseErrors = {
@@ -450,6 +463,7 @@ const TOP: readonly TopField[] = [
   "expectedDate",
   "receiptNo",
   "shippingCost",
+  "ppnAmount",
   "notes",
   "lines",
 ]
@@ -511,7 +525,7 @@ export function preview(form: PurchaseForm): CostPreview {
       return { lineTotal: totals[i], share, landed: landedUnitCost(totals[i], share, l.qty) }
     }),
     goods: (goods / 100).toFixed(2),
-    total: ((goods + shipping) / 100).toFixed(2),
+    total: ((goods + shipping + Math.round(toNum(form.ppnAmount) * 100)) / 100).toFixed(2),
     goodsZero: shares === null,
   }
 }

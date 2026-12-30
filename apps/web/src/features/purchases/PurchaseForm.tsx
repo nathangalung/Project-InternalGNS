@@ -341,6 +341,31 @@ function Editor({ stored, initial, notice }: EditorProps) {
               </p>
             )}
           </div>
+          <div className={ui.field}>
+            <label htmlFor={`${id}-ppn`} className={ui.fieldLabel}>
+              PPN
+            </label>
+            <div className={ui.prefixWrap}>
+              <span className={ui.prefixLabel}>Rp</span>
+              <MoneyInput
+                id={`${id}-ppn`}
+                className={ui.prefixInput}
+                placeholder="0"
+                value={form.ppnAmount}
+                onValueChange={(v) => set("ppnAmount", v)}
+                aria-invalid={err.ppnAmount ? true : undefined}
+                aria-describedby={`${id}-ppn-hint ${described("ppn", err.ppnAmount) ?? ""}`}
+              />
+            </div>
+            <p id={`${id}-ppn-hint`} className="m-0 text-[12px] text-dark-500">
+              Isi harga barang sebelum PPN. PPN tidak masuk harga modal.
+            </p>
+            {err.ppnAmount && (
+              <p id={`${id}-ppn-error`} className={fieldError}>
+                {err.ppnAmount}
+              </p>
+            )}
+          </div>
           {!hasNota && (
             <div className={ui.field}>
               <label htmlFor={`${id}-file`} className={ui.fieldLabel}>
@@ -507,6 +532,7 @@ function Editor({ stored, initial, notice }: EditorProps) {
       <section className={`${ui.panel} flex flex-col gap-2 sm:items-end`} aria-label="Total">
         <TotalRow label="Total Barang" value={cost.goods} />
         <TotalRow label="Ongkir" value={form.shippingCost || "0"} />
+        {Number(form.ppnAmount) > 0 && <TotalRow label="PPN" value={form.ppnAmount} />}
         <TotalRow label="Total" value={cost.total} strong />
       </section>
 

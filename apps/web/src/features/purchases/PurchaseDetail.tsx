@@ -8,11 +8,12 @@ import NotFoundState from "@/components/shared/NotFoundState"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { useMe } from "@/features/auth/hooks"
+import PaymentsCard from "@/features/ledger/PaymentsCard"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { isMissing } from "@/lib/errors"
 import { formatDate, formatDateTime, formatNumber, formatRupiah } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
-import { canWriteCatalog } from "@/lib/rbac"
+import { canWriteCatalog, managesInvoices } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import type {
   PurchaseHistoryEntry,
@@ -61,7 +62,8 @@ export default function PurchaseDetail({ purchaseId }: PurchaseDetailProps) {
 }
 
 function Body({ p }: { p: PurchaseRow }) {
-  const canWrite = canWriteCatalog(useMe().data?.role)
+  const role = useMe().data?.role
+  const canWrite = canWriteCatalog(role)
   const trail = useTrailState()
   const move = usePurchaseMove()
   const [cancelling, setCancelling] = useState(false)
@@ -209,6 +211,7 @@ function Body({ p }: { p: PurchaseRow }) {
       <section className={`${ui.panel} flex flex-col gap-2 sm:items-end`} aria-label="Total">
         <Amount label="Total Barang" value={p.goodsTotal} />
         <Amount label="Ongkir" value={p.shippingCost} />
+        {Number(p.ppnAmount) > 0 && <Amount label="PPN" value={p.ppnAmount} />}
         <Amount label="Total" value={p.total} strong />
       </section>
 
@@ -219,6 +222,22 @@ function Body({ p }: { p: PurchaseRow }) {
             {p.notes}
           </p>
         </section>
+      )}
+
+      {/* Vendor money, finance head only */}
+      {managesInvoices(role) && (
+        <PaymentsCard
+          side="payables"
+          doc={{
+            id: p.id,
+            no: p.purchaseNo,
+            party: p.vendorName,
+            total: p.total,
+            rowVersion: p.rowVersion,
+          }}
+          payable
+          cancelled={p.status === "cancelled"}
+        />
       )}
 
       <History id={p.id} />

@@ -28,9 +28,9 @@ export const ROLE_HINT: Record<Role, string> = {
   operational_input:
     "Data klien, permintaan klien, harga beli dan katalog. Di PO hanya harga beli dan vendor. Tidak melihat harga jual atau profit.",
   finance:
-    "Invoice, Kas Lain, dashboard keuangan, NPWP dan TKU klien. Data operasional hanya dibaca.",
+    "Invoice, Kas & Bank, Piutang & Hutang, Rekap Pajak, dashboard keuangan, NPWP dan TKU klien. Data operasional hanya dibaca.",
   finance_input:
-    "Invoice, pembayaran, ekspor Coretax dan Kas Lain. Tidak melihat harga beli atau profit.",
+    "Invoice, pembayaran klien, piutang, ekspor Coretax dan Kas & Bank. Tidak melihat harga beli atau profit.",
 }
 
 // Order the role pickers list them.

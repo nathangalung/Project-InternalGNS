@@ -228,6 +228,12 @@ async function main() {
     "delivery-note.pdf",
     "Surat Jalan (delivery note) PDF",
   )
+  await download(
+    token,
+    `/purchase-orders/${po.id}/labels.xlsx`,
+    "label.xlsx",
+    "Label rows of one PO (Unduh Label)",
+  )
 
   const invoice = await json<InvoiceDetail>(`/invoices/by-quotation/${q.id}`, token)
   await post(token, `/invoices/${invoice.id}/status`, { status: "sent" }, "PATCH")
@@ -286,7 +292,8 @@ async function main() {
     "dashboard-export.xlsx",
     "Financial dashboard (Ekspor Excel)",
   )
-  await download(token, "/cash-entries/export.xlsx", "kas-lain.xlsx", "Kas Lain (Ekspor Excel)")
+  await download(token, "/cash-entries/export.xlsx", "kas-bank.xlsx", "Kas & Bank (Ekspor Excel)")
+  await download(token, "/tax-recap/export.xlsx", "rekap-pajak.xlsx", "Rekap Pajak (Ekspor Excel)")
   await download(
     token,
     "/profit/report/export.xlsx",
@@ -312,7 +319,7 @@ TIN, PCS and MTR lines from two vendors), with a 5% discount, a shipping
 charge and 12% PPN. Quotation ${quotationNo} is sent and accepted, the PO
 gets its file and the client's PO number, goes to ON_PROGRESS and
 DELIVERED, one Surat Jalan row gets a note and the line going elsewhere
-says where, and invoice ${invoiceNo} is sent. Kas Lain holds one Masuk and
+says where, and invoice ${invoiceNo} is sent. Kas & Bank holds one Masuk and
 one Keluar entry. No purchase is recorded, so Laporan Laba shows the PO
 as Estimasi at its planned harga beli.
 

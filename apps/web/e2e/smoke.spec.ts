@@ -16,7 +16,9 @@ const menu: Record<Role, readonly string[]> = {
     ...operations,
     "Catatan Pembelian",
     "Catatan Penjualan",
-    "Kas Lain",
+    "Rekap Pajak",
+    "Kas & Bank",
+    "Piutang & Hutang",
     "Laporan Laba",
     ...master,
     "Manajemen Pengguna",
@@ -30,11 +32,20 @@ const menu: Record<Role, readonly string[]> = {
     "Stok Barang",
     "Catatan Pembelian",
     "Catatan Penjualan",
-    "Kas Lain",
+    "Rekap Pajak",
+    "Kas & Bank",
+    "Piutang & Hutang",
     "Laporan Laba",
     ...master,
   ],
-  finance_input: ["Dashboard", "Purchase Order", "Catatan Penjualan", "Kas Lain", ...master],
+  finance_input: [
+    "Dashboard",
+    "Purchase Order",
+    "Catatan Penjualan",
+    "Kas & Bank",
+    "Piutang",
+    ...master,
+  ],
 }
 
 test.describe("login", () => {

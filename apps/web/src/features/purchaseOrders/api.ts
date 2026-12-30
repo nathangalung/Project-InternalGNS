@@ -56,6 +56,11 @@ export function exportXlsx(params: ListParams = {}): Promise<void> {
   )
 }
 
+// Goods lines for the label printer.
+export function downloadLabels(id: number): Promise<void> {
+  return downloadXlsx(`/purchase-orders/${id}/labels.xlsx`, "label.xlsx")
+}
+
 // Surat Jalan PDF, first download issues number.
 export function downloadDeliveryNote(id: number, fileName: string): Promise<void> {
   return downloadPdf(`/purchase-orders/${id}/delivery-note.pdf`, fileName)

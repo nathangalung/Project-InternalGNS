@@ -15,6 +15,8 @@ type NavGroup = { label: string; icon: string; items: readonly NavItem[] }
 
 const OPS: readonly Role[] = ["operational", "operational_input"]
 
+const HEADS: readonly Role[] = ["superadmin", "finance"]
+
 // Five items at most each.
 const navGroups: readonly NavGroup[] = [
   { label: "Dashboard", icon: "grid", items: [{ label: "Dashboard", page: "dashboard", to: "/" }] },
@@ -41,13 +43,21 @@ const navGroups: readonly NavGroup[] = [
         hiddenFor: OPS,
       },
       { label: "Catatan Penjualan", page: "invoices", to: "/invoices" },
+      { label: "Rekap Pajak", page: "tax-recap", to: "/tax-recap" },
     ],
   },
   {
     label: "Keuangan",
     icon: "wallet",
     items: [
-      { label: "Kas Lain", page: "cash-entries", to: "/cash-entries" },
+      { label: "Kas & Bank", page: "cash-entries", to: "/cash-entries" },
+      {
+        label: "Piutang & Hutang",
+        page: "receivables",
+        to: "/receivables",
+        hiddenFor: ["finance_input"],
+      },
+      { label: "Piutang", page: "receivables", to: "/receivables", hiddenFor: HEADS },
       { label: "Laporan Laba", page: "profit-report", to: "/profit-report" },
     ],
   },
@@ -72,6 +82,7 @@ const SHOWN_UNDER: Partial<Record<Section, Section>> = {
   "dashboard-financial": "dashboard",
   "dashboard-operational": "dashboard",
   "purchase-notas": "purchases",
+  payables: "receivables",
 }
 
 const iconWrap =

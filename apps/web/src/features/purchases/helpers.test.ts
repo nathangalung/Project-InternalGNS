@@ -68,6 +68,7 @@ function filled(over: Partial<PurchaseForm> = {}): PurchaseForm {
     expectedDate: "",
     receiptNo: " NT-1 ",
     shippingCost: "1000",
+    ppnAmount: "",
     notes: " ",
     lines: [
       {
@@ -106,6 +107,7 @@ describe("list params", () => {
           vendorId: 3,
           dateFrom: "2026-12-01",
           dateTo: "2026-12-31",
+          noFile: true,
         },
         { key: "total", dir: "asc" },
         { limit: 10, offset: 20 },
@@ -116,6 +118,7 @@ describe("list params", () => {
       vendorId: 3,
       dateFrom: "2026-12-01",
       dateTo: "2026-12-31",
+      noReceipt: 1,
       sortBy: "total",
       sortDir: "asc",
       limit: 10,
@@ -158,6 +161,7 @@ describe("form from records", () => {
       expectedDate: "",
       receiptNo: "",
       shippingCost: "0",
+      ppnAmount: "",
       notes: "",
       lines: [emptyLine("baris-1")],
     })
@@ -249,9 +253,16 @@ describe("form from records", () => {
           unitPrice: "0.50",
         },
       ],
+      ppnAmount: "110.00",
     } as PurchaseRow
     const form = formFromPurchase(row)
-    expect(form).toMatchObject({ receiptNo: "NT-1", shippingCost: "1000", notes: "Cepat" })
+    expect(form).toMatchObject({
+      receiptNo: "NT-1",
+      shippingCost: "1000",
+      ppnAmount: "110",
+      notes: "Cepat",
+    })
+    expect(formFromPurchase({ ...row, ppnAmount: "0.00" }).ppnAmount).toBe("")
     expect(form.lines[0]).toMatchObject({
       key: "line-11",
       qty: "2",
@@ -341,6 +352,7 @@ describe("purchase body", () => {
       purchaseDate: "2026-12-01",
       receiptNo: "NT-1",
       shippingCost: "1000",
+      ppnAmount: "0",
       lines: [
         { itemId: 5, unitId: 2, qty: "2.5", unitPrice: "1000.1", poItemId: 31 },
         { itemId: 6, unitId: 2, qty: "1", unitPrice: "500" },
@@ -507,6 +519,11 @@ describe("cost preview", () => {
       total: "4000.25",
       goodsZero: false,
     })
+  })
+
+  it("adds PPN to the total, never to the cost", () => {
+    const plain = preview(filled())
+    expect(preview(filled({ ppnAmount: "330.03" }))).toEqual({ ...plain, total: "4330.28" })
   })
 
   it("flags ongkir on lines worth nothing", () => {

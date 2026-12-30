@@ -14,6 +14,7 @@ describe("cash entry list search", () => {
       q: "modal",
       direction: "in",
       category: "Pinjaman",
+      account: 2,
       from: "2026-01-01",
       to: "2026-12-31",
       page: 2,
@@ -22,6 +23,7 @@ describe("cash entry list search", () => {
     expect(state.filters).toEqual({
       direction: "in",
       category: "Pinjaman",
+      accountId: 2,
       dateFrom: "2026-01-01",
       dateTo: "2026-12-31",
     })
@@ -30,7 +32,13 @@ describe("cash entry list search", () => {
 
   it("drops malformed values", () => {
     expect(
-      validateCashSearch({ direction: "both", category: "", from: "1/1/2026", to: 2026 }),
+      validateCashSearch({
+        direction: "both",
+        account: "x",
+        category: "",
+        from: "1/1/2026",
+        to: 2026,
+      }),
     ).toEqual({})
   })
 })

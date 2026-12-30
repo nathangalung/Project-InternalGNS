@@ -19,6 +19,7 @@ export type DirectionFilter = CashDirection | "all"
 export type CashFilterValues = {
   direction: DirectionFilter
   category: string
+  accountId: number | null
   dateFrom: string
   dateTo: string
 }
@@ -27,6 +28,7 @@ export type CashFilterValues = {
 export const CASH_FILTERS: CashFilterValues = {
   direction: "all",
   category: "",
+  accountId: null,
   dateFrom: "",
   dateTo: "",
 }
@@ -41,6 +43,7 @@ export function cashParams(
     q: search || undefined,
     direction: f.direction === "all" ? undefined : f.direction,
     category: f.category || undefined,
+    accountId: f.accountId ?? undefined,
     dateFrom: f.dateFrom || undefined,
     dateTo: f.dateTo || undefined,
     ...page,
@@ -49,6 +52,8 @@ export function cashParams(
 
 // The entry form.
 export type CashForm = {
+  // Null is the first account
+  accountId: number | null
   entryDate: string
   direction: CashDirection | ""
   category: string
@@ -59,12 +64,20 @@ export type CashForm = {
 
 // A blank form dated today.
 export function emptyCashForm(today: string): CashForm {
-  return { entryDate: today, direction: "", category: "", amount: "", description: "" }
+  return {
+    accountId: null,
+    entryDate: today,
+    direction: "",
+    category: "",
+    amount: "",
+    description: "",
+  }
 }
 
 // Stored entry, whole rupiah drop ",00".
 export function cashFormFromRow(row: CashEntryRow): CashForm {
   return {
+    accountId: row.accountId,
     entryDate: row.entryDate,
     direction: row.direction,
     category: row.category,
@@ -76,6 +89,7 @@ export function cashFormFromRow(row: CashEntryRow): CashForm {
 // Body for the API.
 export function cashInput(form: CashForm): CashEntryInput {
   return {
+    accountId: form.accountId ?? undefined,
     entryDate: form.entryDate,
     direction: form.direction as CashDirection,
     category: form.category.trim(),
@@ -124,6 +138,7 @@ export const HISTORY_ACTION_LABEL: Record<CashHistoryAction, string> = {
 const HISTORY_FIELDS: [keyof CashEntryValues, string][] = [
   ["entryDate", "Tanggal"],
   ["direction", "Jenis"],
+  ["accountName", "Rekening"],
   ["category", "Kategori"],
   ["amount", "Jumlah"],
   ["description", "Keterangan"],
@@ -134,7 +149,7 @@ function shownValue(key: keyof CashEntryValues, v: CashEntryValues): string {
   if (key === "amount") return formatRupiah(v.amount)
   if (key === "direction") return DIRECTION_LABEL[v.direction] ?? v.direction
   if (key === "entryDate") return formatDate(v.entryDate)
-  return v[key]
+  return v[key] ?? "-"
 }
 
 // What an edit changed, field by field.

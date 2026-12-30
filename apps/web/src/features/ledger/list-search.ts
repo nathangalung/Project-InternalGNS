@@ -1,0 +1,44 @@
+import {
+  compact,
+  isoDay,
+  type ListSchema,
+  listSearchValidator,
+  oneOf,
+  type RawSearch,
+} from "@/lib/list-search"
+import type { BillState } from "@/types/api"
+import type { BillSort } from "./api"
+
+// Open is anything not settled.
+export type BillStateFilter = "open" | "all" | BillState
+
+export type BillFilterValues = { state: BillStateFilter; late: boolean }
+
+export type BillFilterSearch = { state?: BillStateFilter; late?: 1 }
+
+const STATES: readonly BillStateFilter[] = ["open", "all", "unpaid", "partial", "paid", "over"]
+
+function readBillFilters(raw: RawSearch): BillFilterValues {
+  return { state: oneOf(raw.state, STATES) ?? "open", late: String(raw.late) === "1" }
+}
+
+export const BILL_FILTERS = readBillFilters({})
+
+// Oldest due date first.
+export const billListSchema: ListSchema<BillFilterValues, BillSort, BillFilterSearch> = {
+  filters: BILL_FILTERS,
+  sortKeys: ["due", "no", "amount"],
+  sort: { key: "due", dir: "asc" },
+  readFilters: readBillFilters,
+  writeFilters: (f) =>
+    compact({ state: f.state === "open" ? undefined : f.state, late: f.late ? 1 : undefined }),
+}
+
+export const validateBillSearch = listSearchValidator(billListSchema)
+
+export type TaxSearch = { from?: string; to?: string }
+
+// Rekap Pajak period, absent is this month.
+export function validateTaxSearch(raw: RawSearch): TaxSearch {
+  return compact({ from: isoDay(raw.from), to: isoDay(raw.to) })
+}

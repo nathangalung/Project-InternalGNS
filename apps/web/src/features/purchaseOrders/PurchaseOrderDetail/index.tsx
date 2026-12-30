@@ -245,6 +245,11 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
           onEdit={!editsLines || editLockReason ? undefined : onEdit}
           editLockReason={editsLines ? (editLockReason ?? undefined) : undefined}
           onDownloadDeliveryNote={dnReady ? startDeliveryNote : undefined}
+          onDownloadLabels={() =>
+            void poApi
+              .downloadLabels(po.id)
+              .catch((err) => toast.error(poErrorMessage(err, "Gagal mengunduh label.")))
+          }
         />
         <StatusBar
           status={po.status}
