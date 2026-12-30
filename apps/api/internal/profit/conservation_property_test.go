@@ -133,7 +133,7 @@ func runCosts(t *testing.T, ctx context.Context, tx pgx.Tx, s costScenario) erro
 					item, testutil.FixtureUnitID, 1+(o.A+7*k)%15, 1000+37*o.B, target))
 			}
 			var id int64
-			err = step(ctx, sp, &id, `SELECT fn_purchase_save(NULL, NULL, 1, $1, CURRENT_DATE, NULL, $2, NULL, $3::jsonb, $4)`,
+			err = step(ctx, sp, &id, `SELECT fn_purchase_save(NULL, NULL, 1, $1, CURRENT_DATE, NULL, $2, NULL, $3::jsonb, $4, NULL)`,
 				testutil.SeedVendorID, 100*o.C, "["+strings.Join(nota, ",")+"]", o.A%2 == 0)
 			if id != 0 {
 				purchases = append(purchases, id)

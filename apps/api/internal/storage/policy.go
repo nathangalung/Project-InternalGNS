@@ -16,6 +16,7 @@ var bucketExtensions = map[string]map[string]struct{}{
 	BucketItemImages:         imageExts(),
 	BucketInvoiceAttachments: docExts(),
 	BucketPODocs:             docExts(),
+	BucketPurchaseReceipts:   {".pdf": {}, ".jpg": {}, ".jpeg": {}, ".png": {}},
 }
 
 // Role groups for buckets.
@@ -33,6 +34,8 @@ var bucketReaders = map[string][]string{
 	BucketInvoiceAttachments: finance,
 	// The client PO carries harga jual.
 	BucketPODocs: {roles.Superadmin, roles.Operational, roles.Finance, roles.FinanceInput},
+	// Readers of /purchases.
+	BucketPurchaseReceipts: {roles.Superadmin, roles.Operational, roles.OperationalInput, roles.Finance},
 }
 
 // bucketWriters mirrors the write RBAC per bucket.
@@ -42,6 +45,7 @@ var bucketWriters = map[string][]string{
 	BucketItemImages:         opsWrite,
 	BucketInvoiceAttachments: {roles.Superadmin, roles.Finance},
 	BucketPODocs:             {roles.Superadmin, roles.Operational},
+	BucketPurchaseReceipts:   opsWrite,
 }
 
 // CanReadBucket checks role read access.
@@ -77,6 +81,7 @@ var bucketMaxBytes = map[string]int64{
 	BucketItemImages:         5 * 1024 * 1024,
 	BucketInvoiceAttachments: 20 * 1024 * 1024,
 	BucketPODocs:             20 * 1024 * 1024,
+	BucketPurchaseReceipts:   20 * 1024 * 1024,
 }
 
 func imageExts() map[string]struct{} {

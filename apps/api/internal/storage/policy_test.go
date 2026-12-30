@@ -26,6 +26,7 @@ func TestBucketAccess(t *testing.T) {
 		{BucketItemImages, "items/7/1-photo.webp", all, []string{s, o, oi}},
 		{BucketPODocs, "po/7/1-po.pdf", []string{s, o, f, fi}, []string{s, o}},
 		{BucketInvoiceAttachments, "invoices/7/payment/1-proof.pdf", []string{s, f, fi}, []string{s, f, fi}},
+		{BucketPurchaseReceipts, "purchases/7/1-nota.pdf", []string{s, o, oi, f}, []string{s, o, oi}},
 		{"nonexistent-bucket", "x/7/1-a.pdf", nil, nil},
 	}
 	for _, c := range cases {
@@ -124,5 +125,12 @@ func TestMaxBytes(t *testing.T) {
 		if MaxBytes(b) <= 0 || MaxBytes(b) > maxUploadBytes {
 			t.Errorf("bucket %q cap %d is outside (0, %d]", b, MaxBytes(b), maxUploadBytes)
 		}
+	}
+}
+
+// Nota photos and scans fit.
+func TestBucketMaxBytes_PurchaseReceipts(t *testing.T) {
+	if got := bucketMaxBytes[BucketPurchaseReceipts]; got != 20_971_520 {
+		t.Errorf("purchase receipt cap = %d, want 20 MB", got)
 	}
 }

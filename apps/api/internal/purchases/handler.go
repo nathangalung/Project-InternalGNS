@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
@@ -19,7 +20,8 @@ const (
 )
 
 type Handler struct {
-	repo *Repo
+	repo     *Repo
+	renderer *pdfgen.Renderer
 }
 
 // newHandler wires the slice.
@@ -73,6 +75,23 @@ func (h *Handler) Needs(w http.ResponseWriter, r *http.Request) {
 	}
 	f.Limit, f.Offset = paginate.Parse(r)
 	rows, total, err := h.repo.Needs(r.Context(), f)
+	if err != nil {
+		httperr.RenderDBErrCtx(r.Context(), w, err)
+		return
+	}
+	httpx.WriteList(w, total, rows)
+}
+
+// Orders handles GET /purchases/orders.
+func (h *Handler) Orders(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := OrderFilter{
+		Q:      strings.TrimSpace(q.Get("q")),
+		States: httpx.ListParam(q, "state"),
+		Late:   q.Get("late") == "1",
+	}
+	f.Limit, f.Offset = paginate.Parse(r)
+	rows, total, err := h.repo.Orders(r.Context(), f)
 	if err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return

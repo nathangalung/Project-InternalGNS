@@ -273,7 +273,15 @@ func TestRegression_NeedPriceLeavesOngkirOut(t *testing.T) {
 		_, err := r.Save(ctx, 0, 0, nota(vendor, "2026-12-01", "6000", line(f.items[0], "4", price, 0)), seedUser)
 		require.NoError(t, err)
 	}
+	// The PO names its own first.
 	needs, _ := needsOf(t, srv, fmt.Sprintf("poId=%d", f.po))
+	require.Len(t, needs, 1)
+	assert.Equal(t, testutil.SeedVendorID, *needs[0].VendorID)
+	assert.True(t, sameDec(*needs[0].UnitCost, "1"), *needs[0].UnitCost)
+
+	_, err := tx.Exec(ctx, `UPDATE purchase_order_items SET vendor_product_id = NULL WHERE id = $1`, f.lines[0])
+	require.NoError(t, err)
+	needs, _ = needsOf(t, srv, fmt.Sprintf("poId=%d", f.po))
 	require.Len(t, needs, 1)
 	require.NotNil(t, needs[0].UnitCost)
 	assert.Equal(t, vendor, *needs[0].VendorID)

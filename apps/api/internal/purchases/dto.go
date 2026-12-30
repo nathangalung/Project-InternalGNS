@@ -8,6 +8,7 @@ type Status string
 
 const (
 	StatusOrdered   Status = "ordered"
+	StatusShipped   Status = "shipped"
 	StatusReceived  Status = "received"
 	StatusCancelled Status = "cancelled"
 )
@@ -20,20 +21,27 @@ type Purchase struct {
 	VendorName   string  `db:"vendor_name"   json:"vendorName"`
 	PurchaseDate string  `db:"purchase_date" json:"purchaseDate"`
 	ReceiptNo    *string `db:"receipt_no"    json:"receiptNo,omitempty"`
+	// Perkiraan Tiba
+	ExpectedDate *string `db:"expected_date" json:"expectedDate,omitempty"`
 	ShippingCost string  `db:"shipping_cost" json:"shippingCost"`
 	// Sum of line totals
 	GoodsTotal string `db:"goods_total" json:"goodsTotal"`
 	// Goods plus ongkir
-	Total         string    `db:"total"           json:"total"`
-	Notes         *string   `db:"notes"           json:"notes,omitempty"`
-	Status        Status    `db:"status"          json:"status"`
-	StatusLabel   string    `db:"status_label"    json:"statusLabel"`
-	CancelReason  *string   `db:"cancel_reason"   json:"cancelReason,omitempty"`
-	RowVersion    int32     `db:"row_version"     json:"rowVersion"`
-	CreatedByName string    `db:"created_by_name" json:"createdByName"`
-	CreatedAt     time.Time `db:"created_at"      json:"createdAt"`
+	Total       string  `db:"total"           json:"total"`
+	Notes       *string `db:"notes"           json:"notes,omitempty"`
+	Status      Status  `db:"status"          json:"status"`
+	StatusLabel string  `db:"status_label"    json:"statusLabel"`
+	// Open past Perkiraan Tiba
+	Late bool `db:"late" json:"late"`
+	// Uploaded nota file
+	ReceiptObjectKey *string   `db:"receipt_object_key" json:"receiptObjectKey,omitempty"`
+	CancelReason     *string   `db:"cancel_reason"   json:"cancelReason,omitempty"`
+	RowVersion       int32     `db:"row_version"     json:"rowVersion"`
+	CreatedByName    string    `db:"created_by_name" json:"createdByName"`
+	CreatedAt        time.Time `db:"created_at"      json:"createdAt"`
 	// Detail only
-	Lines              []Line       `db:"-" json:"lines,omitempty"`
+	Lines []Line `db:"-" json:"lines,omitempty"`
+	// Detail and PO reads
 	AllowedTransitions []Transition `db:"-" json:"allowedTransitions,omitempty"`
 }
 
@@ -57,6 +65,8 @@ type Line struct {
 	PoItemID *int64  `db:"po_item_id" json:"poItemId,omitempty"`
 	PoQty    *string `db:"po_qty"     json:"poQty,omitempty"`
 	PoID     *int64  `db:"po_id"      json:"poId,omitempty"`
+	// Its number on the PO
+	PoLineNumber *int16 `db:"po_line_number" json:"poLineNumber,omitempty"`
 	// PO routes key on it
 	QuotationID *int64  `db:"quotation_id"   json:"quotationId,omitempty"`
 	PoNumber    *string `db:"po_number"      json:"poNumber,omitempty"`
@@ -74,6 +84,7 @@ type Transition struct {
 type Input struct {
 	VendorID     int64       `json:"vendorId"`
 	PurchaseDate string      `json:"purchaseDate"`
+	ExpectedDate *string     `json:"expectedDate,omitempty"`
 	ReceiptNo    *string     `json:"receiptNo,omitempty"`
 	ShippingCost string      `json:"shippingCost"`
 	Notes        *string     `json:"notes,omitempty"`
@@ -132,7 +143,7 @@ type Need struct {
 	// Qty less covered and ordered
 	NeedQty  string `db:"need_qty"  json:"needQty"`
 	StockQty string `db:"stock_qty" json:"stockQty"`
-	// From fn_recommend_lines
+	// PO vendor, else recommended
 	VendorID   *int64  `db:"vendor_id"   json:"vendorId,omitempty"`
 	VendorName *string `db:"vendor_name" json:"vendorName,omitempty"`
 	UnitCost   *string `db:"unit_cost"   json:"unitCost,omitempty"`
@@ -140,24 +151,90 @@ type Need struct {
 
 // PoCoverage is PO purchase state.
 type PoCoverage struct {
-	PoID  int64          `json:"poId"`
-	Lines []LineCoverage `json:"lines"`
+	PoID        int64          `db:"po_id"        json:"poId"`
+	QuotationID int64          `db:"quotation_id" json:"quotationId"`
+	PoNumber    *string        `db:"po_number"    json:"poNumber,omitempty"`
+	PoDate      string         `db:"po_date"      json:"poDate"`
+	ClientName  string         `db:"client_name"  json:"clientName"`
+	Lines       []LineCoverage `db:"-"            json:"lines"`
+	// Daftar barang, web and PDF
+	Rows []MonitorRow `db:"-" json:"rows"`
+	// Its notas, cancelled included
+	Purchases []Purchase `db:"-" json:"purchases"`
+}
+
+// RowStatus is a barang state.
+type RowStatus string
+
+const (
+	RowOpen      RowStatus = "open"
+	RowStock     RowStatus = "stock"
+	RowOrdered   RowStatus = "ordered"
+	RowShipped   RowStatus = "shipped"
+	RowLate      RowStatus = "late"
+	RowReceived  RowStatus = "received"
+	RowCancelled RowStatus = "cancelled"
+)
+
+// MonitorRow is one listed barang.
+type MonitorRow struct {
+	PoItemID    int64     `json:"poItemId"`
+	LineNumber  int16     `json:"lineNumber"`
+	ItemName    string    `json:"itemName"`
+	ItemCode    *string   `json:"itemCode,omitempty"`
+	Qty         string    `json:"qty"`
+	UnitCode    *string   `json:"unitCode,omitempty"`
+	VendorName  *string   `json:"vendorName,omitempty"`
+	Status      RowStatus `json:"status"`
+	StatusLabel string    `json:"statusLabel"`
+	PurchaseID  *int64    `json:"purchaseId,omitempty"`
+	PurchaseNo  *string   `json:"purchaseNo,omitempty"`
+}
+
+// OrderState is a PO's progress.
+type OrderState string
+
+const (
+	OrderNeed    OrderState = "need"
+	OrderWaiting OrderState = "waiting"
+	OrderDone    OrderState = "done"
+)
+
+// PoOrder is one PO's purchasing.
+type PoOrder struct {
+	PoID        int64   `db:"po_id"        json:"poId"`
+	QuotationID int64   `db:"quotation_id" json:"quotationId"`
+	PoNumber    *string `db:"po_number"    json:"poNumber,omitempty"`
+	PoDate      string  `db:"po_date"      json:"poDate"`
+	ClientName  string  `db:"client_name"  json:"clientName"`
+	LineCount   int32   `db:"line_count"   json:"lineCount"`
+	// Lines fully received or taken
+	DoneCount int32 `db:"done_count" json:"doneCount"`
+	// Lines still to order
+	NeedCount int32 `db:"need_count" json:"needCount"`
+	// Notas past Perkiraan Tiba
+	LateCount  int32      `db:"late_count"  json:"lateCount"`
+	State      OrderState `db:"state"       json:"state"`
+	StateLabel string     `db:"state_label" json:"stateLabel"`
 }
 
 // LineCoverage is one PO line.
 type LineCoverage struct {
-	PoItemID    int64   `db:"po_item_id"   json:"poItemId"`
-	LineNumber  int16   `db:"line_number"  json:"lineNumber"`
-	ItemID      *int64  `db:"item_id"      json:"itemId,omitempty"`
-	ItemName    string  `db:"item_name"    json:"itemName"`
-	Kind        string  `db:"kind"         json:"kind"`
-	UnitCode    *string `db:"unit_code"    json:"unitCode,omitempty"`
-	Qty         string  `db:"qty"          json:"qty"`
-	Billed      bool    `db:"billed"       json:"billed"`
-	ReceivedQty string  `db:"received_qty" json:"receivedQty"`
-	TakenQty    string  `db:"taken_qty"    json:"takenQty"`
-	OrderedQty  string  `db:"ordered_qty"  json:"orderedQty"`
-	OpenQty     string  `db:"open_qty"     json:"openQty"`
+	PoItemID   int64   `db:"po_item_id"   json:"poItemId"`
+	LineNumber int16   `db:"line_number"  json:"lineNumber"`
+	ItemID     *int64  `db:"item_id"      json:"itemId,omitempty"`
+	ItemName   string  `db:"item_name"    json:"itemName"`
+	ItemCode   *string `db:"item_code"    json:"itemCode,omitempty"`
+	// Vendor named on the PO
+	PlannedVendor *string `db:"planned_vendor" json:"plannedVendor,omitempty"`
+	Kind          string  `db:"kind"         json:"kind"`
+	UnitCode      *string `db:"unit_code"    json:"unitCode,omitempty"`
+	Qty           string  `db:"qty"          json:"qty"`
+	Billed        bool    `db:"billed"       json:"billed"`
+	ReceivedQty   string  `db:"received_qty" json:"receivedQty"`
+	TakenQty      string  `db:"taken_qty"    json:"takenQty"`
+	OrderedQty    string  `db:"ordered_qty"  json:"orderedQty"`
+	OpenQty       string  `db:"open_qty"     json:"openQty"`
 	// Received plus taken cost
 	ActualCost string   `db:"actual_cost" json:"actualCost"`
 	StockQty   string   `db:"stock_qty"   json:"stockQty"`
@@ -173,6 +250,7 @@ type Source struct {
 	PurchaseLineID     *int64  `json:"purchaseLineId,omitempty"`
 	PurchaseRowVersion *int32  `json:"purchaseRowVersion,omitempty"`
 	PurchaseStatus     *Status `json:"purchaseStatus,omitempty"`
+	PurchaseLate       bool    `json:"purchaseLate,omitempty"`
 	VendorName         *string `json:"vendorName,omitempty"`
 	Qty                string  `json:"qty"`
 	Cost               string  `json:"cost"`

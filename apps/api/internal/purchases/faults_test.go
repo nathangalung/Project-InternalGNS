@@ -30,6 +30,7 @@ func TestHandler_DatabaseDown(t *testing.T) {
 		{http.MethodGet, "/purchases", nil, nil},
 		{http.MethodGet, "/purchases/needs", nil, nil},
 		{http.MethodGet, "/purchases/by-po/1", nil, nil},
+		{http.MethodGet, "/purchases/orders", nil, nil},
 		{http.MethodGet, "/purchases/1", nil, nil},
 		{http.MethodGet, "/purchases/1/history", nil, nil},
 		{http.MethodPost, "/purchases", valid, nil},
@@ -66,6 +67,10 @@ func TestRepo_ReadFaults(t *testing.T) {
 		},
 		"history": func(r *purchases.Repo) error {
 			_, err := r.History(ctx, id)
+			return err
+		},
+		"orders": func(r *purchases.Repo) error {
+			_, _, err := r.Orders(ctx, purchases.OrderFilter{})
 			return err
 		},
 		"by po": func(r *purchases.Repo) error {

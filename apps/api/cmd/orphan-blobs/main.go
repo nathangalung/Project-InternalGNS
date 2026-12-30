@@ -29,6 +29,7 @@ var specs = []bucketSpec{
 	{storage.BucketVendorLogos, "SELECT logo_object_key FROM vendors WHERE logo_object_key IS NOT NULL"},
 	// The cover column is a safety net.
 	{storage.BucketItemImages, "SELECT object_key FROM item_images UNION SELECT image_object_key FROM items WHERE image_object_key IS NOT NULL"},
+	{storage.BucketPurchaseReceipts, "SELECT receipt_object_key FROM purchases WHERE receipt_object_key IS NOT NULL"},
 	// Payment proofs share the invoice bucket.
 	{storage.BucketInvoiceAttachments, `SELECT attachment_object_key FROM invoices WHERE attachment_object_key IS NOT NULL
 UNION SELECT payment_proof_key FROM invoices WHERE payment_proof_key IS NOT NULL

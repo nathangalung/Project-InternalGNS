@@ -7,6 +7,7 @@ const (
 	BucketVendorLogos        = "vendor-logos"
 	BucketItemImages         = "item-images"
 	BucketInvoiceAttachments = "invoice-attachments"
+	BucketPurchaseReceipts   = "purchase-receipts"
 )
 
 // AllBuckets is ensured at boot.
@@ -16,4 +17,5 @@ var AllBuckets = []string{
 	BucketVendorLogos,
 	BucketItemImages,
 	BucketInvoiceAttachments,
+	BucketPurchaseReceipts,
 }

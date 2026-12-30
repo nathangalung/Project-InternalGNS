@@ -1,5 +1,5 @@
--- Canonical current body of fn_purchase_save (deployed by migration 00144).
-CREATE OR REPLACE FUNCTION public.fn_purchase_save(p_id bigint, p_if_match integer, p_user_id bigint, p_vendor_id bigint, p_date date, p_receipt_no text, p_shipping_cost numeric, p_notes text, p_lines jsonb, p_receive boolean)
+-- Canonical current body of fn_purchase_save (deployed by migration 00149).
+CREATE OR REPLACE FUNCTION public.fn_purchase_save(p_id bigint, p_if_match integer, p_user_id bigint, p_vendor_id bigint, p_date date, p_receipt_no text, p_shipping_cost numeric, p_notes text, p_lines jsonb, p_receive boolean, p_expected_date date)
  RETURNS bigint
  LANGUAGE plpgsql
 AS $function$
@@ -29,7 +29,7 @@ BEGIN
       RAISE EXCEPTION 'Data ini baru saja diubah pengguna lain. Muat ulang lalu coba lagi.'
         USING ERRCODE = 'P0010';
     END IF;
-    IF v_status <> 'ordered' THEN
+    IF v_status NOT IN ('ordered', 'shipped') THEN
       RAISE EXCEPTION 'Pembelian yang sudah diterima atau dibatalkan tidak dapat diubah.'
         USING ERRCODE = 'P0013';
     END IF;
@@ -52,6 +52,10 @@ BEGIN
   IF p_date < DATE '2000-01-01' THEN
     RAISE EXCEPTION 'Tanggal pembelian terlalu lama. Cek tahunnya.'
       USING ERRCODE = 'P0014', COLUMN = 'purchaseDate';
+  END IF;
+  IF p_expected_date < p_date THEN
+    RAISE EXCEPTION 'Perkiraan tiba tidak boleh sebelum tanggal pembelian.'
+      USING ERRCODE = 'P0014', COLUMN = 'expectedDate';
   END IF;
   IF COALESCE(p_shipping_cost, 0) < 0 THEN
     RAISE EXCEPTION 'Ongkir tidak boleh negatif.'
@@ -82,9 +86,9 @@ BEGIN
   END IF;
 
   IF v_id IS NULL THEN
-    INSERT INTO purchases (purchase_no, vendor_id, purchase_date, receipt_no, shipping_cost, notes, created_by, updated_by)
+    INSERT INTO purchases (purchase_no, vendor_id, purchase_date, receipt_no, shipping_cost, notes, expected_date, created_by, updated_by)
     VALUES (fn_next_doc_no('PB'), p_vendor_id, p_date, v_receipt, COALESCE(p_shipping_cost, 0),
-            NULLIF(BTRIM(p_notes), ''), p_user_id, p_user_id)
+            NULLIF(BTRIM(p_notes), ''), p_expected_date, p_user_id, p_user_id)
     RETURNING id INTO v_id;
     INSERT INTO purchase_status_history (purchase_id, from_status, to_status, note, changed_by)
     VALUES (v_id, NULL, 'ordered', 'Pembelian dibuat', p_user_id);
@@ -92,7 +96,7 @@ BEGIN
     UPDATE purchases
        SET vendor_id = p_vendor_id, purchase_date = p_date, receipt_no = v_receipt,
            shipping_cost = COALESCE(p_shipping_cost, 0), notes = NULLIF(BTRIM(p_notes), ''),
-           updated_by = p_user_id
+           expected_date = p_expected_date, updated_by = p_user_id
      WHERE id = v_id;
     DELETE FROM purchase_lines WHERE purchase_id = v_id;
   END IF;

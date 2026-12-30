@@ -1,4 +1,4 @@
--- Canonical current body of fn_change_purchase_status (deployed by migration 00144).
+-- Canonical current body of fn_change_purchase_status (deployed by migration 00149).
 CREATE OR REPLACE FUNCTION public.fn_change_purchase_status(p_id bigint, p_if_match integer, p_to text, p_user_id bigint, p_reason text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -30,10 +30,11 @@ BEGIN
     RETURN v_p.row_version;
   END IF;
   -- Mirrors purchases.Transitions.
-  IF NOT ((v_p.status = 'ordered' AND p_to IN ('received', 'cancelled'))
+  IF NOT ((v_p.status = 'ordered' AND p_to IN ('shipped', 'received', 'cancelled'))
+          OR (v_p.status = 'shipped' AND p_to IN ('ordered', 'received', 'cancelled'))
           OR (v_p.status = 'received' AND p_to = 'cancelled')) THEN
     RAISE EXCEPTION 'Status pembelian ini tidak dapat diubah ke %.',
-      CASE p_to WHEN 'ordered' THEN 'Dipesan' WHEN 'received' THEN 'Diterima'
+      CASE p_to WHEN 'ordered' THEN 'Dipesan' WHEN 'shipped' THEN 'Dikirim' WHEN 'received' THEN 'Diterima'
                 WHEN 'cancelled' THEN 'Dibatalkan' ELSE p_to END
       USING ERRCODE = 'P0012';
   END IF;
@@ -90,7 +91,7 @@ BEGIN
       FROM (SELECT DISTINCT ON (item_id) item_id, unit_price
             FROM purchase_lines WHERE purchase_id = p_id ORDER BY item_id, id) t
      WHERE vp.vendor_id = v_p.vendor_id AND vp.item_id = t.item_id AND vp.cost_price = 0;
-  ELSE
+  ELSIF p_to = 'cancelled' THEN
     -- Stock parts leave at cost.
     IF v_p.status = 'received' THEN
       FOR l IN
@@ -117,11 +118,14 @@ BEGIN
     END IF;
     UPDATE purchases SET status = 'cancelled', cancel_reason = v_reason, updated_by = p_user_id
     WHERE id = p_id RETURNING row_version INTO v_version;
+  ELSE
+    UPDATE purchases SET status = p_to, updated_by = p_user_id
+    WHERE id = p_id RETURNING row_version INTO v_version;
   END IF;
 
   -- The trigger bumps row_version.
   INSERT INTO purchase_status_history (purchase_id, from_status, to_status, note, changed_by)
-  VALUES (p_id, v_p.status, p_to, CASE WHEN p_to = 'received' THEN 'Barang diterima' ELSE v_reason END, p_user_id);
+  VALUES (p_id, v_p.status, p_to, CASE p_to WHEN 'received' THEN 'Barang diterima' WHEN 'cancelled' THEN v_reason END, p_user_id);
   RETURN v_version;
 END;
 $function$

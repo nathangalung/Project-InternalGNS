@@ -1,7 +1,8 @@
 -- name: purchases.list_base
 -- Label filled in Go.
 SELECT p.id, p.purchase_no, p.vendor_id, v.name AS vendor_name, p.purchase_date::text AS purchase_date,
-       p.receipt_no, p.shipping_cost::text AS shipping_cost, t.goods::text AS goods_total,
+       p.expected_date::text AS expected_date, p.receipt_object_key,
+       fn_purchase_effective_status(p.status, p.expected_date) = 'late' AS late, p.receipt_no, p.shipping_cost::text AS shipping_cost, t.goods::text AS goods_total,
        (t.goods + p.shipping_cost)::text AS total, p.notes, p.status, ''::text AS status_label,
        p.cancel_reason, p.row_version, u.name AS created_by_name, p.created_at
 FROM purchases p
@@ -20,7 +21,8 @@ WHERE 1=1;
 
 -- name: purchases.get
 SELECT p.id, p.purchase_no, p.vendor_id, v.name AS vendor_name, p.purchase_date::text AS purchase_date,
-       p.receipt_no, p.shipping_cost::text AS shipping_cost, t.goods::text AS goods_total,
+       p.expected_date::text AS expected_date, p.receipt_object_key,
+       fn_purchase_effective_status(p.status, p.expected_date) = 'late' AS late, p.receipt_no, p.shipping_cost::text AS shipping_cost, t.goods::text AS goods_total,
        (t.goods + p.shipping_cost)::text AS total, p.notes, p.status, ''::text AS status_label,
        p.cancel_reason, p.row_version, u.name AS created_by_name, p.created_at
 FROM purchases p
@@ -38,7 +40,7 @@ SELECT pl.id, pl.item_id, it.name AS item_name, it.impa_code AS item_code, it.ki
        pl.shipping_share::text AS shipping_share,
        ROUND((pl.line_total + pl.shipping_share) / pl.qty, 2)::text AS landed_unit_cost,
        (pl.qty - COALESCE(pl.po_qty, 0))::text AS stock_qty,
-       pl.po_item_id, pl.po_qty::text AS po_qty, po.id AS po_id, po.quotation_id, po.po_number,
+       pl.po_item_id, pl.po_qty::text AS po_qty, po.id AS po_id, pi.line_number AS po_line_number, po.quotation_id, po.po_number,
        cc.name AS client_name
 FROM purchase_lines pl
 JOIN items it ON it.id = pl.item_id
@@ -60,7 +62,7 @@ ORDER BY h.changed_at, h.id;
 SELECT EXISTS (SELECT 1 FROM purchases WHERE id = $1);
 
 -- name: purchases.save
-SELECT fn_purchase_save($1, $2, $3, $4, $5::date, $6, $7::numeric, $8, $9::jsonb, $10);
+SELECT fn_purchase_save($1, $2, $3, $4, $5::date, $6, $7::numeric, $8, $9::jsonb, $10, $11::date);
 
 -- name: purchases.change_status
 SELECT fn_change_purchase_status($1, $2, $3, $4, $5);
@@ -75,8 +77,9 @@ SELECT c.line_id AS po_item_id, po.id AS po_id, po.quotation_id, po.po_number,
        pi.item_code, c.unit_id, un.code AS unit_code, c.qty::text AS qty,
        (c.received_qty + c.taken_qty)::text AS covered_qty, c.ordered_qty::text AS ordered_qty,
        GREATEST(c.open_qty - c.ordered_qty, 0)::text AS need_qty, COALESCE(sb.qty, 0)::text AS stock_qty,
-       rec.vendor_id, rec.vendor_name::text AS vendor_name,
-       COALESCE(nota.unit_price, rec.cost_price)::text AS unit_cost
+       COALESCE(pv.id, rec.vendor_id) AS vendor_id, COALESCE(pv.name, rec.vendor_name)::text AS vendor_name,
+       CASE WHEN pv.id IS NOT NULL THEN NULLIF(pi.cost_price, 0)
+            ELSE COALESCE(nota.unit_price, rec.cost_price) END::text AS unit_cost
 FROM purchase_orders po
 CROSS JOIN LATERAL fn_po_line_coverage(po.id) c
 JOIN purchase_order_items pi ON pi.id = c.line_id
@@ -84,6 +87,9 @@ JOIN items it ON it.id = c.item_id
 JOIN units un ON un.id = c.unit_id
 JOIN company_client cc ON cc.id = po.company_client_id
 LEFT JOIN v_stock_balances sb ON sb.item_id = c.item_id AND sb.unit_id = c.unit_id
+-- Ubah PO already chose these.
+LEFT JOIN vendor_products vp ON vp.id = pi.vendor_product_id
+LEFT JOIN vendors pv ON pv.id = vp.vendor_id AND pv.is_active
 LEFT JOIN LATERAL (
   SELECT r.vendor_id, r.vendor_name, r.cost_price, r.purchased_on
   FROM fn_recommend_lines(po.company_client_id, ARRAY[c.item_id]) r
@@ -109,13 +115,30 @@ JOIN units un ON un.id = c.unit_id
 JOIN company_client cc ON cc.id = po.company_client_id
 WHERE c.billed AND c.open_qty > 0;
 
--- name: purchases.po_exists
-SELECT EXISTS (SELECT 1 FROM purchase_orders WHERE id = $1);
+-- name: purchases.po_header
+SELECT po.id AS po_id, po.quotation_id, po.po_number, po.po_date::date::text AS po_date, cc.name AS client_name
+FROM purchase_orders po
+JOIN company_client cc ON cc.id = po.company_client_id
+WHERE po.id = $1;
+
+-- name: purchases.set_receipt
+UPDATE purchases SET receipt_object_key = $2, updated_by = $3 WHERE id = $1;
+
+-- name: purchases.orders_base
+-- Label filled in Go.
+SELECT o.po_id, o.quotation_id, o.po_number, o.po_date::text AS po_date, o.client_name, o.line_count,
+       o.done_count, o.need_count, o.late_count, o.state, ''::text AS state_label
+FROM v_po_purchasing o
+WHERE 1=1;
+
+-- name: purchases.orders_count_base
+SELECT COUNT(*) FROM v_po_purchasing o
+WHERE 1=1;
 
 -- name: purchases.by_po
--- Product lines with their sources.
+-- Go drops cancelled sources.
 SELECT c.line_id AS po_item_id, pi.line_number, c.item_id, COALESCE(pi.item_name, '') AS item_name,
-       COALESCE(it.kind, 'goods') AS kind, un.code AS unit_code, c.qty::text AS qty, c.billed, c.received_qty::text AS received_qty,
+       pi.item_code, pv.name AS planned_vendor, COALESCE(it.kind, 'goods') AS kind, un.code AS unit_code, c.qty::text AS qty, c.billed, c.received_qty::text AS received_qty,
        c.taken_qty::text AS taken_qty, c.ordered_qty::text AS ordered_qty, c.open_qty::text AS open_qty,
        (c.received_cost + c.taken_cost)::text AS actual_cost, COALESCE(sb.qty, 0)::text AS stock_qty,
        COALESCE(src.sources, '[]'::jsonb) AS sources
@@ -123,6 +146,8 @@ FROM fn_po_line_coverage($1) c
 JOIN purchase_order_items pi ON pi.id = c.line_id
 LEFT JOIN items it ON it.id = c.item_id
 LEFT JOIN units un ON un.id = c.unit_id
+LEFT JOIN vendor_products vp ON vp.id = pi.vendor_product_id
+LEFT JOIN vendors pv ON pv.id = vp.vendor_id
 LEFT JOIN v_stock_balances sb ON sb.item_id = c.item_id AND sb.unit_id = c.unit_id
 LEFT JOIN LATERAL (
   SELECT jsonb_agg(x.j ORDER BY x.d, x.k, x.id) AS sources
@@ -130,11 +155,12 @@ LEFT JOIN LATERAL (
     SELECT p.purchase_date AS d, 0 AS k, pl.id,
            jsonb_build_object('kind', 'purchase', 'purchaseId', p.id, 'purchaseNo', p.purchase_no,
              'purchaseLineId', pl.id, 'purchaseRowVersion', p.row_version, 'purchaseStatus', p.status,
+             'purchaseLate', fn_purchase_effective_status(p.status, p.expected_date) = 'late',
              'vendorName', v.name, 'qty', pl.po_qty::text,
              'cost', fn_purchase_line_po_cost(pl.line_total, pl.shipping_share, pl.qty, pl.po_qty)::text,
              'date', p.purchase_date::text) AS j
     FROM purchase_lines pl
-    JOIN purchases p ON p.id = pl.purchase_id AND p.status <> 'cancelled'
+    JOIN purchases p ON p.id = pl.purchase_id
     JOIN vendors v ON v.id = p.vendor_id
     WHERE pl.po_item_id = c.line_id
     UNION ALL
