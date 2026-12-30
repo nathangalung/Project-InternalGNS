@@ -6,6 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
+import { ledgerKeys } from "@/features/ledger/api"
 import { profitKey } from "@/features/profit/hooks"
 import { stockKeys } from "@/features/stock/api"
 import { ApiError } from "@/lib/api-client"
@@ -28,6 +29,8 @@ export function invalidatePurchasing(qc: QueryClient): Promise<void> {
       profitKey,
       queryKeys.purchaseOrders.all,
       queryKeys.items.all,
+      queryKeys.dashboard.all,
+      ledgerKeys.all,
     ].map((queryKey) => qc.invalidateQueries({ queryKey })),
   ).then(() => undefined)
 }

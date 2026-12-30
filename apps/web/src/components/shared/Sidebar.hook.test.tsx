@@ -71,11 +71,11 @@ describe("Sidebar groups", () => {
   })
 
   it.each<[Role, number]>([
-    ["superadmin", 14],
+    ["superadmin", 16],
     ["operational", 10],
     ["operational_input", 9],
-    ["finance", 11],
-    ["finance_input", 7],
+    ["finance", 13],
+    ["finance_input", 8],
   ])("%s gets %i links", async (who, count) => {
     role = who
     await mount(<Sidebar />)
@@ -89,9 +89,18 @@ describe("Sidebar groups", () => {
       "Dashboard",
       "Purchase Order",
       "Catatan Penjualan",
-      "Kas Lain",
+      "Kas & Bank",
     ])
-    expect(document.querySelectorAll("nav button")).toHaveLength(1)
+    expect(links()).toContain("Piutang")
+    expect(document.querySelectorAll("nav button")).toHaveLength(2)
+  })
+
+  it("keeps Hutang under Piutang & Hutang", async () => {
+    pathname = "/payables"
+    await mount(<Sidebar />)
+    expect(isOpen("Keuangan")).toBe(true)
+    expect(links()).toContain("Piutang & Hutang")
+    expect(links()).not.toContain("Piutang")
   })
 
   it("keeps a nota page under Monitoring for operations", async () => {

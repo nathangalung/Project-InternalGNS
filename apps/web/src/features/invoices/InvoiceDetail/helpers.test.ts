@@ -17,7 +17,6 @@ import {
   historyItems,
   invoiceActions,
   invoiceDisplayStatus,
-  paidDateProblem,
   recipientChoice,
   recipientInput,
   toApiDate,
@@ -63,12 +62,16 @@ describe("invoiceActions", () => {
       [move("cancelled", true), move("sent")],
       ["send", "cancel"],
     ],
-    ["sent offers pay and cancel", [move("paid"), move("cancelled", true)], ["pay", "cancel"]],
-    ["overdue is never a button", [move("overdue"), move("paid")], ["pay"]],
+    [
+      "sent offers cancel, paid follows payments",
+      [move("paid"), move("cancelled", true)],
+      ["cancel"],
+    ],
+    ["overdue is never a button", [move("overdue"), move("paid")], []],
     ["draft target is never a button", [move("draft")], []],
     ["terminal has none", [], []],
     ["missing list has none", undefined, []],
-    ["duplicates collapse", [move("paid"), move("paid")], ["pay"]],
+    ["duplicates collapse", [move("sent"), move("sent")], ["send"]],
   ])("%s", (_name, transitions, want) => {
     expect(invoiceActions(transitions).map((a) => a.kind)).toEqual(want)
   })
@@ -279,18 +282,6 @@ describe("coretaxNotes", () => {
     expect(coretaxNotes({ replacesCoretaxExportedAt: "2026-10-01T03:00:00Z" })).toEqual([
       "Faktur invoice sebelumnya sudah diekspor ke Coretax, jadi buat faktur pengganti di Coretax dari faktur tersebut.",
     ])
-  })
-})
-
-describe("paidDateProblem", () => {
-  it.each<[string, string, string | null]>([
-    ["", "2026-12-01", "Tanggal pembayaran wajib diisi."],
-    ["2026-12-09", "2026-12-01", "Tanggal pembayaran tidak boleh setelah hari ini."],
-    ["2026-11-30", "2026-12-01", "Tanggal pembayaran tidak boleh sebelum tanggal invoice."],
-    ["2026-12-01", "2026-12-01", null],
-    ["2026-12-08", "", null],
-  ])("%s after %s", (day, invoiceDate, want) => {
-    expect(paidDateProblem(day, invoiceDate, "2026-12-08")).toBe(want)
   })
 })
 

@@ -195,15 +195,14 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 		rolegate.Refused(w)
 		return
 	}
-	if msg := proofRequired(deps.CurrentUserRole(r.Context()), req); msg != "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"paymentProofKey": msg}))
-		return
-	}
-	if msg := proofKeyProblem(id, req); msg != "" {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"paymentProofKey": msg}))
-		return
-	}
-	if !h.proofUploaded(w, r, req) {
+	if req.Status == StatusPaid {
+		if !CheckProof(w, r, h.proofs, id, req.PaymentProofKey) {
+			return
+		}
+	} else if hasProof(req.PaymentProofKey) {
+		httperr.Render(w, httperr.Unprocessable(map[string]string{
+			"paymentProofKey": "Bukti pembayaran hanya dapat dilampirkan saat invoice ditandai Dibayar.",
+		}))
 		return
 	}
 	actor := deps.CurrentUserID(r.Context())
@@ -286,57 +285,41 @@ func (h *Handler) UpdateDates(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, DatesUpdatedResponse{RowVersion: newVersion})
 }
 
-// proofRequired makes finance input attach proof.
-func proofRequired(role string, req ChangeStatusRequest) string {
-	if req.Status != StatusPaid || role != roles.FinanceInput {
-		return ""
-	}
-	if req.PaymentProofKey == nil || strings.TrimSpace(*req.PaymentProofKey) == "" {
-		return "Lampirkan bukti pembayaran untuk menandai invoice Dibayar."
-	}
-	return ""
-}
-
-// proofKeyProblem vets a key under this invoice.
-func proofKeyProblem(id int64, req ChangeStatusRequest) string {
-	if req.PaymentProofKey == nil || strings.TrimSpace(*req.PaymentProofKey) == "" {
-		return ""
-	}
-	if req.Status != StatusPaid {
-		return "Bukti pembayaran hanya dapat dilampirkan saat invoice ditandai Dibayar."
-	}
-	key := strings.TrimSpace(*req.PaymentProofKey)
-	if err := storage.ValidateFolderKey(storage.BucketInvoiceAttachments, proofFolder(id), key); err != nil {
-		return "Berkas bukti pembayaran tidak dikenali. Unggah ulang berkasnya lalu simpan kembali."
-	}
-	return ""
-}
-
 func isValidStatus(s Status) bool {
 	_, ok := statusLabels[s]
 	return ok
 }
 
-// proofUploaded refuses a key with no upload.
-func (h *Handler) proofUploaded(w http.ResponseWriter, r *http.Request, req ChangeStatusRequest) bool {
-	if req.PaymentProofKey == nil || strings.TrimSpace(*req.PaymentProofKey) == "" {
+// hasProof reports an attached key.
+func hasProof(key *string) bool { return key != nil && strings.TrimSpace(*key) != "" }
+
+// CheckProof vets a payment proof, required from finance input.
+func CheckProof(w http.ResponseWriter, r *http.Request, proofs ProofStore, id int64, proof *string) bool {
+	refuse := func(msg string) bool {
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"paymentProofKey": msg}))
+		return false
+	}
+	if !hasProof(proof) {
+		if deps.CurrentUserRole(r.Context()) == roles.FinanceInput {
+			return refuse("Lampirkan bukti pembayaran untuk mencatat pembayaran invoice.")
+		}
 		return true
 	}
-	if h.proofs == nil {
+	key := strings.TrimSpace(*proof)
+	if err := storage.ValidateFolderKey(storage.BucketInvoiceAttachments, proofFolder(id), key); err != nil {
+		return refuse("Berkas bukti pembayaran tidak dikenali. Unggah ulang berkasnya lalu simpan kembali.")
+	}
+	if proofs == nil {
 		httperr.Render(w, httperr.ServiceUnavailable("Berkas belum bisa disimpan saat ini. Hubungi administrator."))
 		return false
 	}
-	key := strings.TrimSpace(*req.PaymentProofKey)
-	ok, err := h.proofs.ObjectExists(r.Context(), storage.BucketInvoiceAttachments, key)
+	ok, err := proofs.ObjectExists(r.Context(), storage.BucketInvoiceAttachments, key)
 	if err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, fmt.Errorf("invoice payment proof stat: %w", err))
 		return false
 	}
 	if !ok {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{
-			"paymentProofKey": "Berkas bukti pembayaran belum terunggah. Unggah ulang berkasnya lalu simpan kembali.",
-		}))
-		return false
+		return refuse("Berkas bukti pembayaran belum terunggah. Unggah ulang berkasnya lalu simpan kembali.")
 	}
 	return true
 }

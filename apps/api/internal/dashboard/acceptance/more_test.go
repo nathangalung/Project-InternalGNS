@@ -46,8 +46,14 @@ func (s *scenarioState) invoiceWithShipping(qty, price, cost, ship, tax string) 
 }
 
 func (s *scenarioState) awaitingIs(want int64) error {
-	if got := s.summary.InvoicesAwaitingReplacement; got != want {
-		return fmt.Errorf("awaiting replacement want %d got %d", want, got)
+	rows, err := dashboard.NewRepo(testutil.Pool(s.t), testutil.Store(s.t)).Tasks(context.Background(), "finance")
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if row.Key == "invoices_awaiting" && row.Count != want {
+			return fmt.Errorf("awaiting replacement want %d got %d", want, row.Count)
+		}
 	}
 	return nil
 }

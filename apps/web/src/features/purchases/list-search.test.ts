@@ -30,6 +30,7 @@ describe("purchase list search", () => {
       vendor: 12,
       from: "2026-12-01",
       to: "2026-12-31",
+      nofile: 1,
       sort: "total",
       dir: "asc",
       page: 3,
@@ -40,6 +41,7 @@ describe("purchase list search", () => {
       vendorId: 12,
       dateFrom: "2026-12-01",
       dateTo: "2026-12-31",
+      noFile: true,
     })
     expect(writeList(purchaseListSchema, state)).toEqual(search)
   })

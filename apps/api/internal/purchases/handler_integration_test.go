@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -53,9 +54,13 @@ func (w *statusWriter) WriteHeader(code int) {
 func server(t *testing.T, tx pgx.Tx) *httptest.Server {
 	t.Helper()
 	exec := &spExec{}
+	// A long answer arrives before its rollback.
+	var one sync.Mutex
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			one.Lock()
+			defer one.Unlock()
 			sp, err := tx.Begin(req.Context())
 			require.NoError(t, err)
 			exec.cur = sp

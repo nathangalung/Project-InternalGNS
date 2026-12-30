@@ -20,15 +20,30 @@ type Entry struct {
 	Category    string    `db:"category"        json:"category"`
 	Amount      string    `db:"amount"          json:"amount"`
 	Description string    `db:"description"     json:"description"`
-	RowVersion  int32     `db:"row_version"     json:"rowVersion"`
-	CreatedAt   time.Time `db:"created_at"      json:"createdAt"`
-	UpdatedAt   time.Time `db:"updated_at"      json:"updatedAt"`
+	AccountID   int64     `db:"account_id"      json:"accountId"`
+	AccountName string    `db:"account_name"    json:"accountName"`
+	// The invoice it pays, by quotation
+	InvoiceID   *int64  `db:"invoice_id"   json:"invoiceId,omitempty"`
+	QuotationID *int64  `db:"quotation_id" json:"quotationId,omitempty"`
+	InvoiceNo   *string `db:"invoice_no"   json:"invoiceNo,omitempty"`
+	// The nota it pays
+	PurchaseID *int64  `db:"purchase_id" json:"purchaseId,omitempty"`
+	PurchaseNo *string `db:"purchase_no" json:"purchaseNo,omitempty"`
+	// Withheld by the client
+	PphAmount  *string   `db:"pph_amount" json:"pphAmount,omitempty"`
+	PphDocNo   *string   `db:"pph_doc_no" json:"pphDocNo,omitempty"`
+	HasProof   bool      `db:"has_proof"  json:"hasProof"`
+	RowVersion int32     `db:"row_version"     json:"rowVersion"`
+	CreatedAt  time.Time `db:"created_at"      json:"createdAt"`
+	UpdatedAt  time.Time `db:"updated_at"      json:"updatedAt"`
 	// Who entered it
 	CreatedByName string `db:"created_by_name" json:"createdByName"`
 }
 
 // EntryInput creates or replaces one.
 type EntryInput struct {
+	// Absent keeps it, or the first account
+	AccountID   *int64    `json:"accountId,omitempty"`
 	EntryDate   string    `json:"entryDate"`
 	Direction   Direction `json:"direction"`
 	Category    string    `json:"category"`
@@ -49,10 +64,13 @@ type ListFilter struct {
 	Q         string
 	Direction Direction
 	Category  string
-	DateFrom  *time.Time
-	DateTo    *time.Time
-	Limit     int
-	Offset    int
+	AccountID *int64
+	// Finance input never sees vendor payments
+	HidePurchases bool
+	DateFrom      *time.Time
+	DateTo        *time.Time
+	Limit         int
+	Offset        int
 }
 
 // ListResult wraps rows with total.
@@ -77,6 +95,10 @@ type EntryValues struct {
 	Category    string    `json:"category"`
 	Amount      string    `json:"amount"`
 	Description string    `json:"description"`
+	// Absent before accounts existed
+	AccountName string `json:"accountName,omitempty"`
+	PphAmount   string `json:"pphAmount,omitempty"`
+	PphDocNo    string `json:"pphDocNo,omitempty"`
 }
 
 // HistoryEntry is one create, edit or delete.

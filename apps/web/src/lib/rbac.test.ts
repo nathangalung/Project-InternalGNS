@@ -27,6 +27,9 @@ const ALL: Section[] = [
   "purchase-orders",
   "invoices",
   "cash-entries",
+  "receivables",
+  "payables",
+  "tax-recap",
   "users",
   "clients",
   "vendors",
@@ -42,6 +45,8 @@ const ROLES: Role[] = ["superadmin", "operational", "operational_input", "financ
 
 const PURCHASING: Section[] = ["purchases", "purchase-notas", "purchase-needs", "stock"]
 
+const MONEY: Section[] = ["receivables", "payables", "tax-recap"]
+
 // Sections beyond the common four, per role.
 const EXTRA: Record<Role, Section[]> = {
   superadmin: [
@@ -51,6 +56,7 @@ const EXTRA: Record<Role, Section[]> = {
     "purchase-orders",
     "invoices",
     "cash-entries",
+    ...MONEY,
     "users",
     ...PURCHASING,
     "profit-report",
@@ -69,11 +75,12 @@ const EXTRA: Record<Role, Section[]> = {
     "purchase-orders",
     "invoices",
     "cash-entries",
+    ...MONEY,
     "purchase-notas",
     "stock",
     "profit-report",
   ],
-  finance_input: ["purchase-orders", "invoices", "cash-entries"],
+  finance_input: ["purchase-orders", "invoices", "cash-entries", "receivables"],
 }
 
 describe("roleCanAccess", () => {
@@ -163,6 +170,9 @@ describe("sectionFromPathname every section", () => {
     ["/purchase-orders/9/edit", "purchase-orders"],
     ["/invoices/4", "invoices"],
     ["/cash-entries", "cash-entries"],
+    ["/receivables", "receivables"],
+    ["/payables", "payables"],
+    ["/tax-recap", "tax-recap"],
     ["/users", "users"],
     ["/clients/2", "clients"],
     ["/vendors/3", "vendors"],

@@ -81,6 +81,14 @@ export default function PurchaseFilter({
             )
           })}
         </fieldset>
+        <label className="mt-3 flex items-center gap-2 text-sm text-dark-700">
+          <input
+            type="checkbox"
+            checked={f.noFile}
+            onChange={(e) => setF((p) => ({ ...p, noFile: e.target.checked }))}
+          />
+          Hanya yang belum ada nota
+        </label>
       </div>
 
       <div className={ui.modalSection}>

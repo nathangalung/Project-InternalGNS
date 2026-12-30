@@ -8,11 +8,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/nathangalung/internalgns/apps/api/internal/pdfgen"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/listq"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/paginate"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/sheet"
 )
 
@@ -30,13 +32,19 @@ func NewHandler(repo *Repo) *Handler {
 // parseFilter reads list filters.
 func parseFilter(r *http.Request) ListFilter {
 	q := r.URL.Query()
-	return ListFilter{
+	f := ListFilter{
 		Q:         strings.TrimSpace(q.Get("q")),
 		Direction: Direction(q.Get("direction")),
 		Category:  strings.TrimSpace(q.Get("category")),
 		DateFrom:  httpx.ParseDateParam(q.Get("dateFrom")),
 		DateTo:    httpx.ParseDateParam(q.Get("dateTo")),
+
+		HidePurchases: deps.CurrentUserRole(r.Context()) == roles.FinanceInput,
 	}
+	if id, err := strconv.ParseInt(q.Get("accountId"), 10, 64); err == nil && id > 0 {
+		f.AccountID = &id
+	}
+	return f
 }
 
 // List handles GET /cash-entries.
@@ -117,6 +125,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrVersionMismatch):
 		httperr.Render(w, httperr.VersionConflict())
 		return
+	case errors.Is(err, ErrLinked):
+		httperr.Render(w, httperr.Conflict(
+			"Pembayaran invoice atau pembelian tidak bisa diubah. Hapus lalu catat ulang pembayarannya."))
+		return
 	case err != nil:
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
@@ -131,10 +143,6 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := h.repo.Delete(r.Context(), id, deps.CurrentUserID(r.Context()))
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound(msgNotFound))
-		return
-	}
 	if err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
@@ -152,19 +160,20 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WarnIfTruncated(r.Context(), "cash_entries.export", res.Total, len(res.Rows))
-	headers := []string{"Tanggal", "Jenis", "Kategori", "Keterangan", "Jumlah", "Dicatat Oleh"}
+	headers := []string{"Tanggal", "Rekening", "Jenis", "Kategori", "Keterangan", "Jumlah", "PPh Dipotong", "Dicatat Oleh"}
 	rows := make([][]string, 0, len(res.Rows))
 	for _, e := range res.Rows {
 		rows = append(rows, []string{
-			e.EntryDate, DirectionLabel(e.Direction), e.Category, e.Description, e.Amount, e.CreatedByName,
+			e.EntryDate, e.AccountName, DirectionLabel(e.Direction), e.Category, e.Description, e.Amount,
+			pdfgen.StrDeref(e.PphAmount), e.CreatedByName,
 		})
 	}
-	data, err := sheet.Write("Kas Lain", headers, rows, 4)
+	data, err := sheet.Write("Kas & Bank", headers, rows, 5, 6)
 	if err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
 	}
-	httpx.WriteXLSX(w, "kas-lain", data)
+	httpx.WriteXLSX(w, "kas-bank", data)
 }
 
 // DirectionLabel names a direction.
@@ -178,12 +187,7 @@ func DirectionLabel(d Direction) string {
 // writeEntry answers with one entry.
 func (h *Handler) writeEntry(w http.ResponseWriter, r *http.Request, id int64, status int) {
 	e, err := h.repo.Get(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound(msgNotFound))
-		return
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, msgNotFound) {
 		return
 	}
 	httpx.WriteJSON(w, status, e)

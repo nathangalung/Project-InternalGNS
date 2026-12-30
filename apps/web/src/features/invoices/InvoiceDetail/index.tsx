@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useMe } from "@/features/auth/hooks"
 import { getCompanyInitials } from "@/features/clients/helpers"
+import PaymentsCard from "@/features/ledger/PaymentsCard"
 import CompletenessModal from "@/features/purchaseOrders/PurchaseOrderDetail/CompletenessModal"
 import { completenessIssues } from "@/features/purchaseOrders/PurchaseOrderDetail/helpers"
 import { filedLines } from "@/features/quotations/discount"
@@ -15,7 +16,7 @@ import { downloadPdf, fetchObjectUrl } from "@/lib/api-client"
 import { errorMessage } from "@/lib/errors"
 import { fileNameFromKey } from "@/lib/file-preview"
 import { computeTaxBreakdown, toNum } from "@/lib/format"
-import { managesInvoices, managesPOs, needsPaymentProof } from "@/lib/rbac"
+import { managesInvoices, managesPOs } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { InvoiceDetail as InvoiceDetailData, PoCompletenessIssue } from "@/types/api"
@@ -26,7 +27,6 @@ import {
   useCancelInvoice,
   useInvoiceAttachmentDownloadUrl,
   useInvoiceItems,
-  useMarkInvoicePaid,
   useReplaceInvoice,
   useSendInvoice,
   useUpdateInvoiceDates,
@@ -72,7 +72,6 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
     inv.attachmentObjectKey,
   )
   const sendInvoice = useSendInvoice()
-  const markPaid = useMarkInvoicePaid()
   const cancelInvoice = useCancelInvoice()
   const replaceInvoice = useReplaceInvoice()
   const updateDates = useUpdateInvoiceDates()
@@ -100,11 +99,7 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
   useEffect(() => {
     if (modal && !offered) setModal(null)
   }, [modal, offered])
-  const busy =
-    sendInvoice.isPending ||
-    markPaid.isPending ||
-    cancelInvoice.isPending ||
-    replaceInvoice.isPending
+  const busy = sendInvoice.isPending || cancelInvoice.isPending || replaceInvoice.isPending
 
   // PPN and grand total as stored.
   const totalProduk = products.reduce((s, p) => s + p.qty * p.hargaSatuan, 0)
@@ -131,17 +126,8 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
     })
   }
 
-  async function confirmAction({
-    note,
-    proof,
-    paidDate,
-  }: {
-    note: string
-    proof?: File
-    paidDate?: string
-  }) {
+  async function confirmAction(note: string) {
     if (modal === "send") await sendInvoice.mutateAsync(inv.id)
-    if (modal === "pay") await markPaid.mutateAsync({ id: inv.id, proof, paidDate })
     if (modal === "cancel") await cancelInvoice.mutateAsync({ id: inv.id, note })
     if (modal === "replace") {
       try {
@@ -194,6 +180,20 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
         busy={busy}
         onAction={(kind) => setModal(kind)}
       />
+      {inv.status !== "draft" && inv.status !== "cancelled" && (
+        <PaymentsCard
+          side="receivables"
+          doc={{
+            id: inv.id,
+            no: inv.invoiceNo,
+            party: inv.companyName,
+            total: inv.total ?? "0",
+            rowVersion: inv.rowVersion,
+            since: toInputDate(inv.invoiceDate),
+          }}
+          payable={inv.status !== "paid"}
+        />
+      )}
       <DatesCard
         key={`${inv.id}-${inv.rowVersion}`}
         inv={inv}
@@ -281,8 +281,6 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
           kind={modal}
           invoiceNo={inv.invoiceNo}
           pending={busy}
-          invoiceDate={toInputDate(inv.invoiceDate)}
-          proofRequired={needsPaymentProof(role)}
           onClose={() => setModal(null)}
           onConfirm={confirmAction}
         />

@@ -10,11 +10,7 @@ import {
 } from "@/components/ui/select"
 import { yearInJakarta } from "@/lib/date-range"
 import { ui } from "@/lib/ui"
-
-export type DashboardFilterValues = {
-  year: number
-  month: number | null // 0-based month, null is whole year
-}
+import type { DashboardFilterValues } from "./helpers"
 
 type DashboardFinancialFilterProps = {
   onClose: () => void
@@ -102,8 +98,7 @@ export default function DashboardFinancialFilter({
       }
     >
       <p className="m-0 text-[12px] text-[#64748B]">
-        Pilih bulan untuk melihat rincian harian pada grafik tren. Kartu ringkasan tetap menampilkan
-        total keseluruhan.
+        Kartu dan grafik mengikuti periode ini. Pilih bulan untuk melihat grafik per hari.
       </p>
 
       {/* Pilih Tahun */}

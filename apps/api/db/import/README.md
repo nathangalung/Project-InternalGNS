@@ -216,8 +216,10 @@ creation triggers log at load time with its real dates, and turns
 `trg_quotations_updated_at` off only while the app's total function runs,
 so `updated_at` ends as the last status move.
 
-`replace_business_data.sql` empties every business table (users, refresh
-tokens, countries, units and goose state stay) and loads the seed in the
+`replace_business_data.sql` stops when purchases, stock or invoice payments
+exist, since the seed cannot rebuild them. Otherwise it empties every
+business table (users, refresh tokens, countries, units, cash entries, their
+accounts and goose state stay) and loads the seed in the
 same transaction, carrying over what users entered in the app (client tax
 fields, logos and numbers, clients the seed lacks that existed before the
 last historical quotation and own no document made in the app, kept

@@ -9,6 +9,9 @@ export type Section =
   | "purchase-orders"
   | "invoices"
   | "cash-entries"
+  | "receivables"
+  | "payables"
+  | "tax-recap"
   | "users"
   | "clients"
   | "vendors"
@@ -24,6 +27,9 @@ const COMMON: Section[] = ["dashboard", "clients", "vendors", "products"]
 // Purchasing pages, finance never buys.
 const PURCHASING: Section[] = ["purchases", "purchase-notas", "purchase-needs", "stock"]
 
+// Bills and tax, finance head only.
+const MONEY: Section[] = ["receivables", "payables", "tax-recap"]
+
 // Mirrors the API mount gates.
 const EXTRA: Record<Role, Section[]> = {
   superadmin: [
@@ -33,6 +39,7 @@ const EXTRA: Record<Role, Section[]> = {
     "purchase-orders",
     "invoices",
     "cash-entries",
+    ...MONEY,
     "users",
     ...PURCHASING,
     "profit-report",
@@ -49,13 +56,14 @@ const EXTRA: Record<Role, Section[]> = {
     "dashboard-financial",
     "invoices",
     "cash-entries",
+    ...MONEY,
     "quotation",
     "purchase-orders",
     "purchase-notas",
     "stock",
     "profit-report",
   ],
-  finance_input: ["invoices", "cash-entries", "purchase-orders"],
+  finance_input: ["invoices", "cash-entries", "receivables", "purchase-orders"],
 }
 
 // Unknown roles see common sections.
@@ -149,6 +157,12 @@ export function sectionFromPathname(pathname: string): Section {
       return "invoices"
     case "cash-entries":
       return "cash-entries"
+    case "receivables":
+      return "receivables"
+    case "payables":
+      return "payables"
+    case "tax-recap":
+      return "tax-recap"
     case "users":
       return "users"
     case "clients":

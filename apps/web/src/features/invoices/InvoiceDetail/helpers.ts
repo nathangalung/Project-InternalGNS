@@ -25,7 +25,7 @@ const BACKEND_LABEL: Record<InvoiceBackendStatus, string> = {
   cancelled: "Dibatalkan",
 }
 
-export type InvoiceActionKind = "send" | "pay" | "cancel"
+export type InvoiceActionKind = "send" | "cancel"
 
 export type InvoiceAction = {
   kind: InvoiceActionKind
@@ -33,16 +33,15 @@ export type InvoiceAction = {
   requiresNote: boolean
 }
 
-// Terlambat is derived, never a button.
+// Paid follows Pembayaran, Terlambat is derived.
 const ACTION_BY_TARGET: Partial<
   Record<InvoiceBackendStatus, { kind: InvoiceActionKind; label: string }>
 > = {
   sent: { kind: "send", label: "Tandai Dikirim" },
-  paid: { kind: "pay", label: "Tandai Dibayar" },
   cancelled: { kind: "cancel", label: "Batalkan Invoice" },
 }
 
-const ACTION_ORDER: InvoiceActionKind[] = ["send", "pay", "cancel"]
+const ACTION_ORDER: InvoiceActionKind[] = ["send", "cancel"]
 
 // Server transitions to buttons.
 export function invoiceActions(transitions: InvoiceTransition[] | undefined): InvoiceAction[] {
@@ -168,15 +167,6 @@ export function coretaxNotes(
     )
   }
   return out
-}
-
-// Paid day checks, as the API.
-export function paidDateProblem(day: string, invoiceDate: string, today: string): string | null {
-  if (!day) return "Tanggal pembayaran wajib diisi."
-  if (day > today) return "Tanggal pembayaran tidak boleh setelah hari ini."
-  if (invoiceDate && day < invoiceDate)
-    return "Tanggal pembayaran tidak boleh sebelum tanggal invoice."
-  return null
 }
 
 // A contact id, or the company.

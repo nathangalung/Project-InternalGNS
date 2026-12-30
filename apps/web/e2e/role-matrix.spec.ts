@@ -6,7 +6,7 @@ const MISSING = "999999999"
 
 type Grant = "superadmin" | "operational" | "operational_input" | "finance" | "finance_input"
 
-type RouteCase = { path: string; heading: string; allowed: readonly Grant[] }
+type RouteCase = { path: string; heading: string | RegExp; allowed: readonly Grant[] }
 
 const everyone: readonly Grant[] = [
   "superadmin",
@@ -47,7 +47,10 @@ const routes: readonly RouteCase[] = [
   },
   { path: "/invoices", heading: "Catatan Penjualan", allowed: money },
   { path: `/invoices/${MISSING}`, heading: "Invoice Tidak Ditemukan", allowed: money },
-  { path: "/cash-entries", heading: "Kas Lain", allowed: money },
+  { path: "/cash-entries", heading: "Kas & Bank", allowed: money },
+  { path: "/receivables", heading: /^Piutang/, allowed: money },
+  { path: "/payables", heading: "Piutang & Hutang", allowed: moneyBoard },
+  { path: "/tax-recap", heading: "Rekap Pajak", allowed: moneyBoard },
   { path: "/purchases", heading: "Monitoring Pembelian", allowed: sales },
   { path: "/purchases/notas", heading: "Catatan Pembelian", allowed: buyers },
   {

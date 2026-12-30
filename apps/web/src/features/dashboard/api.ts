@@ -1,5 +1,15 @@
 import { apiRequest, downloadXlsx } from "@/lib/api-client"
-import type { DashboardMetric, DashboardSummary, DashboardTimeseriesPoint } from "@/types/api"
+import type {
+  DashboardMetric,
+  DashboardSummary,
+  DashboardTask,
+  DashboardTimeseriesPoint,
+} from "@/types/api"
+
+// Work waiting now, by role.
+export function tasks(): Promise<DashboardTask[]> {
+  return apiRequest<DashboardTask[]>({ path: "/dashboard/tasks" })
+}
 
 // No bounds means all time.
 export async function summary(from?: string, to?: string): Promise<DashboardSummary> {

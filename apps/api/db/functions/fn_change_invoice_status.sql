@@ -1,4 +1,4 @@
--- Canonical current body of fn_change_invoice_status (deployed by migration 00128).
+-- Canonical current body of fn_change_invoice_status (deployed by migration 00151).
 CREATE OR REPLACE FUNCTION public.fn_change_invoice_status(p_invoice_id bigint, p_target text, p_user_id bigint, p_note text DEFAULT NULL::text, p_proof_key text DEFAULT NULL::text, p_paid_date date DEFAULT NULL::date)
  RETURNS void
  LANGUAGE plpgsql
@@ -12,9 +12,12 @@ DECLARE
   v_note    TEXT := NULLIF(btrim(p_note), '');
   v_proof   TEXT := NULLIF(btrim(p_proof_key), '');
   v_allowed BOOLEAN := FALSE;
+  v_no      TEXT;
+  v_buyer   TEXT;
+  v_due     NUMERIC;
 BEGIN
-  SELECT status, po_id, invoice_date, paid_at
-    INTO v_current, v_po_id, v_inv_day, v_paid_at
+  SELECT status, po_id, invoice_date, paid_at, invoice_no, COALESCE(buyer_name, ''), COALESCE(total, 0)
+    INTO v_current, v_po_id, v_inv_day, v_paid_at, v_no, v_buyer, v_due
   FROM invoices
   WHERE id = p_invoice_id
   FOR UPDATE;
@@ -77,6 +80,11 @@ BEGIN
       USING ERRCODE = 'P0012';
   END IF;
 
+  IF p_target = 'cancelled' AND EXISTS (SELECT 1 FROM cash_entries WHERE invoice_id = p_invoice_id) THEN
+    RAISE EXCEPTION 'Invoice ini sudah menerima pembayaran. Hapus pembayarannya dulu sebelum membatalkan.'
+      USING ERRCODE = 'P0012';
+  END IF;
+
   IF v_proof IS NOT NULL AND p_target <> 'paid' THEN
     RAISE EXCEPTION 'Bukti pembayaran hanya dapat dilampirkan saat invoice ditandai Dibayar.'
       USING ERRCODE = 'P0014';
@@ -98,6 +106,15 @@ BEGIN
   IF p_target = 'paid' AND v_paid < v_inv_day THEN
     RAISE EXCEPTION 'Tanggal pembayaran tidak boleh sebelum tanggal invoice.'
       USING ERRCODE = 'P0014', COLUMN = 'paidDate';
+  END IF;
+
+  -- Own statement, sees payments waited for.
+  v_due := v_due - fn_invoice_settled(p_invoice_id);
+  -- The rest reaches the default account.
+  IF p_target = 'paid' AND v_due > 0 THEN
+    PERFORM fn_cash_record(NULL, v_paid, 'in', 'Pembayaran Invoice', v_due,
+                           left(BTRIM('Pembayaran ' || v_no || ' ' || v_buyer), 500),
+                           p_invoice_id, NULL, 0, NULL, v_proof, p_user_id);
   END IF;
 
   UPDATE invoices

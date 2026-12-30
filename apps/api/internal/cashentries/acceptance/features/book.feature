@@ -100,9 +100,9 @@ Feature: The Kas Lain book, its totals and filters
     Given I act as finance
     When I export with "dateFrom=2026-12-01&dateTo=2026-12-31"
     Then the export rows are:
-      | Tanggal    | Jenis  | Kategori | Keterangan           | Jumlah  | Dicatat Oleh |
-      | 2026-12-31 | Masuk  | Pinjaman | Pinjaman akhir tahun | 5,000,000.00 | Kas superadmin |
-      | 2026-12-01 | Keluar | Sewa     | Sewa Desember        | 1,500,000.00 | Kas superadmin |
+      | Tanggal    | Rekening       | Jenis  | Kategori | Keterangan           | Jumlah       | PPh Dipotong | Dicatat Oleh   |
+      | 2026-12-31 | Rekening Utama | Masuk  | Pinjaman | Pinjaman akhir tahun | 5,000,000.00 |              | Kas superadmin |
+      | 2026-12-01 | Rekening Utama | Keluar | Sewa     | Sewa Desember        | 1,500,000.00 |              | Kas superadmin |
 
   Scenario: Kas Lain never feeds the financial dashboard
     Given I act as superadmin

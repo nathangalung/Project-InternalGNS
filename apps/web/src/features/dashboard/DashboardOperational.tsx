@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import ActiveFilters from "@/components/shared/ActiveFilters"
 import EntityLink from "@/components/shared/EntityLink"
@@ -7,18 +7,15 @@ import { DashboardTabs } from "@/components/shared/PageTabs"
 import StatCard from "@/components/shared/StatCard"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
-import { useDashboardSummary, useDashboardTimeseries } from "@/features/dashboard/hooks"
+import { useDashboardPeriod, useDashboardTimeseries } from "@/features/dashboard/hooks"
 import { useQuotations } from "@/features/quotations/hooks"
-import { buildDailySeries, buildSeries, dayLabels, monthRange, yearRange } from "@/lib/chart"
-import { yearInJakarta } from "@/lib/date-range"
+import { buildDailySeries, buildSeries, dayLabels } from "@/lib/chart"
 import { formatNumber as formatId, PENDING_FIGURE } from "@/lib/format"
 import { pill, ui } from "@/lib/ui"
-import DashboardFinancialFilter, {
-  type DashboardFilterValues,
-  MONTH_LABELS,
-  periodLabel,
-} from "./DashboardFinancialFilter"
-import { toRecentQuotation } from "./helpers"
+import type { DashboardSummary } from "@/types/api"
+import ComparedWith from "./ComparedWith"
+import DashboardFinancialFilter, { MONTH_LABELS, periodLabel } from "./DashboardFinancialFilter"
+import { ACTIVE_PO, changeText, documentSearch, toRecentQuotation } from "./helpers"
 import StatusTiles from "./StatusTiles"
 import SummaryError from "./SummaryError"
 import TrendChart, { CHART_MONTHS } from "./TrendChart"
@@ -26,9 +23,21 @@ import TrendChart, { CHART_MONTHS } from "./TrendChart"
 const chartTabs = [{ label: "Quotation", metric: "quotation" as const }]
 
 export default function DashboardOperational() {
+  const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState("Quotation")
   const [showFilter, setShowFilter] = useState(false)
-  const [filters, setFilters] = useState<DashboardFilterValues | null>(null)
+  const {
+    filters,
+    setFilters,
+    year: baseYear,
+    month: selectedMonth,
+    range: { from, to },
+    period,
+    before,
+    summary,
+    previous,
+    isError: summaryError,
+  } = useDashboardPeriod()
 
   const {
     data: rawQuotations,
@@ -36,15 +45,7 @@ export default function DashboardOperational() {
     isError: quotationsError,
   } = useQuotations({ limit: 5 })
 
-  const baseYear = filters?.year ?? yearInJakarta()
-  const selectedMonth = filters?.month ?? null // null = whole year
   const interval: "month" | "day" = selectedMonth === null ? "month" : "day"
-  const { from, to } =
-    selectedMonth === null ? yearRange(baseYear) : monthRange(baseYear, selectedMonth)
-  // Without a filter, figures are all time.
-  const { data: summary, isError: summaryError } = useDashboardSummary(
-    filters ? { from, to } : null,
-  )
   const chartLabels = selectedMonth === null ? CHART_MONTHS : dayLabels(baseYear, selectedMonth)
 
   const tsQuotation = useDashboardTimeseries("quotation", from, to, interval)
@@ -59,11 +60,15 @@ export default function DashboardOperational() {
     }
   }, [tsQuotation.data, baseYear, selectedMonth])
 
-  const totalQuotation = summary?.totalQuotations ?? 0
-  const totalRejected = summary?.totalQuotationsRejected ?? 0
-  const totalPo = summary?.totalPo ?? 0
-  // Dash until the summary arrives
-  const fig = (text: string) => (summary ? text : PENDING_FIGURE)
+  // Figure and its change, dash while loading.
+  const card = (pick: (s: DashboardSummary) => number) => ({
+    value: summary ? formatId(pick(summary)) : PENDING_FIGURE,
+    note: summary && previous ? changeText(pick(summary), pick(previous)) : undefined,
+  })
+  const openQuotations = (status?: string) =>
+    void navigate({ to: "/quotations", search: documentSearch(period, status) })
+  const openPos = (status: string) =>
+    void navigate({ to: "/purchase-orders", search: documentSearch(period, status) })
 
   const statusLabels = summary?.quotationStatuses
   const recentQuotations = useMemo(
@@ -97,13 +102,36 @@ export default function DashboardOperational() {
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatCard label="Total Quotation" value={fig(formatId(totalQuotation))} />
-          <StatCard label="Total Quotation Ditolak" value={fig(formatId(totalRejected))} />
-          <StatCard label="Total Purchase Order Aktif" value={fig(formatId(totalPo))} />
+          <StatCard
+            label="Total Quotation"
+            {...card((s) => s.totalQuotations)}
+            onClick={() => openQuotations()}
+          />
+          <StatCard
+            label="Total Quotation Ditolak"
+            {...card((s) => s.totalQuotationsRejected)}
+            onClick={() => openQuotations("rejected")}
+          />
+          <StatCard
+            label="Total Purchase Order Aktif"
+            {...card((s) => s.totalPo)}
+            onClick={() => openPos(ACTIVE_PO)}
+          />
         </div>
+        <ComparedWith span={before} />
 
-        <StatusTiles title="Status Quotation" items={summary?.quotationStatuses} slots={6} />
-        <StatusTiles title="Status Purchase Order" items={summary?.poStatuses} slots={5} />
+        <StatusTiles
+          title="Status Quotation"
+          items={summary?.quotationStatuses}
+          slots={6}
+          onOpen={openQuotations}
+        />
+        <StatusTiles
+          title="Status Purchase Order"
+          items={summary?.poStatuses}
+          slots={5}
+          onOpen={openPos}
+        />
 
         <div className={ui.panel}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

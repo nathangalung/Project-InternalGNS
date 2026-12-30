@@ -6,6 +6,8 @@ export type StatTone = "neutral" | "violet" | "blue" | "green" | "gold" | "red"
 type StatCardProps = {
   label: string
   value: ReactNode
+  // Change from the span before.
+  note?: string
   tone?: StatTone
   onClick?: () => void
   // Its filter is applied.
@@ -58,6 +60,7 @@ const tones: Record<
 export default function StatCard({
   label,
   value,
+  note,
   tone = "neutral",
   onClick,
   active,
@@ -104,6 +107,7 @@ export default function StatCard({
       >
         {value}
       </div>
+      {note && <div className={`relative pt-1 text-[13px] ${t.label}`}>{note}</div>}
     </div>
   )
 }

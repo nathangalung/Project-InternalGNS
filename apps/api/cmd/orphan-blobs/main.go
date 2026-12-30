@@ -33,7 +33,8 @@ var specs = []bucketSpec{
 	// Payment proofs share the invoice bucket.
 	{storage.BucketInvoiceAttachments, `SELECT attachment_object_key FROM invoices WHERE attachment_object_key IS NOT NULL
 UNION SELECT payment_proof_key FROM invoices WHERE payment_proof_key IS NOT NULL
-UNION SELECT payment_proof_key FROM invoice_status_history WHERE payment_proof_key IS NOT NULL`},
+UNION SELECT payment_proof_key FROM invoice_status_history WHERE payment_proof_key IS NOT NULL
+UNION SELECT proof_key FROM cash_entries WHERE proof_key IS NOT NULL`},
 }
 
 func main() {

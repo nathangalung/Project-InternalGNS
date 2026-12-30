@@ -31,10 +31,14 @@ const test = base.extend<{ admin: string; client: SeedClient; invoice: SeedInvoi
 
 test.use({ session: "finance" })
 
-const ACTIONS = ["Tandai Dikirim", "Tandai Dibayar", "Batalkan Invoice"] as const
+const ACTIONS = ["Tandai Dikirim", "Batalkan Invoice"] as const
 
 function statusBar(page: Page) {
   return page.getByRole("region", { name: "Status Invoice" })
+}
+
+function payment(page: Page) {
+  return page.getByRole("region", { name: "Pembayaran" })
 }
 
 // Exactly these status buttons.
@@ -123,19 +127,19 @@ test("a draft is sent, then paid with a proof, and locks (INV-2, INV-4, INV-8)",
     await confirm(page, "Tandai Invoice Dikirim", "Tandai Dikirim")
     await expect(page.getByText("Invoice ditandai Dikirim.")).toBeVisible()
     await expect(statusBar(page).getByText("Dikirim", { exact: true })).toBeVisible()
-    await expectActions(page, ["Tandai Dibayar", "Batalkan Invoice"])
+    await expectActions(page, ["Batalkan Invoice"])
   })
 
   await test.step("mark it paid with a proof", async () => {
-    await statusBar(page).getByRole("button", { name: "Tandai Dibayar" }).click()
-    const dialog = page.getByRole("dialog", { name: "Tandai Invoice Dibayar" })
-    await dialog.getByLabel("Bukti Pembayaran (opsional)").setInputFiles({
+    await payment(page).getByRole("button", { name: "Catat Pembayaran" }).click()
+    const dialog = page.getByRole("dialog", { name: "Catat Pembayaran" })
+    await dialog.getByLabel("Bukti Pembayaran").setInputFiles({
       name: "bukti-transfer.pdf",
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\n%e2e payment proof\n%%EOF\n"),
     })
-    await confirm(page, "Tandai Invoice Dibayar", "Tandai Dibayar")
-    await expect(page.getByText("Invoice ditandai Dibayar.")).toBeVisible()
+    await dialog.getByRole("button", { name: "Simpan" }).click()
+    await expect(page.getByText("Pembayaran dicatat. Invoice lunas.")).toBeVisible()
   })
 
   await test.step("a paid invoice is final", async () => {
@@ -226,10 +230,10 @@ test("a past-due invoice reads Terlambat and still takes a payment", async ({
     bar.getByText("Terlambat ditentukan otomatis dari tanggal jatuh tempo."),
   ).toBeVisible()
   // Terlambat is derived, never picked.
-  await expectActions(page, ["Tandai Dibayar", "Batalkan Invoice"])
+  await expectActions(page, ["Batalkan Invoice"])
 
-  await bar.getByRole("button", { name: "Tandai Dibayar" }).click()
-  await confirm(page, "Tandai Invoice Dibayar", "Tandai Dibayar")
+  await payment(page).getByRole("button", { name: "Catat Pembayaran" }).click()
+  await confirm(page, "Catat Pembayaran", "Simpan")
   await expect(bar.getByText("Dibayar", { exact: true })).toBeVisible()
   await expectActions(page, [])
 })

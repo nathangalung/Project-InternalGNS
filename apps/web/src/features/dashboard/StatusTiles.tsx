@@ -8,10 +8,12 @@ type StatusTilesProps = {
   items: DashboardStatusCount[] | undefined
   // Tiles held while loading
   slots: number
+  // Opens the rows of one status.
+  onOpen: (status: string) => void
 }
 
 // Tiles from API, blanks hold height.
-export default function StatusTiles({ title, items, slots }: StatusTilesProps) {
+export default function StatusTiles({ title, items, slots, onOpen }: StatusTilesProps) {
   const headingId = useId()
   if (items && items.length === 0) return null
   const count = items?.length ?? slots
@@ -27,7 +29,12 @@ export default function StatusTiles({ title, items, slots }: StatusTilesProps) {
       <div className={`grid grid-cols-1 gap-4 ${cols}`}>
         {items
           ? items.map((s) => (
-              <StatCard key={s.status} label={s.label} value={formatNumber(s.count)} />
+              <StatCard
+                key={s.status}
+                label={s.label}
+                value={formatNumber(s.count)}
+                onClick={() => onOpen(s.status)}
+              />
             ))
           : Array.from({ length: slots }, (_, i) => (
               <StatCard key={i} label="&nbsp;" value={PENDING_FIGURE} />

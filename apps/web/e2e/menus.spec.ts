@@ -2,30 +2,6 @@ import { expect, test } from "./fixtures"
 
 // Base UI menus by keyboard.
 
-test("the Periode year menu picks a year by keyboard", async ({ page }) => {
-  await page.goto("/")
-  const trigger = page.getByRole("main").getByRole("button", { name: "Periode: Semua Tahun" })
-
-  await trigger.focus()
-  await page.keyboard.press("ArrowDown")
-  const menu = page.getByRole("menu")
-  await expect(menu).toBeVisible()
-  await expect(menu.getByRole("menuitemradio", { name: "Semua Tahun" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  )
-  await page.keyboard.press("Escape")
-  await expect(menu).toHaveCount(0)
-  await expect(trigger).toBeFocused()
-
-  await page.keyboard.press("ArrowDown")
-  await expect(menu).toBeVisible()
-  await page.keyboard.press("End")
-  await expect(menu.getByRole("menuitemradio", { name: "Tahun 2024" })).toBeFocused()
-  await page.keyboard.press("Enter")
-  await expect(page.getByRole("main").getByRole("button", { name: "Periode: 2024" })).toBeFocused()
-})
-
 // Closed drawer takes no focus.
 test("the mobile drawer leaves the tab order closed and closes on Escape", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 })
@@ -132,8 +108,8 @@ test.describe("grouped sidebar", () => {
     test("a group with one page is a plain link", async ({ page }) => {
       await page.goto("/")
       const nav = page.locator("aside nav")
-      await expect(nav.getByRole("link", { name: "Kas Lain" })).toBeVisible()
-      await expect(nav.getByRole("button")).toHaveText(["Master Data"])
+      await expect(nav.getByRole("link", { name: "Catatan Penjualan" })).toBeVisible()
+      await expect(nav.getByRole("button")).toHaveText(["Keuangan", "Master Data"])
       await expect(page.getByRole("navigation", { name: "Tampilan Dashboard" })).toHaveCount(0)
     })
   })

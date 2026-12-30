@@ -35,6 +35,7 @@ function describe(inv: InvoiceDetail, status: InvoiceDisplayStatus, canMove: boo
   if (status === "TERLAMBAT") {
     return "Terlambat ditentukan otomatis dari tanggal jatuh tempo."
   }
+  if (inv.status === "sent") return "Status menjadi Dibayar otomatis setelah pembayarannya lunas."
   return "Ubah status invoice sesuai dengan kondisi aktual."
 }
 
@@ -54,7 +55,7 @@ export default function StatusBar({ inv, status, actions, busy, onAction }: Stat
           Status Invoice
         </h2>
         <p className="mt-0.5 text-caption text-[#4A4455] [overflow-wrap:anywhere]">
-          {describe(inv, status, actions.length > 0)}
+          {describe(inv, status, (inv.allowedTransitions ?? []).length > 0)}
         </p>
         {coretaxNotes(inv).map((note) => (
           <p key={note} className="mt-1 text-caption text-[#4A4455]">

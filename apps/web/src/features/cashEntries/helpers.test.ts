@@ -23,6 +23,9 @@ const row: CashEntryRow = {
   createdAt: "2026-09-15T01:00:00Z",
   updatedAt: "2026-09-15T01:00:00Z",
   createdByName: "Diah",
+  accountId: 2,
+  accountName: "BCA",
+  hasProof: false,
 }
 
 describe("cashParams", () => {
@@ -40,13 +43,20 @@ describe("cashParams", () => {
     expect(
       cashParams(
         "bank",
-        { direction: "in", category: "Modal", dateFrom: "2026-09-01", dateTo: "2026-09-30" },
+        {
+          direction: "in",
+          category: "Modal",
+          accountId: 2,
+          dateFrom: "2026-09-01",
+          dateTo: "2026-09-30",
+        },
         { limit: 10, offset: 20 },
       ),
     ).toEqual({
       q: "bank",
       direction: "in",
       category: "Modal",
+      accountId: 2,
       dateFrom: "2026-09-01",
       dateTo: "2026-09-30",
       limit: 10,
@@ -58,6 +68,7 @@ describe("cashParams", () => {
 describe("form round trip", () => {
   it("starts blank on the given day", () => {
     expect(emptyCashForm("2026-10-07")).toEqual({
+      accountId: null,
       entryDate: "2026-10-07",
       direction: "",
       category: "",
@@ -75,12 +86,17 @@ describe("form round trip", () => {
     expect(
       cashInput({ ...cashFormFromRow(row), category: " Sewa ", description: " Catatan " }),
     ).toEqual({
+      accountId: 2,
       entryDate: "2026-09-15",
       direction: "out",
       category: "Sewa",
       amount: "4500000",
       description: "Catatan",
     })
+  })
+
+  it("leaves the first account to the server", () => {
+    expect(cashInput(emptyCashForm("2026-10-07")).accountId).toBeUndefined()
   })
 
   it("labels both directions", () => {
@@ -129,6 +145,10 @@ describe("history", () => {
     ])
     expect(historyChanges({ before, after: { ...before, category: "Gudang" } })).toEqual([
       "Kategori: Sewa Kantor menjadi Gudang",
+    ])
+    // Rows from before accounts have none.
+    expect(historyChanges({ before, after: { ...before, accountName: "BCA" } })).toEqual([
+      "Rekening: - menjadi BCA",
     ])
   })
 

@@ -3,7 +3,7 @@
 SELECT p.id, p.purchase_no, p.vendor_id, v.name AS vendor_name, p.purchase_date::text AS purchase_date,
        p.expected_date::text AS expected_date, p.receipt_object_key,
        fn_purchase_effective_status(p.status, p.expected_date) = 'late' AS late, p.receipt_no, p.shipping_cost::text AS shipping_cost, t.goods::text AS goods_total,
-       (t.goods + p.shipping_cost)::text AS total, p.notes, p.status, ''::text AS status_label,
+       p.ppn_amount::text AS ppn_amount, (t.goods + p.shipping_cost + p.ppn_amount)::text AS total, p.notes, p.status, ''::text AS status_label,
        p.cancel_reason, p.row_version, u.name AS created_by_name, p.created_at
 FROM purchases p
 JOIN vendors v ON v.id = p.vendor_id
@@ -23,7 +23,7 @@ WHERE 1=1;
 SELECT p.id, p.purchase_no, p.vendor_id, v.name AS vendor_name, p.purchase_date::text AS purchase_date,
        p.expected_date::text AS expected_date, p.receipt_object_key,
        fn_purchase_effective_status(p.status, p.expected_date) = 'late' AS late, p.receipt_no, p.shipping_cost::text AS shipping_cost, t.goods::text AS goods_total,
-       (t.goods + p.shipping_cost)::text AS total, p.notes, p.status, ''::text AS status_label,
+       p.ppn_amount::text AS ppn_amount, (t.goods + p.shipping_cost + p.ppn_amount)::text AS total, p.notes, p.status, ''::text AS status_label,
        p.cancel_reason, p.row_version, u.name AS created_by_name, p.created_at
 FROM purchases p
 JOIN vendors v ON v.id = p.vendor_id
@@ -62,7 +62,7 @@ ORDER BY h.changed_at, h.id;
 SELECT EXISTS (SELECT 1 FROM purchases WHERE id = $1);
 
 -- name: purchases.save
-SELECT fn_purchase_save($1, $2, $3, $4, $5::date, $6, $7::numeric, $8, $9::jsonb, $10::date);
+SELECT fn_purchase_save($1, $2, $3, $4, $5::date, $6, $7::numeric, $8, $9::jsonb, $10::date, NULLIF($11::text, '')::numeric);
 
 -- name: purchases.change_status
 SELECT fn_change_purchase_status($1, $2, $3, $4, $5);

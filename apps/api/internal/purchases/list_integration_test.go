@@ -59,6 +59,7 @@ func TestHandler_List(t *testing.T) {
 		{"&status=received,cancelled", []purchases.Purchase{b}, "1"},
 		{"&dateFrom=2026-11-10&dateTo=2026-11-30", []purchases.Purchase{b}, "1"},
 		{"&q=nota-c", []purchases.Purchase{c}, "1"},
+		{"&noReceipt=1", []purchases.Purchase{c, a}, "2"},
 		{"&limit=1&offset=2", []purchases.Purchase{a}, "3"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {

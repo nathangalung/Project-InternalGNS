@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { ledgerKeys } from "@/features/ledger/api"
 import { ApiError } from "@/lib/api-client"
 import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
@@ -14,7 +15,6 @@ import {
   useInvoiceItems,
   useInvoiceSummary,
   useInvoices,
-  useMarkInvoicePaid,
   useReplaceInvoice,
   useSaveInvoiceDescriptions,
   useSendInvoice,
@@ -36,7 +36,13 @@ const invDetail = queryKeys.invoices.detail(4)
 const invList = queryKeys.invoices.list()
 const dash = queryKeys.dashboard.summary()
 const poList = queryKeys.purchaseOrders.list()
-const views = [invDetail, invList, dash]
+const views = [
+  invDetail,
+  invList,
+  dash,
+  ledgerKeys.payments("receivables", 4),
+  queryKeys.cashEntries.categories(),
+]
 const next = { id: 9, quotationId: 5, invoiceNo: "INV/2026/IX/002" } as InvoiceDetail
 const pdf = (size = 10) =>
   new File([new Uint8Array(size)], "bukti.pdf", { type: "application/pdf" })
@@ -113,56 +119,6 @@ describe("useSendInvoice", () => {
     const { result } = renderQueryHook(() => useSendInvoice())
     await settle(() => result.current.mutateAsync(4))
     expect(toast.error).toHaveBeenCalledWith("Invoice bukan draf.")
-  })
-})
-
-describe("useMarkInvoicePaid", () => {
-  it("uploads the proof first and files its key with the payment", async () => {
-    m.presignPaymentProofUpload.mockResolvedValue({
-      uploadUrl: "/u",
-      objectKey: "invoices/4/payment/b.pdf",
-      expiresAt: 1,
-    })
-    m.changeStatus.mockResolvedValue(undefined)
-    const { qc, result } = renderQueryHook(() => useMarkInvoicePaid())
-    seed(qc, views)
-    await settle(() => result.current.mutateAsync({ id: 4, proof: pdf() }))
-    expect(m.presignPaymentProofUpload).toHaveBeenCalledWith(4, "bukti.pdf")
-    expect(m.changeStatus).toHaveBeenCalledWith(4, {
-      status: "paid",
-      paymentProofKey: "invoices/4/payment/b.pdf",
-    })
-    expect(invalidated(qc, views)).toEqual(views)
-    expect(toast.success).toHaveBeenCalledWith("Invoice ditandai Dibayar.")
-  })
-
-  it("marks paid without a proof, on the day picked", async () => {
-    m.changeStatus.mockResolvedValue(undefined)
-    const { result } = renderQueryHook(() => useMarkInvoicePaid())
-    await settle(() => result.current.mutateAsync({ id: 4, paidDate: "2026-12-01" }))
-    expect(m.presignPaymentProofUpload).not.toHaveBeenCalled()
-    expect(m.changeStatus).toHaveBeenCalledWith(4, {
-      status: "paid",
-      paymentProofKey: undefined,
-      paidDate: "2026-12-01T00:00:00+07:00",
-    })
-  })
-
-  it("refuses an invalid proof before uploading or changing status", async () => {
-    const { result } = renderQueryHook(() => useMarkInvoicePaid())
-    await settle(() => result.current.mutateAsync({ id: 4, proof: pdf(0) }))
-    expect(m.presignPaymentProofUpload).not.toHaveBeenCalled()
-    expect(m.changeStatus).not.toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledWith("Berkas bukti pembayaran kosong.")
-  })
-
-  it("shows the Indonesian transfer failure, not the proxy detail", async () => {
-    m.presignPaymentProofUpload.mockRejectedValue(
-      new ApiError(502, problem(502, { detail: "upload failed" }), "Gagal mengunggah berkas."),
-    )
-    const { result } = renderQueryHook(() => useMarkInvoicePaid())
-    await settle(() => result.current.mutateAsync({ id: 4, proof: pdf() }))
-    expect(toast.error).toHaveBeenCalledWith("Gagal mengunggah berkas.")
   })
 })
 

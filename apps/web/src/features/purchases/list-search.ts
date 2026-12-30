@@ -36,6 +36,8 @@ export type PurchaseFilterValues = {
   vendorId: number | null
   dateFrom: string
   dateTo: string
+  // Nota file still to upload.
+  noFile: boolean
 }
 
 // Filters as URL params.
@@ -44,6 +46,7 @@ export type PurchaseFilterSearch = {
   vendor?: number
   from?: string
   to?: string
+  nofile?: 1
 }
 
 function readPurchaseFilters(raw: RawSearch): PurchaseFilterValues {
@@ -52,6 +55,7 @@ function readPurchaseFilters(raw: RawSearch): PurchaseFilterValues {
     vendorId: id(raw.vendor),
     dateFrom: isoDay(raw.from) ?? "",
     dateTo: isoDay(raw.to) ?? "",
+    noFile: String(raw.nofile) === "1",
   }
 }
 
@@ -73,6 +77,7 @@ export const purchaseListSchema: ListSchema<
       vendor: f.vendorId ?? undefined,
       from: isoDay(f.dateFrom),
       to: isoDay(f.dateTo),
+      nofile: f.noFile ? 1 : undefined,
     }),
 }
 

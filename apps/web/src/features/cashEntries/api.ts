@@ -11,6 +11,7 @@ export type CashEntryParams = {
   q?: string
   direction?: CashDirection
   category?: string
+  accountId?: number
   dateFrom?: string
   dateTo?: string
   limit?: number
@@ -23,6 +24,7 @@ function query(params: CashEntryParams): string {
     q: params.q,
     direction: params.direction,
     category: params.category,
+    accountId: params.accountId,
     dateFrom: params.dateFrom,
     dateTo: params.dateTo,
     limit: params.limit,
@@ -69,7 +71,7 @@ export async function remove(id: number): Promise<void> {
 
 export function exportXlsx(params: CashEntryParams = {}): Promise<void> {
   const { limit: _l, offset: _o, ...filter } = params
-  return downloadXlsx(`/cash-entries/export.xlsx${query(filter)}`, "kas-lain.xlsx")
+  return downloadXlsx(`/cash-entries/export.xlsx${query(filter)}`, "kas-bank.xlsx")
 }
 
 // One entry's changes, oldest first.

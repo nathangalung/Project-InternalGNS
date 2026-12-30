@@ -109,17 +109,20 @@ management picks a role from a dropdown with an Indonesian label and hint
   hides Lihat Berkas and Unduh Berkas (`seesPoFile`). The storage proxy
   refuses it a PO document upload too. It deletes an unused client or
   vendor for good, as the heads do.
-- finance (Kepala Keuangan): invoices, Kas Lain and the financial dashboard,
+- finance (Kepala Keuangan): invoices, Kas & Bank, Piutang & Hutang, Rekap
+  Pajak and the financial dashboard,
   and reads quotations, POs, products and vendors without changing them.
   Keeps client writes, so it fixes a client's NPWP and TKU and deletes an
   unused client for good, but never a vendor.
 - finance_input (Input Data Keuangan): invoices and POs, with what is billed
-  but no harga beli or profit. It records payment (Lunas is its one move,
-  and it must attach the proof, a 422 on `paymentProofKey` without it), prepares the Coretax export, and builds the payment
+  but no harga beli or profit. It records invoice payments
+  (Lunas is its one move, and every payment it records needs the proof, a
+  422 on `paymentProofKey` without it), prepares the Coretax export, and builds the payment
   reminders from the invoice export, whose Terlambat rows carry the days
   past due and the contact to write to. It reads clients without changing
-  or deleting them, and adds and edits Kas Lain entries but neither deletes
-  nor exports them. No quotations, no dashboards beyond the overview, no
+  or deleting them, and adds and edits manual Kas & Bank entries but neither deletes
+  nor exports them, and sees no account balance, no Hutang and no entry that
+  pays a nota. No quotations, no dashboards beyond the overview, no
   Pengganti, no invoice dates or attachment. In the invoice bucket it stores
   only a key directly under `invoices/<id>/payment/`, the proof folder.
 
@@ -135,10 +138,21 @@ quotation by the day it was made, a PO by its date, an invoice by its
 date, revenue and PPN by the paid invoice's date, cost by the first paid
 invoice's), and without them counts everything. The cards of the three
 dashboards follow the page's period, and a card that links to a list opens
-it with the same status and period. The invoice alerts (`InvoiceAlerts`:
-due soon and overdue) and Menunggu Pengganti are always all-time, since
-they are work to do, and each Tinjau opens the invoice list filtered to
-what it counts.
+it with the same status and period.
+Ringkasan (`Dashboard`) shows no figures, only the work waiting now:
+`GET /dashboard/tasks` (`dashboard/tasks.go`) returns the tasks the role
+handles, most urgent first, each with its count and, for bills, the rupiah
+still open. The money tasks are late receivables, late payables, invoices
+due within 7 days and invoices waiting for a Pengganti (finance input only
+the first and third), the buying ones late notas, PO lines not ordered and
+notas without a file. The web names each task and its list in `openTasks`,
+and `TestTasks_MatchTheirLists` holds every count to the total of the list
+it opens, so change both together. Finansial and Operasional carry the
+figures: they open on this year (`useDashboardPeriod`, Hapus semua is all
+time), each card says how it moved against the same days one year or one
+month earlier (`previousSpan`, `changeText`; the paid figures only once
+the period is over, since its open bills still get paid), and every card and status
+tile opens the rows it counts.
 Laba Bersih on the dashboard (`totalProfit`, the profit series) is paid
 product DPP minus product cost, like Laba on the PO and invoice pages:
 a paid invoice's DPP less its shipping lines' DPP. Pendapatan
@@ -880,9 +894,8 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   (`fn_invoice_awaits_replacement`, true for the newest cancelled invoice
   of such a PO): `awaitingReplacement` on the invoice summary, a list
   card that opens the list with `awaiting=1` (`awaitingReplacement=true`
-  with cancelled invoices), and `invoicesAwaitingReplacement` on the
-  financial dashboard summary, zeroed with the other invoice figures for
-  the roles without it. The invoice list leaves cancelled
+  with cancelled invoices), and `invoices_awaiting` among the dashboard
+  tasks. The invoice list leaves cancelled
   invoices out until Dibatalkan is picked in its filter; a cancelled row
   opens itself with `?invoiceId`, since the quotation route shows the newest
   invoice, its Pengganti once one exists, and offers no Coretax XML, which
@@ -1260,28 +1273,69 @@ shows it only on the line that keeps it (`unitChoices`), and the wizard
 check names it (`unitIssue`). The import keeps OTH as its fallback, since
 it rebuilds the history that carries it.
 
-## Kas Lain
+## Kas & Bank
 
-Kas Lain (`/cash-entries`, `internal/cashentries`, migration 00105) records
-money in and out beyond the sales and purchases the documents already
-record: a date, Masuk or Keluar, a free-text category (the form suggests
-those in use), an amount above zero and a note, all required. Superadmin
-and the finance roles reach it; finance input lists, adds and edits, and
-only the finance head and superadmin delete or export it. An edit needs
-`If-Match` with the entry's `rowVersion`. The page totals Masuk, Keluar and
-their difference over the current filter. The entries do not feed the
-financial dashboard or Laba Bersih, which stay paid product DPP minus cost
-of goods: a capital injection or a loan is not profit.
+Kas & Bank (`/cash-entries`, `internal/cashentries`, migrations 00105 and
+00151) is the one ledger of money in and out. A manual entry has a date,
+Masuk or Keluar, an account, a free-text category (the form suggests those
+in use), an amount above zero and a note. A payment of an invoice or a
+nota is an entry of the same table (`invoice_id`, `purchase_id`), never a
+copy, so the ledger, Piutang & Hutang and the invoice status cannot drift
+apart. Superadmin and the finance roles reach the page; finance input
+lists, adds and edits, and only the finance head and superadmin delete or
+export. An edit needs `If-Match` with the entry's `rowVersion`. A linked
+entry is not edited: a wrong payment is deleted and recorded again, which
+locks its document first and returns a paid invoice to Dikirim. The page
+totals Masuk, Keluar and their difference over the current filter. Entries
+do not feed the financial dashboard or Laba Bersih, which stay paid product
+DPP minus cost of goods: a capital injection or a loan is not profit.
 Every create, edit and delete writes a `cash_entry_history` row (00129)
 in the same statement: the action, the user, the time and the entry's
 fields before and after as JSON. `entry_id` has no foreign key, so a
 deleted entry keeps its history. Entries made before 00129 have none.
 Superadmin and the finance head read it: `GET /cash-entries/{id}/history`
-(oldest first, empty when none) shows as Riwayat in the entry's dialog,
-naming each changed field, and `GET /cash-entries/deleted` (paged,
-`X-Total-Count`, newest delete first) as Catatan Terhapus on the page.
-Finance input keeps its rights and sees neither. The amount is a
-`MoneyInput` like every other rupiah field.
+shows as Riwayat in the entry's dialog, and `GET /cash-entries/deleted`
+(paged, newest delete first) as Catatan Terhapus on the page. The amount is
+a `MoneyInput` like every other rupiah field.
+
+Money rules (`internal/ledger`, `features/ledger`, 00151):
+
+- An account (Rekening, `bank_accounts`) has an opening balance and day, and
+  its balance adds the entries from that day on. 00151 made Rekening Utama
+  and put every older entry on it. An inactive account takes no new entry.
+- `fn_invoice_pay` (`POST /receivables/{id}/payments`) records a part or the
+  whole of a sent or late invoice. What settles it is the money plus the
+  PPh the client withheld (`pph_amount`, `pph_doc_no`), never above what
+  is left (PPh alone may settle the rest, with amount 0), and the payment
+  that settles it moves the invoice to Dibayar on
+  the latest payment day. The status route's paid move records one entry
+  for the rest, so no invoice paid since 00151 lacks its entry. An invoice
+  with payments is not cancelled.
+- The bukti potong often comes later: `PUT
+  /receivables/{id}/payments/{paymentId}/slip` (`fn_payment_slip`, If-Match
+  the payment's own version) changes only that number, paid invoices
+  included, and logs it in the entry's history.
+- `fn_purchase_pay` (`POST /payables/{id}/payments`) pays a nota, or takes
+  money back (`direction` in) up to what was overpaid. A cancelled nota owes
+  nothing, so what was paid shows as Lebih Bayar until it returns. A nota is
+  due 30 days after its date (`v_payables`). Only superadmin and the finance
+  head see payables or pay vendors.
+- Nota prices are before PPN. `purchases.ppn_amount` is owed to the vendor
+  but never enters the cost, since it is creditable. The buyers type it on
+  the nota, and the finance head sets it with the faktur number and date
+  (`PUT /payables/{id}/tax`), also after the nota arrived. While a faktur is
+  stored, the buyers can change neither the PPN nor the vendor, and a nota
+  with a payment keeps its vendor (`fn_purchase_save`).
+- Rekap Pajak (`/tax-recap`) lists PPN Keluaran by invoice date, PPN Masukan
+  by faktur date (only notas with a faktur) and PPh withheld by payment day.
+- The web records a payment only through `PaymentsCard` and `PaymentModal`,
+  on the invoice, the nota and the bill lists. Every write calls
+  `invalidateMoney`.
+- Unduh Label on a PO (`GET /purchase-orders/{id}/labels.xlsx`) is an Excel
+  with No., Nama Item, Qty, Satuan and PO Ref., numbered as the delivery
+  note is.
+- `replace_business_data.sql` (`make reimport-dev`) keeps the manual entries
+  and refuses to run once purchases, stock or linked payments exist.
 
 ## Pembelian, Stok dan Laba Aktual
 
@@ -1435,7 +1489,10 @@ diff. `types/api.ts` re-exports it under the app's names and adds
 only what Go does not carry: narrowed unions for text the database fixes and
 query-only types. There is no OpenAPI spec.
 
-The menu (`Sidebar`) has at most five items per group and one group open
+Its groups follow who uses them: Pencatatan holds Catatan Pembelian,
+Catatan Penjualan and Rekap Pajak, Keuangan holds Kas & Bank, Piutang &
+Hutang (one link, two tabs, only Piutang for finance input) and Laporan
+Laba. The menu (`Sidebar`) has at most five items per group and one group open
 at a time, the active page's: Dashboard, Operasional, Pencatatan, Keuangan,
 Master Data and Manajemen Pengguna. A group with one visible page shows as a
 plain link. The three dashboards are tabs (`PageTabs`) of the one Dashboard
@@ -1502,7 +1559,7 @@ Shared pieces in `components/shared`, reuse them instead of copying markup:
   `lib/query-client`, and shows its failure with `LoadError` instead, since
   the boundary would discard the document being edited.
 - `MoneyInput` is every rupiah field (harga beli and jual, shipping cost,
-  vendor prices, Kas Lain). It reads Indonesian through `lib/money-input`:
+  vendor prices, Kas & Bank). It reads Indonesian through `lib/money-input`:
   dots group thousands, a comma starts the sen (two at most), anything
   else such as a pasted "Rp" is dropped, so "200.000" is two hundred
   thousand. It shows the value grouped and hands back a plain decimal
@@ -1659,7 +1716,7 @@ and every chip removes only its own filter.
   as `/login`. Fix a failing audit at its cause; never lower a threshold or
   drop a URL.
 - `docs/example` holds one file of every export (the four PDFs, the
-  Coretax XML and workbook, and the list, dashboard and Kas Lain
+  Coretax XML and workbook, and the list, dashboard and Kas & Bank
   workbooks). `make examples` makes them by walking one invented sale
   through the real API (`apps/web/e2e/examples.ts`) on the throwaway
   `gns_examples_test`, with its settings in the Makefile and never from

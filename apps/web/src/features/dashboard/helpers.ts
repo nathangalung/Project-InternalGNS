@@ -1,6 +1,7 @@
+import { linkOptions } from "@tanstack/react-router"
+import { monthRange, yearRange } from "@/lib/chart"
 import { addDays } from "@/lib/date-range"
 import { formatDate, formatNumber, formatRupiah, toNum } from "@/lib/format"
-import { roleCanAccess, type Section } from "@/lib/rbac"
 import {
   deriveInvoiceStatus,
   type InvoiceStatus,
@@ -8,25 +9,19 @@ import {
   quotationBadge,
   quotationStatusLabel,
 } from "@/lib/status"
-import type { DashboardStatusCount, InvoiceBackendRow, QuotationListRow, Role } from "@/types/api"
+import type {
+  DashboardStatusCount,
+  DashboardTask,
+  InvoiceBackendRow,
+  QuotationListRow,
+} from "@/types/api"
 
 // Shared revenue name, booked on DPP.
 export const REVENUE_LABEL = "Pendapatan (DPP)"
 
-// Overview card list targets.
-const CARD_TARGETS = {
-  invoices: { to: "/invoices", section: "invoices" },
-  quotations: { to: "/quotations", section: "quotation" },
-  purchaseOrders: { to: "/purchase-orders", section: "purchase-orders" },
-} as const satisfies Record<string, { to: string; section: Section }>
-
-export type CardKey = keyof typeof CARD_TARGETS
-export type CardRoute = (typeof CARD_TARGETS)[CardKey]["to"]
-
-// Unreachable list stays a plain figure.
-export function cardRoute(key: CardKey, role: Role | undefined): CardRoute | null {
-  const target = CARD_TARGETS[key]
-  return roleCanAccess(role, target.section) ? target.to : null
+export type DashboardFilterValues = {
+  year: number
+  month: number | null // 0-based month, null is whole year
 }
 
 // Days from `from` until before `to`.
@@ -64,12 +59,90 @@ export function dueSoonSearch(today: string) {
   }
 }
 
-// Count for one status.
-export function statusCount(
-  list: DashboardStatusCount[] | undefined,
-  status: string,
-): number | undefined {
-  return list?.find((s) => s.status === status)?.count
+// Same days, one year or month earlier.
+export function previousSpan({ year, month }: DashboardFilterValues, today: string): Period | null {
+  const now = month === null ? yearRange(year) : monthRange(year, month)
+  const last =
+    month === null
+      ? yearRange(year - 1)
+      : monthRange(month === 0 ? year - 1 : year, (month + 11) % 12)
+  if (today < now.from) return null
+  if (today >= now.to) return last
+  const elapsed = (Date.parse(today) - Date.parse(now.from)) / 86_400_000 + 1
+  const cut = addDays(last.from, elapsed)
+  return cut > last.to ? last : { from: last.from, to: cut }
+}
+
+// "Naik 12%" against the span before.
+export function changeText(now: number, before: number): string {
+  if (now === before) return "Tetap"
+  if (before === 0) return now > 0 ? "Naik dari 0" : "Turun dari 0"
+  const pct = Math.round((Math.abs(now - before) / Math.abs(before)) * 100)
+  const word = now > before ? "Naik" : "Turun"
+  return pct === 0 ? `${word} kurang dari 1%` : `${word} ${formatNumber(pct)}%`
+}
+
+type TaskTone = "red" | "amber" | "plain"
+
+export const TASK_TONE: Record<TaskTone, string> = {
+  red: "border-error/30 bg-error/10 text-red-800",
+  amber: "border-warning/30 bg-warning/10 text-accent-900",
+  plain: "border-dark-200 bg-white text-dark-900",
+}
+
+// What each API task opens.
+const taskViews = (today: string) => ({
+  receivables_late: {
+    label: "Invoice Terlambat Dibayar",
+    hint: "Hubungi klien, lalu catat pembayarannya.",
+    tone: "red" as TaskTone,
+    link: linkOptions({ to: "/receivables", search: { late: 1 } }),
+  },
+  payables_late: {
+    label: "Hutang Vendor Lewat Jatuh Tempo",
+    hint: "Bayar vendor, lalu catat pembayarannya.",
+    tone: "red" as TaskTone,
+    link: linkOptions({ to: "/payables", search: { late: 1 } }),
+  },
+  invoices_due_soon: {
+    label: "Invoice Segera Jatuh Tempo",
+    hint: "Jatuh tempo dalam 7 hari ke depan.",
+    tone: "amber" as TaskTone,
+    link: linkOptions({ to: "/invoices", search: dueSoonSearch(today) }),
+  },
+  invoices_awaiting: {
+    label: "Invoice Menunggu Pengganti",
+    hint: "Invoice lama sudah dibatalkan. Terbitkan penggantinya.",
+    tone: "amber" as TaskTone,
+    link: linkOptions({ to: "/invoices", search: { awaiting: 1 } }),
+  },
+  notas_late: {
+    label: "Pembelian Terlambat Tiba",
+    hint: "Lewat dari perkiraan tiba. Tanyakan ke vendor.",
+    tone: "red" as TaskTone,
+    link: linkOptions({ to: "/purchases/notas", search: { status: "late" } }),
+  },
+  lines_to_order: {
+    label: "Barang PO Belum Dipesan",
+    hint: "Buat pembeliannya ke vendor.",
+    tone: "amber" as TaskTone,
+    link: linkOptions({ to: "/purchase-needs" }),
+  },
+  notas_without_file: {
+    label: "Pembelian Belum Ada Nota",
+    hint: "Unggah nota dari vendor.",
+    tone: "plain" as TaskTone,
+    link: linkOptions({ to: "/purchases/notas", search: { nofile: 1 } }),
+  },
+})
+
+// Tasks with work, server order.
+export function openTasks(tasks: DashboardTask[], today: string) {
+  const views = new Map(Object.entries(taskViews(today)))
+  return tasks.flatMap((t) => {
+    const view = views.get(t.key)
+    return view && t.count > 0 ? [{ ...t, ...view }] : []
+  })
 }
 
 // Rupiah axis steps at least 1 Jt.

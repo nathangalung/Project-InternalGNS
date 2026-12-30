@@ -46,6 +46,12 @@ p AS (
   UNION
   SELECT purchase_id FROM purchase_lines
    WHERE item_id = ANY($2) OR po_item_id IN (SELECT id FROM poi)),
+inv AS (SELECT id FROM invoices WHERE quotation_id = ANY($1) OR po_id IN (SELECT id FROM po)),
+c AS (DELETE FROM cash_entries
+       WHERE invoice_id IN (SELECT id FROM inv) OR purchase_id IN (SELECT id FROM p) OR created_by = ANY($4)
+      RETURNING id),
+ch AS (DELETE FROM cash_entry_history WHERE entry_id IN (SELECT id FROM c) OR changed_by = ANY($4) RETURNING 1),
+b AS (DELETE FROM bank_accounts WHERE created_by = ANY($4) RETURNING 1),
 m AS (DELETE FROM stock_movements
        WHERE item_id = ANY($2) OR created_by = ANY($4)
           OR po_id IN (SELECT id FROM po) OR po_item_id IN (SELECT id FROM poi)

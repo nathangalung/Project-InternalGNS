@@ -39,10 +39,16 @@ func TestLoadReferences_InvoiceBucketKeepsProofs(t *testing.T) {
 		INSERT INTO invoice_status_history (invoice_id, from_status, to_status, payment_proof_key, changed_by)
 		VALUES ($1, 'sent', 'paid', 'orphan-test/payment/earlier.pdf', 1)`, invID)
 	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `
+		INSERT INTO cash_entries (entry_date, direction, category, amount, description, account_id, invoice_id,
+		                          proof_key, created_by, updated_by)
+		SELECT CURRENT_DATE, 'in', 'Uji', 1000, 'Uji', min(id), $1, 'orphan-test/payment/part.pdf', 1, 1
+		FROM bank_accounts`, invID)
+	require.NoError(t, err)
 
 	refs, err := loadReferences(ctx, tx, query)
 	require.NoError(t, err)
-	for _, key := range []string{"orphan-test/attachment.pdf", "orphan-test/payment/proof.pdf", "orphan-test/payment/earlier.pdf"} {
+	for _, key := range []string{"orphan-test/attachment.pdf", "orphan-test/payment/proof.pdf", "orphan-test/payment/earlier.pdf", "orphan-test/payment/part.pdf"} {
 		assert.Contains(t, refs, key)
 	}
 }

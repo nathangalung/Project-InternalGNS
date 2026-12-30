@@ -44,6 +44,7 @@ export default function PurchaseList() {
       vendorId: () => `Vendor: ${vendor?.name ?? "terpilih"}`,
       dateFrom: (v) => `Dari: ${formatDate(v)}`,
       dateTo: (v) => `Sampai: ${formatDate(v)}`,
+      noFile: () => "Belum Ada Nota",
     },
     list.patchFilters,
   )

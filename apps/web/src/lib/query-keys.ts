@@ -85,6 +85,7 @@ export const queryKeys = {
     all: ["dashboard"] as const,
     summary: (from?: string, to?: string) =>
       ["dashboard", "summary", from ?? null, to ?? null] as const,
+    tasks: ["dashboard", "tasks"] as const,
     timeseries: (metric: string, from?: string, to?: string, interval?: string) =>
       ["dashboard", "timeseries", metric, from ?? null, to ?? null, interval ?? null] as const,
   },

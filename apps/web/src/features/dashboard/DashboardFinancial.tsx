@@ -9,13 +9,12 @@ import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import {
   useDashboardExport,
-  useDashboardSummary,
+  useDashboardPeriod,
   useDashboardTimeseries,
 } from "@/features/dashboard/hooks"
 import { useInvoices } from "@/features/invoices/hooks"
 import { INVOICE_LABEL, INVOICE_STATUS_STYLE } from "@/features/invoices/types"
-import { buildDailySeries, buildSeries, dayLabels, monthRange, yearRange } from "@/lib/chart"
-import { yearInJakarta } from "@/lib/date-range"
+import { buildDailySeries, buildSeries, dayLabels } from "@/lib/chart"
 import {
   formatDate,
   formatNumber as formatId,
@@ -25,14 +24,18 @@ import {
   toNum,
 } from "@/lib/format"
 import { pill, ui } from "@/lib/ui"
-import type { DashboardMetric } from "@/types/api"
-import DashboardFinancialFilter, {
-  type DashboardFilterValues,
-  MONTH_LABELS,
-  periodLabel,
-} from "./DashboardFinancialFilter"
-import { REVENUE_LABEL, RP_AXIS_STEP, toRecentInvoices } from "./helpers"
-import InvoiceAlerts from "./InvoiceAlerts"
+import type { DashboardMetric, DashboardSummary } from "@/types/api"
+import ComparedWith from "./ComparedWith"
+import DashboardFinancialFilter, { MONTH_LABELS, periodLabel } from "./DashboardFinancialFilter"
+import {
+  ACTIVE_PO,
+  changeText,
+  documentSearch,
+  invoiceSearch,
+  REVENUE_LABEL,
+  RP_AXIS_STEP,
+  toRecentInvoices,
+} from "./helpers"
 import StatusTiles from "./StatusTiles"
 import SummaryError from "./SummaryError"
 import TrendChart, { CHART_MONTHS } from "./TrendChart"
@@ -42,6 +45,7 @@ const chartTabs: { label: string; metric: DashboardMetric }[] = [
   { label: "Pengeluaran", metric: "expenses" },
   { label: "Laba Bersih", metric: "profit" },
   { label: "PPN", metric: "ppn" },
+  { label: "Invoice", metric: "invoice" },
 ]
 
 // Lunas plus delivered POs, dashed.
@@ -54,7 +58,19 @@ export default function DashboardFinancial() {
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState(REVENUE_LABEL)
   const [showFilter, setShowFilter] = useState(false)
-  const [filters, setFilters] = useState<DashboardFilterValues | null>(null)
+  const {
+    filters,
+    setFilters,
+    year: baseYear,
+    month: selectedMonth,
+    range: { from, to },
+    period,
+    before,
+    settled,
+    summary,
+    previous,
+    isError: summaryError,
+  } = useDashboardPeriod()
   const { exporting, exportXlsx } = useDashboardExport()
   const {
     data: rawInvoices,
@@ -62,15 +78,7 @@ export default function DashboardFinancial() {
     isError: invoicesError,
   } = useInvoices(RECENT_INVOICE_PARAMS)
 
-  const baseYear = filters?.year ?? yearInJakarta()
-  const selectedMonth = filters?.month ?? null // null = whole year
   const interval: "month" | "day" = selectedMonth === null ? "month" : "day"
-  const { from, to } =
-    selectedMonth === null ? yearRange(baseYear) : monthRange(baseYear, selectedMonth)
-  // Without a filter, figures are all time.
-  const { data: summary, isError: summaryError } = useDashboardSummary(
-    filters ? { from, to } : null,
-  )
   const chartLabels = selectedMonth === null ? CHART_MONTHS : dayLabels(baseYear, selectedMonth)
 
   const tsRevenue = useDashboardTimeseries("revenue", from, to, interval)
@@ -78,6 +86,7 @@ export default function DashboardFinancial() {
   const tsProfit = useDashboardTimeseries("profit", from, to, interval)
   const tsDelivered = useDashboardTimeseries("profit_delivered", from, to, interval)
   const tsPpn = useDashboardTimeseries("ppn", from, to, interval)
+  const tsInvoice = useDashboardTimeseries("invoice", from, to, interval)
 
   const series = useMemo<Record<string, number[]>>(() => {
     const build = (data: { month: string; value: string }[] | undefined) =>
@@ -90,6 +99,7 @@ export default function DashboardFinancial() {
       "Laba Bersih": build(tsProfit.data),
       [DELIVERED_LABEL]: build(tsDelivered.data),
       PPN: build(tsPpn.data),
+      Invoice: build(tsInvoice.data),
     }
   }, [
     tsRevenue.data,
@@ -97,20 +107,28 @@ export default function DashboardFinancial() {
     tsProfit.data,
     tsDelivered.data,
     tsPpn.data,
+    tsInvoice.data,
     baseYear,
     selectedMonth,
   ])
 
   const profitTab = activeTab === "Laba Bersih"
-  const totalRevenue = toNum(summary?.totalRevenue)
-  const totalExpenses = toNum(summary?.totalExpenses)
-  const totalProfit = toNum(summary?.totalProfit)
-  const totalPpn = toNum(summary?.totalPpn)
-  const totalPo = summary?.totalPo ?? 0
-  const totalInvoice = summary?.totalInvoices ?? 0
-  const awaiting = summary?.invoicesAwaitingReplacement ?? 0
-  // Dash until the summary arrives
-  const fig = (text: string) => (summary ? text : PENDING_FIGURE)
+  const countTab = activeTab === "Invoice"
+  const format = countTab ? formatId : formatRp
+
+  // Figure and its change, dash while loading.
+  const card = (pick: (s: DashboardSummary) => number, show: (n: number) => string) => ({
+    value: summary ? show(pick(summary)) : PENDING_FIGURE,
+    note: summary && previous ? changeText(pick(summary), pick(previous)) : undefined,
+  })
+  // Paid figures wait for the period.
+  const paidCard = (pick: (s: DashboardSummary) => number) => {
+    const shown = card(pick, formatRp)
+    return settled ? shown : { ...shown, note: undefined }
+  }
+  const openInvoices = (status?: string) =>
+    void navigate({ to: "/invoices", search: invoiceSearch(period, status) })
+  const openPaid = () => openInvoices("paid")
 
   const recentInvoices = useMemo(() => toRecentInvoices(rawInvoices?.rows ?? []), [rawInvoices])
 
@@ -162,26 +180,44 @@ export default function DashboardFinancial() {
           />
         )}
 
-        {/* Row 1 */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
-          <StatCard label={`Total ${REVENUE_LABEL}`} value={fig(formatRp(totalRevenue))} />
-          <StatCard label="Total Pengeluaran" value={fig(formatRp(totalExpenses))} />
-          <StatCard label="Total Purchase Order Aktif" value={fig(formatId(totalPo))} />
-        </div>
-
-        {/* Row 2 */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 min-[1400px]:grid-cols-4">
-          <StatCard label="Total Laba Bersih" value={fig(formatRp(totalProfit))} />
-          <StatCard label="Total PPN" value={fig(formatRp(totalPpn))} />
-          <StatCard label="Total Invoice" value={fig(formatId(totalInvoice))} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard
-            label="Menunggu Pengganti"
-            value={fig(formatId(awaiting))}
-            onClick={() => void navigate({ to: "/invoices", search: { awaiting: 1 } })}
+            label={`Total ${REVENUE_LABEL}`}
+            {...paidCard((s) => toNum(s.totalRevenue))}
+            onClick={openPaid}
+          />
+          <StatCard
+            label="Total Pengeluaran"
+            {...paidCard((s) => toNum(s.totalExpenses))}
+            onClick={openPaid}
+          />
+          <StatCard
+            label="Total Laba Bersih"
+            {...paidCard((s) => toNum(s.totalProfit))}
+            onClick={openPaid}
+          />
+          <StatCard label="Total PPN" {...paidCard((s) => toNum(s.totalPpn))} onClick={openPaid} />
+          <StatCard
+            label="Total Invoice"
+            {...card((s) => s.totalInvoices, formatId)}
+            onClick={() => openInvoices()}
+          />
+          <StatCard
+            label="Total Purchase Order Aktif"
+            {...card((s) => s.totalPo, formatId)}
+            onClick={() =>
+              void navigate({ to: "/purchase-orders", search: documentSearch(period, ACTIVE_PO) })
+            }
           />
         </div>
+        <ComparedWith span={before} moneyWaits={!settled} />
 
-        <StatusTiles title="Status Invoice" items={summary?.invoiceStatuses} slots={5} />
+        <StatusTiles
+          title="Status Invoice"
+          items={summary?.invoiceStatuses}
+          slots={5}
+          onOpen={openInvoices}
+        />
 
         {/* Chart */}
         <div className={ui.panel}>
@@ -208,9 +244,9 @@ export default function DashboardFinancial() {
             activeKey={activeTab}
             comparisonKey={profitTab ? DELIVERED_LABEL : undefined}
             monthLabels={chartLabels}
-            formatValue={(v) => `Rp${v.toLocaleString("id-ID")}`}
-            formatAxisTick={formatRpAxis}
-            minStep={RP_AXIS_STEP}
+            formatValue={format}
+            formatAxisTick={countTab ? formatId : formatRpAxis}
+            minStep={countTab ? 1 : RP_AXIS_STEP}
           />
           {profitTab && (
             <ul
@@ -231,8 +267,6 @@ export default function DashboardFinancial() {
             </ul>
           )}
         </div>
-
-        <InvoiceAlerts />
 
         {/* Recent invoices */}
         <div className={ui.tableWrap}>

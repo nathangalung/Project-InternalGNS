@@ -13,7 +13,7 @@ test.describe("as finance input", () => {
   test("an entry is added, totalled and corrected", async ({ page }) => {
     const note = tag()
     await page.goto("/cash-entries")
-    await expect(page.getByRole("heading", { name: "Kas Lain" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Kas & Bank" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Ekspor Excel" })).toHaveCount(0)
 
     await page.getByRole("button", { name: "Tambah Catatan" }).click()
@@ -73,7 +73,7 @@ test.describe("as the finance head", () => {
     const download = page.waitForEvent("download")
     await page.getByRole("button", { name: "Ekspor Excel" }).click()
     const file = await download
-    expect(file.suggestedFilename()).toBe("kas-lain.xlsx")
+    expect(file.suggestedFilename()).toBe("kas-bank.xlsx")
     expect((await readFile(await file.path())).subarray(0, 2).toString()).toBe("PK")
 
     await row.getByRole("button", { name: /^Hapus/ }).click()

@@ -1,6 +1,8 @@
 import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
 import MoneyInput from "@/components/shared/MoneyInput"
+import AccountSelect from "@/features/ledger/AccountSelect"
+import Field from "@/features/ledger/Field"
 import { todayInJakarta } from "@/lib/date-range"
 import { isVersionConflict } from "@/lib/errors"
 import { formErrors } from "@/lib/form-errors"
@@ -26,7 +28,7 @@ type CashEntryModalProps = {
   onClose: () => void
 }
 
-const FIELDS = ["entryDate", "direction", "category", "amount", "description"] as const
+const FIELDS = ["accountId", "entryDate", "direction", "category", "amount", "description"] as const
 
 const STALE =
   "Catatan ini baru saja diubah orang lain. Tutup lalu buka lagi untuk melihat yang terbaru."
@@ -177,6 +179,18 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
             </p>
           )}
         </div>
+      </div>
+
+      <div className={ui.modalSection}>
+        <Field id={`${id}-account`} label="Rekening" required error={errors.accountId}>
+          <AccountSelect
+            id={`${id}-account`}
+            value={form.accountId}
+            date={form.entryDate}
+            error={errors.accountId}
+            onChange={(v) => set("accountId", v)}
+          />
+        </Field>
       </div>
 
       <div className={ui.modalSection}>

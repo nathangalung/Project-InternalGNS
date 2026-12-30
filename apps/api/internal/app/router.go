@@ -18,6 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/dashboard"
 	"github.com/nathangalung/internalgns/apps/api/internal/invoices"
 	"github.com/nathangalung/internalgns/apps/api/internal/items"
+	"github.com/nathangalung/internalgns/apps/api/internal/ledger"
 	"github.com/nathangalung/internalgns/apps/api/internal/profit"
 	"github.com/nathangalung/internalgns/apps/api/internal/purchaseorders"
 	"github.com/nathangalung/internalgns/apps/api/internal/purchases"
@@ -158,6 +159,15 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 				Mount("/invoices", invoices.Routes(d))
 			r.With(requireRole(roles.Superadmin, roles.Finance, roles.FinanceInput)).
 				Mount("/cash-entries", cashentries.Routes(d))
+			r.With(requireRole(roles.Superadmin, roles.Finance, roles.FinanceInput)).
+				Mount("/bank-accounts", ledger.AccountRoutes(d))
+			r.With(requireRole(roles.Superadmin, roles.Finance, roles.FinanceInput)).
+				Mount("/receivables", ledger.ReceivableRoutes(d))
+			// Vendor money, only the finance head.
+			r.With(requireRole(roles.Superadmin, roles.Finance)).
+				Mount("/payables", ledger.PayableRoutes(d))
+			r.With(requireRole(roles.Superadmin, roles.Finance)).
+				Mount("/tax-recap", ledger.TaxRoutes(d))
 			r.With(requireRole(roles.Superadmin)).
 				Mount("/users", users.Routes(d))
 			r.With(requireRole(everyRole...)).Mount("/dashboard", dashboard.Routes(d))
