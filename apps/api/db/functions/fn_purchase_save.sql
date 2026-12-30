@@ -1,4 +1,4 @@
--- Canonical current body of fn_purchase_save (deployed by migration 00152).
+-- Canonical current body of fn_purchase_save (deployed by migration 00153).
 CREATE OR REPLACE FUNCTION public.fn_purchase_save(p_id bigint, p_if_match integer, p_user_id bigint, p_vendor_id bigint, p_date date, p_receipt_no text, p_shipping_cost numeric, p_notes text, p_lines jsonb, p_expected_date date, p_ppn_amount numeric DEFAULT 0)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -10,6 +10,7 @@ DECLARE
   v_vendor  BIGINT;
   v_ppn     NUMERIC;
   v_faktur  TEXT;
+  v_kept    BIGINT[];
   v_receipt TEXT := NULLIF(BTRIM(p_receipt_no), '');
   v_n       INT := CASE jsonb_typeof(p_lines) WHEN 'array' THEN jsonb_array_length(p_lines) ELSE 0 END;
   v_line    JSONB;
@@ -55,7 +56,7 @@ BEGIN
     RAISE EXCEPTION 'Nomor nota ini sudah dicatat untuk vendor yang sama.'
       USING ERRCODE = 'P0014', COLUMN = 'receiptNo';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM vendors WHERE id = p_vendor_id AND is_active) THEN
+  IF NOT EXISTS (SELECT 1 FROM vendors WHERE id = p_vendor_id AND (is_active OR id = v_vendor)) THEN
     RAISE EXCEPTION 'Vendor tidak ditemukan atau sudah nonaktif. Pilih vendor lain.'
       USING ERRCODE = 'P0014', COLUMN = 'vendorId';
   END IF;
@@ -107,7 +108,9 @@ BEGIN
            shipping_cost = COALESCE(p_shipping_cost, 0), ppn_amount = COALESCE(p_ppn_amount, 0), notes = NULLIF(BTRIM(p_notes), ''),
            expected_date = p_expected_date, updated_by = p_user_id
      WHERE id = v_id;
-    DELETE FROM purchase_lines WHERE purchase_id = v_id;
+    -- Products already named stay valid.
+    WITH d AS (DELETE FROM purchase_lines WHERE purchase_id = v_id RETURNING item_id)
+    SELECT array_agg(item_id) INTO v_kept FROM d;
   END IF;
 
   FOR v_i IN 0 .. v_n - 1 LOOP
@@ -117,7 +120,9 @@ BEGIN
     v_qty := NULLIF(v_line->>'qty', '')::NUMERIC;
     v_price := NULLIF(v_line->>'unitPrice', '')::NUMERIC;
     v_po_item := NULLIF(v_line->>'poItemId', '')::BIGINT;
-    SELECT kind INTO v_kind FROM items WHERE id = v_item AND is_active;
+    -- The PO line checks its own product.
+    SELECT kind INTO v_kind FROM items
+    WHERE id = v_item AND (is_active OR v_po_item IS NOT NULL OR v_item = ANY(v_kept));
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Produk tidak ditemukan atau sudah nonaktif.'
         USING ERRCODE = 'P0014', COLUMN = format('lines[%s].itemId', v_i);
@@ -171,7 +176,8 @@ BEGIN
 
   -- Link only, receive prices.
   PERFORM fn_link_vendor_item(p_vendor_id, l.item_id, 0, p_user_id)
-  FROM (SELECT DISTINCT item_id FROM purchase_lines WHERE purchase_id = v_id ORDER BY item_id) l;
+  FROM (SELECT DISTINCT item_id FROM purchase_lines WHERE purchase_id = v_id ORDER BY item_id) l
+  WHERE EXISTS (SELECT 1 FROM vendors WHERE id = p_vendor_id AND is_active);
   PERFORM fn_purchase_spread_shipping(v_id);
   PERFORM fn_purchase_ppn_check(v_id);
   RETURN v_id;
