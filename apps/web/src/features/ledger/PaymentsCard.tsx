@@ -1,7 +1,9 @@
 import { useState } from "react"
 import LoadError from "@/components/shared/LoadError"
+import { useMe } from "@/features/auth/hooks"
 import { errorMessage } from "@/lib/errors"
 import { formatDate, formatRupiah, toNum } from "@/lib/format"
+import { managesInvoices } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
 import { linkAction, ui } from "@/lib/ui"
 import type { PaymentRow } from "@/types/api"
@@ -45,11 +47,16 @@ export default function PaymentsCard({
   const { data, isPending, isError, isFetching, refetch } = usePayments(side, doc.id)
   const [paying, setPaying] = useState(false)
   const [slip, setSlip] = useState<PaymentRow | null>(null)
-  const due = remaining(side, cancelled ? "0" : doc.total, data ?? [])
+  const due = remaining(side, cancelled ? null : doc.total, data ?? [])
   // Older paid invoices have no rows.
   const left = payable ? toNum(due) : 0
-  // Refunds only follow an overpaid nota.
-  const open = data !== undefined && (side === "payables" ? left !== 0 : left > 0)
+  // Finance input takes no money back out.
+  const refunds = managesInvoices(useMe().data?.role)
+  const open = data !== undefined && (left > 0 || (left < 0 && refunds))
+  const inward = side === "receivables"
+
+  // A cancelled invoice nobody paid.
+  if (cancelled && inward && !isError && !data?.length) return null
 
   return (
     <section className={`${ui.panel} flex flex-col gap-4`} aria-label="Pembayaran">
@@ -60,11 +67,11 @@ export default function PaymentsCard({
             <p className="m-0 mt-1 text-sm text-dark-500">
               {left === 0
                 ? cancelled
-                  ? "Pembelian dibatalkan, tidak ada yang perlu dibayar."
+                  ? `${inward ? "Invoice" : "Pembelian"} dibatalkan, tidak ada yang perlu dibayar${inward ? " klien" : ""}.`
                   : "Sudah lunas."
                 : left > 0
                   ? `Sisa ${formatRupiah(left)} dari ${formatRupiah(doc.total)}.`
-                  : `Lebih bayar ${formatRupiah(-left)}, harus dikembalikan vendor.`}
+                  : `Lebih bayar ${formatRupiah(-left)}, harus dikembalikan ${inward ? "ke klien" : "vendor"}.`}
             </p>
           )}
         </div>
@@ -105,7 +112,7 @@ export default function PaymentsCard({
                   <td className={ui.tdTightCenter}>{p.accountName}</td>
                   <td className={`${ui.tdTightCenter} font-semibold`}>
                     {formatRupiah(p.amount)}
-                    {side === "payables" && p.direction === "in" && (
+                    {(p.direction === "in") !== inward && (
                       <span className="block text-[12px] font-normal text-dark-500">
                         Uang kembali
                       </span>

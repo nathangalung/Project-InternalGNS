@@ -10,6 +10,7 @@ import {
 } from "@/lib/api-client"
 import type {
   PoBackendStatus,
+  PoCancelDeliveredInput,
   PoClientInput,
   PoDeliveryNoteInput,
   PoDeliveryNoteNumber,
@@ -98,6 +99,33 @@ export async function changeStatus(
     path: `/purchase-orders/${id}/status`,
     method: "PATCH",
     body: (note ? { status, note } : { status }) satisfies PoStatusInput,
+  })
+}
+
+export async function presignCancelUpload(id: number, fileName: string): Promise<PresignUpload> {
+  const qs = new URLSearchParams({ fileName }).toString()
+  return apiRequest<PresignUpload>({
+    path: `/purchase-orders/${id}/cancel-document/upload-url?${qs}`,
+  })
+}
+
+export async function presignCancelDownload(id: number): Promise<PresignFileDownload> {
+  return apiRequest<PresignFileDownload>({
+    path: `/purchase-orders/${id}/cancel-document/download-url`,
+  })
+}
+
+// Voids a delivered PO and its invoice.
+export async function cancelDelivered(
+  id: number,
+  input: PoCancelDeliveredInput,
+  rowVersion: number,
+): Promise<void> {
+  await apiRequest({
+    path: `/purchase-orders/${id}/cancel-delivered`,
+    method: "POST",
+    body: input,
+    headers: { "If-Match": String(rowVersion) },
   })
 }
 

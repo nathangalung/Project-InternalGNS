@@ -26,7 +26,9 @@ func TestMigration00143_PurchasingSchema(t *testing.T) {
 	require.Equal(t, 4, tables())
 
 	// Later migrations replace its functions.
-	_, err := tx.Exec(ctx, downSQL(t, moneyMigration))
+	_, err := tx.Exec(ctx, downSQL(t, "00154_owner_answers.sql"))
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, downSQL(t, moneyMigration))
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, "00150_quotation_line_order.sql"))
 	require.NoError(t, err)

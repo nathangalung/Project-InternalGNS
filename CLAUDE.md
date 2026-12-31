@@ -55,7 +55,7 @@ management picks a role from a dropdown with an Indonesian label and hint
 (`features/users/helpers`).
 
 - superadmin (Super Admin): everything, including user management. Only
-  superadmin moves a quotation (Dikirim, Disetujui, Ditolak, Dibatalkan) and
+  superadmin cancels a delivered PO, and only superadmin moves a quotation (Dikirim, Disetujui, Ditolak, Dibatalkan) and
   revises it (`roles.MovesQuotations`), so the last word before and after a
   quotation reaches the client stays with the owner. Each move and Buat
   Revisi carries the `rowVersion` the owner looked at in `If-Match`
@@ -589,8 +589,17 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   issues the number the same way, so every file, the first included, is
   named after the note (`DN-00108_GNS_XI_2026.pdf`), and it reloads the PO
   after every download (`useDeliveryNoteDownload`). Invoice files are named
-  after the invoice number, which is the note's. DELIVERED and
-  CANCELLED are terminal, and the file is locked in both. The lines lock in
+  after the invoice number, which is the note's. CANCELLED is
+  terminal, and DELIVERED leaves only through Batalkan PO (superadmin, 00154):
+  `POST /purchase-orders/{id}/cancel-delivered` (If-Match, `fn_cancel_delivered_po`)
+  needs a reason and the uploaded berita acara (`cancel_doc_key`, under
+  `po/<id>/cancel/`), and keeps a refund note. It cancels the live invoice in
+  the same transaction, a paid one too, and no Pengganti follows. Goods
+  received for the PO enter stock, or go back to their vendor for the refund
+  typed on that line (`purchase_returns`, stock kind `purchase_return`), which
+  lowers what the nota owes. Goods still on order and stock takes go to stock.
+  It is no `allowedTransitions` move, so the web shows its own button.
+  The file is locked in DELIVERED and CANCELLED. The lines lock in
   both too, with one exception: while a delivered PO's invoice is cancelled
   and no live invoice replaces it, Ubah PO opens again, so the Pengganti
   issued afterwards bills the corrected lines (and a delivery-note reprint
@@ -740,7 +749,14 @@ locks the details). The web shows a missing one as Belum ada No. PO.
   issue (`invoices.client_ref_no`, 00133, backfilled from what the detail
   read before), so a later Ubah PO never restates it.
 - Invoice: draft, sent, paid, cancelled; overdue is stored only on legacy
-  rows. Draft goes to sent; sent or overdue to paid, which takes the payment
+  rows. A total off by a rounding difference is corrected in place, number
+  unchanged (Sesuaikan Total, `PATCH /invoices/{id}/rounding`,
+  `fn_invoice_round`, 00154): superadmin and the finance head, draft to
+  Terlambat, always under Rp1.000 from the line sum and never below what was
+  paid. `invoices.rounding` holds the difference, `total` includes it, and the
+  PDF and Rincian Biaya print it as Pembulatan. DPP, PPN and Coretax never
+  change, and a total equal to what was paid settles the invoice. A bigger
+  difference goes through Ubah PO and a Pengganti. Draft goes to sent; sent or overdue to paid, which takes the payment
   day (`paidDate`, today WIB when absent, never after today or before the
   invoice date, a 422 on `paidDate`) and stores it in `paid_at` at WIB
   midnight (the history row keeps when it was recorded), and an optional
@@ -1322,7 +1338,19 @@ Money rules (`internal/ledger`, `features/ledger`, 00151):
   that settles it moves the invoice to Dibayar on
   the latest payment day. The status route's paid move records one entry
   for the rest, so no invoice paid since 00151 lacks its entry. An invoice
-  with payments is not cancelled.
+  with payments is cancelled only with its delivered PO. The client's money
+  then waits in Piutang as Lebih Bayar (`fn_invoice_held`, without the PPh)
+  until Uang Kembali records it going out (the same route with `direction`
+  out, `fn_invoice_refund`, not for finance input).
+- An invoice from before the system is typed in Piutang (Catat Invoice Lama,
+  `POST /receivables`, `fn_opening_invoice_create`, 00154): client, number,
+  date, due date (30 days when blank) and total. It is an `invoices` row with
+  no quotation and no PO, sent, without PPN and with DPP 0, so revenue, Rekap
+  Pajak and Coretax skip it while Piutang, payments and the reminder export
+  read it. A number already in the system, or one a delivery note still
+  waits to bill, is refused. It has no page and no PDF, so a list row
+  without `quotationId` shows neither. The finance head and superadmin delete
+  one with no payment (`DELETE /receivables/{id}`).
 - The bukti potong often comes later: `PUT
   /receivables/{id}/payments/{paymentId}/slip` (`fn_payment_slip`, If-Match
   the payment's own version) changes only that number, paid invoices
@@ -1339,7 +1367,8 @@ Money rules (`internal/ledger`, `features/ledger`, 00151):
   (`PUT /payables/{id}/tax`), also after the nota arrived. While a faktur is
   stored, the buyers can change neither the PPN nor the vendor, and a nota
   with a payment keeps its vendor (`fn_purchase_save`).
-- Rekap Pajak (`/tax-recap`) lists PPN Keluaran by invoice date, PPN Masukan
+- Rekap Pajak (`/tax-recap`) lists PPN Keluaran by invoice date (a draft
+  too once it was exported to Coretax), PPN Masukan
   by faktur date (only notas with a faktur) and PPh withheld by payment day.
 - The web records a payment only through `PaymentsCard` and `PaymentModal`,
   on the invoice, the nota and the bill lists. Every write calls
@@ -1348,7 +1377,8 @@ Money rules (`internal/ledger`, `features/ledger`, 00151):
   with No., Nama Item, Qty, Satuan and PO Ref., numbered as the delivery
   note is.
 - `replace_business_data.sql` (`make reimport-dev`) keeps the manual entries
-  and refuses to run once purchases, stock or linked payments exist.
+  and refuses to run once purchases, stock, linked payments or old bills
+  exist.
 
 ## Pembelian, Stok dan Laba Aktual
 
@@ -1373,8 +1403,8 @@ ledger, and turns a PO's planned harga beli into its actual cost
   the spread for SQL and the web. A received or cancelled nota is frozen
   (`trg_fn_purchase_lines_filed`): only `po_item_id` and `po_qty` change.
 - Stock (`stock_movements`, `internal/stock`) is an append-only ledger per
-  item and unit, kinds opening, purchase, purchase_cancel, adjust, take
-  and return, valued at the weighted average (`v_stock_balances`). The one
+  item and unit, kinds opening, purchase, purchase_cancel,
+  purchase_return, adjust, take and return, valued at the weighted average (`v_stock_balances`). The one
   writer is `fn_stock_post`: it locks the item (several items through
   `fn_stock_lock`, in id order), takes stock in only for a Barang item,
   refuses an outflow above the balance (`fn_stock_out_amount`, 422 on
@@ -1424,9 +1454,12 @@ ledger, and turns a PO's planned harga beli into its actual cost
   (`useUnsavedGuard`, `UnsavedDialog`), on a link, back or a closed tab,
   never on a save or the way to `/login`. A version conflict in Ubah PO
   keeps what was typed until the user presses Muat Versi Terbaru.
-- The nota form asks once more, by a banner and a second save, when a line
-  has price 0 (`zeroPriced`) or another nota already ordered its PO line
-  (`orderedElsewhere`, read fresh on save).
+- The nota form asks once more, by a banner and a second save, when another
+  nota already ordered its PO line (`orderedElsewhere`, read fresh on save).
+- A price may wait while a nota is open: blank saves as 0 and shows Harga
+  belum diisi. Diterima refuses it (`fn_cost_missing`, 422 on
+  `lines[i].unitPrice`), except on a Pengiriman product. Free goods of a
+  deal such as 3 plus 1 are priced as the total over every unit.
 - The status belongs to the nota, never to one line: ordered, shipped
   (Dikirim, 00149), received, cancelled. Ordered and shipped are the open
   ones, both editable, and a nota moves between them freely. Terlambat is

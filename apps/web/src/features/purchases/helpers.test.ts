@@ -36,7 +36,6 @@ import {
   searchPoRows,
   serverErrors,
   untukOptions,
-  zeroPriced,
 } from "./helpers"
 import { PURCHASE_FILTERS } from "./list-search"
 
@@ -442,6 +441,12 @@ describe("purchase checks", () => {
     expect(hasErrors(e)).toBe(true)
   })
 
+  it("lets a price wait while ordered", () => {
+    const blank = filled({ shippingCost: "", lines: [{ ...filled().lines[0], unitPrice: "" }] })
+    expect(hasErrors(purchaseErrors(blank))).toBe(false)
+    expect(purchaseInput(blank).lines[0].unitPrice).toBe("0")
+  })
+
   it("refuses a year typo", () => {
     expect(purchaseErrors(filled({ purchaseDate: "0002-12-28" })).fields.purchaseDate).toBe(
       "Tanggal pembelian terlalu lama. Cek tahunnya.",
@@ -629,20 +634,6 @@ describe("needs per vendor", () => {
     expect(of(need, { ...need, unitCost: undefined })).toBe(false)
     expect(of(unknown)).toBe(false)
     expect(isReadyGroup({ vendorId: 4, vendorName: "Toko Baut", rows: [] })).toBe(false)
-  })
-})
-
-describe("zeroPriced", () => {
-  const line = { ...emptyLine("a"), itemName: "Baut" }
-  const form = (unitPrice: string) => ({
-    ...formFromNeeds([], "2026-12-30"),
-    lines: [{ ...line, unitPrice }],
-  })
-  it("asks before a free line is saved", () => {
-    expect(zeroPriced(form("0"))).toBe(
-      "Harga masih 0: Baut. Simpan sekali lagi kalau memang gratis.",
-    )
-    expect(zeroPriced(form("1000"))).toBeNull()
   })
 })
 

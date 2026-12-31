@@ -38,8 +38,9 @@ const (
 
 // Receivable is one unpaid invoice.
 type Receivable struct {
-	InvoiceID   int64   `db:"invoice_id"   json:"invoiceId"`
-	QuotationID int64   `db:"quotation_id" json:"quotationId"`
+	InvoiceID int64 `db:"invoice_id"   json:"invoiceId"`
+	// Nil on an old typed bill
+	QuotationID *int64  `db:"quotation_id" json:"quotationId,omitempty"`
 	InvoiceNo   string  `db:"invoice_no"   json:"invoiceNo"`
 	ClientName  string  `db:"client_name"  json:"clientName"`
 	InvoiceDate string  `db:"invoice_date" json:"invoiceDate"`
@@ -89,7 +90,7 @@ type Aging struct {
 	// Over 60 days late
 	LateMore  string `db:"late_more"  json:"lateMore"`
 	LateCount int64  `db:"late_count" json:"lateCount"`
-	// Vendors owe this back
+	// Paid too much, owed back
 	Overpaid string `db:"overpaid" json:"overpaid"`
 }
 
@@ -115,6 +116,8 @@ type PaymentSlipInput struct {
 
 // InvoicePaymentInput records client money.
 type InvoicePaymentInput struct {
+	// out returns money, cancelled only
+	Direction string `json:"direction,omitempty"`
 	AccountID *int64 `json:"accountId,omitempty"`
 	EntryDate string `json:"entryDate"`
 	Amount    string `json:"amount"`
@@ -123,6 +126,21 @@ type InvoicePaymentInput struct {
 	PphDocNo        *string `json:"pphDocNo,omitempty"`
 	PaymentProofKey *string `json:"paymentProofKey,omitempty"`
 	Note            *string `json:"note,omitempty"`
+}
+
+// OpeningInvoiceInput types an unrecorded old bill.
+type OpeningInvoiceInput struct {
+	ClientID    int64  `json:"clientId"`
+	InvoiceNo   string `json:"invoiceNo"`
+	InvoiceDate string `json:"invoiceDate"`
+	// 30 days later when absent
+	DueDate *string `json:"dueDate,omitempty"`
+	Total   string  `json:"total"`
+}
+
+// OpeningInvoiceCreated names the new bill.
+type OpeningInvoiceCreated struct {
+	ID int64 `json:"id"`
 }
 
 // PurchasePaymentInput pays a vendor, or a refund.

@@ -286,6 +286,8 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
               {!isLoading &&
                 currentRows.map((row) => {
                   const style = INVOICE_STATUS_STYLE[row.status]
+                  // Old bills have no page.
+                  const { quotationId } = row
                   return (
                     <tr key={row.id} className={ui.tr}>
                       <td className={`${ui.tdCenter} whitespace-nowrap font-bold text-primary-700`}>
@@ -320,47 +322,54 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
                       </td>
                       <td className="px-2 py-3 text-center align-middle text-sm text-[#4A4455]">
                         <div className="inline-flex items-center justify-center gap-0.5">
-                          <button
-                            type="button"
-                            title="Lihat detail"
-                            aria-label={`Lihat detail ${row.invoiceNo}`}
-                            className={ui.iconAction}
-                            onClick={() => onViewDetail?.(row.quotationId, detailSearch(row))}
-                          >
-                            <EyeIcon size={18} />
-                          </button>
-                          <button
-                            type="button"
-                            title="Unduh invoice"
-                            aria-label={`Unduh invoice ${row.invoiceNo}`}
-                            className={ui.iconAction}
-                            onClick={() =>
-                              runDownload(
-                                () =>
-                                  downloadPdf(
-                                    `/invoices/${row.id}/pdf`,
-                                    `${safeFileName(row.invoiceNo)}.pdf`,
-                                  ),
-                                "Gagal mengunduh PDF invoice.",
-                              )
-                            }
-                          >
-                            <svg
-                              aria-hidden="true"
-                              width="18"
-                              height="18"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                              <polyline points="7 10 12 15 17 10" />
-                              <line x1="12" y1="15" x2="12" y2="3" />
-                            </svg>
-                          </button>
+                          {quotationId === undefined && (
+                            <span className="text-[12px] text-dark-500">Dicatat manual</span>
+                          )}
+                          {quotationId !== undefined && (
+                            <>
+                              <button
+                                type="button"
+                                title="Lihat detail"
+                                aria-label={`Lihat detail ${row.invoiceNo}`}
+                                className={ui.iconAction}
+                                onClick={() => onViewDetail?.(quotationId, detailSearch(row))}
+                              >
+                                <EyeIcon size={18} />
+                              </button>
+                              <button
+                                type="button"
+                                title="Unduh invoice"
+                                aria-label={`Unduh invoice ${row.invoiceNo}`}
+                                className={ui.iconAction}
+                                onClick={() =>
+                                  runDownload(
+                                    () =>
+                                      downloadPdf(
+                                        `/invoices/${row.id}/pdf`,
+                                        `${safeFileName(row.invoiceNo)}.pdf`,
+                                      ),
+                                    "Gagal mengunduh PDF invoice.",
+                                  )
+                                }
+                              >
+                                <svg
+                                  aria-hidden="true"
+                                  width="18"
+                                  height="18"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                  <polyline points="7 10 12 15 17 10" />
+                                  <line x1="12" y1="15" x2="12" y2="3" />
+                                </svg>
+                              </button>
+                            </>
+                          )}
                           {canExportCoretax(row) && (
                             <button
                               type="button"

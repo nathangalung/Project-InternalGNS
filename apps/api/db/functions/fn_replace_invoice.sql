@@ -1,12 +1,13 @@
--- Canonical current body of fn_replace_invoice (deployed by migration 00103).
+-- Canonical current body of fn_replace_invoice (deployed by migration 00154).
 CREATE OR REPLACE FUNCTION public.fn_replace_invoice(p_invoice_id bigint, p_user_id bigint)
  RETURNS bigint
  LANGUAGE plpgsql
 AS $function$
 DECLARE
-  v_status TEXT;
-  v_po_id  BIGINT;
-  v_new_id BIGINT;
+  v_status    TEXT;
+  v_po_id     BIGINT;
+  v_po_status TEXT;
+  v_new_id    BIGINT;
 BEGIN
   SELECT status, po_id INTO v_status, v_po_id
   FROM invoices
@@ -29,7 +30,11 @@ BEGIN
   END IF;
 
   -- Serialise with fn_change_po_status, which also creates invoices.
-  PERFORM 1 FROM purchase_orders WHERE id = v_po_id FOR UPDATE;
+  SELECT status INTO v_po_status FROM purchase_orders WHERE id = v_po_id FOR UPDATE;
+  IF v_po_status <> 'DELIVERED' THEN
+    RAISE EXCEPTION 'PO ini sudah dibatalkan, sehingga invoice pengganti tidak dapat diterbitkan.'
+      USING ERRCODE = 'P0012';
+  END IF;
 
   IF EXISTS (SELECT 1 FROM invoices WHERE replaces_invoice_id = p_invoice_id) THEN
     RAISE EXCEPTION 'Invoice ini sudah memiliki invoice pengganti.'

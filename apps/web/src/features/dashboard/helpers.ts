@@ -189,7 +189,7 @@ export function toRecentQuotation(
 
 export type RecentInvoice = {
   id: number
-  quotationId: number
+  quotationId?: number
   clientId: number
   invoiceNo: string
   client: string

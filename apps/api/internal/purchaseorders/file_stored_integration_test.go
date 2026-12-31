@@ -63,8 +63,8 @@ func TestHandler_UpdateFile_ObjectMustExist(t *testing.T) {
 			name:   "never uploaded",
 			store:  &fakeObjects{},
 			status: http.StatusUnprocessableEntity,
-			detail: "Berkas PO belum terunggah. Unggah ulang berkasnya lalu simpan kembali.",
-			field:  "Berkas PO belum terunggah. Unggah ulang berkasnya lalu simpan kembali.",
+			detail: "Berkas belum terunggah. Unggah ulang berkasnya lalu simpan kembali.",
+			field:  "Berkas belum terunggah. Unggah ulang berkasnya lalu simpan kembali.",
 		},
 		{
 			name:   "storage fails",

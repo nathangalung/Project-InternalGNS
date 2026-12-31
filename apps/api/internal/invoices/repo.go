@@ -175,7 +175,6 @@ func (r *Repo) detail(ctx context.Context, id, quotationID any) (InvoiceDetail, 
 		return InvoiceDetail{}, err
 	}
 	det.AllowedTransitions = AllowedTransitions(det.Status, det.PoID != nil)
-	det.CanReplace = det.Status == StatusCancelled && det.PoID != nil && det.ReplacedByInvoiceID == nil
 	det.History, err = r.History(ctx, det.ID)
 	if err != nil {
 		return InvoiceDetail{}, err

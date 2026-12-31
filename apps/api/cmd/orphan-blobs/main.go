@@ -24,7 +24,8 @@ type bucketSpec struct {
 
 // specs maps buckets to referencing columns.
 var specs = []bucketSpec{
-	{storage.BucketPODocs, "SELECT file_url FROM purchase_orders WHERE file_url IS NOT NULL"},
+	{storage.BucketPODocs, `SELECT file_url FROM purchase_orders WHERE file_url IS NOT NULL
+UNION SELECT cancel_doc_key FROM purchase_orders WHERE cancel_doc_key IS NOT NULL`},
 	{storage.BucketClientLogos, "SELECT logo_object_key FROM company_client WHERE logo_object_key IS NOT NULL"},
 	{storage.BucketVendorLogos, "SELECT logo_object_key FROM vendors WHERE logo_object_key IS NOT NULL"},
 	// The cover column is a safety net.

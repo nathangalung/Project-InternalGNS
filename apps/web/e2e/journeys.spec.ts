@@ -7,7 +7,7 @@ import {
   setInvoiceStatus,
   uniqueTag,
 } from "./support/finance"
-import { expect, test } from "./support/purchasing"
+import { expect, notaFile, test } from "./support/purchasing"
 import { deactivate, type SalesSeed } from "./support/sales"
 
 // Only the handover between two pages.
@@ -188,4 +188,67 @@ test("a paid nota that is cancelled waits in Hutang for its refund", async ({
   await refund.getByRole("button", { name: "Simpan" }).click()
   await expect(refund).toBeHidden()
   await expect(card(page)).toContainText("Pembelian dibatalkan, tidak ada yang perlu dibayar.")
+})
+
+test("a delivered PO is cancelled, goods go back and the client is refunded", async ({
+  page,
+  seed,
+  buy,
+}) => {
+  const { vendor, item, q, po } = await order(seed)
+  const [line] = await buy.poLines(po.id)
+  const nota = await buy.purchase({
+    vendor,
+    lines: [{ item, qty: 10, price: 9_000, poItemId: line.id }],
+  })
+  const inv = await seed.deliver(po)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
+  })
+  await setInvoiceStatus(savedTokens("superadmin").token, inv.id, "sent")
+  await page.goto(`/invoices/${q.id}`)
+  await pay(page, "50.000")
+
+  await page.goto(`/purchase-orders/${q.id}`)
+  await page.getByRole("button", { name: "Batalkan PO", exact: true }).click()
+  const modal = page.getByRole("dialog", { name: /^Batalkan PO/ })
+  await expect(modal).toContainText(`Invoice ${inv.invoiceNo} ikut dibatalkan.`)
+  await modal.getByRole("button", { name: "Batalkan PO" }).click()
+  await expect(modal.getByText("Alasan pembatalan wajib diisi.")).toBeVisible()
+  await expect(modal.getByText("Unggah berita acara pembatalan PO.")).toBeVisible()
+  await modal.getByLabel(/^Alasan/).fill("Klien batal pesan")
+  await modal.getByLabel(/^Berita Acara/).setInputFiles(notaFile)
+  await modal.getByLabel("Catatan Refund").fill("DP dikembalikan penuh")
+  await modal.getByLabel("Retur ke Vendor").check()
+  const back = modal.getByLabel("Uang Kembali dari Vendor")
+  await expect(back).toHaveValue("90.000")
+  await back.fill("95.000")
+  await modal.getByRole("button", { name: "Batalkan PO" }).click()
+  await expect(modal.getByText("Uang kembali melebihi nilai notanya.")).toBeVisible()
+  await back.fill("80.000")
+  await modal.getByRole("button", { name: "Batalkan PO" }).click()
+  await expect(modal).toBeHidden()
+  const kept = page.getByRole("region", { name: "Pembatalan PO" })
+  await expect(kept).toContainText("DP dikembalikan penuh")
+  const download = page.waitForEvent("download")
+  await kept.getByRole("button", { name: "Unduh Berita Acara" }).click()
+  expect((await download).suggestedFilename()).toBe("berita-acara.pdf")
+
+  // The nota owes less, stock stays empty.
+  await page.goto(`/purchases/${nota.id}`)
+  await expect(page.getByRole("region", { name: "Total" })).toContainText("Diretur ke Vendor")
+  await expect(card(page)).toContainText("Sisa Rp10.000 dari Rp10.000.")
+
+  // The client's DP waits in Piutang.
+  await page.goto(`/receivables?q=${encodeURIComponent(inv.invoiceNo)}&state=over`)
+  const row = page.getByRole("row").filter({ hasText: inv.invoiceNo })
+  await expect(row).toContainText("Lebih Bayar")
+  await row.getByRole("link", { name: inv.invoiceNo }).click()
+  await expect(card(page)).toContainText("Lebih bayar Rp50.000, harus dikembalikan ke klien.")
+  await card(page).getByRole("button", { name: "Catat Uang Kembali" }).click()
+  const refund = page.getByRole("dialog", { name: "Catat Uang Kembali" })
+  await expect(refund.getByLabel(/^Dibayar dari Rekening/)).toBeVisible()
+  await refund.getByRole("button", { name: "Simpan" }).click()
+  await expect(refund).toBeHidden()
+  await expect(card(page)).toContainText("Invoice dibatalkan, tidak ada yang perlu dibayar klien.")
 })

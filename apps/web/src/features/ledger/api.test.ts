@@ -11,6 +11,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 }))
 
 const account = { name: "BCA", openingBalance: "0", openingDate: "2026-12-01", isActive: true }
+const opening = { clientId: 9, invoiceNo: "INV-1", invoiceDate: "2026-09-10", total: "100" }
 const payment = { entryDate: "2026-12-01", amount: "100" }
 const refund = { ...payment, direction: "in" }
 
@@ -42,6 +43,12 @@ describe("ledger api", () => {
         headers: { "If-Match": "1" },
       },
     ],
+    [
+      "createOpening",
+      () => api.createOpening(opening),
+      { path: "/receivables", method: "POST", body: opening },
+    ],
+    ["deleteOpening", () => api.deleteOpening(4), { path: "/receivables/4", method: "DELETE" }],
     [
       "payInvoice",
       () => api.payInvoice(4, payment, 1),

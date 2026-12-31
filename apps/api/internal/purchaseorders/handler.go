@@ -257,7 +257,7 @@ func (h *Handler) UpdateFile(w http.ResponseWriter, r *http.Request) {
 		}))
 		return
 	}
-	if !h.fileUploaded(w, r, req.ObjectKey) {
+	if !h.fileUploaded(w, r, "objectKey", req.ObjectKey) {
 		return
 	}
 
@@ -277,7 +277,7 @@ func (h *Handler) UpdateFile(w http.ResponseWriter, r *http.Request) {
 }
 
 // fileUploaded confirms the upload arrived.
-func (h *Handler) fileUploaded(w http.ResponseWriter, r *http.Request, key string) bool {
+func (h *Handler) fileUploaded(w http.ResponseWriter, r *http.Request, field, key string) bool {
 	if h.objects == nil {
 		httperr.Render(w, httperr.ServiceUnavailable("Berkas belum bisa disimpan saat ini. Hubungi administrator."))
 		return false
@@ -289,7 +289,7 @@ func (h *Handler) fileUploaded(w http.ResponseWriter, r *http.Request, key strin
 	}
 	if !ok {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{
-			"objectKey": "Berkas PO belum terunggah. Unggah ulang berkasnya lalu simpan kembali.",
+			field: "Berkas belum terunggah. Unggah ulang berkasnya lalu simpan kembali.",
 		}))
 		return false
 	}

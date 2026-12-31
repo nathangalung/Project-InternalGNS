@@ -24,6 +24,12 @@ var (
 	signedText = regexp.MustCompile(`^-?[0-9]{1,13}(\.[0-9]{1,2})?$`)
 )
 
+// Directions of a kas entry.
+const (
+	directionIn  = "in"
+	directionOut = "out"
+)
+
 const (
 	msgDate   = "Tanggal wajib diisi dengan format yang benar."
 	msgAmount = "Jumlah harus angka lebih dari 0 dengan paling banyak 2 desimal."
@@ -103,6 +109,14 @@ func invoicePaymentErrors(in *InvoicePaymentInput) map[string]string {
 	if !moneyText.MatchString(in.PphAmount) {
 		f.Add("pphAmount", "PPh harus angka 0 atau lebih dengan paling banyak 2 desimal.")
 	}
+	switch in.Direction {
+	case "", directionIn, directionOut:
+	default:
+		f.Add("direction", "Pilih uang masuk atau uang kembali.")
+	}
+	if in.Direction == directionOut && (in.PphDocNo != nil || validate.Positive("PPh", in.PphAmount) == "") {
+		f.Add("pphAmount", "Uang kembali tidak punya potongan PPh.")
+	}
 	limit(f, "pphDocNo", "Nomor bukti potong", in.PphDocNo, maxSlip)
 	limit(f, "note", "Keterangan", in.Note, maxNote)
 	return f.Result()
@@ -122,7 +136,7 @@ func purchasePaymentErrors(in *PurchasePaymentInput) map[string]string {
 	f := validate.Fields{}
 	day(f, "entryDate", in.EntryDate)
 	amount(f, in.Amount)
-	if in.Direction != "in" && in.Direction != "out" {
+	if in.Direction != directionIn && in.Direction != directionOut {
 		f.Add("direction", "Pilih bayar ke vendor atau uang kembali.")
 	}
 	limit(f, "note", "Keterangan", in.Note, maxNote)

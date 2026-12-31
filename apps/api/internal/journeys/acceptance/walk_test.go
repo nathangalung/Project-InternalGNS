@@ -39,6 +39,11 @@ func walkMoves(w *world, r *rand.Rand) []func() error {
 			func() error { return w.replaceInvoice(a) }, func() error { return w.replaceInvoice(a) },
 			func() error { return w.pay(money, a, "") }, func() error { return w.pay(money, a, "20000") },
 			func() error { return w.undoAny(a) })
+		moves = append(moves, func() error { return w.round(a, pick("1110001", "1109400", "555300")) },
+			func() error { return w.cancelDelivered(a, nil) }, func() error { return w.cancelDelivered(a, map[string]string{item: n(9) + "0000"}) })
+	}
+	if p, err := w.po(a); err == nil && p.Status == "CANCELLED" {
+		moves = append(moves, func() error { return w.refundClient(money, a) }, func() error { return w.undoAny(a) })
 	}
 	if len(w.notas) > 0 {
 		nota := fmt.Sprintf("N%d", r.IntN(len(w.notas)))

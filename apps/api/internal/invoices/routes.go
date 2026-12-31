@@ -62,6 +62,7 @@ func RoutesWithProofs(d deps.Deps, proofs ProofStore) chi.Router {
 	finInput := rolegate.Deny(roles.FinanceInput)
 	r.With(finInput).Post("/{id}/replacement", h.Replace)
 	r.With(finInput).Patch("/{id}/dates", h.UpdateDates)
+	r.With(finInput).Patch("/{id}/rounding", h.UpdateRounding)
 	r.With(finInput).Patch("/{id}/descriptions", h.UpdateDescriptions)
 	r.With(finInput).Patch("/{id}/contact", h.UpdateRecipient)
 

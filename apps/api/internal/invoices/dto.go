@@ -20,23 +20,26 @@ type Invoice struct {
 	ID        int64  `db:"id"                    json:"id"`
 	InvoiceNo string `db:"invoice_no"            json:"invoiceNo"`
 	// Original number, set only by re-import.
-	LegacyNo        *string `db:"legacy_no"            json:"legacyNo,omitempty"`
-	QuotationID     int64   `db:"quotation_id"          json:"quotationId"`
-	QuotationNo     string  `db:"quotation_no"          json:"quotationNo"`
+	LegacyNo *string `db:"legacy_no"            json:"legacyNo,omitempty"`
+	// Nil on an old typed bill.
+	QuotationID     *int64  `db:"quotation_id"          json:"quotationId,omitempty"`
+	QuotationNo     *string `db:"quotation_no"          json:"quotationNo,omitempty"`
 	PoID            *int64  `db:"po_id"                 json:"poId,omitempty"`
 	CompanyClientID int64   `db:"company_client_id"     json:"companyClientId"`
 	// Buyer as invoiced, client edits never restate.
-	CompanyName         string     `db:"company_name"          json:"companyName"`
-	CompanyNpwp         *string    `db:"company_npwp"          json:"companyNpwp,omitempty"`
-	CompanyAddress      *string    `db:"company_address"       json:"companyAddress,omitempty"`
-	InvoiceDate         time.Time  `db:"invoice_date"          json:"invoiceDate"`
-	DueDate             *time.Time `db:"due_date"              json:"dueDate,omitempty"`
-	Subtotal            *string    `db:"subtotal"              json:"subtotal,omitempty"`
-	TotalDiscount       *string    `db:"total_discount"        json:"totalDiscount,omitempty"`
-	Dpp                 *string    `db:"dpp"                   json:"dpp,omitempty"`
-	DppNilaiLain        *string    `db:"dpp_nilai_lain"        json:"dppNilaiLain,omitempty"`
-	PpnAmount           *string    `db:"ppn_amount"            json:"ppnAmount,omitempty"`
-	Total               *string    `db:"total"                 json:"total,omitempty"`
+	CompanyName    string     `db:"company_name"          json:"companyName"`
+	CompanyNpwp    *string    `db:"company_npwp"          json:"companyNpwp,omitempty"`
+	CompanyAddress *string    `db:"company_address"       json:"companyAddress,omitempty"`
+	InvoiceDate    time.Time  `db:"invoice_date"          json:"invoiceDate"`
+	DueDate        *time.Time `db:"due_date"              json:"dueDate,omitempty"`
+	Subtotal       *string    `db:"subtotal"              json:"subtotal,omitempty"`
+	TotalDiscount  *string    `db:"total_discount"        json:"totalDiscount,omitempty"`
+	Dpp            *string    `db:"dpp"                   json:"dpp,omitempty"`
+	DppNilaiLain   *string    `db:"dpp_nilai_lain"        json:"dppNilaiLain,omitempty"`
+	PpnAmount      *string    `db:"ppn_amount"            json:"ppnAmount,omitempty"`
+	Total          *string    `db:"total"                 json:"total,omitempty"`
+	// Total less the line sum.
+	Rounding            string     `db:"rounding" json:"rounding"`
 	Status              Status     `db:"status"                json:"status"`
 	EffectiveStatus     Status     `db:"effective_status"      json:"effectiveStatus"` // fn_invoice_effective_status
 	TaxTransactionCode  *string    `db:"tax_transaction_code"  json:"taxTransactionCode,omitempty"`
@@ -91,7 +94,7 @@ type InvoiceDetail struct {
 
 	// Moves, Pengganti and timeline.
 	AllowedTransitions []Transition         `db:"-" json:"allowedTransitions"`
-	CanReplace         bool                 `db:"-" json:"canReplace"`
+	CanReplace         bool                 `db:"can_replace" json:"canReplace"`
 	History            []StatusHistoryEntry `db:"-" json:"history"`
 }
 
@@ -213,4 +216,9 @@ type UpdateRecipientRequest struct {
 // RecipientUpdatedResponse carries the new version.
 type RecipientUpdatedResponse struct {
 	RowVersion int32 `json:"rowVersion"`
+}
+
+// RoundingRequest corrects a total under Rp1.000.
+type RoundingRequest struct {
+	Total string `json:"total"`
 }

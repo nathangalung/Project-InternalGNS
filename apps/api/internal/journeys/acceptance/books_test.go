@@ -28,7 +28,7 @@ func (w *world) fingerprint() (string, error) {
 		"quotation_status_history WHERE quotation_id IN (SELECT id FROM q)",
 		"po", "purchase_order_items WHERE po_id IN (SELECT id FROM po)", "po_status_history WHERE po_id IN (SELECT id FROM po)",
 		"inv", "invoice_items WHERE invoice_id IN (SELECT id FROM inv)", "invoice_status_history WHERE invoice_id IN (SELECT id FROM inv)",
-		"nota", "pl", "purchase_status_history WHERE purchase_id IN (SELECT id FROM nota)", "sm", "cash",
+		"nota", "pl", "purchase_returns WHERE purchase_line_id IN (SELECT id FROM pl)", "purchase_status_history WHERE purchase_id IN (SELECT id FROM nota)", "sm", "cash",
 	}
 	parts := make([]string, 0, len(tables))
 	for _, t := range tables {
@@ -47,21 +47,23 @@ var books = []struct{ rule, broken string }{
 		WHERE (x.status = 'accepted')::int <> (SELECT COUNT(*) FROM po WHERE quotation_id = x.id)`},
 	{"only a delivered PO is billed, by one live invoice at most", `
 		SELECT po.id::text FROM po LEFT JOIN inv ON inv.po_id = po.id GROUP BY po.id, po.status
-		HAVING (po.status = 'DELIVERED') <> (COUNT(inv.id) > 0) OR COUNT(inv.id) FILTER (WHERE inv.status <> 'cancelled') > 1`},
+		HAVING (po.status = 'DELIVERED' AND COUNT(inv.id) = 0) OR (po.status NOT IN ('DELIVERED', 'CANCELLED') AND COUNT(inv.id) > 0)
+		  OR COUNT(inv.id) FILTER (WHERE inv.status <> 'cancelled') > (po.status = 'DELIVERED')::int`},
 	{"an invoice carries its delivery note's number", `
 		SELECT invoice_no FROM inv JOIN po ON po.id = inv.po_id
 		WHERE substr(split_part(invoice_no, ' ', 1), 5) IS DISTINCT FROM substr(delivery_note_number, 4)`},
-	{"an invoice total is its lines", `
-		SELECT invoice_no FROM inv WHERE total IS DISTINCT FROM
+	{"an invoice total is its lines and its rounding", `
+		SELECT invoice_no FROM inv WHERE total - rounding IS DISTINCT FROM
 		  (SELECT SUM(l.dpp + l.ppn_amount) FROM invoice_items l WHERE l.invoice_id = inv.id)`},
 	{"a PO bills what its billed lines add up to", `
 		SELECT invoice_no FROM inv JOIN po ON po.id = inv.po_id
 		WHERE inv.status <> 'cancelled' AND inv.dpp IS DISTINCT FROM
 		  (SELECT SUM(pi.subtotal) FROM purchase_order_items pi JOIN fn_po_billed_lines(po.id) b ON b.line_id = pi.id)`},
 	{"paid means settled in full", `
-		SELECT invoice_no FROM inv WHERE (status = 'paid') <> (fn_invoice_settled(id) = total) OR fn_invoice_settled(id) > total`},
-	{"a cancelled invoice holds no money", `
-		SELECT invoice_no FROM inv WHERE status = 'cancelled' AND fn_invoice_settled(id) <> 0`},
+		SELECT invoice_no FROM inv WHERE (status <> 'cancelled' AND (status = 'paid') <> (fn_invoice_settled(id) = total)) OR fn_invoice_settled(id) > total`},
+	{"a cancelled invoice holds money only until a cancelled PO is refunded", `
+		SELECT invoice_no FROM inv JOIN po ON po.id = inv.po_id
+		WHERE inv.status = 'cancelled' AND (fn_invoice_held(inv.id) < 0 OR (fn_invoice_held(inv.id) > 0 AND po.status <> 'CANCELLED'))`},
 	{"no vendor gave back more than was paid", `
 		SELECT purchase_no FROM nota, LATERAL fn_purchase_balance(nota.id) b WHERE b.paid < 0`},
 	{"stock is never short, and none is worth nothing", `
@@ -85,7 +87,9 @@ var books = []struct{ rule, broken string }{
 		  SELECT COALESCE((SELECT SUM(pl.line_total + pl.shipping_share) FROM pl JOIN nota ON nota.id = pl.purchase_id WHERE nota.status = 'received'), 0)
 		       + COALESCE((SELECT SUM(amount) FROM sm WHERE kind IN ('opening', 'adjust')), 0)
 		       + COALESCE((SELECT SUM(amount) FROM sm JOIN pl ON pl.id = sm.purchase_line_id JOIN nota ON nota.id = pl.purchase_id
-		                   WHERE nota.status = 'cancelled'), 0) AS spent,
+		                   WHERE nota.status = 'cancelled'), 0)
+		       + COALESCE((SELECT SUM(amount) FROM sm JOIN pl ON pl.id = sm.purchase_line_id JOIN nota ON nota.id = pl.purchase_id
+		                   WHERE nota.status = 'received' AND sm.kind = 'purchase_return'), 0) AS spent,
 		         COALESCE((SELECT SUM(value) FROM v_stock_balances WHERE item_id = ANY($2)), 0)
 		       + COALESCE((SELECT SUM(c.received_cost + c.taken_cost) FROM po, LATERAL fn_po_line_coverage(po.id) c), 0) AS held) t
 		WHERE spent <> held`},

@@ -40,11 +40,11 @@ export type {
   InvoiceBackendStatus,
   InvoiceDatesSaved,
   InvoiceDescriptionsSaved,
-  InvoiceDetail,
   InvoiceItemRow,
   InvoiceLineDescriptionInput,
   InvoicePaymentInput,
   InvoiceRecipientSaved,
+  InvoiceRoundingInput,
   InvoiceStatusEvent,
   InvoiceSummary,
   InvoiceTransition,
@@ -66,10 +66,13 @@ export type {
   MeUser,
   MoveToStockInput,
   ObjectKeyInput,
+  OpeningInvoiceInput,
   PayableRow,
   PaymentRow,
   PaymentSlipInput,
   PoBackendStatus,
+  PoCancelDeliveredInput,
+  PoCancelReturn,
   PoClientInput,
   PoCompletenessIssue,
   PoCostSource,
@@ -225,3 +228,6 @@ type QuotationStatusField = { status: G.QuotationStatus }
 export type ItemQuotationRow = Narrow<G.ItemQuotationRow, QuotationStatusField>
 export type VendorQuotationRow = Narrow<G.VendorQuotationRow, QuotationStatusField>
 export type ClientQuotationRow = Narrow<G.ClientQuotationRow, QuotationStatusField>
+
+// Old bills have no detail page.
+export type InvoiceDetail = G.InvoiceDetail & { quotationId: number; quotationNo: string }

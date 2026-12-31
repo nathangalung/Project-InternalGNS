@@ -47,7 +47,7 @@ func TestRealTemplate_Invoice(t *testing.T) {
 		PaymentTerms, BankName, BankAccountNo, BankAccountName                        string
 		DateLine, SignerName                                                          string
 		UseA4                                                                         bool
-		ReplacesInvoiceNo                                                             string
+		ReplacesInvoiceNo, Rounding                                                   string
 	}{
 		InvoiceNo:         "INV-2026-0001",
 		PONo:              "PO-2026-0001",

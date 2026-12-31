@@ -7,7 +7,8 @@ export type InvoiceDisplayStatus = InvoiceStatus | "DIBATALKAN"
 
 export type InvoiceRow = {
   id: number
-  quotationId: number
+  // Absent on a hand typed bill
+  quotationId?: number
   companyClientId: number
   invoiceNo: string
   client: string

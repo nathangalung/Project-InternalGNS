@@ -1,4 +1,4 @@
--- Canonical current body of fn_cash_delete (deployed by migration 00152).
+-- Canonical current body of fn_cash_delete (deployed by migration 00154).
 CREATE OR REPLACE FUNCTION public.fn_cash_delete(p_entry_id bigint, p_user_id bigint)
  RETURNS void
  LANGUAGE plpgsql
@@ -19,6 +19,10 @@ BEGIN
   -- A refund needs the payment behind it.
   IF (SELECT paid < 0 FROM fn_purchase_balance(v_row.purchase_id)) THEN
     RAISE EXCEPTION 'Vendor sudah mengembalikan uang dari pembayaran ini. Hapus catatan uang kembalinya dulu.'
+      USING ERRCODE = 'P0013';
+  END IF;
+  IF fn_invoice_held(v_row.invoice_id) < 0 THEN
+    RAISE EXCEPTION 'Uang dari pembayaran ini sudah dikembalikan ke klien. Hapus catatan uang kembalinya dulu.'
       USING ERRCODE = 'P0013';
   END IF;
   INSERT INTO cash_entry_history (entry_id, action, before, changed_by)

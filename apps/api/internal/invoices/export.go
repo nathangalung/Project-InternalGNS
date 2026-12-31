@@ -51,13 +51,15 @@ type exportData struct {
 	WithPPN           bool
 	DPPNilaiLain      string
 	PPN               string
-	GrandTotal        string
-	PaymentTerms      string
-	BankName          string
-	BankAccountNo     string
-	BankAccountName   string
-	DateLine          string
-	SignerName        string
+	// Empty without a correction.
+	Rounding        string
+	GrandTotal      string
+	PaymentTerms    string
+	BankName        string
+	BankAccountNo   string
+	BankAccountName string
+	DateLine        string
+	SignerName      string
 }
 
 func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +159,7 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 		WithPPN:           det.PPNEnabled,
 		DPPNilaiLain:      pdfgen.FormatIDRCents(pdfgen.StrDeref(det.DppNilaiLain)),
 		PPN:               pdfgen.FormatIDRCents(pdfgen.StrDeref(det.PpnAmount)),
+		Rounding:          roundingRow(det.Rounding),
 		GrandTotal:        pdfgen.FormatIDRCents(pdfgen.StrDeref(det.Total)),
 		PaymentTerms:      pdfgen.LatexEscape(terms),
 		BankName:          pdfgen.LatexEscape(h.settings.BankName),
@@ -165,6 +168,14 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 		DateLine:          pdfgen.JakartaDateLine(det.InvoiceDate.In(tz.Jakarta())),
 		SignerName:        pdfgen.LatexEscape(h.settings.SignerName),
 	}
+}
+
+// roundingRow leaves out a zero correction.
+func roundingRow(s string) string {
+	if pdfgen.IsZero(s) {
+		return ""
+	}
+	return pdfgen.FormatIDRCents(s)
 }
 
 // lineDescription prints saved text, else the destination.

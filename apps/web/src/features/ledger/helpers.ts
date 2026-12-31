@@ -6,6 +6,7 @@ import type {
   BankAccountRow,
   BillState,
   InvoicePaymentInput,
+  OpeningInvoiceInput,
   PayableRow,
   PaymentRow,
   PurchasePaymentInput,
@@ -35,6 +36,7 @@ export const STATE_CHIPS: Record<BillSide, readonly { value: BillStateFilter; la
     { value: "open", label: "Semua" },
     { value: "unpaid", label: STATE_LABEL.unpaid },
     { value: "partial", label: STATE_LABEL.partial },
+    { value: "over", label: STATE_LABEL.over },
   ],
   payables: [
     { value: "open", label: "Belum Selesai" },
@@ -77,11 +79,20 @@ export function lateText(daysLate: number): string {
 const sen = (v: string | number | null | undefined) => Math.round(toNum(v) * 100)
 const fromSen = (n: number) => (n / 100).toFixed(2)
 
-// What a document still owes.
-export function remaining(side: BillSide, total: string, payments: readonly PaymentRow[]): string {
+// Still owed, null total when cancelled.
+export function remaining(
+  side: BillSide,
+  total: string | null,
+  payments: readonly PaymentRow[],
+): string {
+  // PPh went to the state, not us.
+  const withheld = total !== null
   const inward = side === "receivables" ? 1 : -1
   const paid = payments.reduce(
-    (sum, p) => sum + (p.direction === "in" ? inward : -inward) * sen(p.amount) + sen(p.pphAmount),
+    (sum, p) =>
+      sum +
+      (p.direction === "in" ? inward : -inward) * sen(p.amount) +
+      (withheld ? sen(p.pphAmount) : 0),
     0,
   )
   return fromSen(sen(total) - paid)
@@ -93,7 +104,7 @@ export type Bill = {
   id: number
   no: string
   party: string
-  // Below zero, the vendor owes us
+  // Below zero, money must go back
   due: string
   rowVersion: number
   // Earliest payment day
@@ -157,7 +168,7 @@ export function paymentErrors(
     const most = formatRupiah(Math.abs(toNum(bill.due)))
     out.amount =
       toNum(bill.due) < 0
-        ? `Jumlah melebihi uang yang harus dikembalikan vendor ${most}.`
+        ? `Jumlah melebihi uang yang harus dikembalikan ${bill.side === "payables" ? "vendor" : "ke klien"} ${most}.`
         : `Jumlah melebihi sisa ${most}.`
   }
   if (form.pphDocNo.trim() && sen(form.pphAmount) === 0) {
@@ -169,8 +180,14 @@ export function paymentErrors(
   return out
 }
 
-export function invoicePayment(form: PaymentForm, proofKey?: string): InvoicePaymentInput {
+// Money out when the client is refunded.
+export function invoicePayment(
+  form: PaymentForm,
+  bill: Pick<Bill, "due">,
+  proofKey?: string,
+): InvoicePaymentInput {
   return {
+    direction: toNum(bill.due) < 0 ? "out" : undefined,
     accountId: form.accountId ?? undefined,
     entryDate: form.entryDate,
     amount: form.amount || "0",
@@ -189,6 +206,50 @@ export function purchasePayment(form: PaymentForm, bill: Bill): PurchasePaymentI
     direction: toNum(bill.due) < 0 ? "in" : "out",
     amount: form.amount,
     note: form.note.trim() || undefined,
+  }
+}
+
+export type OpeningForm = {
+  clientId: string
+  invoiceNo: string
+  invoiceDate: string
+  dueDate: string
+  total: string
+}
+
+export type OpeningErrors = Partial<Record<keyof OpeningForm, string>>
+
+export const OPENING_FORM: OpeningForm = {
+  clientId: "",
+  invoiceNo: "",
+  invoiceDate: "",
+  dueDate: "",
+  total: "",
+}
+
+// Mirrors fn_opening_invoice_create.
+export function openingErrors(form: OpeningForm, today: string): OpeningErrors {
+  const out: OpeningErrors = {}
+  if (!form.clientId) out.clientId = "Pilih klien."
+  if (!form.invoiceNo.trim()) out.invoiceNo = "Nomor invoice wajib diisi."
+  if (!form.invoiceDate) out.invoiceDate = "Tanggal invoice wajib diisi."
+  else if (form.invoiceDate > today) {
+    out.invoiceDate = "Tanggal invoice tidak boleh setelah hari ini."
+  }
+  if (form.dueDate && form.dueDate < form.invoiceDate) {
+    out.dueDate = "Jatuh tempo tidak boleh sebelum tanggal invoice."
+  }
+  if (sen(form.total) <= 0) out.total = "Total tagihan harus lebih dari 0."
+  return out
+}
+
+export function openingInput(form: OpeningForm): OpeningInvoiceInput {
+  return {
+    clientId: Number(form.clientId),
+    invoiceNo: form.invoiceNo.trim(),
+    invoiceDate: form.invoiceDate,
+    dueDate: form.dueDate || undefined,
+    total: form.total,
   }
 }
 

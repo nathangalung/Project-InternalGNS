@@ -8,6 +8,7 @@ import {
   type SeedInvoice,
   setInvoiceStatus,
   uniqueTag,
+  wibDay,
 } from "./support/finance"
 import { test as base, expect } from "./support/purchasing"
 
@@ -97,6 +98,69 @@ test.describe("as the finance head", () => {
     await expect(card(page)).toContainText("Sisa Rp122.000 dari Rp222.000.")
   })
 
+  test("an old bill is typed in, refused twice, then removed", async ({ page, client }) => {
+    const no = `INV-LAMA-${client.id}`
+    await page.goto("/receivables")
+    const add = page.getByRole("dialog", { name: "Catat Invoice Lama" })
+    const fill = async () => {
+      await page.getByRole("button", { name: "Catat Invoice Lama" }).click()
+      await add.getByRole("combobox", { name: /^Klien/ }).fill(client.name)
+      await page.getByRole("option", { name: client.name }).click()
+      await add.getByLabel(/^No. Invoice/).fill(no)
+      await add.getByLabel(/^Total Tagihan/).fill("1.500.000")
+      await add.getByLabel(/^Tanggal Invoice/).fill(wibDay(-60))
+      await add.getByRole("button", { name: "Simpan" }).click()
+    }
+    await page.getByRole("button", { name: "Catat Invoice Lama" }).click()
+    await add.getByRole("button", { name: "Simpan" }).click()
+    await expect(add.getByText("Pilih klien.")).toBeVisible()
+    await add.getByRole("button", { name: "Batal" }).click()
+    await fill()
+    await expect(add).toBeHidden()
+    await page.goto(`/receivables?q=${no}`)
+    const row = page.getByRole("row").filter({ hasText: no })
+    await expect(row).toContainText("Dicatat manual")
+    await expect(row).toContainText("Rp1.500.000")
+    // Blank means 30 days, so late.
+    await expect(row).toContainText("Terlambat 30 hari")
+    await fill()
+    await expect(add.getByText(`Invoice ini sudah ada di sistem dengan nomor ${no}.`)).toBeVisible()
+    await add.getByRole("button", { name: "Batal" }).click()
+
+    // Listed for reminders, without a page.
+    await page.goto(`/invoices?q=${no}`)
+    const listed = page.getByRole("row").filter({ hasText: no })
+    await expect(listed).toContainText("Terlambat")
+    await expect(listed.getByRole("link", { name: no })).toHaveCount(0)
+    await expect(listed.getByRole("button")).toHaveCount(0)
+
+    await page.goto(`/receivables?q=${no}`)
+    await row.getByRole("button", { name: `Hapus invoice lama ${no}` }).click()
+    const confirm = page.getByRole("dialog", { name: "Hapus Invoice Lama?" })
+    await confirm.getByRole("button", { name: "Hapus", exact: true }).click()
+    await expect(confirm).toBeHidden()
+    await expect(page.getByText(`Tidak ada hasil untuk`)).toBeVisible()
+  })
+
+  test("a small difference corrects the total, a big one is refused", async ({ page, invoice }) => {
+    await page.goto(`/invoices/${invoice.quotationId}`)
+    await page.getByRole("button", { name: "Sesuaikan Total" }).click()
+    const dialog = page.getByRole("dialog", { name: "Sesuaikan Total" })
+    await expect(dialog.getByLabel(/^Total yang Benar/)).toHaveValue("222.000")
+    await dialog.getByLabel(/^Total yang Benar/).fill("223.000")
+    await dialog.getByRole("button", { name: "Simpan" }).click()
+    await expect(dialog.getByText(/harus di bawah Rp1.000. Untuk selisih/)).toBeVisible()
+    await dialog.getByLabel(/^Total yang Benar/).fill("221.999,50")
+    await dialog.getByRole("button", { name: "Simpan" }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText("Pembulatan", { exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(invoice.invoiceNo)
+    await expect(card(page)).toContainText("Rp221.999,50")
+    await expect(
+      page.getByText("Total disesuaikan dari Rp222.000 menjadi Rp221.999,50"),
+    ).toBeVisible()
+  })
+
   test("a nota gets its faktur, a DP, and shows in the tax recap", async ({ page, seed, buy }) => {
     const vendor = await seed.vendor()
     const item = await seed.item({ vendor, cost: 100_000 })
@@ -183,6 +247,7 @@ test.describe("as finance input", () => {
     await page.goto(`/receivables?q=${encodeURIComponent(invoice.invoiceNo)}`)
     await expect(page.getByRole("heading", { name: "Piutang", exact: true })).toBeVisible()
     await expect(page.getByRole("link", { name: "Hutang" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Catat Invoice Lama" })).toBeVisible()
     await page.getByRole("button", { name: `Catat pembayaran ${invoice.invoiceNo}` }).click()
     await payDialog(page).getByRole("button", { name: "Simpan" }).click()
     await expect(

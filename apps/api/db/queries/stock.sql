@@ -32,7 +32,8 @@ WHERE b.item_id = $1 AND b.unit_id = $2;
 SELECT m.* FROM (
   SELECT sm.id, sm.kind,
          CASE sm.kind WHEN 'opening' THEN 'Stok Awal' WHEN 'purchase' THEN 'Pembelian'
-           WHEN 'purchase_cancel' THEN 'Pembelian Dibatalkan' WHEN 'take' THEN 'Ambil untuk PO'
+           WHEN 'purchase_cancel' THEN 'Pembelian Dibatalkan'
+           WHEN 'purchase_return' THEN 'Retur ke Vendor' WHEN 'take' THEN 'Ambil untuk PO'
            WHEN 'return' THEN 'Kembali dari PO' ELSE 'Penyesuaian' END AS kind_label,
          sm.movement_date::text AS movement_date, sm.qty::text AS qty, sm.amount::text AS amount,
          (SUM(sm.qty) OVER w)::text AS balance_qty, (SUM(sm.amount) OVER w)::text AS balance_value,

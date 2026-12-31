@@ -17,6 +17,7 @@ SELECT inv.id,
        inv.dpp_nilai_lain,
        inv.ppn_amount,
        inv.total,
+       inv.rounding,
        inv.status,
        fn_invoice_effective_status(inv.status, inv.due_date) AS effective_status,
        inv.tax_transaction_code,
@@ -31,14 +32,14 @@ SELECT inv.id,
        inv.shipping_ppn,
        inv.coretax_exported_at
 FROM invoices inv
-JOIN quotations q ON q.id = inv.quotation_id
+LEFT JOIN quotations q ON q.id = inv.quotation_id
 JOIN company_client cc ON cc.id = inv.company_client_id
 WHERE 1=1;
 
 -- name: invoices.list_count_base
 SELECT COUNT(*)
 FROM invoices inv
-JOIN quotations q ON q.id = inv.quotation_id
+LEFT JOIN quotations q ON q.id = inv.quotation_id
 JOIN company_client cc ON cc.id = inv.company_client_id
 WHERE 1=1;
 
@@ -61,6 +62,7 @@ SELECT inv.id,
        inv.dpp_nilai_lain,
        inv.ppn_amount,
        inv.total,
+       inv.rounding,
        inv.status,
        fn_invoice_effective_status(inv.status, inv.due_date) AS effective_status,
        inv.tax_transaction_code,
@@ -75,7 +77,7 @@ SELECT inv.id,
        inv.shipping_ppn,
        inv.coretax_exported_at
 FROM invoices inv
-JOIN quotations q ON q.id = inv.quotation_id
+LEFT JOIN quotations q ON q.id = inv.quotation_id
 WHERE inv.id = $1;
 
 -- name: invoices.get_detail
@@ -114,6 +116,7 @@ SELECT inv.id,
        inv.dpp_nilai_lain,
        inv.ppn_amount,
        inv.total,
+       inv.rounding,
        inv.status,
        fn_invoice_effective_status(inv.status, inv.due_date) AS effective_status,
        inv.tax_transaction_code,
@@ -131,6 +134,7 @@ SELECT inv.id,
        inv.replaces_invoice_id,
        rp.invoice_no AS replaces_invoice_no,
        rb.id AS replaced_by_invoice_id,
+       fn_invoice_awaits_replacement(inv.id) AS can_replace,
        rp.coretax_exported_at AS replaces_coretax_exported_at,
        COALESCE(fn_terms_days(inv.payment_terms) IS NULL
                 AND inv.due_date = inv.invoice_date + 30, FALSE) AS due_date_defaulted,
@@ -163,6 +167,10 @@ LEFT JOIN LATERAL (
 WHERE inv.id = $1 OR inv.quotation_id = $2
 ORDER BY inv.id DESC
 LIMIT 1;
+
+-- name: invoices.round
+-- Under Rp1.000, number unchanged.
+SELECT fn_invoice_round($1, $2, $3::numeric, $4);
 
 -- name: invoices.change_status
 SELECT fn_change_invoice_status($1::bigint, $2::text, $3::bigint, $4::text, $5::text, $6::date);

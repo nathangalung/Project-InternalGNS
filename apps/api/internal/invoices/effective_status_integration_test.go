@@ -63,7 +63,7 @@ func TestEffectiveStatus_OneRuleEverywhere(t *testing.T) {
 			det, err := repo.GetDetail(ctx, invID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, det.EffectiveStatus, "GetDetail row")
-			det, err = repo.GetDetailByQuotation(ctx, inv.QuotationID)
+			det, err = repo.GetDetailByQuotation(ctx, *inv.QuotationID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, det.EffectiveStatus, "GetDetailByQuotation row")
 			listed, err := repo.List(ctx, invoices.ListFilter{Q: inv.InvoiceNo, Limit: 10})

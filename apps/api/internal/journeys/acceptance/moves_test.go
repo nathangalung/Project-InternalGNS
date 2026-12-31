@@ -192,6 +192,28 @@ func (w *world) cancelPO(alias string) error {
 	return w.poStatus(alias, "PO cancelled", "CANCELLED")
 }
 
+// cancelDelivered voids it, returning named goods.
+func (w *world) cancelDelivered(alias string, returns map[string]string) error {
+	p, err := w.po(alias)
+	if err != nil {
+		return err
+	}
+	kind, back := "delivered PO cancelled", make([]obj, 0, len(returns))
+	for item, refund := range returns {
+		kind = "delivered PO cancelled with a return"
+		var line int64
+		if err := w.sql(`SELECT pl.id FROM purchase_lines pl JOIN purchase_order_items pi ON pi.id = pl.po_item_id
+			JOIN purchases n ON n.id = pl.purchase_id AND n.status = 'received'
+			WHERE pi.po_id = $1 AND pl.item_id = $2 AND pl.po_qty > 0 ORDER BY pl.id LIMIT 1`, []any{p.ID, w.items[item]}, &line); err != nil {
+			return err
+		}
+		back = append(back, obj{"purchaseLineId": line, "refundAmount": refund})
+	}
+	return w.act(kind, http.MethodPost, fmt.Sprintf("/purchase-orders/%d/cancel-delivered", p.ID), obj{
+		"reason": "Uji alur", "documentKey": fmt.Sprintf("po/%d/cancel/berita.pdf", p.ID), "refundNote": "Uji refund", "returns": back,
+	}, p.RowVersion)
+}
+
 func (w *world) toClient(alias, client string) error {
 	if err := w.client(client); err != nil {
 		return err
@@ -556,6 +578,24 @@ func (w *world) pay(amount, alias, pph string) error {
 		body["paymentProofKey"] = fmt.Sprintf("invoices/%d/payment/bukti.pdf", i.ID)
 	}
 	return w.act(kind, http.MethodPost, fmt.Sprintf("/receivables/%d/payments", i.ID), body, i.RowVersion)
+}
+
+// refundClient returns a cancelled bill's money.
+func (w *world) refundClient(amount, alias string) error {
+	i, err := w.invoice(alias)
+	if err != nil {
+		return err
+	}
+	return w.act("client refunded", http.MethodPost, fmt.Sprintf("/receivables/%d/payments", i.ID),
+		obj{"entryDate": today(), "direction": "out", "amount": amount}, i.RowVersion)
+}
+
+func (w *world) round(alias, total string) error {
+	i, err := w.invoice(alias)
+	if err != nil {
+		return err
+	}
+	return w.act("invoice total corrected", http.MethodPatch, fmt.Sprintf("/invoices/%d/rounding", i.ID), obj{"total": total}, i.RowVersion)
 }
 
 func (w *world) openAccount(alias string) error {

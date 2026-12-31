@@ -11,7 +11,7 @@ import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
 import { todayInJakarta } from "@/lib/date-range"
 import { isMissing } from "@/lib/errors"
 import { focusInvalid } from "@/lib/focus-invalid"
-import { formatRupiah } from "@/lib/format"
+import { formatRupiah, toNum } from "@/lib/format"
 import { listCrumb, pageCrumb } from "@/lib/nav-trail"
 import { ui } from "@/lib/ui"
 import { validateAsset } from "@/lib/upload-validation"
@@ -28,6 +28,7 @@ import {
   type LineForm,
   NOTA_FIRST,
   orderedElsewhere,
+  PRICE_MISSING,
   type PurchaseErrors,
   type PurchaseForm as PurchaseFormState,
   preview,
@@ -39,7 +40,6 @@ import {
   relinkUnit,
   serverErrors,
   untukOptions,
-  zeroPriced,
 } from "./helpers"
 import {
   useNeeds,
@@ -208,9 +208,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
     // Fresh, another buyer may have ordered.
     const now =
       ids.length > 0 ? await needs({ ids, linkable: 1, limit: 200 }).catch(() => null) : null
-    const ask = [zeroPriced(form), orderedElsewhere(form, now?.rows ?? [], stored ?? again)]
-      .filter(Boolean)
-      .join(" ")
+    const ask = orderedElsewhere(form, now?.rows ?? [], stored ?? again)
     // The second press confirms.
     if (ask && ask !== banner) return setBanner(ask)
     try {
@@ -502,6 +500,9 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
                       />
                       {line.unitPrice === "" && line.priceHint && (
                         <span className={caption}>{line.priceHint}</span>
+                      )}
+                      {line.itemId !== null && toNum(line.unitPrice) === 0 && (
+                        <span className={caption}>{PRICE_MISSING}</span>
                       )}
                     </td>
                     <td className={ui.tdTight}>

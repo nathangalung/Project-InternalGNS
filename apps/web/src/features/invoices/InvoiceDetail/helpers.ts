@@ -1,5 +1,5 @@
 import type { ClientInfo } from "@/features/quotations/types"
-import { formatDate, formatPhone } from "@/lib/format"
+import { formatDate, formatPhone, formatRupiah, toNum } from "@/lib/format"
 import { deriveInvoiceStatus } from "@/lib/status"
 import type {
   InvoiceBackendRow,
@@ -69,6 +69,20 @@ export function toInputDate(iso: string | undefined): string {
 // Midnight WIB keeps the calendar day.
 export function toApiDate(day: string): string {
   return `${day}T00:00:00+07:00`
+}
+
+// Totals may move by less than this.
+const MAX_ROUNDING = 1000
+
+// Mirrors fn_invoice_round.
+export function roundingProblem(
+  inv: Pick<InvoiceBackendRow, "total" | "rounding">,
+  total: string,
+): string | null {
+  if (!total) return "Isi total yang benar."
+  const original = toNum(inv.total) - toNum(inv.rounding)
+  if (toNum(total) > 0 && Math.abs(toNum(total) - original) < MAX_ROUNDING) return null
+  return `Selisih dari total asli ${formatRupiah(original)} harus di bawah ${formatRupiah(MAX_ROUNDING)}. Untuk selisih lebih besar, batalkan invoice lalu terbitkan pengganti.`
 }
 
 // Client-side date checks.

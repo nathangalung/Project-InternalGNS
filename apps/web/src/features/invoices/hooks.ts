@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query"
 import * as invApi from "@/features/invoices/api"
 import { ledgerKeys } from "@/features/ledger/api"
+import { invalidateMoney } from "@/features/ledger/hooks"
 import { completenessIssues } from "@/features/purchaseOrders/PurchaseOrderDetail/helpers"
 import { ApiError } from "@/lib/api-client"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
@@ -227,5 +228,16 @@ export function useUpdateInvoiceRecipient() {
     onError: async (err) => {
       if (err instanceof ApiError && err.status === 409) await reload()
     },
+  })
+}
+
+// Sesuaikan Total, may settle the invoice.
+export function useUpdateInvoiceRounding() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { id: number; total: string; rowVersion: number }) =>
+      invApi.updateRounding(args.id, { total: args.total }, args.rowVersion),
+    onSuccess: () => invalidateMoney(qc),
+    onError: (err) => (err instanceof ApiError ? invalidateMoney(qc) : undefined),
   })
 }

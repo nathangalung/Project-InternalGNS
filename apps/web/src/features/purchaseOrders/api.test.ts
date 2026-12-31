@@ -127,6 +127,26 @@ describe("purchase orders api", () => {
       },
     ],
     [
+      "berita acara upload",
+      () => api.presignCancelUpload(3, "berita acara.pdf"),
+      { path: "/purchase-orders/3/cancel-document/upload-url?fileName=berita+acara.pdf" },
+    ],
+    [
+      "berita acara download",
+      () => api.presignCancelDownload(3),
+      { path: "/purchase-orders/3/cancel-document/download-url" },
+    ],
+    [
+      "a delivered cancel",
+      () => api.cancelDelivered(3, { reason: "Batal", documentKey: "po/3/cancel/a.pdf" }, 8),
+      {
+        path: "/purchase-orders/3/cancel-delivered",
+        method: "POST",
+        body: { reason: "Batal", documentKey: "po/3/cancel/a.pdf" },
+        headers: { "If-Match": "8" },
+      },
+    ],
+    [
       "a return puts a take back",
       () => api.returnToStock({ poItemId: 9, qty: "2" }),
       { path: "/stock/returns", method: "POST", body: { poItemId: 9, qty: "2" } },

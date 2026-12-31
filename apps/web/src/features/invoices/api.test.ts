@@ -120,6 +120,16 @@ describe("invoices api", () => {
       },
     ],
     [
+      "total correction",
+      () => api.updateRounding(4, { total: "100" }, 2),
+      {
+        path: "/invoices/4/rounding",
+        method: "PATCH",
+        body: { total: "100" },
+        headers: { "If-Match": "2" },
+      },
+    ],
+    [
       "proof upload",
       () => api.presignPaymentProofUpload(4, "bukti.pdf"),
       { path: "/invoices/4/payment-proof/upload-url?fileName=bukti.pdf" },

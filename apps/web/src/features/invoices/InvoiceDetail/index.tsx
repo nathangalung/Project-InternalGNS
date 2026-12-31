@@ -48,6 +48,7 @@ import {
   toInputDate,
 } from "./helpers"
 import RecipientModal from "./RecipientModal"
+import RoundingModal from "./RoundingModal"
 import StatusBar from "./StatusBar"
 
 type InvoiceDetailProps = {
@@ -83,6 +84,9 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
   const [gate, setGate] = useState<PoCompletenessIssue[] | null>(null)
   const [modal, setModal] = useState<ActionModalKind | null>(null)
   const [showDescriptions, setShowDescriptions] = useState(false)
+  const [rounding, setRounding] = useState(false)
+  // Paid or cancelled keeps its total.
+  const totalEditable = manages && !datesLocked(inv.status)
   const [changingRecipient, setChangingRecipient] = useState(false)
   // Who to write to, until cancelled.
   const recipientEditable = manages && inv.status !== "cancelled"
@@ -180,7 +184,7 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
         busy={busy}
         onAction={(kind) => setModal(kind)}
       />
-      {inv.status !== "draft" && inv.status !== "cancelled" && (
+      {inv.status !== "draft" && (
         <PaymentsCard
           side="receivables"
           doc={{
@@ -192,6 +196,7 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
             since: toInputDate(inv.invoiceDate),
           }}
           payable={inv.status !== "paid"}
+          cancelled={inv.status === "cancelled"}
         />
       )}
       <DatesCard
@@ -254,8 +259,12 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
         totalProfit={totalProfit}
         showProfit={hasCost}
         grandTotal={grandTotal}
+        rounding={toNum(inv.rounding)}
+        onAdjust={totalEditable ? () => setRounding(true) : undefined}
       />
       <HistoryCard items={history} onDownloadProof={() => void handleProofDownload()} />
+
+      {rounding && totalEditable && <RoundingModal inv={inv} onClose={() => setRounding(false)} />}
 
       {changingRecipient && recipientEditable && (
         <RecipientModal inv={inv} onClose={() => setChangingRecipient(false)} />

@@ -48,13 +48,18 @@ func (h *Handler) Accounts(w http.ResponseWriter, r *http.Request) {
 	h.writeAccounts(w, r, http.StatusOK)
 }
 
+// isFinanceInput reads the caller's role.
+func isFinanceInput(r *http.Request) bool {
+	return deps.CurrentUserRole(r.Context()) == roles.FinanceInput
+}
+
 // writeAccounts hides balances from finance input.
 func (h *Handler) writeAccounts(w http.ResponseWriter, r *http.Request, status int) {
 	out, err := h.repo.Accounts(r.Context())
 	if failed(w, r, err) {
 		return
 	}
-	if deps.CurrentUserRole(r.Context()) == roles.FinanceInput {
+	if isFinanceInput(r) {
 		for i := range out {
 			out[i].Balance, out[i].OpeningBalance = nil, nil
 		}
@@ -177,6 +182,10 @@ func (h *Handler) PayInvoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !invoices.CheckProof(w, r, h.proofs, id, in.PaymentProofKey) {
+		return
+	}
+	if in.Direction == directionOut {
+		h.refundInvoice(w, r, id, ifMatch, in)
 		return
 	}
 	if failed(w, r, h.repo.PayInvoice(r.Context(), id, ifMatch, in, deps.CurrentUserID(r.Context()))) {

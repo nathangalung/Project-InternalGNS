@@ -29,6 +29,8 @@ func ReceivableRoutes(d deps.Deps) chi.Router {
 	r := chi.NewRouter()
 	h := newHandler(d)
 	r.Get("/", h.Receivables)
+	r.Post("/", h.CreateOpening)
+	r.With(rolegate.Deny(roles.FinanceInput)).Delete("/{id}", h.DeleteOpening)
 	r.Get("/summary", h.Aging(h.repo.ReceivableAging))
 	r.Get("/{id}/payments", h.Payments(h.repo.InvoicePayments, msgInvoiceNotFound))
 	r.Post("/{id}/payments", h.PayInvoice)

@@ -15,6 +15,7 @@ import type {
   InvoiceItemRow,
   InvoiceLineDescriptionInput,
   InvoiceRecipientSaved,
+  InvoiceRoundingInput,
   InvoiceSummary,
   ObjectKeyInput,
   PresignDownload,
@@ -118,6 +119,20 @@ export async function updateDescriptions(
     path: `/invoices/${id}/descriptions`,
     method: "PATCH",
     body: { lines },
+    headers: { "If-Match": String(rowVersion) },
+  })
+}
+
+// Small total correction, number unchanged.
+export async function updateRounding(
+  id: number,
+  input: InvoiceRoundingInput,
+  rowVersion: number,
+): Promise<void> {
+  await apiRequest({
+    path: `/invoices/${id}/rounding`,
+    method: "PATCH",
+    body: input,
     headers: { "If-Match": String(rowVersion) },
   })
 }

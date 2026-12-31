@@ -47,7 +47,8 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
   const [banner, setBanner] = useState<string | null>(null)
   const pay = usePay()
   const isInvoice = bill.side === "receivables"
-  const refund = !isInvoice && toNum(bill.due) < 0
+  const refund = toNum(bill.due) < 0
+  const payment = isInvoice && !refund
   const proofRequired = needsPaymentProof(useMe().data?.role)
   const left = leftAfter(form, bill)
 
@@ -67,7 +68,11 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
     try {
       await pay.mutateAsync({ bill, form, proof })
       toast.success(
-        left === 0 && isInvoice ? "Pembayaran dicatat. Invoice lunas." : "Pembayaran dicatat.",
+        refund
+          ? "Uang kembali dicatat."
+          : left === 0 && isInvoice
+            ? "Pembayaran dicatat. Invoice lunas."
+            : "Pembayaran dicatat.",
       )
       onClose()
     } catch (err) {
@@ -93,7 +98,11 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
     >
       <p className="m-0 pb-4 text-sm leading-6 text-[#4A4455]">
         <strong className="text-dark-900">{bill.no}</strong>, {bill.party}.{" "}
-        {refund ? "Harus dikembalikan vendor" : "Sisa tagihan"}{" "}
+        {!refund
+          ? "Sisa tagihan"
+          : isInvoice
+            ? "Harus dikembalikan ke klien"
+            : "Harus dikembalikan vendor"}{" "}
         <strong className="text-dark-900">{formatRupiah(Math.abs(toNum(bill.due)))}</strong>.
       </p>
 
@@ -110,7 +119,7 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
         </Field>
         <Field
           id={`${id}-account`}
-          label={isInvoice || refund ? "Masuk ke Rekening" : "Dibayar dari Rekening"}
+          label={isInvoice !== refund ? "Masuk ke Rekening" : "Dibayar dari Rekening"}
           required
           error={errors.accountId}
         >
@@ -124,7 +133,7 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
         </Field>
       </div>
 
-      {isInvoice && (
+      {payment && (
         <div className={`${ui.modalSection} ${ui.row2}`}>
           <Field
             id={`${id}-pph`}
@@ -161,7 +170,7 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
       <div className={ui.modalSection}>
         <Field
           id={`${id}-amount`}
-          label={isInvoice ? "Uang yang Diterima" : "Jumlah"}
+          label={payment ? "Uang yang Diterima" : "Jumlah"}
           required
           error={errors.amount}
         >
@@ -216,7 +225,7 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
             {...errorProps(`${id}-note`, errors.note)}
             className={`${ui.fieldInput} font-sans`}
             maxLength={500}
-            placeholder="Contoh: DP 50%"
+            placeholder={refund ? undefined : "Contoh: DP 50%"}
             value={form.note}
             onChange={(e) => set("note", e.target.value)}
           />

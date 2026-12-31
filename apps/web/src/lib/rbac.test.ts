@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Role } from "@/types/api"
 import {
+  cancelsDelivered,
   canViewFinancial,
   canWriteCatalog,
   editsClients,
@@ -124,6 +125,7 @@ describe("capabilities", () => {
       seesPoFile(role),
     ]).toEqual(want)
     expect(canWriteCatalog(role)).toBe(writesQuotation(role))
+    expect(cancelsDelivered(role)).toBe(role === "superadmin")
     expect(needsPaymentProof(role)).toBe(role === "finance_input")
   })
 })

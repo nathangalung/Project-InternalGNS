@@ -116,8 +116,15 @@ func (w *world) bills(alias, client string) error {
 }
 
 func (w *world) notaOwes(alias, due string) error {
-	var left string
-	if err := w.sql(`SELECT due::text FROM fn_purchase_balance($1)`, []any{w.notas[alias]}, &left); err != nil {
+	var total, left string
+	if err := w.sql(`SELECT total::text, due::text FROM fn_purchase_balance($1)`, []any{w.notas[alias]}, &total, &left); err != nil {
+		return err
+	}
+	n, err := w.nota(alias)
+	if err != nil {
+		return err
+	}
+	if err := same("nota page total", n.Total, total); err != nil {
 		return err
 	}
 	return same("nota due", left, due)
@@ -316,6 +323,11 @@ func steps(sc *godog.ScenarioContext, w func() *world) {
 		{`work starts on ` + name, func(a string) error { return w().start(a) }},
 		{name + ` is delivered`, func(a string) error { return w().deliver(a) }},
 		{name + ` goes back to PO Diunggah`, func(a string) error { return w().back(a) }},
+		{`delivered PO ` + name + ` is cancelled`, func(a string) error { return w().cancelDelivered(a, nil) }},
+		{`delivered PO ` + name + ` is cancelled and ` + name + ` goes back to the vendor for (\d+)`,
+			func(a, b, c string) error { return w().cancelDelivered(a, map[string]string{b: c}) }},
+		{`(\d+) is returned to the client of ` + name, func(a, b string) error { return w().refundClient(a, b) }},
+		{`the total of the invoice of ` + name + ` is corrected to (\d+)`, func(a, b string) error { return w().round(a, b) }},
 		{`PO ` + name + ` is cancelled`, func(a string) error { return w().cancelPO(a) }},
 		{`Ubah PO ` + name + ` sets the (qty|harga beli|harga jual) of ` + name + ` to (\d+)`,
 			func(a, b, c, d string) error { return w().editLine(a, b, c, d) }},

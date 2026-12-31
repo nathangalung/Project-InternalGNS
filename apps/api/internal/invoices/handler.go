@@ -106,7 +106,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, []string{
 			inv.InvoiceNo,
-			inv.QuotationNo,
+			pdfgen.StrDeref(inv.QuotationNo),
 			inv.InvoiceDate.In(tz.Jakarta()).Format("2006-01-02"),
 			due,
 			inv.CompanyName,

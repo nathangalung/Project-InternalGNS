@@ -31,7 +31,10 @@ type PurchaseOrder struct {
 	UploadedAt      *time.Time `db:"uploaded_at"         json:"uploadedAt,omitempty"`
 	Notes           *string    `db:"notes"               json:"notes,omitempty"`
 	FileURL         *string    `db:"file_url"            json:"objectKey,omitempty"`
-	DiscountPct     string     `db:"discount_pct"        json:"discountPct,omitempty"`
+	// Berita acara and refund note.
+	CancelDocKey     *string `db:"cancel_doc_key" json:"cancelDocKey,omitempty"`
+	CancelRefundNote *string `db:"cancel_refund_note" json:"cancelRefundNote,omitempty"`
+	DiscountPct      string  `db:"discount_pct"        json:"discountPct,omitempty"`
 	// Set means steps, percent 0.
 	DiscountSteps []validate.DiscountStep `db:"discount_steps" json:"discountSteps,omitempty"`
 	// PPN 12% or none, set in Ubah PO.
