@@ -1,5 +1,5 @@
 import { formatRupiah as formatRp } from "@/lib/format"
-import { totalFigure } from "@/lib/ui"
+import { linkAction, totalFigure } from "@/lib/ui"
 import type { DiscountLine } from "../discount"
 import { qe } from "../wizard-styles"
 
@@ -21,6 +21,10 @@ interface CostBreakdownProps {
   totalProfit: number
   showProfit?: boolean
   grandTotal: number
+  // Small correction the invoice carries
+  rounding?: number
+  // Offers Sesuaikan Total
+  onAdjust?: () => void
 }
 
 const row = "flex justify-between text-xs text-[#4B5563]"
@@ -40,6 +44,8 @@ export default function CostBreakdown({
   totalProfit,
   showProfit = true,
   grandTotal,
+  rounding = 0,
+  onAdjust,
 }: CostBreakdownProps) {
   return (
     <div>
@@ -88,6 +94,15 @@ export default function CostBreakdown({
               <span className={rowValue}>Tanpa PPN</span>
             </div>
           )}
+          {rounding !== 0 && (
+            <div className={row}>
+              <span>Pembulatan</span>
+              <span className={rowValue}>
+                {rounding < 0 ? "- " : ""}
+                {formatRp(Math.abs(rounding))}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="mb-4 h-px bg-[#E5E7EB]" />
@@ -104,6 +119,11 @@ export default function CostBreakdown({
             Grand Total
           </span>
           <span className={totalFigure}>{formatRp(grandTotal)}</span>
+          {onAdjust && (
+            <button type="button" className={`${linkAction} self-start`} onClick={onAdjust}>
+              Sesuaikan Total
+            </button>
+          )}
         </div>
       </div>
     </div>

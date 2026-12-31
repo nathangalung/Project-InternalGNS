@@ -314,6 +314,32 @@ test.describe("as the operational head", () => {
     await expect(page.getByText("Belum Ada Nota")).toBeVisible()
   })
 
+  test("Harga boleh kosong selama dipesan, wajib saat diterima", async ({ page, seed }) => {
+    const vendor = await seed.vendor()
+    const item = await seed.item({ vendor, cost: 10_000 })
+    await page.goto("/purchases/add")
+    await pick(page, /^Vendor/, vendor.name)
+    await pick(page, "Produk baris 1", item.name)
+    await page.getByLabel("Jumlah baris 1").fill("4")
+    await expect(page.getByText("Harga belum diisi")).toBeVisible()
+    await page.getByLabel("Berkas Nota").setInputFiles(notaFile)
+    await page.getByRole("button", { name: "Simpan sebagai Dipesan" }).click()
+    const id = await track(page)
+    const row = page.getByRole("row").filter({ hasText: item.name })
+    await expect(row).toContainText("Harga belum diisi")
+    await page.getByRole("button", { name: "Terima Barang" }).click()
+    await expect(
+      page.getByText(`Isi harga ${item.name} dulu sebelum barang diterima.`),
+    ).toBeVisible()
+
+    await page.goto(`/purchases/${id}/edit`)
+    await page.getByLabel("Harga satuan baris 1").fill("7.500")
+    await page.getByRole("button", { name: "Simpan dan Terima Barang" }).click()
+    await page.waitForURL(new RegExp(`/purchases/${id}$`))
+    await expect(row).toContainText("Rp30.000")
+    await expect(page.getByText("Diterima", { exact: true }).first()).toBeVisible()
+  })
+
   test("Batalkan pembelian dengan alasan", async ({ page, seed }) => {
     const vendor = await seed.vendor()
     const item = await seed.item()

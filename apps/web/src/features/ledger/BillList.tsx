@@ -21,6 +21,7 @@ import type { BillSide } from "./api"
 import { type Bill, billParams, lateText, STATE_BADGE, STATE_CHIPS, STATE_LABEL } from "./helpers"
 import { useAging, usePayables, useReceivables } from "./hooks"
 import { BILL_FILTERS, billListSchema } from "./list-search"
+import { DeleteOpeningModal, OpeningModal } from "./OpeningModal"
 import PaymentModal from "./PaymentModal"
 import TaxModal from "./TaxModal"
 
@@ -32,6 +33,9 @@ const LATE_CARDS: [keyof BillAging, string, StatTone][] = [
 ]
 
 const isPayable = (r: ReceivableRow | PayableRow): r is PayableRow => "purchaseId" in r
+
+// Typed by hand, no quotation behind it.
+const isOpening = (r: ReceivableRow | PayableRow) => !isPayable(r) && r.quotationId === undefined
 
 // The row as something to pay.
 function billOf(r: ReceivableRow | PayableRow): Bill {
@@ -77,6 +81,8 @@ function BillList({
   // Finance input opens Piutang only.
   const both = managesInvoices(useMe().data?.role)
   const [paying, setPaying] = useState<Bill | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [deleting, setDeleting] = useState<Bill | null>(null)
   const [taxing, setTaxing] = useState<PayableRow | null>(null)
   const list = useListScreen(billListSchema, `/${side}`)
   const { debouncedSearch, filters, sort, itemsPerPage, startIndex } = list
@@ -111,10 +117,15 @@ function BillList({
             <h1 className={ui.pageTitle}>{both ? "Piutang & Hutang" : "Piutang"}</h1>
             <p className="m-0 mt-1 text-sm text-dark-500">
               {inward
-                ? "Invoice yang sudah dikirim dan belum lunas dibayar klien."
+                ? "Invoice yang sudah dikirim dan belum lunas, juga uang klien yang harus dikembalikan."
                 : "Pembelian yang harus dibayar ke vendor, jatuh tempo 30 hari setelah tanggal pembelian."}
             </p>
           </div>
+          {inward && (
+            <button type="button" className={ui.btnPrimary} onClick={() => setAdding(true)}>
+              Catat Invoice Lama
+            </button>
+          )}
         </div>
         <BillTabs active={side} />
 
@@ -129,7 +140,7 @@ function BillList({
           ))}
           {toNum(aging?.overpaid) > 0 && (
             <StatCard
-              label="Harus Dikembalikan Vendor"
+              label={inward ? "Harus Dikembalikan ke Klien" : "Harus Dikembalikan Vendor"}
               value={money(aging?.overpaid)}
               tone="blue"
               active={filters.state === "over"}
@@ -232,6 +243,11 @@ function BillList({
                           {r.invoiceNo}
                         </EntityLink>
                       )}
+                      {isOpening(r) && (
+                        <span className="block text-[12px] font-normal text-dark-500">
+                          Dicatat manual
+                        </span>
+                      )}
                     </td>
                     <td className={ui.tdTightCenter}>{bill.party}</td>
                     <td className={ui.tdTightCenter}>
@@ -255,7 +271,7 @@ function BillList({
                     </td>
                     <td className={ui.tdTightCenter}>
                       <div className="flex flex-col items-center gap-1.5">
-                        {toNum(r.due) !== 0 && (
+                        {(toNum(r.due) > 0 || (toNum(r.due) < 0 && both)) && (
                           <button
                             type="button"
                             className={linkAction}
@@ -263,6 +279,16 @@ function BillList({
                             onClick={() => setPaying(bill)}
                           >
                             {toNum(r.due) < 0 ? "Uang Kembali" : "Catat Pembayaran"}
+                          </button>
+                        )}
+                        {both && isOpening(r) && toNum(r.paid) === 0 && (
+                          <button
+                            type="button"
+                            className={linkAction}
+                            aria-label={`Hapus invoice lama ${bill.no}`}
+                            onClick={() => setDeleting(bill)}
+                          >
+                            Hapus
                           </button>
                         )}
                         {isPayable(r) && r.status !== "cancelled" && (
@@ -296,6 +322,8 @@ function BillList({
       </div>
 
       {paying && <PaymentModal bill={freshBill(paying, rows)} onClose={() => setPaying(null)} />}
+      {adding && <OpeningModal onClose={() => setAdding(false)} />}
+      {deleting && <DeleteOpeningModal bill={deleting} onClose={() => setDeleting(null)} />}
       {taxing && (
         <TaxModal
           row={rows.filter(isPayable).find((r) => r.purchaseId === taxing.purchaseId) ?? taxing}

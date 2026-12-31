@@ -21,6 +21,7 @@ import { toast } from "@/lib/toast"
 import { validateAsset } from "@/lib/upload-validation"
 import type {
   PoBackendStatus,
+  PoCancelDeliveredInput,
   PoClientInput,
   PoDeliveryNoteLineInput,
   PoUpdateItemsInput,
@@ -133,6 +134,34 @@ export function useChangePoStatus() {
       if (completenessIssues(err)) return
       toast.error(errorMessage(err, "Gagal mengubah status PO."))
     },
+  })
+}
+
+// Berita acara goes up first.
+export function useCancelDeliveredPo() {
+  const qc = useQueryClient()
+  // The PO, its goods and its money.
+  const reload = () =>
+    Promise.all([
+      invalidatePurchasing(qc),
+      qc.invalidateQueries({ queryKey: queryKeys.invoices.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.clients.all }),
+    ])
+  return useMutation({
+    mutationFn: async (args: {
+      id: number
+      rowVersion: number
+      file: File
+      input: Omit<PoCancelDeliveredInput, "documentKey">
+    }) => {
+      const documentKey = await uploadWithFreshKey(
+        () => poApi.presignCancelUpload(args.id, args.file.name),
+        args.file,
+      )
+      await poApi.cancelDelivered(args.id, { ...args.input, documentKey }, args.rowVersion)
+    },
+    onSuccess: reload,
+    onError: (err) => (isVersionConflict(err) ? reload() : undefined),
   })
 }
 

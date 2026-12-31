@@ -15,7 +15,14 @@ import { downloadFile } from "@/lib/api-client"
 import { previewKind } from "@/lib/file-preview"
 import { formatDate, toNum } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
-import { canWriteCatalog, managesPOs, roleCanAccess, seesCost, seesPoFile } from "@/lib/rbac"
+import {
+  cancelsDelivered,
+  canWriteCatalog,
+  managesPOs,
+  roleCanAccess,
+  seesCost,
+  seesPoFile,
+} from "@/lib/rbac"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { PoCompletenessIssue, PoTransition, PurchaseOrderRow } from "@/types/api"
@@ -34,6 +41,8 @@ import {
 } from "../hooks"
 import type { PoStatus } from "../types"
 import UploadPoModal from "../UploadPoModal"
+import CancelDeliveredModal from "./CancelDeliveredModal"
+import CancelledCard from "./CancelledCard"
 import CompletenessModal from "./CompletenessModal"
 import CostSection from "./CostSection"
 import DeliveryNoteModal from "./DeliveryNoteModal"
@@ -77,6 +86,8 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
 
   // Pending choice, tied to its status
   const [choice, setChoice] = useState<{ from: PoStatus; t: PoTransition } | null>(null)
+  const [cancelling, setCancelling] = useState(false)
+  const cancellable = po.status === "DELIVERED" && cancelsDelivered(me?.role)
   const [showUpload, setShowUpload] = useState(false)
   const [showReason, setShowReason] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -266,7 +277,9 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
           saving={changeStatus.isPending}
           onSelect={(t) => setChoice(t ? { from: po.status, t } : null)}
           onSave={handleSave}
+          onCancelDelivered={cancellable ? () => setCancelling(true) : undefined}
         />
+        {po.cancelDocKey && <CancelledCard po={po} canDownload={seesFile} />}
         {next && blockers.length > 0 && (
           <div
             role="status"
@@ -389,6 +402,10 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
           onClose={() => setShowReason(false)}
           onSubmit={(note) => void applyStatus(selected, note || undefined)}
         />
+      )}
+
+      {cancelling && cancellable && (
+        <CancelDeliveredModal po={po} onClose={() => setCancelling(false)} />
       )}
 
       {confirmRemove && (

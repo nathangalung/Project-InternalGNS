@@ -11,6 +11,7 @@ import type {
   BankAccountRow,
   BillAging,
   InvoicePaymentInput,
+  OpeningInvoiceInput,
   PayableRow,
   PaymentRow,
   PaymentSlipInput,
@@ -89,6 +90,15 @@ export async function aging(side: BillSide): Promise<BillAging> {
 
 export async function payments(side: BillSide, id: number): Promise<PaymentRow[]> {
   return apiRequest<PaymentRow[]>({ path: `/${side}/${id}/payments` })
+}
+
+// An invoice from before this system.
+export async function createOpening(input: OpeningInvoiceInput): Promise<void> {
+  await apiRequest({ path: "/receivables", method: "POST", body: input })
+}
+
+export async function deleteOpening(id: number): Promise<void> {
+  await apiRequest({ path: `/receivables/${id}`, method: "DELETE" })
 }
 
 export async function payInvoice(

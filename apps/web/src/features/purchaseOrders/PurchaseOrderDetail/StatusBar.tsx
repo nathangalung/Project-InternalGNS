@@ -19,6 +19,8 @@ type StatusBarProps = {
   saving: boolean
   onSelect: (t: PoTransition | null) => void
   onSave: () => void
+  // Delivered PO, owner only
+  onCancelDelivered?: () => void
 }
 
 function optionLabel(active: boolean): string {
@@ -51,6 +53,7 @@ export default function StatusBar({
   saving,
   onSelect,
   onSave,
+  onCancelDelivered,
 }: StatusBarProps) {
   const shown = selected?.to ?? status
   const badge = PO_STATUS_CONFIG[shown]
@@ -61,11 +64,13 @@ export default function StatusBar({
       <div>
         <div className="text-sm font-bold text-dark-900">Status Purchase Order</div>
         <div className="mt-0.5 text-caption text-[#4A4455]">
-          {statusHint(
-            status,
-            !locked,
-            transitions.some((t) => t.to === "CANCELLED"),
-          )}
+          {onCancelDelivered
+            ? "PO sudah dikirim. Kalau klien membatalkan, siapkan berita acaranya dulu."
+            : statusHint(
+                status,
+                !locked,
+                transitions.some((t) => t.to === "CANCELLED"),
+              )}
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
@@ -104,6 +109,11 @@ export default function StatusBar({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        {onCancelDelivered && (
+          <button type="button" className={ui.btnOutline} onClick={onCancelDelivered}>
+            Batalkan PO
+          </button>
+        )}
         {!locked && (
           <button
             type="button"

@@ -20,6 +20,7 @@ import {
   useSendInvoice,
   useUpdateInvoiceDates,
   useUpdateInvoiceRecipient,
+  useUpdateInvoiceRounding,
   useUploadInvoiceAttachment,
 } from "./hooks"
 
@@ -338,5 +339,29 @@ describe("useUpdateInvoiceRecipient", () => {
     await settle(() => result.current.mutateAsync(vars))
     await until(() => expect(invalidated(qc, invViews)).toEqual(want))
     expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
+describe("useUpdateInvoiceRounding", () => {
+  const vars = { id: 4, total: "100", rowVersion: 2 }
+
+  it("saves with the row version and refreshes all money", async () => {
+    m.updateRounding.mockResolvedValue()
+    const { qc, result } = renderQueryHook(() => useUpdateInvoiceRounding())
+    seed(qc, views)
+    await settle(() => result.current.mutateAsync(vars))
+    expect(m.updateRounding).toHaveBeenCalledWith(4, { total: "100" }, 2)
+    expect(invalidated(qc, views)).toEqual(views)
+  })
+
+  it.each([
+    [new ApiError(409, null, "Ditolak."), views],
+    [new TypeError("offline"), []],
+  ])("reloads after a refusal only", async (err, want) => {
+    m.updateRounding.mockRejectedValue(err)
+    const { qc, result } = renderQueryHook(() => useUpdateInvoiceRounding())
+    seed(qc, views)
+    await settle(() => result.current.mutateAsync(vars))
+    await until(() => expect(invalidated(qc, views)).toEqual(want))
   })
 })

@@ -11,6 +11,8 @@ import type { Bill, PaymentForm } from "./helpers"
 import {
   useAccounts,
   useAging,
+  useCreateOpening,
+  useDeleteOpening,
   usePay,
   usePayables,
   usePayments,
@@ -33,6 +35,8 @@ vi.mock("./api", async (importOriginal) => {
     aging: vi.fn(async () => ({})),
     payments: vi.fn(async () => []),
     payInvoice: vi.fn(async () => {}),
+    createOpening: vi.fn(async () => {}),
+    deleteOpening: vi.fn(async () => {}),
     payPurchase: vi.fn(async () => {}),
     setPurchaseTax: vi.fn(async () => {}),
     setPaymentSlip: vi.fn(async () => {}),
@@ -95,6 +99,20 @@ describe("ledger hooks", () => {
     expect(m.payables).toHaveBeenCalledWith({ late: 1 })
     expect(m.aging).toHaveBeenCalledWith("payables")
     expect(m.payments).toHaveBeenCalledWith("receivables", 4)
+  })
+
+  it("records and removes an old bill, refreshing all money", async () => {
+    const { qc, result } = renderQueryHook(() => ({
+      add: useCreateOpening(),
+      remove: useDeleteOpening(),
+    }))
+    seed(qc, money)
+    const input = { clientId: 9, invoiceNo: "INV-1", invoiceDate: "2026-09-10", total: "100" }
+    await settle(() => result.current.add.mutateAsync(input))
+    expect(m.createOpening).toHaveBeenCalledWith(input)
+    await settle(() => result.current.remove.mutateAsync(4))
+    expect(m.deleteOpening).toHaveBeenCalledWith(4)
+    expect(invalidated(qc, money)).toEqual(money)
   })
 
   it("skips payments the role cannot read", () => {

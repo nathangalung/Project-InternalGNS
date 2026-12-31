@@ -8,10 +8,11 @@ import NotFoundState from "@/components/shared/NotFoundState"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { useMe } from "@/features/auth/hooks"
+import { costMissing } from "@/features/items/helpers"
 import PaymentsCard from "@/features/ledger/PaymentsCard"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { isMissing } from "@/lib/errors"
-import { formatDate, formatDateTime, formatNumber, formatRupiah } from "@/lib/format"
+import { formatDate, formatDateTime, formatNumber, formatRupiah, toNum } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog, managesInvoices } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
@@ -26,6 +27,7 @@ import {
   canBuyAgain,
   isOpenPurchase,
   missingNota,
+  PRICE_MISSING,
   PURCHASE_BADGE,
   PURCHASE_STATUS_LABEL,
   poLabel,
@@ -178,7 +180,12 @@ function Body({ p }: { p: PurchaseRow }) {
                 <td className={ui.tdCenter}>
                   {formatNumber(l.qty)} {l.unitCode}
                 </td>
-                <td className={ui.tdCenter}>{formatRupiah(l.unitPrice)}</td>
+                <td className={ui.tdCenter}>
+                  {formatRupiah(l.unitPrice)}
+                  {isOpenPurchase(p.status) && costMissing(toNum(l.unitPrice), l.kind) && (
+                    <span className="block text-[12px] text-[#92400E]">{PRICE_MISSING}</span>
+                  )}
+                </td>
                 <td className={ui.tdCenter}>{formatRupiah(l.lineTotal)}</td>
                 <td className={ui.tdCenter}>{formatRupiah(l.shippingShare)}</td>
                 <td className={`${ui.tdCenter} font-semibold`}>{formatRupiah(l.landedUnitCost)}</td>
@@ -212,6 +219,9 @@ function Body({ p }: { p: PurchaseRow }) {
         <Amount label="Total Barang" value={p.goodsTotal} />
         <Amount label="Ongkir" value={p.shippingCost} />
         {Number(p.ppnAmount) > 0 && <Amount label="PPN" value={p.ppnAmount} />}
+        {Number(p.returnedAmount) > 0 && (
+          <Amount label="Diretur ke Vendor" value={p.returnedAmount} minus />
+        )}
         <Amount label="Total" value={p.total} strong />
       </section>
 
@@ -286,13 +296,26 @@ function LineTarget({ line, status }: { line: PurchaseLineRow; status: PurchaseS
   )
 }
 
-function Amount({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+function Amount({
+  label,
+  value,
+  strong,
+  minus,
+}: {
+  label: string
+  value: string
+  strong?: boolean
+  minus?: boolean
+}) {
   return (
     <div
       className={`flex w-full max-w-sm justify-between gap-6 text-sm ${strong ? "font-bold" : ""}`}
     >
       <span className="text-dark-500">{label}</span>
-      <span className="text-dark-900">{formatRupiah(value)}</span>
+      <span className="text-dark-900">
+        {minus ? "- " : ""}
+        {formatRupiah(value)}
+      </span>
     </div>
   )
 }

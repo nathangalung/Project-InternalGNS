@@ -72,6 +72,24 @@ describe("PO StatusBar copy", () => {
     expect(button("Simpan Data").disabled).toBe(false)
   })
 
+  it("offers the owner's cancel after delivery", async () => {
+    const onCancel = vi.fn()
+    await mount(
+      <StatusBar
+        status="DELIVERED"
+        selected={null}
+        transitions={[]}
+        saving={false}
+        onSelect={() => {}}
+        onSave={() => {}}
+        onCancelDelivered={onCancel}
+      />,
+    )
+    expect(document.body.textContent).toContain("siapkan berita acaranya")
+    await click(button("Batalkan PO"))
+    expect(onCancel).toHaveBeenCalledOnce()
+  })
+
   it("hides Simpan Data without moves", async () => {
     await mountBar(null, vi.fn(), [])
     expect([...document.querySelectorAll("button")].map((b) => b.textContent)).not.toContain(

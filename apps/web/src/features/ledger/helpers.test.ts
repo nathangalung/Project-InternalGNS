@@ -11,6 +11,9 @@ import {
   lateText,
   leftAfter,
   monthRange,
+  OPENING_FORM,
+  openingErrors,
+  openingInput,
   type PaymentForm,
   paymentErrors,
   paymentForm,
@@ -68,6 +71,13 @@ describe("remaining", () => {
     )
   })
 
+  it("owes back only the client's money once cancelled", () => {
+    const paid = [row("in", "90", "10")]
+    expect(remaining("receivables", "100", paid)).toBe("0.00")
+    expect(remaining("receivables", null, paid)).toBe("-90.00")
+    expect(remaining("receivables", null, [...paid, row("out", "90")])).toBe("0.00")
+  })
+
   it("goes below zero for an overpaid nota until it is refunded", () => {
     expect(remaining("payables", "0", [row("out", "100")])).toBe("-100.00")
     expect(remaining("payables", "0", [row("out", "100"), row("in", "100")])).toBe("0.00")
@@ -78,7 +88,7 @@ describe("payment form", () => {
   const form = paymentForm(invoice, today)
   const sent = (f: PaymentForm) => {
     expect(paymentErrors(f, invoice, today, { required: false })).toEqual({})
-    return invoicePayment(f)
+    return invoicePayment(f, invoice)
   }
 
   it("starts with the whole rest", () => {
@@ -124,6 +134,12 @@ describe("payment form", () => {
       { amount: "501" },
       { amount: "Jumlah melebihi uang yang harus dikembalikan vendor Rp500." },
     ],
+    [
+      "too much back to the client",
+      { ...invoice, due: "-500" },
+      { amount: "501" },
+      { amount: "Jumlah melebihi uang yang harus dikembalikan ke klien Rp500." },
+    ],
     ["PPh alone", invoice, { amount: "", pphAmount: "5" }, {}],
     [
       "too much",
@@ -148,10 +164,11 @@ describe("payment form", () => {
   })
 
   it("sends blanks as absent", () => {
-    expect(invoicePayment(form)).toEqual({ entryDate: today, amount: "1110000.50" })
+    expect(invoicePayment(form, invoice)).toEqual({ entryDate: today, amount: "1110000.50" })
     expect(
       invoicePayment(
         { ...form, accountId: 3, pphAmount: "5", pphDocNo: " BP ", note: " DP " },
+        invoice,
         "invoices/4/payment/a.pdf",
       ),
     ).toMatchObject({
@@ -161,6 +178,11 @@ describe("payment form", () => {
       note: "DP",
       paymentProofKey: "invoices/4/payment/a.pdf",
     })
+  })
+
+  it("sends money out when the client is refunded", () => {
+    expect(invoicePayment(form, { due: "-10" }).direction).toBe("out")
+    expect(invoicePayment(form, { due: "10" }).direction).toBeUndefined()
   })
 
   it("pays a vendor, or takes money back", () => {
@@ -270,4 +292,42 @@ it("names lateness", () => {
 it("covers whole months", () => {
   expect(monthRange("2026-12-30")).toEqual({ from: "2026-12-01", to: "2026-12-31" })
   expect(monthRange("2028-02-05")).toEqual({ from: "2028-02-01", to: "2028-02-29" })
+})
+
+describe("old bill form", () => {
+  const form = {
+    clientId: "9",
+    invoiceNo: " INV-00012/GNS/IX/2026 ",
+    invoiceDate: "2026-09-10",
+    dueDate: "",
+    total: "1500000.50",
+  }
+
+  it("asks for everything but the due date", () => {
+    expect(openingErrors(form, today)).toEqual({})
+    expect(Object.keys(openingErrors(OPENING_FORM, today)).sort()).toEqual([
+      "clientId",
+      "invoiceDate",
+      "invoiceNo",
+      "total",
+    ])
+  })
+
+  it("refuses a day out of order", () => {
+    expect(openingErrors({ ...form, invoiceDate: "2026-12-31" }, today)).toHaveProperty(
+      "invoiceDate",
+    )
+    expect(openingErrors({ ...form, dueDate: "2026-09-09" }, today)).toHaveProperty("dueDate")
+    expect(openingErrors({ ...form, dueDate: "2026-09-10" }, today)).toEqual({})
+  })
+
+  it("sends a blank due date as absent", () => {
+    expect(openingInput(form)).toEqual({
+      clientId: 9,
+      invoiceNo: "INV-00012/GNS/IX/2026",
+      invoiceDate: "2026-09-10",
+      total: "1500000.50",
+    })
+    expect(openingInput({ ...form, dueDate: "2026-10-01" }).dueDate).toBe("2026-10-01")
+  })
 })

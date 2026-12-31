@@ -126,6 +126,11 @@ export function managesPOs(role: Role | undefined): boolean {
   return role === "superadmin" || role === "operational"
 }
 
+// Batal after delivery is the owner's.
+export function cancelsDelivered(role: Role | undefined): boolean {
+  return role === "superadmin"
+}
+
 // The client PO file carries harga jual.
 export function seesPoFile(role: Role | undefined): boolean {
   return seesSelling(role)

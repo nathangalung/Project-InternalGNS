@@ -373,12 +373,8 @@ export function orderedElsewhere(
   return `Sudah dipesan di nota lain: ${names.join(", ")}. Simpan sekali lagi kalau memang mau membeli lebih.`
 }
 
-// Free goods are rare, so ask.
-export function zeroPriced(form: PurchaseForm): string | null {
-  const names = form.lines.filter((l) => toNum(l.unitPrice) === 0).map((l) => l.itemName)
-  if (names.length === 0) return null
-  return `Harga masih 0: ${names.join(", ")}. Simpan sekali lagi kalau memang gratis.`
-}
+// Fine while ordered, refused on Diterima.
+export const PRICE_MISSING = "Harga belum diisi"
 
 export function formFromPurchase(p: PurchaseRow): PurchaseForm {
   return {
@@ -420,7 +416,7 @@ export function purchaseInput(form: PurchaseForm): PurchaseInput {
         itemId: l.itemId as number,
         unitId: l.unitId as number,
         qty: l.qty,
-        unitPrice: l.unitPrice,
+        unitPrice: l.unitPrice.trim() || "0",
       }
       if (l.poItemId !== null) line.poItemId = l.poItemId
       return line
@@ -476,7 +472,8 @@ export function purchaseErrors(form: PurchaseForm): PurchaseErrors {
     if (l.itemId === null) e.item = "Pilih produk dari daftar."
     if (l.unitId === null) e.unit = "Pilih satuan dari daftar."
     if (!(Number(l.qty) > 0)) e.qty = "Jumlah harus lebih dari 0."
-    if (!money(l.unitPrice)) e.unitPrice = "Harga satuan harus berupa angka 0 atau lebih."
+    if (l.unitPrice.trim() && !money(l.unitPrice))
+      e.unitPrice = "Harga satuan harus berupa angka 0 atau lebih."
     if (Object.keys(e).length > 0) lines[i] = e
   })
   return { fields, lines }

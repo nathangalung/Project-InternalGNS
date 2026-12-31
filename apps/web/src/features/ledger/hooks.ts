@@ -12,7 +12,7 @@ import { ApiError } from "@/lib/api-client"
 import { queryKeys } from "@/lib/query-keys"
 import { uploadWithFreshKey } from "@/lib/storage-upload"
 import { validateAsset } from "@/lib/upload-validation"
-import type { BankAccountInput, PurchaseTaxInput } from "@/types/api"
+import type { BankAccountInput, OpeningInvoiceInput, PurchaseTaxInput } from "@/types/api"
 import * as ledgerApi from "./api"
 import { ledgerKeys } from "./api"
 import { type Bill, invoicePayment, type PaymentForm, purchasePayment } from "./helpers"
@@ -100,8 +100,16 @@ export function usePay() {
       validateAsset("paymentProof", proof)
       key = await uploadWithFreshKey(() => presignPaymentProofUpload(bill.id, proof.name), proof)
     }
-    return ledgerApi.payInvoice(bill.id, invoicePayment(form, key), bill.rowVersion)
+    return ledgerApi.payInvoice(bill.id, invoicePayment(form, bill, key), bill.rowVersion)
   })
+}
+
+export function useCreateOpening() {
+  return useMoneyWrite((input: OpeningInvoiceInput) => ledgerApi.createOpening(input))
+}
+
+export function useDeleteOpening() {
+  return useMoneyWrite((id: number) => ledgerApi.deleteOpening(id))
 }
 
 export function useSetPurchaseTax() {

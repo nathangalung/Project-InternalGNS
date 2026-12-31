@@ -530,7 +530,9 @@ test.describe("purchase order status", () => {
     const invoiceLink = page.getByRole("link", { name: delivered.invoiceNo ?? "" })
     await expect(invoiceLink).toHaveAttribute("href", `/invoices/${q.id}`)
     await expect(page.getByRole("button", { name: "Dikirim", exact: true })).toBeDisabled()
-    await expect(page.getByText("Status ini sudah final dan tidak dapat diubah.")).toBeVisible()
+    await expect(
+      page.getByText("Kalau klien membatalkan, siapkan berita acaranya dulu."),
+    ).toBeVisible()
     await expect(page.getByRole("button", { name: "Ubah", exact: true })).toBeDisabled()
     // Only number and date stay editable.
     await expect(page.getByRole("button", { name: "Hapus Berkas" })).toHaveCount(0)

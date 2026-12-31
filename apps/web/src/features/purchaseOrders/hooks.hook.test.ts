@@ -18,6 +18,7 @@ import type { PoIncompleteProblem, Role } from "@/types/api"
 import * as api from "./api"
 import {
   type PoSaveResult,
+  useCancelDeliveredPo,
   useChangePoClient,
   useChangePoStatus,
   useDeliveryNoteDownload,
@@ -630,5 +631,45 @@ describe("stock returns", () => {
     await act(() => result.current.mutateAsync({ poItemId: 9, qty: "1" }))
     expect(m.returnToStock).toHaveBeenCalledWith({ poItemId: 9, qty: "1" })
     expect(invalidated(qc, keys)).toEqual(keys)
+  })
+})
+
+describe("useCancelDeliveredPo", () => {
+  const file = new File(["x"], "berita acara.pdf", { type: "application/pdf" })
+  const vars = { id: 3, rowVersion: 7, file, input: { reason: "Klien batal", returns: [] } }
+  const cancelViews = [poDetail, queryKeys.invoices.all, queryKeys.clients.all]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    m.presignCancelUpload.mockResolvedValue({
+      uploadUrl: "/u",
+      objectKey: "po/3/cancel/a.pdf",
+      expiresAt: 1,
+    })
+  })
+
+  it("uploads the berita acara, cancels, and refreshes goods and money", async () => {
+    m.cancelDelivered.mockResolvedValue()
+    const { qc, result } = renderQueryHook(() => useCancelDeliveredPo())
+    seed(qc, cancelViews)
+    await settle(() => result.current.mutateAsync(vars))
+    expect(m.presignCancelUpload).toHaveBeenCalledWith(3, "berita acara.pdf")
+    expect(m.cancelDelivered).toHaveBeenCalledWith(
+      3,
+      { reason: "Klien batal", returns: [], documentKey: "po/3/cancel/a.pdf" },
+      7,
+    )
+    expect(invalidated(qc, cancelViews)).toEqual(cancelViews)
+  })
+
+  it.each([
+    [409, { code: "version_conflict" }, cancelViews],
+    [422, { fields: { reason: "x" } }, []],
+  ])("on a %i reloads only for a conflict", async (status, over, want) => {
+    m.cancelDelivered.mockRejectedValue(new ApiError(status, problem(status, over), "Ditolak."))
+    const { qc, result } = renderQueryHook(() => useCancelDeliveredPo())
+    seed(qc, cancelViews)
+    await settle(() => result.current.mutateAsync(vars))
+    await until(() => expect(invalidated(qc, cancelViews)).toEqual(want))
   })
 })
