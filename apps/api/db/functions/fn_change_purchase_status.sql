@@ -1,4 +1,4 @@
--- Canonical current body of fn_change_purchase_status (deployed by migration 00150).
+-- Canonical current body of fn_change_purchase_status (deployed by migration 00154).
 CREATE OR REPLACE FUNCTION public.fn_change_purchase_status(p_id bigint, p_if_match integer, p_to text, p_user_id bigint, p_reason text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -46,6 +46,18 @@ BEGIN
   IF p_to = 'received' AND v_p.receipt_object_key IS NULL THEN
     RAISE EXCEPTION 'Unggah berkas nota dulu sebelum barang diterima.'
       USING ERRCODE = 'P0014', COLUMN = 'receipt';
+  END IF;
+
+  -- Price 0 only while in progress.
+  IF p_to = 'received' THEN
+    SELECT x.i, x.name INTO l
+    FROM (SELECT ROW_NUMBER() OVER (ORDER BY pl.id) - 1 AS i, pl.item_id, pl.unit_price, it.name
+          FROM purchase_lines pl JOIN items it ON it.id = pl.item_id WHERE pl.purchase_id = p_id) x
+    WHERE fn_cost_missing(x.item_id, x.unit_price) ORDER BY x.i LIMIT 1;
+    IF FOUND THEN
+      RAISE EXCEPTION 'Isi harga % dulu sebelum barang diterima.', l.name
+        USING ERRCODE = 'P0014', COLUMN = format('lines[%s].unitPrice', l.i);
+    END IF;
   END IF;
 
   -- POs, then items, then lines.
@@ -104,9 +116,10 @@ BEGIN
         FROM purchase_lines pl
         JOIN items it ON it.id = pl.item_id
         JOIN units u ON u.id = pl.unit_id
-        JOIN stock_movements sm ON sm.purchase_line_id = pl.id AND sm.kind = 'purchase'
+        JOIN stock_movements sm ON sm.purchase_line_id = pl.id AND sm.kind IN ('purchase', 'purchase_return')
         WHERE pl.purchase_id = p_id
         GROUP BY pl.id, it.name, u.code
+        HAVING SUM(sm.qty) > 0
         ORDER BY pl.id
       LOOP
         SELECT COALESCE(SUM(qty), 0), COALESCE(SUM(amount), 0) INTO v_have, v_value

@@ -59,7 +59,7 @@ func TestRepo_GetDetailByQuotation_CarriesClientAndPoHeader(t *testing.T) {
 	det, err := repo.GetDetailByQuotation(ctx, qid)
 	require.NoError(t, err)
 
-	assert.Equal(t, qid, det.QuotationID)
+	assert.Equal(t, qid, *det.QuotationID)
 	assert.NotEmpty(t, det.QuotationNo)
 	assert.NotEmpty(t, det.CompanyName)
 

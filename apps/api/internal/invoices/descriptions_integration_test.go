@@ -201,6 +201,8 @@ func TestHandler_UpdateDescriptions_BadRequest(t *testing.T) {
 	for _, tc := range []struct{ name, path, body string }{
 		{"id not a number", "/invoices/abc/descriptions", `{"lines":[]}`},
 		{"body not JSON", "/invoices/1/descriptions", `{`},
+		{"rounding id not a number", "/invoices/abc/rounding", `{"total":"1"}`},
+		{"rounding body not JSON", "/invoices/1/rounding", `{`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req, err := http.NewRequest(http.MethodPatch, srv.URL+tc.path, strings.NewReader(tc.body))

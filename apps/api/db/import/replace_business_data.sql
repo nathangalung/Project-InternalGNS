@@ -7,13 +7,14 @@ BEGIN;
 DO $$
 BEGIN
   IF NOT COALESCE((SELECT is_applied FROM goose_db_version
-                   WHERE version_id = 151 ORDER BY id DESC LIMIT 1), FALSE) THEN
-    RAISE EXCEPTION 'replace_business_data: migration 00151 is not applied; migrate first';
+                   WHERE version_id = 154 ORDER BY id DESC LIMIT 1), FALSE) THEN
+    RAISE EXCEPTION 'replace_business_data: migration 00154 is not applied; migrate first';
   END IF;
   -- The seed cannot rebuild these.
   IF EXISTS (SELECT 1 FROM purchases) OR EXISTS (SELECT 1 FROM stock_movements)
-     OR EXISTS (SELECT 1 FROM cash_entries WHERE invoice_id IS NOT NULL) THEN
-    RAISE EXCEPTION 'replace_business_data: purchases, stock or invoice payments exist and would be lost';
+     OR EXISTS (SELECT 1 FROM cash_entries WHERE invoice_id IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM invoices WHERE quotation_id IS NULL) THEN
+    RAISE EXCEPTION 'replace_business_data: purchases, stock, invoice payments or old bills exist and would be lost';
   END IF;
 END $$;
 
@@ -158,7 +159,7 @@ END $$;
 CREATE TEMP TABLE carry_cash ON COMMIT DROP AS TABLE cash_entries;
 
 TRUNCATE TABLE
-  cash_entries, stock_movements, purchase_status_history, purchase_lines, purchases,
+  cash_entries, stock_movements, purchase_returns, purchase_status_history, purchase_lines, purchases,
   invoice_status_history, invoice_items, invoices,
   po_status_history, purchase_order_items, purchase_orders,
   quotation_edit_locks, quotation_status_history, quotation_item_requests,

@@ -385,6 +385,7 @@ type notaRow struct {
 	Lines       []obj  `json:"lines"`
 	Shipping    string `json:"shippingCost"`
 	Date        string `json:"purchaseDate"`
+	Total       string `json:"total"`
 	PpnAmount   string `json:"ppnAmount"`
 }
 

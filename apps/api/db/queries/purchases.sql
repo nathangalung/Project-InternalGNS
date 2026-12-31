@@ -3,13 +3,15 @@
 SELECT p.id, p.purchase_no, p.vendor_id, v.name AS vendor_name, p.purchase_date::text AS purchase_date,
        p.expected_date::text AS expected_date, p.receipt_object_key,
        fn_purchase_effective_status(p.status, p.expected_date) = 'late' AS late, p.receipt_no, p.shipping_cost::text AS shipping_cost, t.goods::text AS goods_total,
-       p.ppn_amount::text AS ppn_amount, (t.goods + p.shipping_cost + p.ppn_amount)::text AS total, p.notes, p.status, ''::text AS status_label,
+       p.ppn_amount::text AS ppn_amount, t.returned::text AS returned_amount, (t.goods + p.shipping_cost + p.ppn_amount - t.returned)::text AS total, p.notes, p.status, ''::text AS status_label,
        p.cancel_reason, p.row_version, u.name AS created_by_name, p.created_at
 FROM purchases p
 JOIN vendors v ON v.id = p.vendor_id
 JOIN users u ON u.id = p.created_by
 CROSS JOIN LATERAL (
-  SELECT COALESCE(SUM(pl.line_total), 0) AS goods FROM purchase_lines pl WHERE pl.purchase_id = p.id
+  SELECT COALESCE(SUM(pl.line_total), 0) AS goods,
+         COALESCE(SUM((SELECT SUM(pr.refund_amount) FROM purchase_returns pr WHERE pr.purchase_line_id = pl.id)), 0) AS returned
+  FROM purchase_lines pl WHERE pl.purchase_id = p.id
 ) t
 WHERE 1=1;
 
@@ -23,13 +25,15 @@ WHERE 1=1;
 SELECT p.id, p.purchase_no, p.vendor_id, v.name AS vendor_name, p.purchase_date::text AS purchase_date,
        p.expected_date::text AS expected_date, p.receipt_object_key,
        fn_purchase_effective_status(p.status, p.expected_date) = 'late' AS late, p.receipt_no, p.shipping_cost::text AS shipping_cost, t.goods::text AS goods_total,
-       p.ppn_amount::text AS ppn_amount, (t.goods + p.shipping_cost + p.ppn_amount)::text AS total, p.notes, p.status, ''::text AS status_label,
+       p.ppn_amount::text AS ppn_amount, t.returned::text AS returned_amount, (t.goods + p.shipping_cost + p.ppn_amount - t.returned)::text AS total, p.notes, p.status, ''::text AS status_label,
        p.cancel_reason, p.row_version, u.name AS created_by_name, p.created_at
 FROM purchases p
 JOIN vendors v ON v.id = p.vendor_id
 JOIN users u ON u.id = p.created_by
 CROSS JOIN LATERAL (
-  SELECT COALESCE(SUM(pl.line_total), 0) AS goods FROM purchase_lines pl WHERE pl.purchase_id = p.id
+  SELECT COALESCE(SUM(pl.line_total), 0) AS goods,
+         COALESCE(SUM((SELECT SUM(pr.refund_amount) FROM purchase_returns pr WHERE pr.purchase_line_id = pl.id)), 0) AS returned
+  FROM purchase_lines pl WHERE pl.purchase_id = p.id
 ) t
 WHERE p.id = $1;
 

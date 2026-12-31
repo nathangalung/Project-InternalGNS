@@ -23,12 +23,14 @@ SELECT COUNT(*) FROM v_receivables r
 WHERE 1=1;
 
 -- name: ledger.receivables_aging
-SELECT COALESCE(SUM(due), 0)::text AS total, COUNT(*) AS count,
-       COALESCE(SUM(due) FILTER (WHERE days_late = 0), 0)::text AS current,
+-- Overpaid is owed back to clients.
+SELECT COALESCE(SUM(due) FILTER (WHERE due > 0), 0)::text AS total, COUNT(*) FILTER (WHERE due > 0) AS count,
+       COALESCE(SUM(due) FILTER (WHERE due > 0 AND days_late = 0), 0)::text AS current,
        COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 1 AND 30), 0)::text AS late30,
        COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 31 AND 60), 0)::text AS late60,
        COALESCE(SUM(due) FILTER (WHERE days_late > 60), 0)::text AS late_more,
-       COUNT(*) FILTER (WHERE days_late > 0) AS late_count, '0'::text AS overpaid
+       COUNT(*) FILTER (WHERE days_late > 0) AS late_count,
+       COALESCE(-SUM(due) FILTER (WHERE due < 0), 0)::text AS overpaid
 FROM v_receivables;
 
 -- name: ledger.payables_base
@@ -75,6 +77,15 @@ SELECT EXISTS (SELECT 1 FROM purchases WHERE id = $1);
 -- name: ledger.invoice_pay
 SELECT fn_invoice_pay($1, $2, $3, $4::date, $5::numeric, $6::numeric, $7, $8, $9, $10);
 
+-- name: ledger.invoice_refund
+SELECT fn_invoice_refund($1, $2, $3, $4::date, $5::numeric, $6, $7, $8);
+
+-- name: ledger.opening_create
+SELECT fn_opening_invoice_create($1, $2, $3::date, $4::date, $5::numeric, $6);
+
+-- name: ledger.opening_delete
+SELECT fn_opening_invoice_delete($1);
+
 -- name: ledger.payment_slip
 SELECT fn_payment_slip($1, $2, $3, $4, $5);
 
@@ -85,12 +96,12 @@ SELECT fn_purchase_pay($1, $2, $3, $4::date, $5, $6::numeric, $7, $8);
 SELECT fn_purchase_set_tax($1, $2, $3::numeric, $4, $5::date, $6);
 
 -- name: ledger.tax_documents
--- PPN by document date, PPh by payment.
+-- An exported draft already has its faktur.
 SELECT 'output' AS kind, i.invoice_date::text AS date, i.invoice_no AS document_no, NULL::text AS tax_no,
-       i.buyer_name AS party, i.buyer_npwp AS npwp, COALESCE(i.total - i.ppn_amount, 0)::text AS base,
+       i.buyer_name AS party, i.buyer_npwp AS npwp, COALESCE(i.dpp, 0)::text AS base,
        COALESCE(i.ppn_amount, 0)::text AS amount, i.quotation_id, i.id AS invoice_id, NULL::bigint AS purchase_id
 FROM invoices i
-WHERE i.status IN ('sent', 'overdue', 'paid') AND i.ppn_enabled AND i.invoice_date BETWEEN $1::date AND $2::date
+WHERE (i.status IN ('sent', 'overdue', 'paid') OR (i.status = 'draft' AND i.coretax_exported_at IS NOT NULL)) AND i.ppn_enabled AND i.invoice_date BETWEEN $1::date AND $2::date
 UNION ALL
 SELECT 'input', p.faktur_date::text, p.purchase_no, p.faktur_no, v.name, NULL,
        (fn.total - p.ppn_amount)::text, p.ppn_amount::text, NULL, NULL, p.id
@@ -100,7 +111,7 @@ CROSS JOIN LATERAL fn_purchase_balance(p.id) fn
 WHERE p.status <> 'cancelled' AND p.faktur_date BETWEEN $1::date AND $2::date
 UNION ALL
 SELECT 'withheld', c.entry_date::text, i.invoice_no, c.pph_doc_no, i.buyer_name, i.buyer_npwp,
-       COALESCE(i.total - i.ppn_amount, 0)::text, c.pph_amount::text, i.quotation_id, i.id, NULL
+       COALESCE(i.dpp, 0)::text, c.pph_amount::text, i.quotation_id, i.id, NULL
 FROM cash_entries c
 JOIN invoices i ON i.id = c.invoice_id
 WHERE c.pph_amount > 0 AND c.entry_date BETWEEN $1::date AND $2::date
@@ -110,7 +121,7 @@ ORDER BY 1 DESC, 2, 3;
 SELECT o.ppn::text AS output_vat, n.ppn::text AS input_vat, (o.ppn - n.ppn)::text AS net_vat,
        w.pph::text AS withheld, w.missing AS missing_slips, m.count AS missing_faktur
 FROM (SELECT COALESCE(SUM(ppn_amount), 0) AS ppn FROM invoices
-      WHERE status IN ('sent', 'overdue', 'paid') AND ppn_enabled AND invoice_date BETWEEN $1::date AND $2::date) o,
+      WHERE (status IN ('sent', 'overdue', 'paid') OR (status = 'draft' AND coretax_exported_at IS NOT NULL)) AND ppn_enabled AND invoice_date BETWEEN $1::date AND $2::date) o,
      (SELECT COALESCE(SUM(ppn_amount), 0) AS ppn FROM purchases
       WHERE status <> 'cancelled' AND faktur_date BETWEEN $1::date AND $2::date) n,
      (SELECT COALESCE(SUM(pph_amount), 0) AS pph,

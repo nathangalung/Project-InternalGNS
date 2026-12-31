@@ -77,6 +77,12 @@ func TestHandler_DocumentPresignRefusals(t *testing.T) {
 	}{
 		{"bad id", func(int64) string { return "/purchase-orders/abc/upload-url?fileName=po.pdf" },
 			http.StatusBadRequest, "invalid id", ""},
+		{"bad id cancel", func(int64) string { return "/purchase-orders/abc/cancel-document/download-url" },
+			http.StatusBadRequest, "invalid id", ""},
+		{"nothing to download", func(id int64) string { return fmt.Sprintf("/purchase-orders/%d/cancel-document/download-url", id) },
+			http.StatusNotFound, "no file attached", ""},
+		{"unknown PO cancel file", func(int64) string { return "/purchase-orders/99999999/cancel-document/download-url" },
+			http.StatusNotFound, "purchase order not found", ""},
 		{"unknown PO upload", func(int64) string { return "/purchase-orders/99999999/upload-url?fileName=po.pdf" },
 			http.StatusNotFound, "purchase order not found", ""},
 		{"unknown PO download", func(int64) string { return "/purchase-orders/99999999/download-url" },

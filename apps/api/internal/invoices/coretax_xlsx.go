@@ -149,7 +149,7 @@ func refusedBuyers(invs []Invoice, clientsByID map[int64]clients.Client) buyerRe
 			reason = ReasonTkuMismatch
 		}
 		out = append(out, CoretaxRefusal{
-			InvoiceID: inv.ID, QuotationID: inv.QuotationID, InvoiceNo: inv.InvoiceNo,
+			InvoiceID: inv.ID, QuotationID: *inv.QuotationID, InvoiceNo: inv.InvoiceNo,
 			ClientID: inv.CompanyClientID, ClientName: inv.CompanyName, Reason: reason,
 		})
 	}

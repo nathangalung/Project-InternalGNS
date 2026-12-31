@@ -92,7 +92,7 @@ func TestHandler_List_Filters(t *testing.T) {
 		{name: "minimum total", query: "minTotal=200000", want: []int64{c, b}},
 		{name: "maximum total", query: "maxTotal=250000", want: []int64{b, a}},
 		{name: "total band", query: "minTotal=200000&maxTotal=250000", want: []int64{b}},
-		{name: "search by quotation number", query: "q=" + url.QueryEscape(fx.sent.QuotationNo), want: []int64{b}},
+		{name: "search by quotation number", query: "q=" + url.QueryEscape(*fx.sent.QuotationNo), want: []int64{b}},
 		{name: "search by invoice number", query: "q=" + url.QueryEscape(fx.paid.InvoiceNo), want: []int64{c}},
 		{name: "sort by total ascending", query: "sortBy=total&sortDir=asc", want: []int64{a, b, c}},
 		{name: "second page of one", query: "sortBy=total&sortDir=asc&limit=1&offset=1", want: []int64{b}, total: 3},
@@ -139,7 +139,7 @@ func TestHandler_Export_AppliesFilter(t *testing.T) {
 	for i, inv := range []invoices.Invoice{fx.sent, fx.paid} {
 		row := rows[i+1]
 		assert.Equal(t, inv.InvoiceNo, row[0])
-		assert.Equal(t, inv.QuotationNo, row[1])
+		assert.Equal(t, *inv.QuotationNo, row[1])
 		assert.Equal(t, inv.InvoiceDate.Format(time.DateOnly), row[2])
 		assert.Equal(t, inv.DueDate.Format(time.DateOnly), row[3])
 		assert.Equal(t, inv.CompanyName, row[4])

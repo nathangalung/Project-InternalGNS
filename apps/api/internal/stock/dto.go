@@ -30,6 +30,7 @@ const (
 	KindOpening        MovementKind = "opening"
 	KindPurchase       MovementKind = "purchase"
 	KindPurchaseCancel MovementKind = "purchase_cancel"
+	KindPurchaseReturn MovementKind = "purchase_return"
 	KindTake           MovementKind = "take"
 	KindReturn         MovementKind = "return"
 	KindAdjust         MovementKind = "adjust"

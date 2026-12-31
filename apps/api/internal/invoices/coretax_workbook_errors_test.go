@@ -28,7 +28,7 @@ func TestRefusedBuyers(t *testing.T) {
 	inv := func(no string, client int64, status Status, withNpwp bool) Invoice {
 		seq++
 		out := Invoice{
-			ID: seq, QuotationID: seq + 100, InvoiceNo: no, CompanyClientID: client,
+			ID: seq, QuotationID: new(seq + 100), InvoiceNo: no, CompanyClientID: client,
 			CompanyName: buyers[client].Name, Status: status,
 		}
 		if withNpwp {
@@ -38,7 +38,7 @@ func TestRefusedBuyers(t *testing.T) {
 	}
 	refused := func(i Invoice, reason RefusalReason) CoretaxRefusal {
 		return CoretaxRefusal{
-			InvoiceID: i.ID, QuotationID: i.QuotationID, InvoiceNo: i.InvoiceNo,
+			InvoiceID: i.ID, QuotationID: *i.QuotationID, InvoiceNo: i.InvoiceNo,
 			ClientID: i.CompanyClientID, ClientName: i.CompanyName, Reason: reason,
 		}
 	}

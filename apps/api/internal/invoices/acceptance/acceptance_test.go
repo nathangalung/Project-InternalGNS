@@ -307,7 +307,7 @@ func (s *scenarioState) invoiceDetailCarriesHeader() error {
 		return err
 	}
 	missing := []string{}
-	if strings.TrimSpace(det.QuotationNo) == "" {
+	if strings.TrimSpace(*det.QuotationNo) == "" {
 		missing = append(missing, "quotationNo")
 	}
 	if strings.TrimSpace(det.CompanyName) == "" {

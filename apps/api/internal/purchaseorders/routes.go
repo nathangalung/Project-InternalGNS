@@ -2,6 +2,7 @@ package purchaseorders
 
 import (
 	"context"
+	"path"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -44,6 +45,12 @@ func Routes(d deps.Deps) chi.Router {
 	r.With(header).Patch("/{id}/details", h.UpdateDetails)
 	// Another client of the holding.
 	r.With(header).Patch("/{id}/client", h.ChangeClient)
+	// Delivered cancels are the owner's.
+	ownerOnly := rolegate.Deny(roles.Operational, roles.OperationalInput, roles.Finance, roles.FinanceInput)
+	cancelDoc := cancelAsset(d.Storage, repo)
+	r.With(ownerOnly).Get("/{id}/cancel-document/upload-url", assetproxy.Upload(cancelDoc))
+	r.With(header).Get("/{id}/cancel-document/download-url", assetproxy.Download(cancelDoc))
+	r.With(ownerOnly).Post("/{id}/cancel-delivered", h.CancelDelivered)
 	// Row notes, for the roles running POs.
 	r.With(header).Patch("/{id}/delivery-note", h.UpdateDeliveryNote)
 	// The first download of any role issues.
@@ -94,4 +101,19 @@ func docAsset(sc *storage.Client, repo *Repo) assetproxy.Descriptor {
 			}, nil
 		},
 	}
+}
+
+// cancelAsset serves the berita acara.
+func cancelAsset(sc *storage.Client, repo *Repo) assetproxy.Descriptor {
+	d := docAsset(sc, repo)
+	d.KeySub = cancelFolder
+	d.CurrentAsset = func(ctx context.Context, id int64) (assetproxy.Asset, error) {
+		po, err := repo.GetByID(ctx, id)
+		if err != nil || po.CancelDocKey == nil {
+			return assetproxy.Asset{}, err
+		}
+		name := "berita-acara" + path.Ext(*po.CancelDocKey)
+		return assetproxy.Asset{Key: *po.CancelDocKey, FileName: &name}, nil
+	}
+	return d
 }

@@ -18,6 +18,8 @@ SELECT po.id,
        po.uploaded_at,
        po.notes,
        po.file_url,
+       po.cancel_doc_key,
+       po.cancel_refund_note,
        po.discount_pct::text AS discount_pct,
        CASE WHEN po.discount_steps IS NOT NULL THEN fn_po_discount_steps(po.id) END AS discount_steps,
        po.ppn_enabled,
@@ -79,6 +81,8 @@ SELECT po.id,
        po.uploaded_at,
        po.notes,
        po.file_url,
+       po.cancel_doc_key,
+       po.cancel_refund_note,
        po.discount_pct::text AS discount_pct,
        CASE WHEN po.discount_steps IS NOT NULL THEN fn_po_discount_steps(po.id) END AS discount_steps,
        po.ppn_enabled,
@@ -222,6 +226,10 @@ SELECT fn_update_po_details($1::bigint, $2::int, $3::text, $4::date, $5::bigint)
 -- name: purchase_orders.update_dn_notes
 -- $2 is If-Match, $3 lists {lineId, note}.
 SELECT fn_update_po_dn_notes($1::bigint, $2::int, $3::jsonb, $4::bigint);
+
+-- name: purchase_orders.cancel_delivered
+-- Voids its invoice, moves its goods.
+SELECT fn_cancel_delivered_po($1, $2, $3, $4, $5, $6::jsonb, $7);
 
 -- name: purchase_orders.update_client
 -- $2 is If-Match, NULL $4 clears contact.

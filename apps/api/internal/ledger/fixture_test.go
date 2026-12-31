@@ -99,6 +99,29 @@ func (s savepointed) Exec(ctx context.Context, sql string, args ...any) (pgconn.
 	return tag, sp.Commit(ctx)
 }
 
+// savedRow ends its savepoint after the scan.
+type savedRow struct {
+	pgx.Row
+	ctx context.Context
+	sp  pgx.Tx
+}
+
+func (s savepointed) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	sp, err := s.Begin(ctx)
+	if err != nil {
+		return s.Tx.QueryRow(ctx, sql, args...)
+	}
+	return savedRow{sp.QueryRow(ctx, sql, args...), ctx, sp}
+}
+
+func (r savedRow) Scan(dest ...any) error {
+	if err := r.Row.Scan(dest...); err != nil {
+		_ = r.sp.Rollback(r.ctx)
+		return err
+	}
+	return r.sp.Commit(r.ctx)
+}
+
 // server mounts the slice on one transaction.
 func server(t testing.TB, tx pgx.Tx, role string, proofs deps.ObjectStore) *httptest.Server {
 	t.Helper()

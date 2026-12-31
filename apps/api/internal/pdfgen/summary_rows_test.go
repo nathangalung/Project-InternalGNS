@@ -21,6 +21,10 @@ func TestLatexExports_SummaryRows(t *testing.T) {
 		d["WithPPN"] = false
 		return d
 	}
+	rounded := func(d map[string]any) map[string]any {
+		d["Rounding"] = "-Rp1"
+		return d
+	}
 	steps := []string{"Diskon Produk 5%", "Diskon Produk", "Diskon Produk 2,5%"}
 	all := append(append([]string{"Total"}, steps...), "Sub Total", "DPP Nilai Lain", "PPN 12%", "Grand Total")
 	docs := []struct {
@@ -38,6 +42,8 @@ func TestLatexExports_SummaryRows(t *testing.T) {
 			[]string{"Total", "Sub Total", "DPP Nilai Lain", "PPN 12%", "Grand Total"}},
 		{"invoice without discount", "invoice/Invoice.tex.tmpl", noDiscount(invoiceData(sampleItems(2))),
 			[]string{"Total", "Sub Total", "DPP Nilai Lain", "PPN 12%", "Grand Total"}},
+		{"invoice with a corrected total", "invoice/Invoice.tex.tmpl", rounded(noDiscount(invoiceData(sampleItems(2)))),
+			[]string{"Total", "Sub Total", "DPP Nilai Lain", "PPN 12%", "Pembulatan", "Grand Total"}},
 		{"invoice without PPN", "invoice/Invoice.tex.tmpl", untaxed(invoiceData(sampleItems(2))),
 			append(append([]string{"Total"}, steps...), "Sub Total", "Grand Total")},
 	}

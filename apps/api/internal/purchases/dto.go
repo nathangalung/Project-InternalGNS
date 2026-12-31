@@ -28,7 +28,9 @@ type Purchase struct {
 	GoodsTotal string `db:"goods_total" json:"goodsTotal"`
 	// PPN on the nota, never cost
 	PpnAmount string `db:"ppn_amount" json:"ppnAmount"`
-	// Goods, ongkir and PPN
+	// Refunds of goods sent back
+	ReturnedAmount string `db:"returned_amount" json:"returnedAmount"`
+	// Goods, ongkir, PPN, less returns
 	Total       string  `db:"total"           json:"total"`
 	Notes       *string `db:"notes"           json:"notes,omitempty"`
 	Status      Status  `db:"status"          json:"status"`

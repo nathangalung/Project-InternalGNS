@@ -372,8 +372,8 @@ export type InvoiceBackendRow = {
     id: number;
     invoiceNo: string;
     legacyNo?: string;
-    quotationId: number;
-    quotationNo: string;
+    quotationId?: number;
+    quotationNo?: string;
     poId?: number;
     companyClientId: number;
     companyName: string;
@@ -387,6 +387,7 @@ export type InvoiceBackendRow = {
     dppNilaiLain?: string;
     ppnAmount?: string;
     total?: string;
+    rounding: string;
     status: InvoiceBackendStatus;
     effectiveStatus: InvoiceBackendStatus;
     taxTransactionCode?: string;
@@ -477,6 +478,7 @@ export type InvoiceLineDescriptionInput = {
 
 // From ledger/dto.go
 export type InvoicePaymentInput = {
+    direction?: string;
     accountId?: number;
     entryDate: string;
     amount: string;
@@ -489,6 +491,11 @@ export type InvoicePaymentInput = {
 // From invoices/dto.go
 export type InvoiceRecipientSaved = {
     rowVersion: number;
+};
+
+// From invoices/dto.go
+export type InvoiceRoundingInput = {
+    total: string;
 };
 
 // From invoices/dto.go
@@ -702,6 +709,20 @@ export type ObjectKeyInput = {
 };
 
 // From ledger/dto.go
+export type OpeningInvoiceCreated = {
+    id: number;
+};
+
+// From ledger/dto.go
+export type OpeningInvoiceInput = {
+    clientId: number;
+    invoiceNo: string;
+    invoiceDate: string;
+    dueDate?: string;
+    total: string;
+};
+
+// From ledger/dto.go
 export type PayableRow = {
     purchaseId: number;
     purchaseNo: string;
@@ -745,6 +766,20 @@ export type PaymentSlipInput = {
 
 // From purchaseorders/dto.go
 export type PoBackendStatus = "CANCELLED" | "DELIVERED" | "ON_PROGRESS" | "PENDING" | "UPLOADED";
+
+// From purchaseorders/cancel_delivered.go
+export type PoCancelDeliveredInput = {
+    reason: string;
+    documentKey: string;
+    refundNote?: string;
+    returns?: PoCancelReturn[];
+};
+
+// From purchaseorders/cancel_delivered.go
+export type PoCancelReturn = {
+    purchaseLineId: number;
+    refundAmount: string;
+};
 
 // From purchaseorders/dto.go
 export type PoClientInput = {
@@ -1164,6 +1199,8 @@ export type PurchaseOrderRow = {
     uploadedAt?: string;
     notes?: string;
     objectKey?: string;
+    cancelDocKey?: string;
+    cancelRefundNote?: string;
     discountPct?: string;
     discountSteps?: DiscountStep[];
     ppnEnabled: boolean;
@@ -1216,6 +1253,7 @@ export type PurchaseRow = {
     shippingCost: string;
     goodsTotal: string;
     ppnAmount: string;
+    returnedAmount: string;
     total: string;
     notes?: string;
     status: PurchaseStatus;
@@ -1593,7 +1631,7 @@ export type QuotationTransition = {
 // From ledger/dto.go
 export type ReceivableRow = {
     invoiceId: number;
-    quotationId: number;
+    quotationId?: number;
     invoiceNo: string;
     clientName: string;
     invoiceDate: string;
@@ -1657,7 +1695,7 @@ export type StockMovement = {
 };
 
 // From stock/dto.go
-export type StockMovementKind = "adjust" | "opening" | "purchase" | "purchase_cancel" | "return" | "take";
+export type StockMovementKind = "adjust" | "opening" | "purchase" | "purchase_cancel" | "purchase_return" | "return" | "take";
 
 // From stock/dto.go
 export type StockOpeningInput = {

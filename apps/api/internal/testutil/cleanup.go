@@ -19,6 +19,7 @@ var cleanupPlan = []struct {
 		`DELETE FROM quotations WHERE id = ANY($1)`,
 	}},
 	{"company_client", []string{
+		`DELETE FROM invoices WHERE quotation_id IS NULL AND company_client_id = ANY($1)`,
 		`DELETE FROM company_contacts WHERE company_id = ANY($1)`,
 		`DELETE FROM company_client WHERE id = ANY($1)`,
 	}},
@@ -57,6 +58,9 @@ m AS (DELETE FROM stock_movements
           OR po_id IN (SELECT id FROM po) OR po_item_id IN (SELECT id FROM poi)
           OR purchase_line_id IN (SELECT id FROM purchase_lines WHERE purchase_id IN (SELECT id FROM p))
       RETURNING 1),
+pr AS (DELETE FROM purchase_returns
+        WHERE created_by = ANY($4)
+           OR purchase_line_id IN (SELECT id FROM purchase_lines WHERE purchase_id IN (SELECT id FROM p)) RETURNING 1),
 l AS (DELETE FROM purchase_lines WHERE purchase_id IN (SELECT id FROM p) RETURNING 1),
 h AS (DELETE FROM purchase_status_history
        WHERE purchase_id IN (SELECT id FROM p) OR changed_by = ANY($4) RETURNING 1)

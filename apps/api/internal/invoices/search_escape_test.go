@@ -32,7 +32,7 @@ func TestRepo_List_EscapesLikeWildcards(t *testing.T) {
 		require.NoError(t, err)
 		out := make([]int64, 0, len(res.Rows))
 		for _, r := range res.Rows {
-			hit := strings.Contains(r.InvoiceNo, q) || strings.Contains(r.QuotationNo, q) ||
+			hit := strings.Contains(r.InvoiceNo, q) || strings.Contains(*r.QuotationNo, q) ||
 				strings.Contains(r.CompanyName, q)
 			assert.Truef(t, hit, "%q matched %s / %s / %s", q, r.InvoiceNo, r.QuotationNo, r.CompanyName)
 			out = append(out, r.ID)
