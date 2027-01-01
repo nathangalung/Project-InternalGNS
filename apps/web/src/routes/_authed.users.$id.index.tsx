@@ -16,7 +16,7 @@ function UserDetailRoute() {
   const { data, isLoading, error, refetch } = useUser(numericId)
 
   if (!data) {
-    if (isLoading) return <LoadingState label="Memuat data pengguna…" />
+    if (isLoading) return <LoadingState label="Memuat data pengguna..." />
     if (error && !isMissing(error)) {
       return <RouteErrorFallback error={error} reset={() => void refetch()} />
     }

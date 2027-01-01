@@ -12,10 +12,10 @@ import (
 
 // Field limits match the columns.
 const (
-	maxName   = 60
-	maxNumber = 40
-	maxSlip   = 60
-	maxNote   = 500
+	maxName                 = 60
+	maxDocumentNoChars      = 40
+	maxWithholdingSlipChars = 60
+	maxNote                 = 500
 )
 
 // Decimals the columns store exactly.
@@ -67,8 +67,8 @@ func amount(f validate.Fields, s string) {
 	}
 }
 
-// orZero reads blank money as 0.
-func orZero(s string) string {
+// blankAs0 reads blank money as 0.
+func blankAs0(s string) string {
 	if s = strings.TrimSpace(s); s == "" {
 		return "0"
 	}
@@ -78,13 +78,13 @@ func orZero(s string) string {
 // accountErrors trims and checks an account.
 func accountErrors(in *AccountInput) map[string]string {
 	in.Name, in.AccountNo = strings.TrimSpace(in.Name), trimmed(in.AccountNo)
-	in.OpeningBalance, in.OpeningDate = orZero(in.OpeningBalance), strings.TrimSpace(in.OpeningDate)
+	in.OpeningBalance, in.OpeningDate = blankAs0(in.OpeningBalance), strings.TrimSpace(in.OpeningDate)
 	f := validate.Fields{}
 	if in.Name == "" {
 		f.Add("name", "Nama rekening wajib diisi.")
 	}
 	limit(f, "name", "Nama rekening", &in.Name, maxName)
-	limit(f, "accountNo", "Nomor rekening", in.AccountNo, maxNumber)
+	limit(f, "accountNo", "Nomor rekening", in.AccountNo, maxDocumentNoChars)
 	if !signedText.MatchString(in.OpeningBalance) {
 		f.Add("openingBalance", "Saldo awal harus angka dengan paling banyak 2 desimal.")
 	}
@@ -98,7 +98,7 @@ func accountErrors(in *AccountInput) map[string]string {
 // invoicePaymentErrors trims and checks a payment.
 func invoicePaymentErrors(in *InvoicePaymentInput) map[string]string {
 	in.EntryDate, in.Amount = strings.TrimSpace(in.EntryDate), strings.TrimSpace(in.Amount)
-	in.PphAmount, in.PphDocNo = orZero(in.PphAmount), trimmed(in.PphDocNo)
+	in.PphAmount, in.PphDocNo = blankAs0(in.PphAmount), trimmed(in.PphDocNo)
 	in.PaymentProofKey, in.Note = trimmed(in.PaymentProofKey), trimmed(in.Note)
 	f := validate.Fields{}
 	day(f, "entryDate", in.EntryDate)
@@ -117,16 +117,16 @@ func invoicePaymentErrors(in *InvoicePaymentInput) map[string]string {
 	if in.Direction == directionOut && (in.PphDocNo != nil || validate.Positive("PPh", in.PphAmount) == "") {
 		f.Add("pphAmount", "Uang kembali tidak punya potongan PPh.")
 	}
-	limit(f, "pphDocNo", "Nomor bukti potong", in.PphDocNo, maxSlip)
+	limit(f, "pphDocNo", "Nomor bukti potong", in.PphDocNo, maxWithholdingSlipChars)
 	limit(f, "note", "Keterangan", in.Note, maxNote)
 	return f.Result()
 }
 
-// slipErrors trims and checks a bukti potong.
-func slipErrors(in *PaymentSlipInput) map[string]string {
+// withholdingSlipErrors trims and checks a bukti potong.
+func withholdingSlipErrors(in *WithholdingSlipInput) map[string]string {
 	in.PphDocNo = trimmed(in.PphDocNo)
 	f := validate.Fields{}
-	limit(f, "pphDocNo", "Nomor bukti potong", in.PphDocNo, maxSlip)
+	limit(f, "pphDocNo", "Nomor bukti potong", in.PphDocNo, maxWithholdingSlipChars)
 	return f.Result()
 }
 
@@ -145,14 +145,14 @@ func purchasePaymentErrors(in *PurchasePaymentInput) map[string]string {
 
 // taxErrors trims and checks a faktur.
 func taxErrors(in *PurchaseTaxInput) map[string]string {
-	in.PpnAmount, in.FakturNo, in.FakturDate = orZero(in.PpnAmount), trimmed(in.FakturNo), trimmed(in.FakturDate)
+	in.PpnAmount, in.TaxInvoiceNo, in.TaxInvoiceDate = blankAs0(in.PpnAmount), trimmed(in.TaxInvoiceNo), trimmed(in.TaxInvoiceDate)
 	f := validate.Fields{}
 	if !moneyText.MatchString(in.PpnAmount) {
 		f.Add("ppnAmount", "PPN harus angka 0 atau lebih dengan paling banyak 2 desimal.")
 	}
-	limit(f, "fakturNo", "Nomor faktur pajak", in.FakturNo, maxNumber)
-	if in.FakturDate != nil {
-		day(f, "fakturDate", *in.FakturDate)
+	limit(f, "taxInvoiceNo", "Nomor faktur pajak", in.TaxInvoiceNo, maxDocumentNoChars)
+	if in.TaxInvoiceDate != nil {
+		day(f, "taxInvoiceDate", *in.TaxInvoiceDate)
 	}
 	return f.Result()
 }

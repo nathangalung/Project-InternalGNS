@@ -51,7 +51,7 @@ BEGIN
       v_link := fn_link_vendor_item(
         v_vendor, v_offered,
         -- Other unit price stays.
-        CASE WHEN fn_price_in_unit(v_offered, NULLIF(v_item->>'unit_id', '')::SMALLINT)
+        CASE WHEN fn_item_sold_in_unit(v_offered, NULLIF(v_item->>'unit_id', '')::SMALLINT)
              THEN NULLIF(v_item->>'cost_price', '')::NUMERIC END, p_user_id);
       v_item := jsonb_set(v_item, '{vendor_product_id}', to_jsonb(v_link));
     ELSIF NULLIF(v_item->>'vendor_product_id', '') IS NOT NULL
@@ -60,7 +60,7 @@ BEGIN
         SELECT 1 FROM vendor_products
         WHERE id = (v_item->>'vendor_product_id')::BIGINT
           AND item_id = (v_item->>'offered_item_id')::BIGINT) THEN
-      -- A vendor link names one product.
+      -- A vendor link names a single product.
       RAISE EXCEPTION 'Vendor ini tidak menyediakan produk tersebut. Pilih vendor lain.'
         USING ERRCODE = 'P0014';
     END IF;

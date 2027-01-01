@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  backend:
-    name: backend (api)
+  backend-static-checks:
+    name: backend static checks (api)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     defaults:
@@ -142,12 +142,14 @@ jobs:
               apt-get install -y -qq --no-install-recommends poppler-utils >/dev/null
               lualatex --version | sed -n 1p
               go test -count=1 -p=1 -v \
-                -run "TestLatex|TestRender|TestRealTemplate|PaperSize|TestQuotationPDF|TestInvoiceTemplate|TestDeliveryNote_|TestQuotationExport_PDF_|TestExport_PDF_|TestQuotationFeatures" \
+                -run "TestLatex|TestRender|TestRealTemplate|PaperSize|TestQuotationPDF|TestInvoiceTemplate|TestDeliveryNote_|TestQuotationExport_PDF_|TestExport_PDF_|TestQuotationFeatures|TestPurchaseOrderFeatures/A_saved_note" \
                 ./internal/pdfgen/ ./internal/quotations/ ./internal/invoices/ \
-                ./internal/purchaseorders/ ./internal/purchases/ ./internal/quotations/acceptance/' | tee pdf.log
-          skips=$(grep -- '--- SKIP' pdf.log | grep -v 'TestRender_StagingFailures/asset_unreadable' || true)
+                ./internal/purchaseorders/ ./internal/purchases/ ./internal/quotations/acceptance/ \
+                ./internal/purchaseorders/acceptance/' | tee pdf.log
+          # godog counts skipped steps only.
+          skips=$(grep -E -- '--- SKIP|steps \(.*skipped' pdf.log | grep -v 'TestRender_StagingFailures/asset_unreadable' || true)
           if [ -n "$skips" ]; then
-            echo "::error::PDF layout tests skipped; the gate needs every one to run"
+            echo "::error::PDF layout tests skipped; the gate needs all of them to run"
             echo "$skips"
             exit 1
           fi
@@ -247,7 +249,7 @@ jobs:
     name: e2e (playwright)
     runs-on: ubuntu-26.04
     timeout-minutes: 25
-    needs: [frontend, backend, backend-test]
+    needs: [frontend, backend-static-checks, backend-test]
     env:
       DATABASE_URL: postgres://gns_app:gns_app@localhost:5432/gns_e2e_test?sslmode=disable
       HTTP_ADDR: ":8080"
@@ -319,7 +321,7 @@ jobs:
     name: lighthouse (all pages)
     runs-on: ubuntu-26.04
     timeout-minutes: 25
-    needs: [frontend, backend, backend-test]
+    needs: [frontend, backend-static-checks, backend-test]
     env:
       DATABASE_URL: postgres://gns_app:gns_app@localhost:5432/gns_citest?sslmode=disable
       HTTP_ADDR: ":8080"
@@ -383,8 +385,8 @@ jobs:
           include-hidden-files: true
           retention-days: 14
 
-  security:
-    name: filesystem scan
+  vulnerability-scan:
+    name: filesystem vulnerability scan
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -402,14 +404,23 @@ jobs:
           severity: CRITICAL,HIGH
           skip-dirs: apps/web/node_modules,apps/web/dist
 
-  images:
+  web-image:
     # The pdf job builds API.
     name: build web image (smoke)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    needs: [backend, backend-test, frontend]
+    needs: [backend-static-checks, backend-test, frontend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: build web image
         run: podman build --build-arg VITE_API_URL=/api/v1 -t internalgns-web:ci apps/web
+
+      # Caddy adds Via to requests.
+      - name: assets are compressed behind Caddy
+        run: |
+          podman run --rm internalgns-web:ci sh -c '
+            nginx && cd /usr/share/nginx/html && js=$(ls -S assets/*.js | sed -n 1p)
+            wget -S -O /dev/null --header "Via: 1.1 Caddy" --header "Accept-Encoding: gzip" "http://127.0.0.1/$js" 2>&1' |
+            tee headers.txt
+          grep -qi 'content-encoding: gzip' headers.txt

@@ -89,7 +89,7 @@ func Read(r *http.Request) string {
 
 var errBadOrigin = errors.New("not a scheme://host[:port] origin")
 
-// ParseOrigin canonicalizes one bare http(s) origin.
+// ParseOrigin canonicalizes a bare http(s) origin.
 func ParseOrigin(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if strings.Contains(s, "*") {

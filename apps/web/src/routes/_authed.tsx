@@ -1,4 +1,5 @@
-import { createFileRoute, Outlet, redirect, useNavigate } from "@tanstack/react-router"
+import { useQueryErrorResetBoundary } from "@tanstack/react-query"
+import { createFileRoute, Outlet, redirect, useNavigate, useRouter } from "@tanstack/react-router"
 import { type ReactNode, useEffect, useState } from "react"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
 import Sidebar from "@/components/shared/Sidebar"
@@ -39,11 +40,7 @@ export const Route = createFileRoute("/_authed")({
   },
   component: AuthedLayout,
   // Errors render inside the shell.
-  errorComponent: ({ error, reset }) => (
-    <AppShell>
-      <RouteErrorFallback error={error} reset={reset} />
-    </AppShell>
-  ),
+  errorComponent: AuthedError,
 })
 
 // Open tabs tell their page.
@@ -63,7 +60,7 @@ function AppShell({ children }: { children: ReactNode }) {
       <main
         data-scroll-restoration-id={MAIN_SCROLL_ID}
         // Keeps hidden text inside its scroll
-        className="relative ml-[220px] flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto max-lg:ml-0 max-lg:pt-14"
+        className="relative ml-[232px] flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto max-lg:ml-0 max-lg:scroll-pt-14 max-lg:pt-14"
       >
         <PageNameProvider>
           <TabTitle />
@@ -72,6 +69,23 @@ function AppShell({ children }: { children: ReactNode }) {
       </main>
       <SessionExpired />
     </div>
+  )
+}
+
+// Coba Lagi refetches the page.
+function AuthedError({ error }: { error: unknown }) {
+  const router = useRouter()
+  const queries = useQueryErrorResetBoundary()
+  return (
+    <AppShell>
+      <RouteErrorFallback
+        error={error}
+        reset={() => {
+          queries.reset()
+          void router.invalidate()
+        }}
+      />
+    </AppShell>
   )
 }
 

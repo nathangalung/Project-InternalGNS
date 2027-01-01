@@ -1,9 +1,10 @@
+import { TONE } from "@/lib/badge-tone"
 import type { InvoiceStatus } from "@/lib/status"
 
 export type { ChangeInvoiceStatusInput, UpdateInvoiceDatesInput } from "@/types/api"
 
 // Displayed status, cancelled included.
-export type InvoiceDisplayStatus = InvoiceStatus | "DIBATALKAN"
+export type InvoiceDisplayStatus = InvoiceStatus | "CANCELLED"
 
 export type InvoiceRow = {
   id: number
@@ -13,7 +14,7 @@ export type InvoiceRow = {
   invoiceNo: string
   client: string
   createdAt: string // ISO
-  dueDate: string // ISO
+  dueDate?: string // ISO
   total: string // formatted Rp
   totalNumber: number
   status: InvoiceDisplayStatus
@@ -24,18 +25,18 @@ export type InvoiceRow = {
 }
 
 export const INVOICE_LABEL: Record<InvoiceDisplayStatus, string> = {
-  DRAF: "Draf",
-  DIKIRIM: "Dikirim",
-  DIBAYAR: "Dibayar",
-  TERLAMBAT: "Terlambat",
-  DIBATALKAN: "Dibatalkan",
+  DRAFT: "Draf",
+  SENT: "Dikirim",
+  PAID: "Dibayar",
+  OVERDUE: "Terlambat",
+  CANCELLED: "Dibatalkan",
 }
 
 // Text colours meet 4.5:1 contrast.
 export const INVOICE_STATUS_STYLE: Record<InvoiceDisplayStatus, { bg: string; color: string }> = {
-  DRAF: { bg: "#FEF3C7", color: "#92400E" },
-  DIKIRIM: { bg: "#DBEAFE", color: "#1D4ED8" },
-  DIBAYAR: { bg: "#D1FAE5", color: "#047857" },
-  TERLAMBAT: { bg: "#FEE2E2", color: "#B91C1C" },
-  DIBATALKAN: { bg: "#F1F5F9", color: "#475569" },
+  DRAFT: TONE.amber,
+  SENT: TONE.blue,
+  PAID: TONE.green,
+  OVERDUE: TONE.red,
+  CANCELLED: TONE.gray,
 }

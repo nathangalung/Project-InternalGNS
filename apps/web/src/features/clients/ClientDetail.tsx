@@ -1,16 +1,21 @@
-import { useId, useRef, useState } from "react"
+import { useId, useState } from "react"
 import FieldError from "@/components/shared/FieldError"
+import FormActions from "@/components/shared/FormActions"
+import LogoUpload from "@/components/shared/LogoUpload"
 import Modal from "@/components/shared/Modal"
 import NavTrail from "@/components/shared/NavTrail"
 import PermanentDelete from "@/components/shared/PermanentDelete"
+import RecordHeader from "@/components/shared/RecordHeader"
+import StatusSwitch from "@/components/shared/StatusSwitch"
 import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useMe } from "@/features/auth/hooks"
 import * as clientsApi from "@/features/clients/api"
+import ContactEditor from "@/features/clients/ContactEditor"
 import {
+  type ContactFormValues,
   contactEmailError,
   contactUpdateBody,
-  getCompanyInitials,
-} from "@/features/clients/helpers"
+} from "@/features/clients/contactForm"
 import {
   useClientContacts,
   useClientLogoDownloadUrl,
@@ -26,22 +31,22 @@ import { useNavTrail } from "@/hooks/useNavTrail"
 import { useObjectUrl } from "@/hooks/useObjectUrl"
 import { useRecordForm } from "@/hooks/useRecordForm"
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
-import { logoBackground } from "@/lib/avatar"
 import { errorMessage } from "@/lib/errors"
 import { formErrors } from "@/lib/form-errors"
 import { formatPhone } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { editsClients } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
-import { controlHeight, ui } from "@/lib/ui"
+import { ui } from "@/lib/ui"
 import { validateAsset } from "@/lib/upload-validation"
 import {
   CONTACT_REACH_ERROR,
   contactReachError,
-  digitsOnly,
   optionalEmailError,
   optionalNpwpError,
   optionalPhoneError,
+  optionalTkuError,
+  phoneInput,
 } from "@/lib/validation"
 import type { ClientRow } from "@/types/api"
 import ClientQuotations from "./ClientQuotations"
@@ -53,36 +58,17 @@ type ClientDetailProps = {
 // Opened without a trail.
 const fallback = [listCrumb("/clients")]
 
-const labelCls =
-  "mb-2 block text-[10px] font-bold uppercase leading-[15px] tracking-[1px] text-[#4A4455]"
+const inputCls = `${ui.fieldInput} ${ui.disabledField}`
 
-// Shared field shell, no height or radius.
-const inputBase = `w-full border-[1.5px] bg-[#F2F4F6] px-4 py-3 font-sans text-sm font-medium text-[#191C1E] outline-none transition-[border-color,box-shadow] duration-150 ${ui.fieldFocus}`
+const rowActionCls = `rounded-sm px-2 py-1.5 text-sm font-semibold hover:underline ${ui.focusRing}`
 
-const inputCls = `${inputBase} ${controlHeight} rounded-md border-transparent`
-
-// Shell without text color.
-const inputBaseNoColor = `w-full border-[1.5px] bg-[#F2F4F6] px-4 py-3 font-sans text-sm font-medium outline-none transition-[border-color,box-shadow] duration-150 ${ui.fieldFocus}`
-
-// Responsive two column track sizing.
-const grid2 = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]"
-// Reach rule hint, left of the buttons.
-const reachHintCls = "mr-auto self-center text-xs text-[#EF4444]"
-
-const contactCancelCls = `rounded-md px-4 py-2 text-[13px] font-semibold text-primary-700 ${ui.focusRing}`
-
-// Brand gradient from legacy inline.
-const gradientCls = "bg-[linear-gradient(135deg,#630ED4_0%,#7C3AED_100%)]"
-
-// Contact save button classes.
-function contactSaveCls(enabled: boolean): string {
-  return `rounded-md px-4 py-2 text-[13px] font-semibold text-white ${ui.focusRing} ${
-    enabled ? `${gradientCls} cursor-pointer` : "cursor-default bg-[#CBD5E1]"
-  }`
-}
+const NO_CONTACT: ContactFormValues = { name: "", phone: "", email: "", title: "" }
 
 // Inputs the API can refuse.
-const CLIENT_FIELDS = ["name", "phone", "email", "npwp"] as const
+const CLIENT_FIELDS = ["name", "phone", "email", "npwp", "tkuId"] as const
+
+const MAIN_CONTACT_CHANGED =
+  "Narahubung utama klien sudah berganti, jadi nomor telepon yang diketik belum disimpan. Periksa nomornya, lalu simpan lagi."
 
 type ClientField = (typeof CLIENT_FIELDS)[number]
 
@@ -91,6 +77,8 @@ function formOf(c: ClientRow) {
     name: c.name,
     tkuId: c.tkuId ?? "",
     countryCode: c.countryCode,
+    // Whose phone is typed.
+    contactId: c.contactId,
     phone: c.contactPhone ?? "",
     email: c.email ?? "",
     npwp: c.npwp ?? "",
@@ -108,25 +96,14 @@ export default function ClientDetail({ client }: ClientDetailProps) {
   const { name, tkuId, countryCode, phone, email, npwp, address, isActive } = form
   // Picked logo preview
   const [logoPreview, setLogoPreview] = useState("")
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ClientField, string>>>({})
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
   const fid = useId()
 
-  // Contact form state.
-  const [contactFormOpen, setContactFormOpen] = useState(false)
-  const [newContactName, setNewContactName] = useState("")
-  const [newContactPhone, setNewContactPhone] = useState("")
-  const [newContactEmail, setNewContactEmail] = useState("")
-  const [newContactTitle, setNewContactTitle] = useState("")
-
-  // Per-row inline edit state.
-  const [editingContactId, setEditingContactId] = useState<number | null>(null)
-  const [editName, setEditName] = useState("")
-  const [editPhone, setEditPhone] = useState("")
-  const [editEmail, setEditEmail] = useState("")
-  const [editTitle, setEditTitle] = useState("")
+  // Null while the add form is closed.
+  const [newContact, setNewContact] = useState<ContactFormValues | null>(null)
+  const [editing, setEditing] = useState<{ id: number; form: ContactFormValues } | null>(null)
   // Taken email refusal, until input changes.
   const [newEmailTaken, setNewEmailTaken] = useState("")
   const [editEmailTaken, setEditEmailTaken] = useState("")
@@ -151,26 +128,14 @@ export default function ClientDetail({ client }: ClientDetailProps) {
   }
 
   const { blocker, release } = useUnsavedGuard(
-    dirty || editingContactId !== null || newContactName !== "",
+    dirty || editing !== null || Boolean(newContact?.name),
   )
 
   // Server message wins until input changes.
   const phoneError = fieldErrors.phone || optionalPhoneError(phone)
   const emailError = fieldErrors.email || optionalEmailError(email)
   const npwpError = fieldErrors.npwp || optionalNpwpError(npwp, countryCode)
-  const newPhoneError = optionalPhoneError(newContactPhone)
-  const newEmailError = newEmailTaken || optionalEmailError(newContactEmail)
-  // Asked once a name is typed.
-  const newReachError = newContactName.trim()
-    ? contactReachError(newContactEmail, newContactPhone)
-    : null
-  const canAddContact =
-    Boolean(newContactName.trim()) && !newPhoneError && !newEmailError && !newReachError
-  const editPhoneError = optionalPhoneError(editPhone)
-  const editEmailError = editEmailTaken || optionalEmailError(editEmail)
-  const editReachError = contactReachError(editEmail, editPhone)
-  const canSaveContact =
-    Boolean(editName.trim()) && !editPhoneError && !editEmailError && !editReachError
+  const tkuError = fieldErrors.tkuId || optionalTkuError(tkuId, npwp, countryCode)
 
   const handleCancel = () => {
     restart(formOf(client))
@@ -193,6 +158,10 @@ export default function ClientDetail({ client }: ClientDetailProps) {
     }
     if (emailError) errs.email = emailError
     if (npwpError) errs.npwp = npwpError
+    // An old bad TKU stays.
+    if (tkuError && (tkuId !== (client.tkuId ?? "") || npwp !== (client.npwp ?? ""))) {
+      errs.tkuId = tkuError
+    }
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs)
       return
@@ -202,6 +171,11 @@ export default function ClientDetail({ client }: ClientDetailProps) {
       const f = merged(formOf(now))
       // Phone lives on the main contact.
       if (f.phone !== (now.contactPhone ?? "")) {
+        if (now.contactId !== form.contactId) {
+          set({ contactId: now.contactId, phone: now.contactPhone ?? "" })
+          setSubmitError(MAIN_CONTACT_CHANGED)
+          return
+        }
         if (now.contactId) {
           // Its own country stays.
           await clientsApi.updateContact(client.id, now.contactId, {
@@ -238,35 +212,46 @@ export default function ClientDetail({ client }: ClientDetailProps) {
     }
   }
 
-  function closeAddContactForm() {
-    setContactFormOpen(false)
-    setNewContactName("")
-    setNewContactPhone("")
-    setNewContactEmail("")
-    setNewContactTitle("")
+  function closeNewContact() {
+    setNewContact(null)
     setNewEmailTaken("")
   }
 
-  function openEditContact(c: {
-    id: number
-    name: string
-    phone?: string
-    email?: string
-    title?: string
-  }) {
-    setEditingContactId(c.id)
-    setEditName(c.name)
-    setEditPhone(c.phone ?? "")
-    setEditEmail(c.email ?? "")
-    setEditTitle(c.title ?? "")
-    setEditEmailTaken("")
+  function saveNewContact(f: ContactFormValues) {
+    createContact.mutate(
+      {
+        companyId: client.id,
+        input: {
+          name: f.name.trim(),
+          phone: f.phone.trim() || undefined,
+          email: f.email.trim() || undefined,
+          title: f.title.trim() || undefined,
+          countryCode: client.countryCode,
+        },
+      },
+      {
+        onSuccess: closeNewContact,
+        onError: (err) => {
+          const taken = contactEmailError(err)
+          setNewEmailTaken(taken ?? "")
+          if (!taken) toast.error(errorMessage(err, "Gagal menyimpan narahubung."))
+        },
+      },
+    )
   }
 
-  const logoBg = logoBackground(client.name)
+  function saveContact(contactId: number, country: string, f: ContactFormValues) {
+    updateContact.mutate(
+      { companyId: client.id, contactId, input: contactUpdateBody(f, country) },
+      {
+        onSuccess: () => setEditing(null),
+        onError: (err) => setEditEmailTaken(contactEmailError(err) ?? ""),
+      },
+    )
+  }
 
   // Preview, revert on failure.
-  function handleLogoSelect(file: File | undefined) {
-    if (!file) return
+  function handleLogoSelect(file: File) {
     try {
       validateAsset("clientLogo", file)
     } catch (err) {
@@ -292,253 +277,91 @@ export default function ClientDetail({ client }: ClientDetailProps) {
 
   return (
     <div className={ui.pageContent}>
-      <div className="flex flex-col gap-3">
-        <NavTrail current={`Klien ${client.name}`} fallback={fallback} />
+      <NavTrail current={`Klien ${client.name}`} fallback={fallback} />
 
-        <div className="flex flex-wrap items-center gap-5">
-          <button
-            type="button"
-            onClick={nav.back}
-            aria-label={`Kembali ke ${nav.previous.label}`}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white shadow-[0px_1px_2px_rgba(0,0,0,0.05)] ${ui.focusRing}`}
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#4A4455"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="19" y1="12" x2="5" y2="12" />
-              <polyline points="12 19 5 12 12 5" />
-            </svg>
-          </button>
-          <h1 className={ui.pageTitle}>Detail Klien</h1>
-          {canEdit && (
-            <div className="ml-auto">
-              <PermanentDelete
-                noun="klien"
-                name={client.name}
-                along="narahubungnya"
-                deactivateHint="Untuk menonaktifkan, matikan Status Klien di halaman ini, lalu Simpan."
-                onDelete={async () => {
-                  await removeClient.mutateAsync(client.id)
-                  release()
-                  nav.back()
-                }}
-              />
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-5">
-        <div className="flex items-center gap-5 rounded-lg bg-white px-6 py-5 max-sm:flex-wrap">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className="hidden"
-            aria-label="Pilih logo klien"
-            onChange={(e) => {
-              handleLogoSelect(e.target.files?.[0])
-              e.target.value = ""
-            }}
+      <RecordHeader
+        name={client.name}
+        isActive={client.isActive}
+        media={
+          <LogoUpload
+            name={client.name}
+            src={logoDataUrl}
+            noun="klien"
+            canEdit={canEdit}
+            onPick={handleLogoSelect}
           />
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={!canEdit}
-              title="Klik untuk ganti logo"
-              aria-label="Ganti logo klien"
-              className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg p-0 text-[20px] font-extrabold tracking-[0.5px] text-white ${ui.focusRing}`}
-              style={{ background: logoDataUrl ? "#FFFFFF" : logoBg }}
-            >
-              {logoDataUrl ? (
-                <img src={logoDataUrl} alt="" className="h-full w-full object-cover" />
-              ) : (
-                getCompanyInitials(client.name)
-              )}
-            </button>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                title="Ganti logo"
-                aria-hidden="true"
-                tabIndex={-1}
-                className="absolute -bottom-1 -right-1 flex h-[26px] w-[26px] items-center justify-center rounded-full border-2 border-white bg-white p-0 shadow-[0_2px_6px_rgba(0,0,0,0.15)]"
-              >
-                <span
-                  className={`flex h-full w-full items-center justify-center rounded-full ${gradientCls}`}
-                >
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                    <circle cx="12" cy="13" r="3.5" />
-                  </svg>
-                </span>
-              </button>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="m-0 break-words text-[18px] font-bold leading-6 tracking-[-0.4px] text-[#191C1E]">
-              {client.name}
-            </h2>
-            <p className="m-0 text-[13px] font-medium leading-[18px] text-[#4A4455]">
-              Nomor Klien{" "}
-              <span className="font-bold tabular-nums text-[#191C1E]">{client.number || "-"}</span>
-            </p>
-          </div>
-          <div
-            className={`flex shrink-0 flex-col gap-0.5 rounded-[10px] border px-4 py-2.5 max-sm:basis-full ${
-              client.isActive ? "border-[#BBF7D0] bg-[#F0FDF4]" : "border-[#FECACA] bg-[#FEF2F2]"
-            }`}
-          >
-            <span className="text-[9px] font-semibold uppercase leading-[11px] tracking-[1.4px] text-dark-500">
-              Status
-            </span>
-            <span
-              className={`text-[13px] font-extrabold leading-4 tracking-[0.2px] ${
-                client.isActive ? "text-[#065F46]" : "text-[#991B1B]"
-              }`}
-            >
-              {client.isActive ? "Aktif" : "Nonaktif"}
-            </span>
-          </div>
-        </div>
+        }
+        meta={
+          <p className="m-0 mt-1 text-sm text-dark-600">
+            Nomor Klien <span className="tabular-nums text-dark-900">{client.number || "-"}</span>
+          </p>
+        }
+        action={
+          canEdit && (
+            <PermanentDelete
+              noun="klien"
+              name={client.name}
+              along="narahubungnya"
+              deactivateHint="Untuk menonaktifkan, matikan Status Klien di halaman ini, lalu Simpan."
+              onDelete={async () => {
+                await removeClient.mutateAsync(client.id)
+                release()
+                nav.back()
+              }}
+            />
+          )
+        }
+      />
 
-        <div className="flex flex-col gap-8 rounded-lg bg-white p-8">
+      <section aria-labelledby={`${fid}-data`} className={`${ui.panel} flex flex-col gap-5`}>
+        <h2 id={`${fid}-data`} className={ui.sectionTitle}>
+          Data Klien
+        </h2>
+
+        <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
           <div>
-            <h3 className="m-0 text-[20px] font-bold leading-7 tracking-[-0.5px] text-[#191C1E]">
-              Informasi Utama Klien
-            </h3>
-            <p className="m-0 mt-1 text-sm font-normal leading-5 text-[#4A4455]">
-              Kelola informasi klien.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-6">
-            <div>
-              <label htmlFor={`${fid}-name`} className={labelCls}>
-                Nama Klien <span className="text-[#DC2626]">*</span>
+            <div className={ui.field}>
+              <label htmlFor={`${fid}-name`} className={ui.fieldLabel}>
+                Nama Klien <span className="text-error">*</span>
               </label>
               <input
                 id={`${fid}-name`}
                 disabled={!canEdit}
                 aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby={fieldErrors.name ? `${fid}-name-error` : undefined}
                 type="text"
                 value={name}
                 onChange={(e) => {
                   set({ name: e.target.value })
                   setFieldErrors((p) => ({ ...p, name: "" }))
                 }}
-                className={`${inputBase} ${controlHeight} rounded-md ${
-                  fieldErrors.name ? "border-[#DC2626]" : "border-transparent"
-                }`}
+                className={`${inputCls} ${fieldErrors.name ? "border-error" : ""}`}
               />
-              {fieldErrors.name && (
-                <div className="mt-1.5 text-xs text-[#DC2626]">{fieldErrors.name}</div>
-              )}
             </div>
+            <FieldError id={`${fid}-name-error`} message={fieldErrors.name} />
+          </div>
 
-            <div className={`${grid2} gap-6`}>
-              <div>
-                <label htmlFor={`${fid}-tku`} className={labelCls}>
-                  Nomor TKU
-                </label>
-                <input
-                  id={`${fid}-tku`}
-                  disabled={!canEdit}
-                  type="text"
-                  value={tkuId}
-                  placeholder="Masukkan TKU"
-                  onChange={(e) => set({ tkuId: e.target.value })}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label htmlFor={`${fid}-country`} className={labelCls}>
-                  Kode Negara
-                </label>
-                <CountryCombobox
-                  code={countryCode}
-                  onCodeChange={(code) => set({ countryCode: code })}
-                  triggerId={`${fid}-country`}
-                  disabled={!canEdit}
-                  triggerClassName={`${inputBase} flex ${controlHeight} items-center justify-between rounded-md border-transparent text-left`}
-                  fallback={countryCode}
-                  chevronColor="#94A3B8"
-                  panelClassName="max-h-[260px] py-1"
-                />
-              </div>
-            </div>
+          <div className={ui.field}>
+            <label htmlFor={`${fid}-country`} className={ui.fieldLabel}>
+              Negara
+            </label>
+            <CountryCombobox
+              code={countryCode}
+              onCodeChange={(code) => {
+                set({ countryCode: code })
+                setFieldErrors((p) => ({ ...p, npwp: "", tkuId: "" }))
+              }}
+              triggerId={`${fid}-country`}
+              disabled={!canEdit}
+              triggerClassName={ui.selectBtn}
+              fallback={countryCode}
+              panelClassName="max-h-[260px] py-1"
+            />
+          </div>
 
-            <div className={`${grid2} gap-6`}>
-              <div>
-                <label htmlFor={`${fid}-phone`} className={labelCls}>
-                  Nomor Telepon
-                </label>
-                <div className={`flex ${controlHeight} overflow-hidden rounded-md`}>
-                  <input
-                    id={`${fid}-phone`}
-                    disabled={!canEdit}
-                    type="text"
-                    inputMode="numeric"
-                    value={phone}
-                    aria-invalid={phoneError ? true : undefined}
-                    aria-describedby={phoneError ? `${fid}-phone-error` : undefined}
-                    onChange={(e) => {
-                      set({ phone: digitsOnly(e.target.value) })
-                      setFieldErrors((p) => ({ ...p, phone: "" }))
-                    }}
-                    placeholder="-"
-                    className={`${inputBaseNoColor} min-w-0 flex-1 rounded-none border-transparent ${
-                      phone ? "text-[#191C1E]" : "text-[#94A3B8]"
-                    }`}
-                    title="Nomor kontak utama klien"
-                  />
-                </div>
-                <FieldError id={`${fid}-phone-error`} message={phoneError} />
-              </div>
-              <div>
-                <label htmlFor={`${fid}-email`} className={labelCls}>
-                  Email
-                </label>
-                <input
-                  id={`${fid}-email`}
-                  disabled={!canEdit}
-                  type="email"
-                  value={email}
-                  placeholder="contact@nusantara.com"
-                  aria-invalid={emailError ? true : undefined}
-                  aria-describedby={emailError ? `${fid}-email-error` : undefined}
-                  onChange={(e) => {
-                    set({ email: e.target.value })
-                    setFieldErrors((p) => ({ ...p, email: "" }))
-                  }}
-                  className={inputCls}
-                />
-                <FieldError id={`${fid}-email-error`} message={emailError} />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor={`${fid}-npwp`} className={labelCls}>
+          <div>
+            <div className={ui.field}>
+              <label htmlFor={`${fid}-npwp`} className={ui.fieldLabel}>
                 NPWP
               </label>
               <input
@@ -551,395 +374,243 @@ export default function ClientDetail({ client }: ClientDetailProps) {
                 aria-describedby={npwpError ? `${fid}-npwp-error` : undefined}
                 onChange={(e) => {
                   set({ npwp: e.target.value })
-                  setFieldErrors((p) => ({ ...p, npwp: "" }))
+                  setFieldErrors((p) => ({ ...p, npwp: "", tkuId: "" }))
                 }}
                 className={inputCls}
               />
-              <FieldError id={`${fid}-npwp-error`} message={npwpError} />
             </div>
+            <FieldError id={`${fid}-npwp-error`} message={npwpError} />
+          </div>
 
-            <div>
-              <label htmlFor={`${fid}-address`} className={labelCls}>
-                Alamat Rinci
+          <div>
+            <div className={ui.field}>
+              <label htmlFor={`${fid}-tku`} className={ui.fieldLabel}>
+                Nomor TKU
               </label>
-              <textarea
-                id={`${fid}-address`}
+              <input
+                id={`${fid}-tku`}
                 disabled={!canEdit}
-                value={address}
-                onChange={(e) => set({ address: e.target.value })}
-                rows={3}
-                placeholder="Gedung Wisma Niaga, Lantai 12, Jl. Sudirman Kav 52-53"
-                className={`${inputBase} h-auto min-h-24 resize-y rounded-md border-transparent`}
+                type="text"
+                value={tkuId}
+                aria-invalid={tkuError ? true : undefined}
+                aria-describedby={tkuError ? `${fid}-tku-error` : undefined}
+                onChange={(e) => {
+                  set({ tkuId: e.target.value })
+                  setFieldErrors((p) => ({ ...p, tkuId: "" }))
+                }}
+                className={inputCls}
               />
             </div>
+            <FieldError id={`${fid}-tku-error`} message={tkuError} />
           </div>
 
-          <div className="border-t border-[#ECEEF0] pt-6">
-            <div className="flex items-center justify-between gap-6 rounded-md bg-[#F2F4F6] px-6 py-5">
-              <div className="min-w-0 flex-1">
-                <div id={`${fid}-status`} className="text-sm font-bold leading-5 text-[#191C1E]">
-                  Status Klien
-                </div>
-                <div
-                  id={`${fid}-status-desc`}
-                  className="mt-1 text-xs font-normal leading-4 text-[#4A4455]"
-                >
-                  Klien nonaktif tidak dapat dipakai untuk penawaran baru. Penawaran, PO, dan
-                  invoice yang sudah ada tidak berubah.
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => set({ isActive: !isActive })}
+          <div>
+            <div className={ui.field}>
+              <label htmlFor={`${fid}-phone`} className={ui.fieldLabel}>
+                Nomor Telepon
+              </label>
+              <input
+                id={`${fid}-phone`}
                 disabled={!canEdit}
-                role="switch"
-                aria-checked={isActive}
-                aria-labelledby={`${fid}-status`}
-                aria-describedby={`${fid}-status-desc`}
-                className={`relative h-8 w-14 shrink-0 cursor-pointer rounded-full transition-[background] duration-200 ease-[ease] motion-reduce:transition-none ${ui.focusRing} ${
-                  isActive ? "bg-primary-700" : "bg-[#CBD5E1]"
-                }`}
-              >
-                <span
-                  className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.15)] transition-[left] duration-200 ease-[ease] motion-reduce:transition-none ${
-                    isActive ? "left-7" : "left-1"
-                  }`}
-                />
-              </button>
+                type="text"
+                inputMode="tel"
+                value={phone}
+                aria-invalid={phoneError ? true : undefined}
+                aria-describedby={
+                  phoneError
+                    ? `${fid}-phone-error`
+                    : client.contactName
+                      ? `${fid}-phone-hint`
+                      : undefined
+                }
+                onChange={(e) => {
+                  set({ phone: phoneInput(e.target.value) })
+                  setFieldErrors((p) => ({ ...p, phone: "" }))
+                }}
+                className={inputCls}
+              />
             </div>
+            <FieldError id={`${fid}-phone-error`} message={phoneError} />
+            {!phoneError && client.contactName && (
+              <p id={`${fid}-phone-hint`} className="m-0 mt-1.5 text-[13px] text-dark-600">
+                Nomor narahubung utama, {client.contactName}.
+              </p>
+            )}
           </div>
 
-          {submitError && (
-            <div
-              role="alert"
-              className="rounded-md border-l-4 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#7F1D1D]"
-            >
-              {submitError}
+          <div>
+            <div className={ui.field}>
+              <label htmlFor={`${fid}-email`} className={ui.fieldLabel}>
+                Email
+              </label>
+              <input
+                id={`${fid}-email`}
+                disabled={!canEdit}
+                type="email"
+                value={email}
+                aria-invalid={emailError ? true : undefined}
+                aria-describedby={emailError ? `${fid}-email-error` : undefined}
+                onChange={(e) => {
+                  set({ email: e.target.value })
+                  setFieldErrors((p) => ({ ...p, email: "" }))
+                }}
+                className={inputCls}
+              />
             </div>
-          )}
+            <FieldError id={`${fid}-email-error`} message={emailError} />
+          </div>
+
+          <div className={`${ui.field} sm:col-span-2`}>
+            <label htmlFor={`${fid}-address`} className={ui.fieldLabel}>
+              Alamat Rinci
+            </label>
+            <textarea
+              id={`${fid}-address`}
+              disabled={!canEdit}
+              value={address}
+              onChange={(e) => set({ address: e.target.value })}
+              rows={3}
+              className={`${inputCls} resize-y font-sans`}
+            />
+          </div>
         </div>
-      </div>
 
-      <div className="flex flex-col gap-6 rounded-lg bg-white p-8 max-sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h3 className="m-0 text-[20px] font-bold leading-7 tracking-[-0.5px] text-[#191C1E]">
-              Daftar Narahubung
-            </h3>
-            <p className="m-0 mt-1 text-sm font-normal leading-5 text-[#4A4455]">
-              Kelola narahubung klien.
-            </p>
+        <StatusSwitch
+          label="Status Klien"
+          hint="Klien nonaktif tidak dapat dipakai untuk quotation baru. Quotation, PO, dan invoice yang sudah ada tidak berubah."
+          on={isActive}
+          onChange={(on) => set({ isActive: on })}
+          disabled={!canEdit}
+        />
+
+        {submitError && (
+          <div role="alert" className={ui.alert}>
+            {submitError}
           </div>
-          {canEdit && !contactFormOpen && (
+        )}
+
+        {canEdit && (
+          <FormActions
+            dirty={dirty}
+            saving={updateClient.isPending}
+            onCancel={handleCancel}
+            onSave={handleSubmit}
+          />
+        )}
+      </section>
+
+      <section aria-labelledby={`${fid}-contacts`} className={`${ui.panel} flex flex-col gap-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id={`${fid}-contacts`} className={ui.sectionTitle}>
+            Daftar Narahubung
+          </h2>
+          {canEdit && !newContact && (
             <button
               type="button"
-              onClick={() => setContactFormOpen(true)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-md px-4 py-2 text-[13px] font-semibold text-white ${gradientCls} ${ui.focusRing}`}
+              onClick={() => setNewContact(NO_CONTACT)}
+              className={ui.btnOutline}
             >
               + Tambah Narahubung
             </button>
           )}
         </div>
 
+        {newContact && (
+          <ContactEditor
+            form={newContact}
+            onChange={(f) => {
+              if (f.email !== newContact.email) setNewEmailTaken("")
+              setNewContact(f)
+            }}
+            emailTaken={newEmailTaken}
+            saving={createContact.isPending}
+            onCancel={closeNewContact}
+            onSave={() => saveNewContact(newContact)}
+          />
+        )}
+
         {contactList.length > 0 && (
-          <div className="flex flex-col gap-3">
+          <ul className="m-0 list-none divide-y divide-dark-200 border-t border-dark-200 p-0">
             {contactList.map((c) =>
-              editingContactId === c.id ? (
-                <div key={c.id} className="flex flex-col gap-3 rounded-md bg-[#F5F0FF] p-4">
-                  <div className={`${grid2} gap-3`}>
-                    <div>
-                      <label htmlFor={`${fid}-edit-name`} className={labelCls}>
-                        Nama <span className="text-[#DC2626]">*</span>
-                      </label>
-                      <input
-                        id={`${fid}-edit-name`}
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        className={inputCls}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor={`${fid}-edit-title`} className={labelCls}>
-                        Jabatan
-                      </label>
-                      <input
-                        id={`${fid}-edit-title`}
-                        type="text"
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        className={inputCls}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor={`${fid}-edit-phone`} className={labelCls}>
-                        Nomor Telepon
-                      </label>
-                      <div className={`flex ${controlHeight} overflow-hidden rounded-md`}>
-                        <input
-                          id={`${fid}-edit-phone`}
-                          type="text"
-                          inputMode="numeric"
-                          value={editPhone}
-                          aria-invalid={editPhoneError ? true : undefined}
-                          aria-describedby={editPhoneError ? `${fid}-edit-phone-error` : undefined}
-                          onChange={(e) => setEditPhone(digitsOnly(e.target.value))}
-                          className={`${inputBaseNoColor} min-w-0 flex-1 rounded-none border-transparent text-[#191C1E]`}
-                        />
-                      </div>
-                      <FieldError id={`${fid}-edit-phone-error`} message={editPhoneError} />
-                    </div>
-                    <div>
-                      <label htmlFor={`${fid}-edit-email`} className={labelCls}>
-                        Email
-                      </label>
-                      <input
-                        id={`${fid}-edit-email`}
-                        type="email"
-                        value={editEmail}
-                        aria-invalid={editEmailError ? true : undefined}
-                        aria-describedby={editEmailError ? `${fid}-edit-email-error` : undefined}
-                        onChange={(e) => {
-                          setEditEmail(e.target.value)
-                          setEditEmailTaken("")
-                        }}
-                        className={inputCls}
-                      />
-                      <FieldError id={`${fid}-edit-email-error`} message={editEmailError} />
-                    </div>
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    {editReachError && <span className={reachHintCls}>{editReachError}</span>}
-                    <button
-                      type="button"
-                      onClick={() => setEditingContactId(null)}
-                      className={contactCancelCls}
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!canSaveContact || updateContact.isPending}
-                      onClick={() => {
-                        if (!canSaveContact) return
-                        updateContact.mutate(
-                          {
-                            companyId: client.id,
-                            contactId: c.id,
-                            input: contactUpdateBody(
-                              {
-                                name: editName,
-                                phone: editPhone,
-                                email: editEmail,
-                                title: editTitle,
-                              },
-                              c.countryCode,
-                            ),
-                          },
-                          {
-                            onSuccess: () => setEditingContactId(null),
-                            onError: (err) => setEditEmailTaken(contactEmailError(err) ?? ""),
-                          },
-                        )
-                      }}
-                      className={contactSaveCls(canSaveContact)}
-                    >
-                      {updateContact.isPending ? "Menyimpan..." : "Simpan"}
-                    </button>
-                  </div>
-                </div>
+              editing?.id === c.id ? (
+                <li key={c.id} className="py-4">
+                  <ContactEditor
+                    form={editing.form}
+                    onChange={(f) => {
+                      if (f.email !== editing.form.email) setEditEmailTaken("")
+                      setEditing({ id: c.id, form: f })
+                    }}
+                    emailTaken={editEmailTaken}
+                    saving={updateContact.isPending}
+                    onCancel={() => setEditing(null)}
+                    onSave={() => saveContact(c.id, c.countryCode, editing.form)}
+                  />
+                </li>
               ) : (
-                <div
+                <li
                   key={c.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-md bg-[#F2F4F6] px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 last:pb-0"
                 >
                   {/* Own row on phones, actions below */}
                   <div className="min-w-0 flex-1 max-sm:basis-full">
-                    <div className="break-words text-sm font-semibold text-[#191C1E]">
+                    <div className="break-words text-sm font-semibold text-dark-900">
                       {c.name}
                       {c.title && (
-                        <span className="ml-2 text-xs font-normal text-dark-500">{c.title}</span>
+                        <span className="ml-2 text-[13px] font-normal text-dark-600">
+                          {c.title}
+                        </span>
                       )}
                     </div>
                     {(c.phone || c.email) && (
-                      <div className="mt-0.5 break-words text-xs text-dark-500">
-                        {[formatPhone(c.dialCode, c.phone), c.email].filter(Boolean).join(" · ")}
+                      <div className="mt-0.5 flex flex-wrap gap-x-4 break-words text-[13px] text-dark-600">
+                        {c.phone && <span>{formatPhone(c.dialCode, c.phone)}</span>}
+                        {c.email && <span className="min-w-0 break-words">{c.email}</span>}
                       </div>
                     )}
                   </div>
                   {canEdit && (
-                    <div className="flex shrink-0 gap-2">
+                    <div className="-mx-2 flex shrink-0 gap-2">
                       <button
                         type="button"
-                        onClick={() => openEditContact(c)}
+                        onClick={() => {
+                          setEditEmailTaken("")
+                          setEditing({
+                            id: c.id,
+                            form: {
+                              name: c.name,
+                              phone: c.phone ?? "",
+                              email: c.email ?? "",
+                              title: c.title ?? "",
+                            },
+                          })
+                        }}
                         aria-label={`Ubah narahubung ${c.name}`}
-                        className={`rounded-sm border-[1.5px] border-primary-700 px-3 py-1.5 text-xs font-semibold text-primary-700 ${ui.focusRing}`}
+                        className={`${rowActionCls} text-primary-700`}
                       >
                         Ubah
                       </button>
                       <button
                         type="button"
                         onClick={() => setPendingDeleteId(c.id)}
-                        aria-label={`Hapus narahubung ${c.name}`}
-                        className={`rounded-sm border-[1.5px] border-[#DC2626] px-3 py-1.5 text-xs font-semibold text-[#DC2626] ${ui.focusRing}`}
+                        aria-label={`Nonaktifkan narahubung ${c.name}`}
+                        className={`${rowActionCls} text-error`}
                       >
-                        Hapus
+                        Nonaktifkan
                       </button>
                     </div>
                   )}
-                </div>
+                </li>
               ),
             )}
-          </div>
+          </ul>
         )}
 
-        {contactFormOpen && (
-          <div className="flex flex-col gap-3 rounded-md bg-[#F5F0FF] p-4">
-            <div className={`${grid2} gap-3`}>
-              <div>
-                <label htmlFor={`${fid}-new-name`} className={labelCls}>
-                  Nama <span className="text-[#DC2626]">*</span>
-                </label>
-                <input
-                  id={`${fid}-new-name`}
-                  type="text"
-                  value={newContactName}
-                  onChange={(e) => setNewContactName(e.target.value)}
-                  placeholder="Nama narahubung"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label htmlFor={`${fid}-new-title`} className={labelCls}>
-                  Jabatan
-                </label>
-                <input
-                  id={`${fid}-new-title`}
-                  type="text"
-                  value={newContactTitle}
-                  onChange={(e) => setNewContactTitle(e.target.value)}
-                  placeholder="Jabatan"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label htmlFor={`${fid}-new-phone`} className={labelCls}>
-                  Nomor Telepon
-                </label>
-                <div className={`flex ${controlHeight} overflow-hidden rounded-md`}>
-                  <input
-                    id={`${fid}-new-phone`}
-                    type="text"
-                    inputMode="numeric"
-                    value={newContactPhone}
-                    aria-invalid={newPhoneError ? true : undefined}
-                    aria-describedby={newPhoneError ? `${fid}-new-phone-error` : undefined}
-                    onChange={(e) => setNewContactPhone(digitsOnly(e.target.value))}
-                    placeholder="-"
-                    className={`${inputBaseNoColor} min-w-0 flex-1 rounded-none border-transparent text-[#191C1E]`}
-                  />
-                </div>
-                <FieldError id={`${fid}-new-phone-error`} message={newPhoneError} />
-              </div>
-              <div>
-                <label htmlFor={`${fid}-new-email`} className={labelCls}>
-                  Email
-                </label>
-                <input
-                  id={`${fid}-new-email`}
-                  type="email"
-                  value={newContactEmail}
-                  aria-invalid={newEmailError ? true : undefined}
-                  aria-describedby={newEmailError ? `${fid}-new-email-error` : undefined}
-                  onChange={(e) => {
-                    setNewContactEmail(e.target.value)
-                    setNewEmailTaken("")
-                  }}
-                  placeholder="email@perusahaan.com"
-                  className={inputCls}
-                />
-                <FieldError id={`${fid}-new-email-error`} message={newEmailError} />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              {newReachError && <span className={reachHintCls}>{newReachError}</span>}
-              <button type="button" onClick={closeAddContactForm} className={contactCancelCls}>
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={!canAddContact || createContact.isPending}
-                onClick={() => {
-                  if (!canAddContact) return
-                  createContact.mutate(
-                    {
-                      companyId: client.id,
-                      input: {
-                        name: newContactName.trim(),
-                        phone: newContactPhone.trim() || undefined,
-                        email: newContactEmail.trim() || undefined,
-                        title: newContactTitle.trim() || undefined,
-                      },
-                    },
-                    {
-                      onSuccess: closeAddContactForm,
-                      onError: (err) => {
-                        const taken = contactEmailError(err)
-                        setNewEmailTaken(taken ?? "")
-                        if (!taken) toast.error(errorMessage(err, "Gagal menyimpan narahubung."))
-                      },
-                    },
-                  )
-                }}
-                className={contactSaveCls(canAddContact)}
-              >
-                {createContact.isPending ? "Menyimpan..." : "Simpan"}
-              </button>
-            </div>
-          </div>
-        )}
+        {contactsError && <p className="m-0 text-sm text-error">Gagal memuat narahubung.</p>}
 
-        {contactsError && (
-          <div className="p-6 text-center text-sm text-[#DC2626]">Gagal memuat narahubung.</div>
+        {!contactsError && contactList.length === 0 && !newContact && (
+          <p className="m-0 text-sm text-dark-600">Belum ada narahubung.</p>
         )}
-
-        {!contactsError && contactList.length === 0 && !contactFormOpen && (
-          <div className="p-6 text-center text-sm text-[#94A3B8]">
-            Belum ada narahubung. Klik Tambah Narahubung untuk menambahkan.
-          </div>
-        )}
-      </div>
-
-      {canEdit && (
-        <div className="mt-2 flex flex-wrap justify-end gap-4">
-          <button
-            type="button"
-            onClick={handleCancel}
-            disabled={!dirty || updateClient.isPending}
-            className={`rounded-lg bg-transparent px-7 py-3 text-sm font-bold ${ui.focusRing} ${
-              dirty && !updateClient.isPending
-                ? "cursor-pointer text-primary-700"
-                : "cursor-default text-[#CBD5E1]"
-            }`}
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={!dirty || updateClient.isPending}
-            className={`rounded-lg px-8 py-3 text-sm font-bold text-white ${ui.focusRing} ${
-              dirty
-                ? `${gradientCls} shadow-[0px_10px_15px_-3px_rgba(99,14,212,0.2),0px_4px_6px_-4px_rgba(99,14,212,0.2)]`
-                : "bg-[#CBD5E1] shadow-none"
-            } ${dirty && !updateClient.isPending ? "cursor-pointer" : "cursor-default"} ${
-              updateClient.isPending ? "opacity-70" : "opacity-100"
-            }`}
-          >
-            {updateClient.isPending ? "Menyimpan…" : "Simpan Perubahan"}
-          </button>
-        </div>
-      )}
+      </section>
 
       <ClientQuotations clientId={client.id} />
       <UnsavedDialog blocker={blocker} />
@@ -970,8 +641,8 @@ export default function ClientDetail({ client }: ClientDetailProps) {
             </>
           }
         >
-          <p className="m-0 text-sm leading-6 text-[#4A4455]">
-            Narahubung tidak lagi tampil di daftar ini dan tidak dapat dipilih untuk penawaran baru.
+          <p className="m-0 text-sm leading-6 text-dark-600">
+            Narahubung tidak lagi tampil di daftar ini dan tidak dapat dipilih untuk quotation baru.
             Dokumen yang sudah memakainya tidak berubah.
           </p>
         </Modal>

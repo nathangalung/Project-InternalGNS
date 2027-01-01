@@ -27,10 +27,10 @@ var exportMetrics = []struct{ key, header string }{
 	{"profit", "Laba Bersih"},
 	{"ppn", "PPN"},
 	{"expenses", "Pengeluaran"},
-	{"profit_delivered", "Laba Bersih + PO Terkirim"},
+	{"profit_delivered", "Laba Bersih + PO Dikirim"},
 }
 
-// Export writes both sheets over one window.
+// Export writes both sheets over the window.
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	if !canViewFinancial(deps.CurrentUserRole(r.Context())) {
 		rolegate.Refused(w)
@@ -44,7 +44,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 
 	summary, err := h.repo.Totals(r.Context(), &from, &to)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
@@ -53,7 +53,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	for _, m := range exportMetrics {
 		points, err := h.repo.Timeseries(r.Context(), m.key, from, to, "month")
 		if err != nil {
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 			return
 		}
 		byMonth := make(map[string]string, len(points))
@@ -106,16 +106,23 @@ func buildDashboardWorkbook(
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 
+	const sumSheet, monthSheet = "Ringkasan", "Bulanan"
+	_ = f.SetSheetName("Sheet1", sumSheet)
+	_, sheetErr := f.NewSheet(monthSheet)
 	// Every cell sits mid-row.
-	middle, err := f.NewStyle(&excelize.Style{Alignment: &excelize.Alignment{Vertical: "center"}})
-	if err != nil {
-		return err
+	middle, middleErr := f.NewStyle(&excelize.Style{Alignment: &excelize.Alignment{Vertical: "center"}})
+	header, headerErr := f.NewStyle(&excelize.Style{
+		Font:      &excelize.Font{Bold: true},
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+	})
+	if err := errors.Join(sheetErr, middleErr, headerErr); err != nil {
+		return fmt.Errorf("dashboard sheets: %w", err)
 	}
 
-	const sumSheet = "Ringkasan"
-	_ = f.SetSheetName("Sheet1", sumSheet)
 	summaryRows := [][]any{
 		{"Metrik", "Nilai"},
+		// A renamed file keeps it.
+		{"Periode", months[0] + " sampai " + months[len(months)-1]},
 		{"Total Pendapatan", num(s.TotalRevenue)},
 		{"Total Pengeluaran", num(s.TotalExpenses)},
 		{"Total Laba Bersih", num(s.TotalProfit)},
@@ -128,17 +135,13 @@ func buildDashboardWorkbook(
 		{"Invoice Segera Jatuh Tempo", s.InvoicesDueSoon},
 		{"Invoice Terlambat", s.InvoicesOverdue},
 	}
-	writeGrid(f, sumSheet, summaryRows, middle)
+	writeGrid(f, sumSheet, summaryRows, header, middle)
 
-	const monthSheet = "Bulanan"
-	if _, err := f.NewSheet(monthSheet); err != nil {
-		return err
-	}
-	header := []any{"Bulan"}
+	names := []any{"Bulan"}
 	for _, m := range exportMetrics {
-		header = append(header, m.header)
+		names = append(names, m.header)
 	}
-	monthRows := [][]any{header}
+	monthRows := [][]any{names}
 	for _, mon := range months {
 		row := []any{mon}
 		for _, m := range exportMetrics {
@@ -146,7 +149,7 @@ func buildDashboardWorkbook(
 		}
 		monthRows = append(monthRows, row)
 	}
-	writeGrid(f, monthSheet, monthRows, middle)
+	writeGrid(f, monthSheet, monthRows, header, middle)
 
 	if err := f.Write(w); err != nil {
 		return fmt.Errorf("write dashboard xlsx: %w", err)
@@ -154,8 +157,12 @@ func buildDashboardWorkbook(
 	return nil
 }
 
-func writeGrid(f *excelize.File, sheet string, rows [][]any, style int) {
+func writeGrid(f *excelize.File, sheet string, rows [][]any, header, cells int) {
 	for r, row := range rows {
+		style := cells
+		if r == 0 {
+			style = header
+		}
 		for c, v := range row {
 			cell, _ := excelize.CoordinatesToCellName(c+1, r+1)
 			_ = f.SetCellValue(sheet, cell, v)

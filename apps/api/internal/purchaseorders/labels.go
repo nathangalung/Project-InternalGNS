@@ -44,14 +44,14 @@ func (h *Handler) ExportLabels(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := h.repo.ListItems(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	number := pdfgen.StrDeref(po.PoNumber)
-	data, err := sheet.Write("Label", labelHeaders, labelRows(items, number))
+	workbook, err := sheet.Write("Label", labelHeaders, labelRows(items, number))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
-	httpx.WriteXLSX(w, pdfgen.SanitizeFilename(strings.TrimSpace("Label "+number)), data)
+	httpx.WriteXLSX(w, pdfgen.SanitizeFilename(strings.TrimSpace("Label "+number)), workbook)
 }

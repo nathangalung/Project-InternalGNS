@@ -1,11 +1,11 @@
 """Vendor names, merge keys and contact details from the source cells.
 
-A DATA ENTRI vendor cell names one shop, or several on their own lines:
+A DATA ENTRI vendor cell names a shop, or several on their own lines:
 the first is the shop the line was priced at, the rest are alternatives.
 Lines that are a shop's address or a note in brackets are not shops. The
 Telp column next to it holds a marketplace, a phone number or a place.
 
-Two spellings are one vendor when their merge keys agree: letters and
+Spellings are the same vendor when their merge keys agree: letters and
 digits only, without a legal form, an honorific, a marketplace or place
 suffix, with Tehnik read as Teknik. Pairs the rules cannot decide are
 merged only by an owner decision in local/vendor_overrides.json, each with
@@ -77,7 +77,7 @@ def _place(text: str) -> str | None:
 
 @dataclass
 class Cell:
-    """One vendor cell: the priced shop, its alternatives, place and phones."""
+    """A vendor cell: the priced shop, its alternatives, place and phones."""
 
     name: str | None
     alternatives: list[str] = field(default_factory=list)
@@ -104,7 +104,7 @@ def shop_name(text: str) -> str:
 
 
 def split_cell(raw: str | None) -> Cell:
-    """The shops a vendor cell names, the first being the one priced."""
+    """The shops a vendor cell names, the first being the priced shop."""
     cell = Cell(None)
     shops: list[str] = []
     address: list[str] = []

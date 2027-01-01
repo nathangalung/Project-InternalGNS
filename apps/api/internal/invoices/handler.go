@@ -63,7 +63,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, res.Total, res.Rows)
@@ -76,7 +76,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WarnIfTruncated(r.Context(), "invoices.export", res.Total, len(res.Rows))
@@ -86,13 +86,13 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	contacts, err := h.repo.ReminderContacts(r.Context(), ids)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	now := time.Now()
 	headers := []string{
 		"No. Invoice", "No. Quotation", "Tanggal", "Jatuh Tempo", "Klien", "Status", "Total",
-		"Hari Terlambat", "Penerima", "Email Penerima", "Telepon Penerima", "Email Klien",
+		"Sisa Tagihan", "Hari Terlambat", "Penerima", "Email Penerima", "Telepon Penerima", "Email Klien",
 	}
 	rows := make([][]string, 0, len(res.Rows))
 	for _, inv := range res.Rows {
@@ -113,6 +113,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 			// Terlambat is derived, as in the list.
 			StatusLabel(inv.EffectiveStatus),
 			total,
+			pdfgen.StrDeref(contacts[inv.ID].Due),
 			daysPastDue(inv, now),
 			pdfgen.StrDeref(contacts[inv.ID].ContactName),
 			pdfgen.StrDeref(contacts[inv.ID].ContactEmail),
@@ -120,18 +121,18 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 			pdfgen.StrDeref(contacts[inv.ID].CompanyEmail),
 		})
 	}
-	data, err := sheet.Write("Invoice", headers, rows, 6)
+	workbook, err := sheet.WriteCounts("Invoice", headers, rows, []int{8}, 6, 7)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
-	httpx.WriteXLSX(w, "invoice-export", data)
+	httpx.WriteXLSX(w, "invoice-export", workbook)
 }
 
 func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 	s, err := h.repo.Summary(r.Context())
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
@@ -143,7 +144,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inv, err := h.repo.GetDetail(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "invoice not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Invoice tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	inv.redact(deps.CurrentUserRole(r.Context()))
@@ -156,7 +157,7 @@ func (h *Handler) GetByQuotation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inv, err := h.repo.GetDetailByQuotation(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "invoice not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Invoice tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	inv.redact(deps.CurrentUserRole(r.Context()))
@@ -170,7 +171,7 @@ func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := h.repo.ListItems(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range items {
@@ -209,7 +210,7 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 	actor := deps.CurrentUserID(r.Context())
 	if err := h.repo.ChangeStatus(r.Context(), id, req, actor); err != nil {
 		if errors.Is(err, ErrNotFound) {
-			httperr.Render(w, httperr.NotFound("invoice not found"))
+			httperr.Render(w, httperr.NotFound("Invoice tidak ditemukan. Muat ulang halaman."))
 			return
 		}
 		if errors.Is(err, ErrOverdueDerived) {
@@ -217,7 +218,7 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 				"Status Terlambat ditentukan otomatis dari tanggal jatuh tempo.", nil))
 			return
 		}
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -238,12 +239,12 @@ func (h *Handler) Replace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("invoice not found"))
+		httperr.Render(w, httperr.NotFound("Invoice tidak ditemukan. Muat ulang halaman."))
 		return
 	}
 	if err != nil {
 		// P0012 not cancelled is 422, P0013 409.
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, det)
@@ -264,10 +265,10 @@ func (h *Handler) UpdateDates(w http.ResponseWriter, r *http.Request) {
 	}
 	fields := validate.Fields{}
 	if req.InvoiceDate != nil {
-		fields.Add("invoiceDate", validate.OldDay(*req.InvoiceDate))
+		fields.Add("invoiceDate", validate.DayFrom2000(*req.InvoiceDate))
 	}
 	if req.DueDate != nil {
-		fields.Add("dueDate", validate.OldDay(*req.DueDate))
+		fields.Add("dueDate", validate.DayFrom2000(*req.DueDate))
 	}
 	if len(fields) > 0 {
 		httperr.Render(w, httperr.Unprocessable(fields))
@@ -278,7 +279,7 @@ func (h *Handler) UpdateDates(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("invoice not found"))
+			httperr.Render(w, httperr.NotFound("Invoice tidak ditemukan. Muat ulang halaman."))
 		case errors.Is(err, ErrDatesLocked):
 			httperr.Render(w, httperr.UnprocessableDetail(
 				"Invoice yang sudah dibayar atau dibatalkan tidak dapat diubah tanggalnya.", nil))
@@ -287,10 +288,10 @@ func (h *Handler) UpdateDates(w http.ResponseWriter, r *http.Request) {
 				"dueDate": "Tanggal jatuh tempo tidak boleh sebelum tanggal invoice.",
 			}))
 		case errors.Is(err, ErrVersionMismatch):
-			// 409 per the optimistic-lock contract, not 412.
+			// Use 409 per the optimistic-lock contract, not 412.
 			httperr.Render(w, httperr.VersionConflict())
 		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 		}
 		return
 	}
@@ -327,7 +328,7 @@ func CheckProof(w http.ResponseWriter, r *http.Request, proofs ProofStore, id in
 	}
 	ok, err := proofs.ObjectExists(r.Context(), storage.BucketInvoiceAttachments, key)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, fmt.Errorf("invoice payment proof stat: %w", err))
+		httperr.RenderDBErr(r.Context(), w, fmt.Errorf("invoice payment proof stat: %w", err))
 		return false
 	}
 	if !ok {

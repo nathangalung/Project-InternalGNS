@@ -1,13 +1,13 @@
 import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
-import { qtyShown, qtyTyped } from "@/features/purchases/helpers"
+import { qtyShown, qtyTyped } from "@/features/purchases/purchaseInput"
 import { focusInvalid } from "@/lib/focus-invalid"
 import { formErrors } from "@/lib/form-errors"
 import { formatNumber } from "@/lib/format"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
-import { takeDefault, takeError } from "./helpers"
 import { useStockTake } from "./hooks"
+import { takeDefault, takeError } from "./stockForms"
 
 // Open PO line to fill.
 export type TakeStockNeed = {
@@ -57,7 +57,7 @@ export default function TakeStockModal({ need, onTaken, onClose }: TakeStockModa
       footer={
         <>
           {banner && (
-            <span role="alert" className="flex-1 text-[12px] text-error">
+            <span role="alert" className="flex-1 text-[13px] text-error">
               {banner}
             </span>
           )}
@@ -83,7 +83,7 @@ export default function TakeStockModal({ need, onTaken, onClose }: TakeStockModa
       }
     >
       <div className={ui.modalSection}>
-        <p className="m-0 text-sm text-[#4A4455]">
+        <p className="m-0 text-sm text-dark-600">
           {need.itemName}. PO masih perlu {formatNumber(need.openQty)} {need.unitCode}, stok
           tersedia {formatNumber(need.stockQty)} {need.unitCode}. Biayanya dihitung dari harga
           rata-rata stok saat ini.
@@ -92,7 +92,7 @@ export default function TakeStockModal({ need, onTaken, onClose }: TakeStockModa
       <div className={ui.modalSection}>
         <div className={ui.field}>
           <label htmlFor={`${id}-qty`} className={ui.fieldLabel}>
-            Jumlah ({need.unitCode}) <span className="text-primary-700">*</span>
+            Jumlah ({need.unitCode}) <span className="text-error">*</span>
           </label>
           <input
             id={`${id}-qty`}

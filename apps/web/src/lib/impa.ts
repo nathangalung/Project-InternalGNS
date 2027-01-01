@@ -11,7 +11,7 @@ const DASHES = new Set(["-", String.fromCharCode(0x2013), String.fromCharCode(0x
 const MARK = /^IMPA\s*[:.#]?\s*/
 const BODY = /^[0-9][0-9 .-]*[0-9]$/
 
-// The six digits, "" for none.
+// The 6 digits, "" for none.
 function reduce(raw: string): { code: string; ok: boolean } {
   const t = raw.trim()
   if ([...t].every((c) => DASHES.has(c))) return { code: "", ok: true }

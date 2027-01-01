@@ -18,7 +18,7 @@ const FIELDS = ["currentPassword", "newPassword"] as const
 
 type Field = (typeof FIELDS)[number]
 
-const errorText = "text-[12px] text-[#B91C1C]"
+const errorText = "text-[13px] text-error"
 
 // Any role, success signs out everywhere.
 export default function ChangeOwnPasswordModal({ onClose }: ChangeOwnPasswordModalProps) {
@@ -101,20 +101,20 @@ export default function ChangeOwnPasswordModal({ onClose }: ChangeOwnPasswordMod
               className={`${ui.modalSubmit} whitespace-nowrap max-sm:flex-1 max-sm:px-4`}
               disabled={!canSubmit}
             >
-              {saving ? "Menyimpan…" : "Ubah Kata Sandi"}
+              {saving ? "Menyimpan..." : "Ubah Kata Sandi"}
             </button>
           </div>
         </div>
       }
     >
       <form id={formId} onSubmit={handleSubmit} className={ui.modalSection} noValidate>
-        <p className="text-sm text-[#4A4455]">
+        <p className="text-sm text-dark-600">
           Setelah kata sandi diubah, semua sesi Anda berakhir dan Anda perlu masuk kembali.
         </p>
 
         <div className={ui.field}>
           <label htmlFor={currentId} className={ui.fieldLabel}>
-            Kata Sandi Saat Ini <span className="text-primary-700">*</span>
+            Kata Sandi Saat Ini <span className="text-error">*</span>
           </label>
           <PasswordInput
             id={currentId}
@@ -137,7 +137,7 @@ export default function ChangeOwnPasswordModal({ onClose }: ChangeOwnPasswordMod
 
         <div className={ui.field}>
           <label htmlFor={nextId} className={ui.fieldLabel}>
-            Kata Sandi Baru <span className="text-primary-700">*</span>
+            Kata Sandi Baru <span className="text-error">*</span>
           </label>
           <PasswordInput
             id={nextId}
@@ -161,7 +161,7 @@ export default function ChangeOwnPasswordModal({ onClose }: ChangeOwnPasswordMod
 
         <div className={ui.field}>
           <label htmlFor={confirmId} className={ui.fieldLabel}>
-            Ulangi Kata Sandi Baru <span className="text-primary-700">*</span>
+            Ulangi Kata Sandi Baru <span className="text-error">*</span>
           </label>
           <PasswordInput
             id={confirmId}

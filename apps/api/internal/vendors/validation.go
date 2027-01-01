@@ -7,7 +7,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// MsgVendorReach sits on all four fields.
+// MsgVendorReach sits on all 4 fields.
 const MsgVendorReach = "Isi nomor telepon, email, Link Toko atau alamat."
 
 // MsgNameRequired asks for the vendor name.

@@ -1,9 +1,9 @@
 import {
   compact,
   isoDay,
+  knownValue,
   type ListSchema,
   listSearchValidator,
-  oneOf,
   type RawSearch,
 } from "@/lib/list-search"
 import type { BillState } from "@/types/api"
@@ -19,7 +19,7 @@ export type BillFilterSearch = { state?: BillStateFilter; late?: 1 }
 const STATES: readonly BillStateFilter[] = ["open", "all", "unpaid", "partial", "paid", "over"]
 
 function readBillFilters(raw: RawSearch): BillFilterValues {
-  return { state: oneOf(raw.state, STATES) ?? "open", late: String(raw.late) === "1" }
+  return { state: knownValue(raw.state, STATES) ?? "open", late: String(raw.late) === "1" }
 }
 
 export const BILL_FILTERS = readBillFilters({})
@@ -41,4 +41,12 @@ export type TaxSearch = { from?: string; to?: string }
 // Rekap Pajak period, absent is this month.
 export function validateTaxSearch(raw: RawSearch): TaxSearch {
   return compact({ from: isoDay(raw.from), to: isoDay(raw.to) })
+}
+
+// First and last day of a month.
+export function currentMonthRange(today: string): { from: string; to: string } {
+  const [y, m] = today.split("-").map(Number)
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const month = today.slice(0, 7)
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` }
 }

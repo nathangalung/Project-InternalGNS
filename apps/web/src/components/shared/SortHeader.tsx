@@ -2,7 +2,7 @@ import type { ListSort } from "@/lib/list-search"
 import { ui } from "@/lib/ui"
 import SortIcon from "./SortIcon"
 
-const sortHead = `inline-flex w-full items-center justify-center gap-1.5 rounded-sm p-0 font-bold uppercase tracking-[0.05em] ${ui.focusRing}`
+const sortHead = `inline-flex items-center gap-1.5 rounded-sm p-0 font-semibold ${ui.focusRing}`
 
 type SortHeaderProps<K extends string> = {
   label: string
@@ -27,10 +27,11 @@ export default function SortHeader<K extends string>({
   className = "",
 }: SortHeaderProps<K>) {
   const dir = sort?.key === sortKey ? sort.dir : null
+  const headClass = tight ? ui.thTight : ui.th
   const next = dir === null ? first : dir === "asc" ? "desc" : "asc"
   return (
     <th
-      className={`${tight ? ui.thTight : ui.thCenter} ${className}`}
+      className={`${headClass} ${className}`}
       aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}
     >
       <button

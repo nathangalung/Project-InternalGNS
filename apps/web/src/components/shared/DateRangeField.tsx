@@ -3,11 +3,11 @@ import type { DatePreset } from "@/lib/date-range"
 import { ui } from "@/lib/ui"
 
 export const DATE_PRESETS: { key: DatePreset; label: string }[] = [
-  { key: "semua", label: "Semua" },
-  { key: "hari-ini", label: "Hari Ini" },
-  { key: "7-hari", label: "7 Hari Terakhir" },
-  { key: "30-hari", label: "30 Hari Terakhir" },
-  { key: "kustom", label: "Kustom" },
+  { key: "all", label: "Semua" },
+  { key: "today", label: "Hari Ini" },
+  { key: "last-7-days", label: "7 Hari Terakhir" },
+  { key: "last-30-days", label: "30 Hari Terakhir" },
+  { key: "custom", label: "Kustom" },
 ]
 
 type DateInputProps = {
@@ -16,14 +16,11 @@ type DateInputProps = {
   label: string
 }
 
-const labelCls =
-  "mb-1 block font-[Inter,sans-serif] text-[11px] font-medium tracking-[0.2px] text-dark-500"
-
 // Hidden picker, clickable field.
 const pickerCls =
   "[&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-clear-button]:hidden [&::-webkit-inner-spin-button]:hidden"
 
-const inputCls = `box-border h-11 w-full cursor-pointer appearance-none rounded-md border border-[rgba(204,195,216,0.4)] bg-[#F7F7F8] py-2.5 pr-3.5 pl-10 font-[Inter,sans-serif] text-[13px] font-medium text-[#191C1E] outline-none ${ui.fieldFocus} ${pickerCls}`
+const inputCls = `${ui.fieldInput} cursor-pointer appearance-none pl-10 ${pickerCls}`
 
 const iconCls =
   "pointer-events-none absolute top-1/2 left-3.5 [transform:translateY(-50%)] text-dark-500"
@@ -33,7 +30,7 @@ export function DateInput({ value, onChange, label }: DateInputProps) {
   const id = useId()
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={id} className={labelCls}>
+      <label htmlFor={id} className={ui.fieldLabel}>
         {label}
       </label>
       <div className="relative">

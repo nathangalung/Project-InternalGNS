@@ -45,7 +45,7 @@ func logoAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetpr
 		Bucket:        storage.BucketVendorLogos,
 		KeyPrefix:     "vendors",
 		OwnerNotFound: ErrNotFound,
-		NotFoundMsg:   "vendor not found",
+		NotFoundMsg:   "Vendor tidak ditemukan. Muat ulang halaman.",
 		NoAssetMsg:    "no logo attached",
 		UploadTTL:     logoUploadExpiry,
 		DownloadTTL:   logoDownloadExpiry,

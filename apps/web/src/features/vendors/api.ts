@@ -46,7 +46,7 @@ export type VendorItemsPage = {
   offset: number
 }
 
-// One page, total from header.
+// A page, total from header.
 export async function listItems(
   vendorId: number,
   page: VendorItemsPage,

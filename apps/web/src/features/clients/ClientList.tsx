@@ -7,23 +7,21 @@ import EyeIcon from "@/components/shared/EyeIcon"
 import FilterButton from "@/components/shared/FilterButton"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
-import StatCard from "@/components/shared/StatCard"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
 import ClientAdd from "@/features/clients/ClientAdd"
 import ClientFilter from "@/features/clients/ClientFilter"
-import { clientKpis } from "@/features/clients/helpers"
-import { useClientSummary, useClients } from "@/features/clients/hooks"
+import { useClients } from "@/features/clients/hooks"
 import { CLIENT_FILTERS, clientListSchema } from "@/features/clients/list-search"
 import { useCountries } from "@/features/countries/hooks"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { filterChips } from "@/lib/filter-chips"
 import { statusFilterLabel } from "@/lib/filter-options"
-import { formatNumber, formatRupiah, PENDING_FIGURE } from "@/lib/format"
+import { formatRupiah } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
 import { editsClients, seesSelling } from "@/lib/rbac"
-import { BADGE_AKTIF, BADGE_NONAKTIF } from "@/lib/status"
+import { BADGE_ACTIVE, BADGE_INACTIVE } from "@/lib/status"
 import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import type { ClientRow } from "@/types/api"
@@ -35,7 +33,6 @@ export default function ClientList() {
   const showTotal = seesSelling(role)
   const canAdd = editsClients(role)
   const { data: countriesData } = useCountries()
-  const { data: summaryData } = useClientSummary()
 
   const [showAdd, setShowAdd] = useState(false)
   const [showFilter, setShowFilter] = useState(false)
@@ -66,8 +63,6 @@ export default function ClientList() {
     for (const c of countriesData ?? []) map.set(c.code, c.name)
     return (code: string) => map.get(code) ?? code
   }, [countriesData])
-
-  const kpis = useMemo(() => clientKpis(summaryData), [summaryData])
 
   const chips = useMemo(
     () =>
@@ -122,22 +117,7 @@ export default function ClientList() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            tone="violet"
-            label="Total Klien"
-            value={formatNumber(kpis.total, PENDING_FIGURE)}
-          />
-          <StatCard tone="blue" label="Pertumbuhan tahun ini" value={kpis.growth} />
-          <StatCard
-            tone="green"
-            label="Baru bulan ini"
-            value={formatNumber(kpis.newThisMonth, PENDING_FIGURE)}
-          />
-          <StatCard tone="gold" label="Klien aktif" value={kpis.activeShare} />
-        </div>
-
-        <div className="flex items-center gap-4 pt-2">
+        <div className="flex items-center gap-4">
           <SearchInput
             value={list.search}
             onChange={list.setSearch}
@@ -152,12 +132,12 @@ export default function ClientList() {
           <table className="w-full border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.thCenter} w-[240px]`}>Nama Klien</th>
-                <th className={`${ui.thCenter} w-[160px]`}>Negara</th>
-                <th className={`${ui.thCenter} w-[140px]`}>Status</th>
-                {showTotal && <th className={`${ui.thCenter} w-[180px]`}>Total Pembelian</th>}
-                <th className={`${ui.thCenter} w-[160px]`}>Jumlah Pembelian</th>
-                <th className={`${ui.thCenter} w-[80px]`}>Aksi</th>
+                <th className={`${ui.th} w-[240px]`}>Nama Klien</th>
+                <th className={`${ui.th} w-[160px]`}>Negara</th>
+                <th className={`${ui.th} w-[140px]`}>Status</th>
+                {showTotal && <th className={`${ui.th} w-[180px]`}>Total Pembelian</th>}
+                <th className={`${ui.th} w-[160px]`}>Jumlah Quotation</th>
+                <th className={`${ui.th} w-[80px]`}>Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -169,36 +149,32 @@ export default function ClientList() {
               )}
               {!isLoading &&
                 currentRows.map((c: ClientRow) => {
-                  const status = c.isActive ? BADGE_AKTIF : BADGE_NONAKTIF
+                  const status = c.isActive ? BADGE_ACTIVE : BADGE_INACTIVE
                   return (
                     <tr key={c.id} className={ui.tr}>
                       <td className={ui.td}>
-                        <div className="flex items-center gap-4 pl-3">
+                        <div className="flex items-center gap-4">
                           <EntityLogo name={c.name} />
-                          <span className="min-w-0 flex-1 break-words text-sm font-bold leading-[1.35] text-[#191C1E]">
+                          <span className="min-w-0 flex-1 break-words font-medium text-dark-900">
                             <EntityLink kind="client" id={c.id} tone="name">
                               {c.name}
                             </EntityLink>
                           </span>
                         </div>
                       </td>
-                      <td className={`${ui.tdCenter} text-sm font-medium text-[#191C1E]`}>
-                        {countryOf(c.countryCode)}
-                      </td>
-                      <td className={ui.tdCenter}>
-                        <StatusBadge bg={status.bg} color={status.color} minWidth={100}>
+                      <td className={`${ui.td} text-dark-900`}>{countryOf(c.countryCode)}</td>
+                      <td className={ui.td}>
+                        <StatusBadge bg={status.bg} color={status.color}>
                           {status.label}
                         </StatusBadge>
                       </td>
                       {showTotal && (
-                        <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>
+                        <td className={`${ui.tdNumber} text-dark-900`}>
                           {formatRupiah(c.totalPurchase, "-")}
                         </td>
                       )}
-                      <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>
-                        {c.quotationCount}
-                      </td>
-                      <td className={ui.tdCenter}>
+                      <td className={`${ui.tdNumber} text-dark-900`}>{c.quotationCount}</td>
+                      <td className={ui.td}>
                         <Link
                           to="/clients/$id"
                           params={{ id: String(c.id) }}

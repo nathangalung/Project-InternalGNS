@@ -1,13 +1,10 @@
 import EntityLink from "@/components/shared/EntityLink"
 import LegacyNo from "@/components/shared/LegacyNo"
 import NavTrail from "@/components/shared/NavTrail"
-import StatusBadge from "@/components/shared/StatusBadge"
 import { listCrumb } from "@/lib/nav-trail"
 import { ui } from "@/lib/ui"
 import { poCrumbLabel } from "../adapters"
 import PoNumber from "../PoNumber"
-import type { PoStatus } from "../types"
-import { PO_LABEL, PO_STATUS_CONFIG } from "./helpers"
 
 // Opened without a trail.
 const fallback = [listCrumb("/purchase-orders")]
@@ -17,9 +14,7 @@ type HeaderProps = {
   poNumber?: string
   quotationId: number
   quotationNo: string
-  createdAt: string
-  // Saved status, never the pending choice
-  status: PoStatus
+  poDate: string
   deliveryNoteNumber?: string
   // Delivery note first issued, if imported
   legacyDnNo?: string
@@ -38,8 +33,7 @@ export default function Header({
   poNumber,
   quotationId,
   quotationNo,
-  createdAt,
-  status,
+  poDate,
   deliveryNoteNumber,
   legacyDnNo,
   invoiceNo,
@@ -48,7 +42,6 @@ export default function Header({
   onDownloadDeliveryNote,
   onDownloadLabels,
 }: HeaderProps) {
-  const badge = PO_STATUS_CONFIG[status]
   return (
     <>
       <NavTrail current={poCrumbLabel(poNumber, quotationNo)} fallback={fallback} />
@@ -60,7 +53,7 @@ export default function Header({
               Purchase Order <PoNumber value={poNumber} />
             </h1>
             <div className={ui.metaRow}>
-              <span className={ui.metaText}>Dibuat pada: {createdAt}</span>
+              <span className={ui.metaText}>Tanggal PO {poDate}</span>
               <span className={`${ui.metaText} [overflow-wrap:anywhere]`}>
                 Dari Quotation{" "}
                 <EntityLink kind="quotation" id={quotationId}>
@@ -81,9 +74,6 @@ export default function Header({
                   </EntityLink>
                 </span>
               )}
-              <StatusBadge bg={badge.bg} color={badge.color}>
-                {PO_LABEL[status]}
-              </StatusBadge>
             </div>
           </div>
         </div>
@@ -92,7 +82,7 @@ export default function Header({
           {(onEdit || editLockReason) && (
             <button
               type="button"
-              className={`${ui.btnOutline} min-w-[130px]`}
+              className={ui.btnOutline}
               onClick={onEdit}
               disabled={!onEdit}
               title={onEdit ? undefined : editLockReason}
@@ -114,16 +104,12 @@ export default function Header({
               Ubah
             </button>
           )}
-          <button
-            type="button"
-            className={`${ui.btnOutline} min-w-[130px]`}
-            onClick={onDownloadLabels}
-          >
+          <button type="button" className={ui.btnOutline} onClick={onDownloadLabels}>
             Unduh Label
           </button>
           <button
             type="button"
-            className={`${ui.btnPrimary} min-w-[130px]`}
+            className={ui.btnOutline}
             onClick={onDownloadDeliveryNote}
             disabled={!onDownloadDeliveryNote}
             title={
@@ -138,8 +124,8 @@ export default function Header({
               width="14"
               height="14"
               viewBox="0 0 24 24"
-              fill="#fff"
-              stroke="#fff"
+              fill="none"
+              stroke="currentColor"
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"

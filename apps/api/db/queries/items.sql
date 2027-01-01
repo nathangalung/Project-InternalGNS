@@ -57,14 +57,21 @@ SELECT EXISTS (
   FROM items i
   LEFT JOIN items me ON me.id = $4::bigint
   WHERE i.is_active AND i.id <> $4::bigint
-    AND regexp_replace(LOWER(i.name), '\s', '', 'g') = regexp_replace(LOWER($1::text), '\s', '', 'g')
+    -- The name as stored.
+    AND regexp_replace(LOWER(i.name), '\s', '', 'g')
+      = regexp_replace(LOWER((fn_impa_split($1::text, $2::text, FALSE)).name), '\s', '', 'g')
     AND (i.default_unit_id = $3::smallint OR i.default_unit_id IS NULL OR $3::smallint IS NULL)
     AND (i.impa_code = BTRIM($2::text) OR i.impa_code IS NULL OR $2::text IS NULL)
     -- An unchanged twin still saves.
     AND NOT COALESCE(me.is_active
-      AND regexp_replace(LOWER(me.name), '\s', '', 'g') = regexp_replace(LOWER($1::text), '\s', '', 'g')
+      AND regexp_replace(LOWER(me.name), '\s', '', 'g')
+        = regexp_replace(LOWER((fn_impa_split($1::text, $2::text, FALSE)).name), '\s', '', 'g')
       AND me.default_unit_id IS NOT DISTINCT FROM $3::smallint, FALSE)
 );
+
+-- name: items.name_lock
+-- Shared with fn_item_for_unit.
+SELECT pg_advisory_xact_lock(hashtext('fn_item_for_unit'));
 
 -- name: items.rename
 -- Name only, documents past draft keep theirs.
@@ -131,7 +138,7 @@ JOIN vendors v ON v.id = ins.vendor_id;
 -- Name layer, NULL $4 keeps all items.
 SELECT * FROM fn_search_items($1, $2, $3, $4::boolean);
 
--- name: items.active_flags_by_ids
+-- name: items.catalog_entries_by_ids
 -- Backfills identity and image for merged hits.
 SELECT id, is_active, name, impa_code, default_unit_id, image_object_key
 FROM items
@@ -179,8 +186,11 @@ WITH req AS (
            UPPER(BTRIM(REGEXP_REPLACE(b.req_text, '\s+', ' ', 'g'), ' .,:')) AS k
     FROM unnest($1::text[], $2::text[], $4::text[]) WITH ORDINALITY AS b(req_text, code, nums, ord)
     WHERE BTRIM(b.req_text) <> ''
+      -- The named product wins.
+      AND (b.code <> '' OR UPPER(BTRIM(REGEXP_REPLACE(b.req_text, '\s+', ' ', 'g'))) NOT IN (
+          SELECT UPPER(BTRIM(REGEXP_REPLACE(x.name, '\s+', ' ', 'g'))) FROM items x WHERE x.is_active = TRUE))
 ),
-hist AS (
+hist AS MATERIALIZED (
     SELECT UPPER(BTRIM(REGEXP_REPLACE(qi.requested_name, '\s+', ' ', 'g'), ' .,:')) AS k,
            COALESCE((SELECT string_agg(DISTINCT m[1], ' ' ORDER BY m[1])
                      FROM regexp_matches(qi.requested_name, '([0-9]{2,})', 'g') AS m), '') AS nums,
@@ -195,7 +205,7 @@ hist AS (
       AND qi.requested_name IS NOT NULL
       AND (q.status <> 'draft' OR qi.vendor_product_id IS NOT NULL)
 )
-SELECT DISTINCT ON (r.ord) r.ord AS idx, h.item_id
+SELECT r.ord AS idx, h.item_id, h.k AS text
 FROM req r
 JOIN hist h ON h.nums = r.nums
  AND (starts_with(h.k, r.k || ' ') OR starts_with(r.k, h.k || ' ') OR similarity(h.k, r.k) >= 0.85)
@@ -311,7 +321,7 @@ LEFT JOIN LATERAL (
 LEFT JOIN vendors v ON v.id = vp.vendor_id
 WHERE i.id = ANY($1::bigint[]) AND i.is_active = TRUE;
 
--- name: items.suggest_selling_prices
+-- name: items.price_history
 SELECT
     quotation_no,
     quotation_date::text,
@@ -413,7 +423,7 @@ SELECT o.item_id, o.unit_id, o.offer_id AS offer_item_id,
        CASE WHEN f.fits THEN r.purchased_on::text END AS purchased_on,
        CASE WHEN f.fits THEN r.cost_expired_on::text END AS cost_expired_on,
        CASE WHEN f.fits THEN r.selling_expired_on::text END AS selling_expired_on,
-       CASE WHEN NOT fn_price_in_unit(o.item_id, o.unit_id) THEN u.code END AS product_unit_code,
+       CASE WHEN NOT fn_item_sold_in_unit(o.item_id, o.unit_id) THEN u.code END AS product_unit_code,
        CASE WHEN f.fits THEN (
            SELECT ROUND((percentile_cont(0.5) WITHIN GROUP (ORDER BY vp.cost_price))::numeric, 2)::text
            FROM vendor_products vp
@@ -425,7 +435,7 @@ JOIN fn_recommend_lines($1, ARRAY(SELECT DISTINCT offer_id FROM offers)) r ON r.
 JOIN items i ON i.id = o.offer_id
 JOIN items a ON a.id = o.item_id
 LEFT JOIN units u ON u.id = a.default_unit_id
-CROSS JOIN LATERAL (SELECT fn_price_in_unit(o.offer_id, o.unit_id) AS fits) f
+CROSS JOIN LATERAL (SELECT fn_item_sold_in_unit(o.offer_id, o.unit_id) AS fits) f
 LEFT JOIN LATERAL (
     -- Held balances, each unit.
     SELECT jsonb_agg(jsonb_build_object(

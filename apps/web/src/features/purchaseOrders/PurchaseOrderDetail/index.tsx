@@ -1,15 +1,15 @@
 import { useMemo, useRef, useState } from "react"
 import FilePreviewModal from "@/components/shared/FilePreviewModal"
+import HistoryTimeline from "@/components/shared/HistoryTimeline"
 import Modal from "@/components/shared/Modal"
 import { useMe } from "@/features/auth/hooks"
-import { getCompanyInitials } from "@/features/clients/helpers"
 import StoreLinkModal from "@/features/items/StoreLinkModal"
 import ClientChangeModal from "@/features/quotations/ClientChangeModal"
 import ClientSummaryCard from "@/features/quotations/QuotationDetail/ClientSummaryCard"
 import CostBreakdown from "@/features/quotations/QuotationDetail/CostBreakdown"
 import ProductTable from "@/features/quotations/QuotationDetail/ProductTable"
-import ShippingTable from "@/features/quotations/QuotationDetail/ShippingTable"
-import type { ClientInfo, ProductRow } from "@/features/quotations/types"
+import ShippingSummary from "@/features/quotations/QuotationDetail/ShippingSummary"
+import type { ClientCard, ProductRow } from "@/features/quotations/types"
 import { useNavTrail } from "@/hooks/useNavTrail"
 import { downloadFile } from "@/lib/api-client"
 import { previewKind } from "@/lib/file-preview"
@@ -29,6 +29,7 @@ import type { PoCompletenessIssue, PoTransition, PurchaseOrderRow } from "@/type
 import { poHistoryEntry, poItemsToProducts, poItemsToShipping, poRowFromBackend } from "../adapters"
 import * as poApi from "../api"
 import {
+  type PoDetails,
   useChangePoClient,
   useChangePoStatus,
   useDeliveryNoteDownload,
@@ -46,21 +47,14 @@ import CancelledCard from "./CancelledCard"
 import CompletenessModal from "./CompletenessModal"
 import CostSection from "./CostSection"
 import DeliveryNoteModal from "./DeliveryNoteModal"
+import { canDownloadDeliveryNote } from "./deliveryNote"
 import FileCard from "./FileCard"
 import Header from "./Header"
-import HistoryCard from "./HistoryCard"
-import {
-  canDownloadDeliveryNote,
-  completenessIssues,
-  deliveredEffect,
-  nextGatedMove,
-  poBreakdown,
-  poClientEditable,
-  poEditLockReason,
-  poErrorMessage,
-  uploadRules,
-} from "./helpers"
 import ProfitCard from "./ProfitCard"
+import { poBreakdown } from "./poBreakdown"
+import { poClientEditable, poEditLockReason, uploadRules } from "./poEditRules"
+import { completenessIssues, poErrorMessage } from "./poErrors"
+import { deliveredEffect, nextGatedMove } from "./poStatus"
 import ReasonModal from "./ReasonModal"
 import StatusBar from "./StatusBar"
 
@@ -70,11 +64,11 @@ const fallback = [listCrumb("/purchase-orders")]
 type PurchaseOrderDetailProps = {
   po: PurchaseOrderRow
   // PO client card with its narahubung
-  clientInfo?: ClientInfo
+  clientCard?: ClientCard
   onEdit: () => void
 }
 
-export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: PurchaseOrderDetailProps) {
+export default function PurchaseOrderDetail({ po, clientCard, onEdit }: PurchaseOrderDetailProps) {
   const nav = useNavTrail(fallback)
   const { data: me } = useMe()
   const { data: poItems } = usePoItems(po.id)
@@ -115,6 +109,8 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
   // Profit needs both price sides
   const sellingShown = po.poGrandTotal !== undefined
   const profitShown = hasCost && po.poTotalProfit !== undefined
+  // Laba PO replaces the breakdown's.
+  const showsProfit = po.status !== "CANCELLED" && roleCanAccess(me?.role, "profit-report")
   // Operational input edits purchase prices only
   const writes = managesPOs(me?.role)
   // What blocks the next move
@@ -127,32 +123,34 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
   const history = useMemo(() => (events ?? []).map(poHistoryEntry), [events])
 
   const figures = poBreakdown(po)
-  const totalShip = shipping.hargaSatuan
+  const totalShip = shipping.unitPrice
+  const hasShipping = (poItems ?? []).some((it) => it.itemType === "shipping")
   const clientName = po.companyName
   // Heads move an open PO's client.
   const clientEditable = writes && poClientEditable(po)
-  const [changingClient, setChangingClient] = useState(false)
+  // Version the dialog opened with
+  const [changingClient, setChangingClient] = useState<number | null>(null)
   const changeClient = useChangePoClient()
 
-  async function saveClient(clientId: number, contactId: number | undefined) {
+  async function saveClient(rowVersion: number, clientId: number, contactId: number | undefined) {
     try {
       await changeClient.mutateAsync({
         id: po.id,
         input: { clientId, contactId },
-        rowVersion: po.rowVersion,
+        rowVersion,
       })
     } catch (err) {
       return poErrorMessage(err, "Gagal mengganti klien PO.")
     }
     toast.success("Klien PO diganti.")
-    setChangingClient(false)
+    setChangingClient(null)
     return null
   }
 
   // The gate's narahubung link.
   function changeContact() {
     setGate(null)
-    setChangingClient(true)
+    setChangingClient(po.rowVersion)
   }
   const dnReady = canDownloadDeliveryNote(po)
   const downloadNote = useDeliveryNoteDownload()
@@ -196,10 +194,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
     void applyStatus(selected)
   }
 
-  async function handleUploadSubmit(
-    file: File | null,
-    details: { poNumber: string; poDate: string },
-  ) {
+  async function handleUploadSubmit(file: File | null, details: PoDetails) {
     const result = await upload.save(file, details)
     if (result.saved) setShowUpload(false)
     return result.errors
@@ -256,8 +251,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
           poNumber={po.poNumber}
           quotationId={po.quotationId}
           quotationNo={po.quotationNo}
-          createdAt={formatDate(po.createdAt)}
-          status={po.status}
+          poDate={formatDate(po.poDate)}
           deliveryNoteNumber={po.deliveryNoteNumber}
           legacyDnNo={po.legacyDnNo}
           invoiceNo={po.invoiceNo}
@@ -283,15 +277,15 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
         {next && blockers.length > 0 && (
           <div
             role="status"
-            className="rounded-lg border border-[rgba(245,158,11,0.4)] bg-[rgba(245,158,11,0.06)] px-5 py-3.5 text-[#92400E]"
+            className="rounded-lg border border-warning/40 bg-warning/6 px-5 py-3.5 text-accent-800"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-sm font-medium">
-                PO belum bisa diubah ke {next.label}. Lengkapi {blockers.length} data berikut dulu.
+                PO belum bisa diubah ke {next.label}. Lengkapi data berikut dulu.
               </span>
               <button
                 type="button"
-                className={`${ui.btnPrimary} px-4`}
+                className={ui.btnOutline}
                 onClick={() => setGate({ issues: blockers, target: next.label })}
               >
                 Lihat dan Lengkapi
@@ -307,7 +301,6 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
         )}
         <FileCard
           fileName={po.fileName}
-          fileSize={po.fileSize}
           uploadedAt={po.uploadedAt}
           fileLocked={rules.fileLocked}
           onUpload={writes && rules.editable ? () => setShowUpload(true) : undefined}
@@ -320,14 +313,12 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
         <ClientSummaryCard
           clientName={clientName}
           clientId={po.companyClientId}
-          clientInitials={getCompanyInitials(clientName)}
-          clientInfo={clientInfo}
-          shippingAlamat={shipping.alamat}
+          clientCard={clientCard}
           paymentTerms={po.paymentTerms ?? null}
-          onChangeClient={clientEditable ? () => setChangingClient(true) : undefined}
+          onChangeClient={clientEditable ? () => setChangingClient(po.rowVersion) : undefined}
         />
-        {(sellingShown ? totalShip > 0 : Boolean(shipping.alamat || shipping.hari)) && (
-          <ShippingTable shipping={shipping} showPrice={sellingShown} />
+        {hasShipping && (
+          <ShippingSummary shipping={shipping} showPrice={sellingShown && totalShip > 0} />
         )}
         <ProductTable
           products={products}
@@ -336,30 +327,37 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
           showVendor
           onEditStoreLink={editsLines ? setLinkRow : undefined}
         />
-        {sellingShown && (
-          <CostBreakdown
-            hasProducts={products.length > 0}
-            total={figures.total}
-            discounts={figures.discounts}
-            subTotal={figures.subTotal}
-            dppNilaiLain={figures.dppNilaiLain}
-            ppn12={figures.ppn12}
-            withPPN={po.ppnEnabled}
-            shippingPpn={po.shippingPpn}
-            shipping={totalShip}
-            totalProfit={figures.totalProfit}
-            showProfit={profitShown}
-            grandTotal={figures.grandTotal}
-          />
-        )}
-        {seesCost(me?.role) && (
-          <CostSection poId={po.id} cancelled={po.status === "CANCELLED"} writes={editsLines} />
-        )}
-        {/* Nothing more is bought */}
-        {po.status !== "CANCELLED" && roleCanAccess(me?.role, "profit-report") && (
-          <ProfitCard poId={po.id} />
-        )}
-        <HistoryCard entries={history} isLoading={historyLoading} />
+        <div className="flex flex-col gap-5 empty:hidden xl:flex-row-reverse xl:items-start">
+          {sellingShown && (
+            <div className="w-full xl:max-w-md">
+              <CostBreakdown
+                hasProducts={products.length > 0}
+                total={figures.total}
+                discounts={figures.discounts}
+                subTotal={figures.subTotal}
+                otherTaxBase={figures.otherTaxBase}
+                ppn12={figures.ppn12}
+                withPPN={po.ppnEnabled}
+                shippingPpn={po.shippingPpn}
+                shipping={totalShip}
+                totalProfit={figures.totalProfit}
+                showProfit={profitShown && !showsProfit}
+                grandTotal={figures.grandTotal}
+              />
+            </div>
+          )}
+          {showsProfit && (
+            <div className="min-w-0 flex-1">
+              <ProfitCard poId={po.id} />
+            </div>
+          )}
+        </div>
+        {seesCost(me?.role) && <CostSection poId={po.id} writes={editsLines} />}
+        <HistoryTimeline
+          title="Riwayat Status"
+          entries={history}
+          empty={historyLoading ? "Memuat riwayat..." : "Belum ada riwayat status."}
+        />
       </div>
 
       {showUpload && (
@@ -432,7 +430,7 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
             </>
           }
         >
-          <p className="m-0 pb-4 text-sm text-[#4A4455]">
+          <p className="m-0 pb-4 text-sm text-dark-600">
             Berkas {po.fileName} akan dilepas dari PO ini dan status kembali menjadi Pending.
           </p>
         </Modal>
@@ -459,14 +457,14 @@ export default function PurchaseOrderDetail({ po, clientInfo, onEdit }: Purchase
         />
       )}
 
-      {changingClient && (
+      {changingClient !== null && (
         <ClientChangeModal
           clientId={po.companyClientId}
           contactId={po.contactId}
           allowSame
           note="Pilih perusahaan lain, misalnya dari grup usaha yang sama, atau narahubung lain. Quotation tetap atas nama klien semula, dan invoice berikutnya ditagihkan ke klien yang dipilih."
-          onSave={saveClient}
-          onClose={() => setChangingClient(false)}
+          onSave={(clientId, contactId) => saveClient(changingClient, clientId, contactId)}
+          onClose={() => setChangingClient(null)}
         />
       )}
     </>

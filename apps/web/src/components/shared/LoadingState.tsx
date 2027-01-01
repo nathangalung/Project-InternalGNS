@@ -4,7 +4,7 @@ type LoadingStateProps = {
 }
 
 // Route loading placeholder, motion-safe spinner.
-export default function LoadingState({ label = "Memuat data…" }: LoadingStateProps) {
+export default function LoadingState({ label = "Memuat data..." }: LoadingStateProps) {
   return (
     <div
       role="status"

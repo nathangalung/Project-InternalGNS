@@ -19,24 +19,20 @@ import {
 import { impaLabel } from "@/lib/impa"
 import type { LookupFailure } from "@/lib/lookup"
 import { dropdownLabel, linkAction, ui } from "@/lib/ui"
-import {
-  AddNewButton,
-  type CatalogItem,
-  type DropdownKey,
-  type ProductAddFormData,
-} from "./helpers"
+import { AddNewButton } from "./AddNewButton"
+import type { CatalogItem, DropdownKey, ProductAddForm } from "./productAddForm"
 
 type IdentityCardProps = {
-  form: ProductAddFormData
-  onChange: (field: keyof ProductAddFormData, value: string) => void
+  form: ProductAddForm
+  onChange: (field: keyof ProductAddForm, value: string) => void
   productCatalog: CatalogItem[]
   productMatches: CatalogItem[]
   productOpen: boolean
-  satuanOptions: string[]
+  unitOptions: string[]
   setOpenDropdown: (key: DropdownKey | null) => void
   closeIfMatch: (key: DropdownKey) => void
   isProductFilled: boolean
-  isSatuanFilled: boolean
+  isUnitFilled: boolean
   onAddProductNew: () => void
   onPickProduct?: (item: CatalogItem) => void
   onCopyRequestToOffer?: () => void
@@ -57,7 +53,7 @@ type IdentityCardProps = {
   offerHint?: string
 }
 
-// One catalog row, code apart from name.
+// A catalog row, code apart from name.
 function CatalogOption({
   item,
   active,
@@ -68,13 +64,13 @@ function CatalogOption({
   onPick: () => void
 }) {
   return (
-    <AutocompleteItem value={`${item.kode} ${item.nama}`} onClick={onPick}>
-      <span className="w-14 flex-shrink-0 text-xs font-bold tabular-nums text-dark-500">
-        {impaLabel(item.kode)}
+    <AutocompleteItem value={`${item.impaCode} ${item.name}`} onClick={onPick}>
+      <span className="w-14 flex-shrink-0 text-[13px] font-semibold tabular-nums text-dark-500">
+        {impaLabel(item.impaCode)}
       </span>
-      <span className={`min-w-0 flex-1 ${dropdownLabel(active)}`}>{item.nama}</span>
+      <span className={`min-w-0 flex-1 ${dropdownLabel(active)}`}>{item.name}</span>
       {item.stock && (
-        <span className="flex-shrink-0 text-xs font-semibold text-[#15803D]">
+        <span className="flex-shrink-0 text-[13px] font-semibold text-green-700">
           Stok {item.stock}
         </span>
       )}
@@ -83,7 +79,7 @@ function CatalogOption({
   )
 }
 
-// One IMPA code box, typed or shown.
+// An IMPA code box, typed or shown.
 function CodeField({
   label,
   value,
@@ -140,11 +136,11 @@ export default function IdentityCard({
   onChange,
   productMatches,
   productOpen,
-  satuanOptions,
+  unitOptions,
   setOpenDropdown,
   closeIfMatch,
   isProductFilled,
-  isSatuanFilled,
+  isUnitFilled,
   onAddProductNew,
   onPickProduct,
   onCopyRequestToOffer,
@@ -161,7 +157,7 @@ export default function IdentityCard({
   const offerId = useId()
   const unitId = useId()
   const qtyId = useId()
-  const canCopy = form.requestedNama.trim().length > 0 && !copying && !requestImpaError
+  const canCopy = form.requestedName.trim().length > 0 && !copying && !requestImpaError
   // Per-field open and close.
   const openProps = (key: DropdownKey) => ({
     onOpenChange: (open: boolean) => (open ? setOpenDropdown(key) : closeIfMatch(key)),
@@ -173,13 +169,13 @@ export default function IdentityCard({
         <div className={ui.codeNameRow}>
           <CodeField
             label="Kode IMPA Request"
-            value={form.requestedKodeImpa}
+            value={form.requestedImpa}
             error={requestImpaError}
-            onChange={(v) => onChange("requestedKodeImpa", v)}
+            onChange={(v) => onChange("requestedImpa", v)}
           />
           <div className={ui.field}>
             <label htmlFor={requestId} className={ui.fieldLabel}>
-              Nama Produk Request <span className="text-primary-700">*</span>
+              Nama Produk Request <span className="text-error">*</span>
             </label>
             {/* The client's words, never a catalog pick. */}
             <input
@@ -187,43 +183,24 @@ export default function IdentityCard({
               className={`${ui.fieldInput} font-sans`}
               type="text"
               placeholder="Ketik permintaan klien"
-              value={form.requestedNama}
-              onChange={(e) => onChange("requestedNama", e.target.value)}
+              value={form.requestedName}
+              onChange={(e) => onChange("requestedName", e.target.value)}
             />
           </div>
         </div>
       </div>
 
       {onCopyRequestToOffer && (
-        <div className="mb-2 flex items-center gap-3 rounded-md border border-dashed border-[rgba(99,14,212,0.25)] bg-[rgba(99,14,212,0.04)] px-3.5 py-2.5">
-          <div
-            className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[rgba(99,14,212,0.12)] text-primary-700"
-            aria-hidden
-          >
-            <svg
-              aria-hidden="true"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 5v14" />
-              <path d="M19 12l-7 7-7-7" />
-            </svg>
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-caption font-semibold leading-[1.4] text-[#4A4455]">
+        <div className="my-5 flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-[1_1_14rem]">
+            <div className="text-[13px] text-dark-600">
               Salin produk request sebagai offer. Produk yang sama di katalog dipakai, kalau belum
               ada bisa dibuat sebagai produk baru.
             </div>
             {copyMessage && (
               <div
                 role={copyMessage.ok ? "status" : "alert"}
-                className={`mt-1 text-[12px] ${copyMessage.ok ? "text-[#15803D]" : "text-error"}`}
+                className={`mt-1 text-[13px] ${copyMessage.ok ? "text-green-700" : "text-error"}`}
               >
                 {copyMessage.text}
               </div>
@@ -243,11 +220,7 @@ export default function IdentityCard({
             onClick={onCopyRequestToOffer}
             disabled={!canCopy}
             title="Pakai produk request sebagai offer"
-            className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-sm px-3.5 py-2 text-[12px] font-semibold transition-colors duration-150 ${ui.focusRing} ${
-              canCopy
-                ? "cursor-pointer bg-primary-700 text-white"
-                : "cursor-not-allowed bg-[rgba(99,14,212,0.18)] text-[rgba(99,14,212,0.55)]"
-            }`}
+            className={`${ui.btnOutline} flex-shrink-0`}
           >
             <svg
               aria-hidden="true"
@@ -271,7 +244,7 @@ export default function IdentityCard({
       <div className={ui.modalSection}>
         <div className={ui.modalSectionHeading}>Produk yang Ditawarkan (Offer)</div>
         {offerCodeEditable && (
-          <p className="m-0 mb-2 text-xs text-dark-500">
+          <p className="m-0 mb-2 text-[13px] text-dark-500">
             Nama, kode dan jumlah ini yang dicetak di Surat Jalan dan Invoice.
           </p>
         )}
@@ -279,18 +252,18 @@ export default function IdentityCard({
         <div className={ui.codeNameRow}>
           <CodeField
             label="Kode IMPA Offer"
-            value={form.kodeImpa}
+            value={form.impaCode}
             error={offerCodeError}
-            onChange={offerCodeEditable ? (v) => onChange("kodeImpa", v) : undefined}
+            onChange={offerCodeEditable ? (v) => onChange("impaCode", v) : undefined}
           />
           <div className={ui.field}>
             <label htmlFor={offerId} className={ui.fieldLabel}>
-              Nama Produk Offer <span className="text-primary-700">*</span>
+              Nama Produk Offer <span className="text-error">*</span>
             </label>
             <Autocomplete
-              value={form.nama}
+              value={form.name}
               onValueChange={(v, d) => {
-                if (d.reason === "input-change") onChange("nama", v)
+                if (d.reason === "input-change") onChange("name", v)
               }}
               open={productOpen}
               {...openProps("product")}
@@ -314,9 +287,9 @@ export default function IdentityCard({
                   <AutocompleteList>
                     {productMatches.map((p) => (
                       <CatalogOption
-                        key={p.id ?? p.nama}
+                        key={p.id ?? p.name}
                         item={p}
-                        active={p.id !== undefined && p.id === form.itemId && p.nama === form.nama}
+                        active={p.id !== undefined && p.id === form.itemId && p.name === form.name}
                         onPick={() => {
                           onPickProduct?.(p)
                           setOpenDropdown(null)
@@ -331,7 +304,7 @@ export default function IdentityCard({
           </div>
         </div>
         {offerHint && (
-          <p role="status" className="m-0 mt-1 text-[12px] text-[#15803D]">
+          <p role="status" className="m-0 mt-1 text-[13px] text-green-700">
             {offerHint}
           </p>
         )}
@@ -339,13 +312,13 @@ export default function IdentityCard({
         <div className={ui.row2}>
           <div className={ui.field}>
             <label htmlFor={unitId} className={ui.fieldLabel}>
-              Satuan <span className="text-primary-700">*</span>
+              Satuan <span className="text-error">*</span>
             </label>
             <Select
               modal={false}
-              value={form.satuan || null}
+              value={form.unit || null}
               onValueChange={(v) => {
-                if (v !== null) onChange("satuan", v)
+                if (v !== null) onChange("unit", v)
               }}
               disabled={!isProductFilled}
             >
@@ -357,7 +330,7 @@ export default function IdentityCard({
                 <SelectValue placeholder="Pilih satuan" />
               </SelectTrigger>
               <SelectContent>
-                {satuanOptions.map((opt) => (
+                {unitOptions.map((opt) => (
                   <SelectItem key={opt} value={opt}>
                     {opt}
                   </SelectItem>
@@ -367,15 +340,15 @@ export default function IdentityCard({
           </div>
           <div className={ui.field}>
             <label htmlFor={qtyId} className={ui.fieldLabel}>
-              Jumlah Produk <span className="text-primary-700">*</span>
+              Jumlah Produk <span className="text-error">*</span>
             </label>
             <MoneyInput
               id={qtyId}
               className={`${ui.fieldInput} font-sans ${ui.disabledField}`}
               placeholder="Masukkan jumlah produk"
-              value={form.jumlahProduk}
-              onValueChange={(v) => onChange("jumlahProduk", v)}
-              disabled={!isSatuanFilled}
+              value={form.qty}
+              onValueChange={(v) => onChange("qty", v)}
+              disabled={!isUnitFilled}
             />
           </div>
         </div>

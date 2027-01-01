@@ -4,8 +4,8 @@ import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { PurchaseRow } from "@/types/api"
-import { REFRESHED_PURCHASE } from "./helpers"
 import { useChangePurchaseStatus } from "./hooks"
+import { REFRESHED_PURCHASE } from "./purchaseInput"
 
 // Batalkan Pembelian with a reason.
 export default function CancelPurchaseModal({
@@ -67,7 +67,7 @@ export default function CancelPurchaseModal({
       }
     >
       <div className={ui.modalSection}>
-        <p className="m-0 text-sm text-[#4A4455]">
+        <p className="m-0 text-sm text-dark-600">
           {p.status === "received"
             ? "Barang yang sudah masuk stok dari nota ini akan dikeluarkan lagi dan biayanya tidak dihitung lagi."
             : "Barang di nota ini tidak jadi diterima."}{" "}
@@ -77,7 +77,7 @@ export default function CancelPurchaseModal({
       <div className={ui.modalSection}>
         <div className={ui.field}>
           <label htmlFor={`${id}-reason`} className={ui.fieldLabel}>
-            Alasan Pembatalan <span className="text-primary-700">*</span>
+            Alasan Pembatalan <span className="text-error">*</span>
           </label>
           <textarea
             id={`${id}-reason`}

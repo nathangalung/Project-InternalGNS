@@ -16,10 +16,10 @@ import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import * as profitApi from "./api"
-import { marginText, profitBadge, profitLabel, profitParams } from "./helpers"
 import { useProfitReport, useProfitSummary } from "./hooks"
 import { PROFIT_FILTERS, profitListSchema } from "./list-search"
 import ProfitFilter from "./ProfitFilter"
+import { marginText, profitBadge, profitLabel, profitParams } from "./profitFigures"
 
 // Laporan Laba, rows per PO.
 export default function ProfitReport() {
@@ -79,14 +79,14 @@ export default function ProfitReport() {
         <div className={ui.pageHeader}>
           <div>
             <h1 className={ui.pageTitle}>Laporan Laba</h1>
-            <p className="m-0 mt-1 text-sm text-dark-500">
+            <p className="m-0 mt-1 text-sm text-dark-600">
               Nilai penjualan PO setelah diskon dan sebelum PPN, dikurangi biaya pembelian dan stok.
             </p>
           </div>
           <div className={ui.pageActions}>
             <button
               type="button"
-              className={`${ui.btnOutline} min-w-[160px] whitespace-nowrap`}
+              className={`${ui.btnOutline} whitespace-nowrap`}
               disabled={exporting}
               onClick={() => void exportXlsx()}
             >
@@ -98,26 +98,20 @@ export default function ProfitReport() {
 
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
           <StatCard label="Total Penjualan" value={fig(formatRupiah(summary?.salesValue))} />
-          <StatCard label="Total Laba" value={fig(formatRupiah(summary?.profit))} tone="green" />
-          <StatCard label="Margin" value={fig(marginText(summary?.marginPct))} tone="violet" />
-          <StatCard
-            label="PO Aktual"
-            value={fig(`${summary?.actualCount ?? 0} dari ${poCount}`)}
-            tone="blue"
-          />
+          <StatCard label="Total Laba" value={fig(formatRupiah(summary?.profit))} />
+          <StatCard label="PO Aktual" value={fig(`${summary?.actualCount ?? 0} dari ${poCount}`)} />
         </div>
 
         <ActiveFilters chips={chips} onClearAll={() => list.applyFilters(PROFIT_FILTERS)} />
 
         <div className={ui.tableWrap}>
-          <table className="w-full min-w-[1060px] border-collapse">
+          <table className="w-full min-w-[960px] border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.thTight} w-[150px]`}>No. PO</th>
-                <SortHeader label="Tanggal PO" sortKey="date" className="w-[120px]" {...sorting} />
-                <th className={`${ui.thTight} w-[180px]`}>Klien</th>
+                <th className={`${ui.thTight} min-w-[110px]`}>No. PO</th>
+                <SortHeader label="Tanggal PO" sortKey="date" {...sorting} />
+                <th className={`${ui.thTight} min-w-[170px]`}>Klien</th>
                 <th className={ui.thTight}>Nilai Penjualan</th>
-                <th className={ui.thTight}>Biaya Estimasi</th>
                 <th className={ui.thTight}>Biaya Terkini</th>
                 <th className={ui.thTight}>Laba Estimasi</th>
                 <SortHeader label="Laba Terkini" sortKey="profit" {...sorting} />
@@ -126,35 +120,34 @@ export default function ProfitReport() {
               </tr>
             </thead>
             <tbody>
-              {isLoading && <TableLoadingRow colSpan={10} />}
-              {isError && <TableEmptyRow colSpan={10}>Gagal memuat Laporan Laba.</TableEmptyRow>}
+              {isLoading && <TableLoadingRow colSpan={9} />}
+              {isError && <TableEmptyRow colSpan={9}>Gagal memuat Laporan Laba.</TableEmptyRow>}
               {!isLoading && !isError && rows.length === 0 && (
-                <TableEmptyRow colSpan={10}>
+                <TableEmptyRow colSpan={9}>
                   {emptyListText(list, "Belum ada PO untuk dilaporkan.")}
                 </TableEmptyRow>
               )}
               {rows.map((r) => (
                 <tr key={r.poId} className={ui.tr}>
-                  <td className={`${ui.tdTightCenter} break-words font-bold text-primary-700`}>
+                  <td className={`${ui.tdTight} font-semibold [overflow-wrap:anywhere]`}>
                     <EntityLink kind="purchaseOrder" quotationId={r.quotationId}>
                       {r.poNumber ?? "Belum ada No. PO"}
                     </EntityLink>
                   </td>
-                  <td className={ui.tdTightCenter}>{formatDate(r.poDate)}</td>
-                  <td className={ui.tdTightCenter}>
+                  <td className={`${ui.tdTight} whitespace-nowrap`}>{formatDate(r.poDate)}</td>
+                  <td className={ui.tdTight}>
                     <EntityLink kind="client" id={r.clientId} tone="name">
                       {r.clientName}
                     </EntityLink>
                   </td>
-                  <td className={ui.tdTightCenter}>{formatRupiah(r.salesValue)}</td>
-                  <td className={ui.tdTightCenter}>{formatRupiah(r.estimatedCost)}</td>
-                  <td className={ui.tdTightCenter}>{formatRupiah(r.cost)}</td>
-                  <td className={ui.tdTightCenter}>{formatRupiah(r.estimatedProfit)}</td>
-                  <td className={`${ui.tdTightCenter} font-bold text-[#191C1E]`}>
+                  <td className={ui.tdTightNumber}>{formatRupiah(r.salesValue)}</td>
+                  <td className={ui.tdTightNumber}>{formatRupiah(r.cost)}</td>
+                  <td className={ui.tdTightNumber}>{formatRupiah(r.estimatedProfit)}</td>
+                  <td className={`${ui.tdTightNumber} font-semibold text-dark-900`}>
                     {formatRupiah(r.profit)}
                   </td>
-                  <td className={ui.tdTightCenter}>{marginText(r.marginPct)}</td>
-                  <td className={ui.tdTightCenter}>
+                  <td className={ui.tdTightNumber}>{marginText(r.marginPct)}</td>
+                  <td className={ui.tdTight}>
                     <StatusBadge {...profitBadge(r.isActual)}>
                       {profitLabel(r.isActual)}
                     </StatusBadge>

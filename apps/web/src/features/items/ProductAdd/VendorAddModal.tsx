@@ -4,7 +4,7 @@ import MoneyInput from "@/components/shared/MoneyInput"
 import { storeUrlError, vendorReachError } from "@/lib/store-link"
 import { ui } from "@/lib/ui"
 import { digitsOnly, optionalEmailError, optionalPhoneError } from "@/lib/validation"
-import type { NewVendorForm } from "./helpers"
+import type { NewVendorForm } from "./productAddForm"
 
 type VendorAddModalProps = {
   open: boolean
@@ -18,12 +18,12 @@ type VendorAddModalProps = {
 
 const inputCls = `${ui.fieldInput} font-sans`
 
-const optionalCls = "text-overline font-normal uppercase italic text-dark-600"
+const optionalCls = "text-[13px] font-normal text-dark-600"
 
-const errorCls = "mt-1 block text-xs text-error"
+const errorCls = "mt-1 block text-[13px] text-error"
 
 // Address lives on the vendor page.
-const REACH_HINT = "Isi minimal satu: Nomor Telepon, Email atau Link Toko."
+const REACH_HINT = "Isi minimal 1: Nomor Telepon, Email atau Link Toko."
 
 // New vendor inline modal.
 export default function VendorAddModal({
@@ -37,18 +37,18 @@ export default function VendorAddModal({
 }: VendorAddModalProps) {
   const fid = useId()
   if (!open) return null
-  const trimmed = form.nama.trim()
-  const isHargaValid = Number(form.harga) > 0
+  const trimmed = form.name.trim()
+  const isPriceValid = Number(form.price) > 0
   // Checked once name is filled
-  const phoneError = trimmed ? optionalPhoneError(form.telepon) : null
+  const phoneError = trimmed ? optionalPhoneError(form.phone) : null
   const emailError = trimmed ? optionalEmailError(form.email) : null
   const linkError = trimmed ? storeUrlError(form.link) : null
   // No address field here.
-  const reach = { phone: form.telepon, email: form.email, storeUrl: form.link, location: "" }
+  const reach = { phone: form.phone, email: form.email, storeUrl: form.link, location: "" }
   const reachError = trimmed && vendorReachError(reach, true) ? REACH_HINT : null
   const disableSubmit =
     !trimmed ||
-    !isHargaValid ||
+    !isPriceValid ||
     Boolean(phoneError || emailError || linkError || reachError || isSaving)
   const reachInvalid = reachError ? true : undefined
   // Reach hint, plus own error.
@@ -62,8 +62,8 @@ export default function VendorAddModal({
       className="max-w-[min(520px,92vw)]!"
       footer={
         <>
-          {(error || (trimmed && !isHargaValid)) && (
-            <span role="alert" className="flex-1 text-[12px] text-error">
+          {(error || (trimmed && !isPriceValid)) && (
+            <span role="alert" className="flex-1 text-[13px] text-error">
               {error ?? "Harga beli harus lebih dari 0"}
             </span>
           )}
@@ -86,15 +86,15 @@ export default function VendorAddModal({
       <div className={ui.modalSection}>
         <div className={ui.field}>
           <label htmlFor={`${fid}-name`} className={ui.fieldLabel}>
-            Nama Vendor <span className="text-primary-700">*</span>
+            Nama Vendor <span className="text-error">*</span>
           </label>
           <input
             id={`${fid}-name`}
             className={inputCls}
             type="text"
             placeholder="Masukkan nama vendor"
-            value={form.nama}
-            onChange={(e) => set({ nama: e.target.value })}
+            value={form.name}
+            onChange={(e) => set({ name: e.target.value })}
           />
         </div>
         <div className={ui.field}>
@@ -107,14 +107,14 @@ export default function VendorAddModal({
             type="text"
             maxLength={255}
             placeholder="Nama orang yang dihubungi"
-            value={form.narahubung}
-            onChange={(e) => set({ narahubung: e.target.value })}
+            value={form.contactName}
+            onChange={(e) => set({ contactName: e.target.value })}
           />
         </div>
         <p
           id={`${fid}-reach`}
           aria-live="polite"
-          className={`m-0 text-xs ${reachError ? "text-error" : "text-dark-600"}`}
+          className={`m-0 text-[13px] ${reachError ? "text-error" : "text-dark-600"}`}
         >
           {REACH_HINT}
         </p>
@@ -129,8 +129,8 @@ export default function VendorAddModal({
               type="tel"
               inputMode="numeric"
               placeholder="081234567890"
-              value={form.telepon}
-              onChange={(e) => set({ telepon: digitsOnly(e.target.value) })}
+              value={form.phone}
+              onChange={(e) => set({ phone: digitsOnly(e.target.value) })}
               aria-invalid={phoneError ? true : reachInvalid}
               aria-describedby={describe("phone", phoneError)}
             />
@@ -183,14 +183,14 @@ export default function VendorAddModal({
         </div>
         <div className={ui.field}>
           <label htmlFor={`${fid}-price`} className={ui.fieldLabel}>
-            Harga Beli (Rp) <span className="text-primary-700">*</span>
+            Harga Beli (Rp) <span className="text-error">*</span>
           </label>
           <MoneyInput
             id={`${fid}-price`}
             className={inputCls}
             placeholder="Masukkan harga beli"
-            value={form.harga}
-            onValueChange={(harga) => set({ harga })}
+            value={form.price}
+            onValueChange={(price) => set({ price })}
           />
         </div>
       </div>

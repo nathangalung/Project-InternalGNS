@@ -1,12 +1,12 @@
 import { apiList, apiRequest, buildQuery, type PaginatedList } from "@/lib/api-client"
 import type {
   AddVendorToItemInput,
-  AdvancedSearchResponse,
   CreateItemInput,
   ItemGallery,
   ItemPriceHistoryRow,
   ItemQuotationRow,
   ItemRow,
+  ItemSearchResponse,
   ItemVendorRow,
   LineRecommendation,
   MatchRowInput,
@@ -65,26 +65,28 @@ export async function rename(id: number, name: string): Promise<ItemRow> {
   })
 }
 
-export type SearchAdvancedOptions = {
+export type ItemSearchOptions = {
   minScore?: number
   limit?: number
   offset?: number
   isActive?: boolean
+  unitId?: number
 }
 
 // Search items, vendor offers and history.
-export async function searchAdvanced(
+export async function searchItems(
   q: string,
-  options: SearchAdvancedOptions = {},
-): Promise<AdvancedSearchResponse> {
+  options: ItemSearchOptions = {},
+): Promise<ItemSearchResponse> {
   const qs = buildQuery({
     q,
     minScore: options.minScore,
     limit: options.limit,
     offset: options.offset,
     isActive: options.isActive,
+    unitId: options.unitId,
   })
-  return apiRequest<AdvancedSearchResponse>({ path: `/items/search-advanced?${qs}` })
+  return apiRequest<ItemSearchResponse>({ path: `/items/search?${qs}` })
 }
 
 export async function matchRows(
@@ -100,6 +102,7 @@ export async function matchRows(
       autoCreate: options.autoCreate,
       clientId: options.clientId,
     } satisfies MatchRowsInput,
+    savesNothing: !options.autoCreate,
   })
 }
 

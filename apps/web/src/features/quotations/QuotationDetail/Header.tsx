@@ -1,11 +1,8 @@
 import { useState } from "react"
 import LegacyNo from "@/components/shared/LegacyNo"
 import NavTrail from "@/components/shared/NavTrail"
-import StatusBadge from "@/components/shared/StatusBadge"
-import type { Status } from "@/features/quotations/types"
 import { listCrumb } from "@/lib/nav-trail"
 import { ui } from "@/lib/ui"
-import { quotationBadge } from "../status"
 
 // Opened without a trail.
 const fallback = [listCrumb("/quotations")]
@@ -15,8 +12,6 @@ type HeaderProps = {
   // Number first issued, if imported
   legacyNo?: string
   createdAt: string
-  version: number | string
-  status: Status
   // Absent once the quotation leaves draft
   onEdit?: () => void
   // Absent when role may not download.
@@ -28,13 +23,10 @@ export default function Header({
   quotationId,
   legacyNo,
   createdAt,
-  version,
-  status,
   onEdit,
   onDownload,
 }: HeaderProps) {
   const [downloading, setDownloading] = useState(false)
-  const badge = quotationBadge[status]
 
   async function download() {
     setDownloading(true)
@@ -56,11 +48,7 @@ export default function Header({
             </h1>
             <div className={ui.metaRow}>
               <LegacyNo value={legacyNo} />
-              <span className={ui.metaText}>Dibuat pada: {createdAt}</span>
-              <span className={ui.metaText}>Versi {version}</span>
-              <StatusBadge bg={badge.bg} color={badge.color}>
-                {status}
-              </StatusBadge>
+              <span className={ui.metaText}>Dibuat {createdAt}</span>
             </div>
           </div>
         </div>
@@ -106,7 +94,7 @@ export default function Header({
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
-              {downloading ? "Mengunduh…" : "Unduh PDF"}
+              {downloading ? "Mengunduh..." : "Unduh PDF"}
             </button>
           )}
         </div>

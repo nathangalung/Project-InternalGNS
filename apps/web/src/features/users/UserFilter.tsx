@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
 import FilterFooter from "@/components/shared/FilterFooter"
 import Modal from "@/components/shared/Modal"
-import { ROLE_LABEL, ROLE_ORDER } from "@/features/users/helpers"
+import { ROLE_LABEL, ROLE_ORDER } from "@/features/users/roles"
 import type { StatusFilterValue } from "@/lib/filter-options"
 import { STATUS_FILTER_OPTIONS } from "@/lib/filter-options"
 import { chip, ui } from "@/lib/ui"

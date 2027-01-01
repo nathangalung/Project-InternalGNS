@@ -1,5 +1,5 @@
--- Canonical current body of fn_quotation_lock (deployed by migration 00078).
-CREATE OR REPLACE FUNCTION public.fn_quotation_lock(p_quotation_id bigint, p_part text, p_user_id bigint, p_ttl_seconds integer)
+-- Canonical current body of fn_quotation_lock (deployed by migration 00159).
+CREATE OR REPLACE FUNCTION public.fn_quotation_lock(p_quotation_id bigint, p_part text, p_user_id bigint, p_ttl_seconds integer, p_renew boolean DEFAULT false)
  RETURNS timestamp with time zone
  LANGUAGE plpgsql
 AS $function$
@@ -12,9 +12,17 @@ BEGIN
     IF p_part !~ '^line:[1-9][0-9]*$' THEN
       RAISE EXCEPTION 'Bagian quotation tidak dikenal.' USING ERRCODE = 'P0014';
     END IF;
-    PERFORM fn_quotation_line_of(p_quotation_id, substring(p_part FROM 6)::BIGINT);
+    PERFORM fn_quotation_require_line(p_quotation_id, substring(p_part FROM 6)::BIGINT);
   END IF;
-  PERFORM fn_quotation_part_free(p_quotation_id, p_part, p_user_id);
+  PERFORM fn_quotation_require_part_free(p_quotation_id, p_part, p_user_id);
+  -- A lost claim never returns.
+  IF p_renew AND NOT EXISTS (
+    SELECT 1 FROM quotation_edit_locks
+    WHERE quotation_id = p_quotation_id AND part = p_part AND user_id = p_user_id
+  ) THEN
+    RAISE EXCEPTION 'Waktu mengubah bagian ini sudah habis. Buka lagi lalu simpan kembali.'
+      USING ERRCODE = 'P0015';
+  END IF;
 
   SELECT TRUE INTO v_renewal FROM quotation_edit_locks
   WHERE quotation_id = p_quotation_id AND part = p_part

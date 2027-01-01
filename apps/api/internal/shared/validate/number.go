@@ -53,17 +53,17 @@ func PastDay(day, today string) string {
 	case day > today:
 		return "Tanggal tidak boleh setelah hari ini."
 	case day < "2000-01-01":
-		return msgOldDay
+		return msgDayBefore2000
 	}
 	return ""
 }
 
-const msgOldDay = "Tanggal terlalu lama. Cek tahunnya."
+const msgDayBefore2000 = "Tanggal terlalu lama. Cek tahunnya."
 
-// OldDay refuses a year before 2000.
-func OldDay(day time.Time) string {
+// DayFrom2000 refuses a year before 2000.
+func DayFrom2000(day time.Time) string {
 	if day.Year() < 2000 {
-		return msgOldDay
+		return msgDayBefore2000
 	}
 	return ""
 }

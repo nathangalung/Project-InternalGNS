@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
 import MoneyInput from "@/components/shared/MoneyInput"
-import { qtyShown, qtyTyped } from "@/features/purchases/helpers"
+import { qtyShown, qtyTyped } from "@/features/purchases/purchaseInput"
 import { isVersionConflict } from "@/lib/errors"
 import { formErrors } from "@/lib/form-errors"
 import { formatNumber } from "@/lib/format"
@@ -9,8 +9,8 @@ import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { StockBalance } from "@/types/api"
 import * as stockApi from "./api"
-import { type AdjustForm, adjustErrors, adjustInput, needsUnitCost } from "./helpers"
 import { useStockAdjust } from "./hooks"
+import { type AdjustForm, adjustErrors, adjustInput, needsUnitCost } from "./stockForms"
 
 export type AdjustModalProps = {
   balance: StockBalance
@@ -82,7 +82,7 @@ export default function AdjustModal({ balance, onClose }: AdjustModalProps) {
       footer={
         <>
           {banner && (
-            <span role="alert" className="flex-1 text-[12px] text-error">
+            <span role="alert" className="flex-1 text-[13px] text-error">
               {banner}
             </span>
           )}
@@ -108,14 +108,14 @@ export default function AdjustModal({ balance, onClose }: AdjustModalProps) {
       }
     >
       <div className={ui.modalSection}>
-        <p className="m-0 text-sm text-[#4A4455]">
+        <p className="m-0 text-sm text-dark-600">
           {b.itemName} ({b.unitCode}). Stok tercatat: {formatNumber(b.qty)} {b.unitCode}.
         </p>
       </div>
       <div className={`${ui.modalSection} ${ui.row2}`}>
         <div className={ui.field}>
           <label htmlFor={`${id}-counted`} className={ui.fieldLabel}>
-            Jumlah Fisik <span className="text-primary-700">*</span>
+            Jumlah Fisik <span className="text-error">*</span>
           </label>
           <input
             id={`${id}-counted`}
@@ -131,7 +131,7 @@ export default function AdjustModal({ balance, onClose }: AdjustModalProps) {
         {withCost && (
           <div className={ui.field}>
             <label htmlFor={`${id}-cost`} className={ui.fieldLabel}>
-              Harga per Satuan <span className="text-primary-700">*</span>
+              Harga per Satuan <span className="text-error">*</span>
             </label>
             <div className={ui.prefixWrap}>
               <span className={ui.prefixLabel}>Rp</span>
@@ -152,7 +152,7 @@ export default function AdjustModal({ balance, onClose }: AdjustModalProps) {
       <div className={ui.modalSection}>
         <div className={ui.field}>
           <label htmlFor={`${id}-reason`} className={ui.fieldLabel}>
-            Alasan <span className="text-primary-700">*</span>
+            Alasan <span className="text-error">*</span>
           </label>
           <textarea
             id={`${id}-reason`}

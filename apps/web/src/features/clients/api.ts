@@ -3,7 +3,6 @@ import type {
   ClientQuotationRow,
   ClientRow,
   ClientSearchHit,
-  ClientSummary,
   ContactRow,
   CreateClientInput,
   CreateContactInput,
@@ -15,10 +14,6 @@ import type {
 } from "@/types/api"
 
 export type { UpdateClientInput, UpdateContactInput } from "@/types/api"
-
-export async function summary(): Promise<ClientSummary> {
-  return apiRequest<ClientSummary>({ path: "/clients/summary" })
-}
 
 export type ClientListParams = {
   q?: string

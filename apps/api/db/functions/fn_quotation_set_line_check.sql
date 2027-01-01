@@ -5,8 +5,8 @@ CREATE OR REPLACE FUNCTION public.fn_quotation_set_line_check(p_quotation_id big
 AS $function$
 BEGIN
   PERFORM fn_quotation_lock_draft(p_quotation_id);
-  PERFORM fn_quotation_line_of(p_quotation_id, p_line_id);
-  PERFORM fn_quotation_part_free(p_quotation_id, 'line:' || p_line_id, p_user_id);
+  PERFORM fn_quotation_require_line(p_quotation_id, p_line_id);
+  PERFORM fn_quotation_require_part_free(p_quotation_id, 'line:' || p_line_id, p_user_id);
 
   UPDATE quotation_items SET is_checked = p_checked, updated_by = p_user_id WHERE id = p_line_id;
   -- Bumps row_version for the owner.

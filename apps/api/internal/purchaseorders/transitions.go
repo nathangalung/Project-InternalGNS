@@ -21,7 +21,7 @@ func StatusLabel(s Status) string {
 	return string(s)
 }
 
-// Transition is one offered move.
+// Transition is an offered move.
 type Transition struct {
 	To           Status `json:"to"`
 	Label        string `json:"label"`

@@ -35,7 +35,7 @@ BEGIN
                         NULL, v_po, p_po_item_id, NULL, p_user_id);
   INSERT INTO po_status_history (po_id, from_status, to_status, note, changed_by)
   VALUES (v_po, v_status, v_status,
-          format('%s %s %s dikembalikan ke stok', fn_qty_text(p_qty), v_line.unit_code, v_line.item_name), p_user_id);
+          format('Dikembalikan ke stok: %s %s %s', fn_qty_text(p_qty), v_line.unit_code, v_line.item_name), p_user_id);
   RETURN v_id;
 END;
 $function$

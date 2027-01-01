@@ -1,9 +1,9 @@
 import {
   compact,
   isoDay,
+  knownValue,
   type ListSchema,
   listSearchValidator,
-  oneOf,
   positiveInt,
   type RawSearch,
 } from "@/lib/list-search"
@@ -34,7 +34,7 @@ function readProfitFilters(raw: RawSearch): ProfitFilterValues {
     dateFrom: isoDay(raw.from) ?? "",
     dateTo: isoDay(raw.to) ?? "",
     clientId: positiveInt(raw.client, Number.MAX_SAFE_INTEGER) ?? null,
-    label: oneOf(raw.label, LABELS) ?? "all",
+    label: knownValue(raw.label, LABELS) ?? "all",
   }
 }
 

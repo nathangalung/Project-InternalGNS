@@ -23,7 +23,7 @@ BEGIN
       USING ERRCODE = 'P0012';
   END IF;
   PERFORM fn_payment_check(p_date, p_amount);
-  v_held := fn_invoice_held(p_invoice_id);
+  v_held := fn_invoice_held_amount(p_invoice_id);
   IF p_amount > v_held THEN
     RAISE EXCEPTION 'Jumlah melebihi uang yang harus dikembalikan ke klien %.', fn_rupiah_text(v_held)
       USING ERRCODE = 'P0014', COLUMN = 'amount';

@@ -23,6 +23,8 @@ type RequestInput = {
   authed?: boolean
   // Outlives the page, for pagehide sends.
   keepalive?: boolean
+  // No data at risk offline.
+  savesNothing?: boolean
 }
 
 type FetchInit = RequestInit & { authed?: boolean }
@@ -118,13 +120,24 @@ async function failure(res: Response): Promise<ApiError> {
 // Writes on their way, by content.
 const writing = new Map<string, Promise<unknown>>()
 
-// A double click sends one write.
+const MAYBE_SAVED =
+  "Koneksi terputus. Data ini mungkin sudah tersimpan. Cek dulu sebelum menyimpan lagi."
+
+// A double click writes once.
 export function apiRequest<T>(input: RequestInput): Promise<T> {
   if ((input.method ?? "GET") === "GET") return requestOnce<T>(input)
   const key = JSON.stringify([input.method, input.path, input.body, input.headers])
   const pending = writing.get(key) as Promise<T> | undefined
   if (pending) return pending
-  const sent = requestOnce<T>(input).finally(() => writing.delete(key))
+  const sent = requestOnce<T>(input)
+    .catch((err: unknown) => {
+      // May be committed already.
+      if (err instanceof TypeError && input.authed !== false && !input.savesNothing) {
+        throw new Error(MAYBE_SAVED)
+      }
+      throw err
+    })
+    .finally(() => writing.delete(key))
   writing.set(key, sent)
   return sent
 }

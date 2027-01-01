@@ -77,11 +77,14 @@ func recoverer(next http.Handler) http.Handler {
 			}
 			slog.ErrorContext(r.Context(), "panic",
 				"panic", fmt.Sprint(rvr), "stack", string(debug.Stack()))
-			httperr.Render(w, httperr.Internal("internal server error"))
+			httperr.Render(w, httperr.Internal("Server sedang bermasalah. Coba lagi sebentar lagi."))
 		}()
 		next.ServeHTTP(w, r)
 	})
 }
+
+// loggedUserKey carries the user.
+type loggedUserKey struct{}
 
 // Per-request slog access logger.
 func accessLogMiddleware(next http.Handler) http.Handler {
@@ -92,7 +95,9 @@ func accessLogMiddleware(next http.Handler) http.Handler {
 		}
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		start := time.Now()
-		next.ServeHTTP(ww, r)
+		// authMiddleware fills it.
+		var userID int64
+		next.ServeHTTP(ww, r.WithContext(context.WithValue(r.Context(), loggedUserKey{}, &userID)))
 		elapsed := time.Since(start)
 		status := ww.Status()
 		// The slog handler already adds request_id.
@@ -103,6 +108,9 @@ func accessLogMiddleware(next http.Handler) http.Handler {
 			slog.Int("bytes", ww.BytesWritten()),
 			slog.Duration("duration", elapsed),
 			slog.String("remote", middleware.GetClientIP(r.Context())),
+		}
+		if userID != 0 {
+			attrs = append(attrs, slog.Int64("user_id", userID))
 		}
 		level := slog.LevelInfo
 		switch {
@@ -120,16 +128,16 @@ func accessLogMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// Handler budgets stay below WriteTimeout (90s).
+// Only uploads exceed WriteTimeout (90s).
 const (
 	defaultRequestTimeout = 30 * time.Second
 	// Renders need more, lualatex takes 45s.
 	renderRequestTimeout = 60 * time.Second
-	// Slow office links need it for uploads.
-	uploadRequestTimeout = 60 * time.Second
+	// Slow links need this long.
+	uploadRequestTimeout = 10 * time.Minute
 )
 
-// requestTimeout picks one deadline per route.
+// requestTimeout picks a deadline per route.
 func requestTimeout(def, render, upload time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -137,9 +145,10 @@ func requestTimeout(def, render, upload time.Duration) func(http.Handler) http.H
 			switch {
 			case isStorageRoute(r.URL.Path):
 				d = upload
-				// ReadTimeout would sever a slow upload.
-				if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(d)); err != nil {
-					slog.WarnContext(r.Context(), "upload read deadline not settable", "error", err.Error())
+				// Server timeouts sever slow transfers.
+				rc, end := http.NewResponseController(w), time.Now().Add(d)
+				if err := errors.Join(rc.SetReadDeadline(end), rc.SetWriteDeadline(end.Add(30*time.Second))); err != nil {
+					slog.WarnContext(r.Context(), "transfer deadline not settable", "error", err.Error())
 				}
 			case isRenderRoute(r.URL.Path):
 				d = render
@@ -251,10 +260,13 @@ func authMiddleware(svc *auth.Service) func(http.Handler) http.Handler {
 				return
 			case err != nil:
 				// A DB outage is no credential verdict.
-				httperr.RenderDBErrCtx(r.Context(), w, err)
+				httperr.RenderDBErr(r.Context(), w, err)
 				return
 			}
 
+			if logged, ok := r.Context().Value(loggedUserKey{}).(*int64); ok {
+				*logged = ident.UserID
+			}
 			ctx := deps.WithUserID(r.Context(), ident.UserID)
 			ctx = deps.WithUserRole(ctx, string(ident.Role))
 			next.ServeHTTP(w, r.WithContext(ctx))

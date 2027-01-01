@@ -5,20 +5,25 @@ import { quotationBadge, quotationStatusLabel } from "@/lib/status"
 import { ui } from "@/lib/ui"
 import type { QuotationStatus } from "@/types/api"
 
-type Column = { label: string; className?: string }
+// What the 5 rows are.
+const INTRO = {
+  klien: "Daftar 5 quotation terbaru yang sudah dikirim ke klien.",
+  vendor: "Daftar 5 produk terbaru dari vendor ini di quotation yang sudah dikirim ke klien.",
+  produk: "Daftar 5 penawaran terbaru produk ini di quotation yang sudah dikirim ke klien.",
+}
 
 type RecentQuotationsProps<T> = {
-  // Record noun for the empty text
-  subject: string
+  // Record noun for the texts
+  subject: keyof typeof INTRO
   rows: T[] | undefined
   isPending: boolean
   isError: boolean
-  columns: Column[]
+  columns: { label: string }[]
   rowKey: (row: T) => string
   renderRow: (row: T) => ReactNode
 }
 
-// Five newest quotations that reached client.
+// Newest 5 quotations that reached client.
 export default function RecentQuotations<T>({
   subject,
   rows,
@@ -30,27 +35,19 @@ export default function RecentQuotations<T>({
 }: RecentQuotationsProps<T>) {
   const span = columns.length
   return (
-    <section
-      aria-labelledby="quotation-terakhir"
-      className="flex flex-col gap-4 rounded-lg bg-white p-8 max-sm:p-5"
-    >
+    <section aria-labelledby="recent-quotations" className="flex flex-col gap-3">
       <div>
-        <h3
-          id="quotation-terakhir"
-          className="m-0 text-xl font-extrabold leading-7 tracking-[-0.5px] text-[#191C1E]"
-        >
+        <h2 id="recent-quotations" className={ui.sectionTitle}>
           Quotation Terakhir
-        </h3>
-        <p className="mt-1 text-sm text-[#4A4455]">
-          Lima quotation terbaru yang sudah dikirim ke klien.
-        </p>
+        </h2>
+        <p className="mt-1 text-sm text-dark-600">{INTRO[subject]}</p>
       </div>
       <div className={ui.tableWrap}>
         <table className="w-full min-w-[720px] border-collapse">
           <thead>
             <tr className={ui.theadRow}>
               {columns.map((c) => (
-                <th key={c.label} className={c.className ?? ui.thCenter}>
+                <th key={c.label} className={ui.th}>
                   {c.label}
                 </th>
               ))}

@@ -13,7 +13,7 @@ const (
 	StatusCancelled Status = "cancelled"
 )
 
-// Purchase is one seller nota.
+// Purchase is a seller nota.
 type Purchase struct {
 	ID           int64   `db:"id"            json:"id"`
 	PurchaseNo   string  `db:"purchase_no"   json:"purchaseNo"`
@@ -49,7 +49,7 @@ type Purchase struct {
 	AllowedTransitions []Transition `db:"-" json:"allowedTransitions,omitempty"`
 }
 
-// Line is one nota line.
+// Line is a nota line.
 type Line struct {
 	ID            int64   `db:"id"             json:"id"`
 	ItemID        int64   `db:"item_id"        json:"itemId"`
@@ -77,7 +77,7 @@ type Line struct {
 	ClientName  *string `db:"client_name"    json:"clientName,omitempty"`
 }
 
-// Transition is one allowed move.
+// Transition is an allowed move.
 type Transition struct {
 	To           Status `json:"to"`
 	Label        string `json:"label"`
@@ -97,7 +97,7 @@ type Input struct {
 	Lines     []LineInput `json:"lines"`
 }
 
-// LineInput is one nota line.
+// LineInput is a nota line.
 type LineInput struct {
 	ItemID    int64  `json:"itemId"`
 	UnitID    int16  `json:"unitId"`
@@ -118,7 +118,7 @@ type MoveToStockInput struct {
 	Qty string `json:"qty"`
 }
 
-// HistoryEntry is one status move.
+// HistoryEntry is a status move.
 type HistoryEntry struct {
 	FromStatus    *Status   `db:"from_status"     json:"fromStatus,omitempty"`
 	ToStatus      Status    `db:"to_status"       json:"toStatus"`
@@ -182,7 +182,7 @@ const (
 	RowCancelled RowStatus = "cancelled"
 )
 
-// MonitorRow is one listed barang.
+// MonitorRow is a listed barang.
 type MonitorRow struct {
 	PoItemID    int64     `json:"poItemId"`
 	LineNumber  int16     `json:"lineNumber"`
@@ -199,17 +199,17 @@ type MonitorRow struct {
 	InternalNote *string `json:"internalNote,omitempty"`
 }
 
-// OrderState is a PO's progress.
-type OrderState string
+// PoProgressState is a PO's progress.
+type PoProgressState string
 
 const (
-	OrderNeed    OrderState = "need"
-	OrderWaiting OrderState = "waiting"
-	OrderDone    OrderState = "done"
+	PoProgressNeed    PoProgressState = "need"
+	PoProgressWaiting PoProgressState = "waiting"
+	PoProgressDone    PoProgressState = "done"
 )
 
-// PoOrder is one PO's purchasing.
-type PoOrder struct {
+// PoProgress is a PO's purchasing.
+type PoProgress struct {
 	PoID        int64   `db:"po_id"        json:"poId"`
 	QuotationID int64   `db:"quotation_id" json:"quotationId"`
 	PoNumber    *string `db:"po_number"    json:"poNumber,omitempty"`
@@ -221,12 +221,12 @@ type PoOrder struct {
 	// Lines still to order
 	NeedCount int32 `db:"need_count" json:"needCount"`
 	// Notas past Perkiraan Tiba
-	LateCount  int32      `db:"late_count"  json:"lateCount"`
-	State      OrderState `db:"state"       json:"state"`
-	StateLabel string     `db:"state_label" json:"stateLabel"`
+	LateCount  int32           `db:"late_count"  json:"lateCount"`
+	State      PoProgressState `db:"state"       json:"state"`
+	StateLabel string          `db:"state_label" json:"stateLabel"`
 }
 
-// LineCoverage is one PO line.
+// LineCoverage is a PO line.
 type LineCoverage struct {
 	PoItemID   int64   `db:"po_item_id"   json:"poItemId"`
 	LineNumber int16   `db:"line_number"  json:"lineNumber"`
@@ -254,15 +254,14 @@ type LineCoverage struct {
 // Source: purchase or stock take.
 type Source struct {
 	// purchase or stock
-	Kind               string  `json:"kind"`
-	PurchaseID         *int64  `json:"purchaseId,omitempty"`
-	PurchaseNo         *string `json:"purchaseNo,omitempty"`
-	PurchaseLineID     *int64  `json:"purchaseLineId,omitempty"`
-	PurchaseRowVersion *int32  `json:"purchaseRowVersion,omitempty"`
-	PurchaseStatus     *Status `json:"purchaseStatus,omitempty"`
-	PurchaseLate       bool    `json:"purchaseLate,omitempty"`
-	VendorName         *string `json:"vendorName,omitempty"`
-	Qty                string  `json:"qty"`
-	Cost               string  `json:"cost"`
-	Date               string  `json:"date"`
+	Kind           string  `json:"kind"`
+	PurchaseID     *int64  `json:"purchaseId,omitempty"`
+	PurchaseNo     *string `json:"purchaseNo,omitempty"`
+	PurchaseLineID *int64  `json:"purchaseLineId,omitempty"`
+	PurchaseStatus *Status `json:"purchaseStatus,omitempty"`
+	PurchaseLate   bool    `json:"purchaseLate,omitempty"`
+	VendorName     *string `json:"vendorName,omitempty"`
+	Qty            string  `json:"qty"`
+	Cost           string  `json:"cost"`
+	Date           string  `json:"date"`
 }

@@ -1,11 +1,4 @@
-import {
-  apiList,
-  apiRequest,
-  buildQuery,
-  downloadXlsx,
-  fetchObjectUrl,
-  type PaginatedList,
-} from "@/lib/api-client"
+import { apiList, apiRequest, buildQuery, downloadXlsx, type PaginatedList } from "@/lib/api-client"
 import type {
   BankAccountInput,
   BankAccountRow,
@@ -14,12 +7,11 @@ import type {
   OpeningInvoiceInput,
   PayableRow,
   PaymentRow,
-  PaymentSlipInput,
-  PresignDownload,
   PurchasePaymentInput,
   PurchaseTaxInput,
   ReceivableRow,
   TaxRecap,
+  WithholdingSlipInput,
 } from "@/types/api"
 
 export type BillSide = "receivables" | "payables"
@@ -93,11 +85,11 @@ export async function payments(side: BillSide, id: number): Promise<PaymentRow[]
 }
 
 // An invoice from before this system.
-export async function createOpening(input: OpeningInvoiceInput): Promise<void> {
+export async function createOpeningInvoice(input: OpeningInvoiceInput): Promise<void> {
   await apiRequest({ path: "/receivables", method: "POST", body: input })
 }
 
-export async function deleteOpening(id: number): Promise<void> {
+export async function deleteOpeningInvoice(id: number): Promise<void> {
   await apiRequest({ path: `/receivables/${id}`, method: "DELETE" })
 }
 
@@ -114,14 +106,14 @@ export async function payInvoice(
   })
 }
 
-export async function setPaymentSlip(
+export async function setWithholdingSlip(
   invoiceId: number,
   paymentId: number,
-  input: PaymentSlipInput,
+  input: WithholdingSlipInput,
   rowVersion: number,
 ): Promise<void> {
   await apiRequest({
-    path: `/receivables/${invoiceId}/payments/${paymentId}/slip`,
+    path: `/receivables/${invoiceId}/payments/${paymentId}/withholding-slip`,
     method: "PUT",
     body: input,
     headers: ifMatch(rowVersion),
@@ -154,20 +146,10 @@ export async function setPurchaseTax(
   })
 }
 
-// Opens a payment's proof in a tab.
-export async function openProof(entryId: number): Promise<void> {
-  const { downloadUrl } = await apiRequest<PresignDownload>({
-    path: `/cash-entries/${entryId}/proof/download-url`,
-  })
-  const url = await fetchObjectUrl(downloadUrl)
-  window.open(url, "_blank", "noopener,noreferrer")
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
-}
-
 export async function taxRecap(params: TaxParams): Promise<TaxRecap> {
   return apiRequest<TaxRecap>({ path: withQuery("/tax-recap", params) })
 }
 
 export function exportTax(params: TaxParams): Promise<void> {
-  return downloadXlsx(withQuery("/tax-recap/export.xlsx", params), "rekap-pajak.xlsx")
+  return downloadXlsx(withQuery("/tax-recap/export.xlsx", params), "tax-recap-export.xlsx")
 }

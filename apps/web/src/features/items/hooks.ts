@@ -38,17 +38,18 @@ export function useItem(id: number | undefined) {
 }
 
 // keepPreviousData avoids flicker while typing.
-export function useItemSearchAdvanced(
+export function useItemSearch(
   q: string,
-  options: itemsApi.SearchAdvancedOptions = {},
+  options: itemsApi.ItemSearchOptions = {},
   lookup: LookupOptions = {},
 ) {
   return useQuery({
     queryKey: [
-      ...queryKeys.items.searchAdvanced(q, options.minScore, options.limit, options.isActive),
+      ...queryKeys.items.catalogSearch(q, options.minScore, options.limit, options.isActive),
       options.offset ?? 0,
+      options.unitId ?? null,
     ],
-    queryFn: () => itemsApi.searchAdvanced(q, options),
+    queryFn: () => itemsApi.searchItems(q, options),
     enabled: q.trim().length > 0,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
@@ -93,7 +94,8 @@ export function useLineRecommendation(
       itemId !== undefined
         ? async () => (await itemsApi.recommend([itemId], clientId, unitId))[0] ?? null
         : skipToken,
-    staleTime: 30_000,
+    // Fills prices, so always fresh.
+    staleTime: 0,
     throwOnError: false,
   })
 }
@@ -128,6 +130,7 @@ export function useUpdateItem() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.items.all })
       qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
+      qc.invalidateQueries({ queryKey: queryKeys.quotations.all })
     },
   })
 }
@@ -141,6 +144,7 @@ export function useRenameItem() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.items.all })
       qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
+      qc.invalidateQueries({ queryKey: queryKeys.quotations.all })
     },
   })
 }
@@ -151,8 +155,8 @@ export function useAddVendorToItem() {
     mutationFn: ({ itemId, input }: { itemId: number; input: itemsApi.AddVendorToItemInput }) =>
       itemsApi.addVendor(itemId, input),
     // Document lines read the link live.
-    onSuccess: (_data, { itemId }) => {
-      qc.invalidateQueries({ queryKey: queryKeys.items.vendors(itemId) })
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.items.all })
       qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
       qc.invalidateQueries({ queryKey: queryKeys.quotations.all })
       qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })
@@ -205,7 +209,7 @@ export function useDeleteItemImage() {
   })
 }
 
-// Make one photo the cover.
+// Make a photo the cover.
 export function useSetItemCover() {
   const qc = useQueryClient()
   return useMutation({

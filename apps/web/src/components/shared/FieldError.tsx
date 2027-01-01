@@ -8,7 +8,7 @@ export default function FieldError({
 }) {
   if (!message) return null
   return (
-    <div id={id} className="mt-1.5 text-xs text-[#DC2626]">
+    <div id={id} className="mt-1.5 text-[13px] leading-5 text-error">
       {message}
     </div>
   )

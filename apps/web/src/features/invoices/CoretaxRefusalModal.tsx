@@ -16,9 +16,14 @@ const REASONS: { reason: CoretaxRefusalReason; title: string; fix: string }[] = 
     fix: "Lengkapi NPWP di data klien, lalu batalkan invoice dan terbitkan Pengganti.",
   },
   {
+    reason: "tku_invalid",
+    title: "Nomor TKU Klien Belum Benar",
+    fix: "Perbaiki Nomor TKU di data klien, lalu ekspor lagi.",
+  },
+  {
     reason: "tku_mismatch",
     title: "NPWP Klien Berubah",
-    fix: "ID TKU klien tidak cocok dengan NPWP di invoice. Batalkan invoice, lalu terbitkan Pengganti.",
+    fix: "Nomor TKU klien tidak cocok dengan NPWP di invoice. Batalkan invoice, lalu terbitkan Pengganti.",
   },
   {
     reason: "paid",
@@ -39,28 +44,24 @@ export default function CoretaxRefusalModal({ refused, onClose }: CoretaxRefusal
         </button>
       }
     >
-      <p className="m-0 text-[13px] leading-[1.5] text-[#4A4455]">
-        {refused.length} invoice belum bisa diekspor ke Coretax. Buka invoice atau kliennya untuk
-        memperbaiki.
+      <p className="m-0 text-sm text-dark-600">
+        Ada {refused.length} invoice yang belum bisa diekspor ke Coretax.
       </p>
       {REASONS.map(({ reason, title, fix }) => {
         const rows = refused.filter((r) => r.reason === reason)
         if (rows.length === 0) return null
         return (
-          <section
-            key={reason}
-            className="rounded-md border border-accent-200 bg-accent-100 px-3.5 py-3"
-          >
-            <h3 className="m-0 text-[13px] font-bold text-accent-900">{title}</h3>
-            <p className="m-0 mt-1 text-xs leading-[1.6] text-accent-900">{fix}</p>
-            <ul className="m-0 mt-2 list-disc pl-5 text-xs leading-[1.8] text-accent-900">
+          <section key={reason} className="border-t border-dark-200 pt-4 text-sm text-dark-900">
+            <h3 className="m-0 text-sm font-semibold">{title}</h3>
+            <p className="m-0 mt-1 text-dark-600">{fix}</p>
+            <ul className="m-0 mt-2 list-disc pl-5 leading-6">
               {rows.map((r) => (
                 <li key={r.invoiceId}>
                   <EntityLink kind="invoice" quotationId={r.quotationId}>
                     {r.invoiceNo}
                   </EntityLink>
                   {", "}
-                  {reason === "npwp_missing" ? (
+                  {reason === "npwp_missing" || reason === "tku_invalid" ? (
                     <EntityLink kind="client" id={r.clientId}>
                       {r.clientName}
                     </EntityLink>

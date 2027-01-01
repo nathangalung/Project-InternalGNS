@@ -16,7 +16,7 @@ function ProductDetailRoute() {
   const { data, isLoading, error, refetch } = useItem(numericId)
 
   if (!data) {
-    if (isLoading) return <LoadingState label="Memuat data produk…" />
+    if (isLoading) return <LoadingState label="Memuat data produk..." />
     if (error && !isMissing(error)) {
       return <RouteErrorFallback error={error} reset={() => void refetch()} />
     }

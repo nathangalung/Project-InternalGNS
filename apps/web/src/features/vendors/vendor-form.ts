@@ -10,7 +10,7 @@ const VENDOR_FORM_FIELDS = [
   "location",
 ] as const
 
-// Reach shows once, not four times.
+// Reach shows once, not 4 times.
 export type VendorFormField = (typeof VENDOR_FORM_FIELDS)[number] | "reach"
 
 const REACH_KEYS = ["phone", "email", "storeUrl", "location"] as const

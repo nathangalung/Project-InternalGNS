@@ -53,7 +53,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	f.Limit, f.Offset = paginate.Parse(r)
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, res.Total, res.Rows)
@@ -63,7 +63,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 	s, err := h.repo.Summary(r.Context(), parseFilter(r))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
@@ -73,7 +73,7 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Categories(w http.ResponseWriter, r *http.Request) {
 	out, err := h.repo.Categories(r.Context())
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
@@ -92,7 +92,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := h.repo.Create(r.Context(), in, deps.CurrentUserID(r.Context()))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	h.writeEntry(w, r, id, http.StatusCreated)
@@ -130,7 +130,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			"Pembayaran invoice atau pembelian tidak bisa diubah. Hapus lalu catat ulang pembayarannya."))
 		return
 	case err != nil:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	h.writeEntry(w, r, id, http.StatusOK)
@@ -144,7 +144,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 	err := h.repo.Delete(r.Context(), id, deps.CurrentUserID(r.Context()))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -156,7 +156,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	f.Limit, f.Offset = listq.Unbounded, 0
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WarnIfTruncated(r.Context(), "cash_entries.export", res.Total, len(res.Rows))
@@ -168,12 +168,12 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 			pdfgen.StrDeref(e.PphAmount), e.CreatedByName,
 		})
 	}
-	data, err := sheet.Write("Kas & Bank", headers, rows, 5, 6)
+	workbook, err := sheet.Write("Kas & Bank", headers, rows, 5, 6)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
-	httpx.WriteXLSX(w, "kas-bank", data)
+	httpx.WriteXLSX(w, "cash-entries-export", workbook)
 }
 
 // DirectionLabel names a direction.
@@ -184,7 +184,7 @@ func DirectionLabel(d Direction) string {
 	return "Keluar"
 }
 
-// writeEntry answers with one entry.
+// writeEntry answers with an entry.
 func (h *Handler) writeEntry(w http.ResponseWriter, r *http.Request, id int64, status int) {
 	e, err := h.repo.Get(r.Context(), id)
 	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, msgNotFound) {
@@ -211,7 +211,7 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := h.repo.History(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, list)
@@ -222,7 +222,7 @@ func (h *Handler) Deleted(w http.ResponseWriter, r *http.Request) {
 	limit, offset := paginate.Parse(r)
 	list, total, err := h.repo.Deleted(r.Context(), limit, offset)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, total, list)

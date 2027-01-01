@@ -25,7 +25,7 @@ BEGIN
       USING ERRCODE = 'P0014', COLUMN = 'name';
   END IF;
   IF NOT p_is_active AND NOT EXISTS (SELECT 1 FROM bank_accounts WHERE is_active AND id IS DISTINCT FROM p_id) THEN
-    RAISE EXCEPTION 'Minimal satu rekening harus tetap aktif.'
+    RAISE EXCEPTION 'Minimal 1 rekening harus tetap aktif.'
       USING ERRCODE = 'P0014', COLUMN = 'isActive';
   END IF;
   IF p_id IS NULL THEN

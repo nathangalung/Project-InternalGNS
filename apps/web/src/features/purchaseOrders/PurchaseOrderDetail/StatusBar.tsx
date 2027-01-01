@@ -8,12 +8,12 @@ import {
 import { ui } from "@/lib/ui"
 import type { PoTransition } from "@/types/api"
 import type { PoStatus } from "../types"
-import { PO_LABEL, PO_STATUS_CONFIG } from "./helpers"
+import { PO_LABEL, PO_STATUS_BADGE } from "./poStatus"
 
 type StatusBarProps = {
   // Saved status
   status: PoStatus
-  // Pending choice, null keeps the saved one
+  // Pending choice, null keeps the saved status
   selected: PoTransition | null
   transitions: PoTransition[]
   saving: boolean
@@ -25,16 +25,17 @@ type StatusBarProps = {
 
 function optionLabel(active: boolean): string {
   return active
-    ? "text-caption font-semibold text-primary-700"
-    : "text-caption font-normal text-[#4A4455]"
+    ? "text-[13px] font-semibold text-primary-700"
+    : "text-[13px] font-normal text-dark-600"
 }
 
 // What the reader can do here.
-export function statusHint(status: PoStatus, hasMoves: boolean, cancels = true): string {
-  if (status === "DELIVERED" || status === "CANCELLED") {
-    return "Status ini sudah final dan tidak dapat diubah."
+export function statusHint(status: PoStatus, hasMoves: boolean, cancels = true): string | null {
+  if (status === "DELIVERED") {
+    return "PO sudah dikirim. Hanya Super Admin yang dapat membatalkannya."
   }
-  if (!hasMoves) return "Status PO ini hanya dapat dilihat."
+  if (status === "CANCELLED") return "Status ini sudah final dan tidak dapat diubah."
+  if (!hasMoves) return null
   if (status === "PENDING") {
     return "Status berubah menjadi PO Diunggah setelah berkas PO diunggah."
   }
@@ -42,7 +43,7 @@ export function statusHint(status: PoStatus, hasMoves: boolean, cancels = true):
   if (!cancels) {
     return "Surat jalan sudah terbit, jadi hanya Super Admin yang dapat membatalkan PO ini."
   }
-  return "Ubah status PO sesuai dengan kondisi aktual."
+  return null
 }
 
 // Offers only moves the server allows.
@@ -56,22 +57,21 @@ export default function StatusBar({
   onCancelDelivered,
 }: StatusBarProps) {
   const shown = selected?.to ?? status
-  const badge = PO_STATUS_CONFIG[shown]
+  const badge = PO_STATUS_BADGE[shown]
   // Terminal status or no role moves.
   const locked = transitions.length === 0
+  const hint = onCancelDelivered
+    ? "PO sudah dikirim. Kalau klien membatalkan, siapkan berita acaranya dulu."
+    : statusHint(
+        status,
+        !locked,
+        transitions.some((t) => t.to === "CANCELLED"),
+      )
   return (
     <div className={ui.statusBar}>
       <div>
-        <div className="text-sm font-bold text-dark-900">Status Purchase Order</div>
-        <div className="mt-0.5 text-caption text-[#4A4455]">
-          {onCancelDelivered
-            ? "PO sudah dikirim. Kalau klien membatalkan, siapkan berita acaranya dulu."
-            : statusHint(
-                status,
-                !locked,
-                transitions.some((t) => t.to === "CANCELLED"),
-              )}
-        </div>
+        <h2 className={ui.sectionTitle}>Status Purchase Order</h2>
+        {hint && <p className="m-0 mt-1 text-sm text-dark-600">{hint}</p>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
         <DropdownMenu>

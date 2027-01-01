@@ -4,7 +4,6 @@ import ActiveFilters from "@/components/shared/ActiveFilters"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
 import SortHeader from "@/components/shared/SortHeader"
-import StatCard from "@/components/shared/StatCard"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
 import { useTrailState } from "@/hooks/useNavTrail"
@@ -16,12 +15,11 @@ import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import type { StockBalance } from "@/types/api"
 import AdjustModal from "./AdjustModal"
-import { stockParams } from "./helpers"
 import { useStockList, useStockSummary } from "./hooks"
-import { STOCK_FILTERS, stockListSchema } from "./list-search"
-import OpeningModal from "./OpeningModal"
+import { STOCK_FILTERS, stockListSchema, stockParams } from "./list-search"
+import OpeningStockModal from "./OpeningStockModal"
 
-// Stok Barang, one balance each.
+// Stok Barang, a row per balance.
 export default function StockList() {
   const canWrite = canWriteCatalog(useMe().data?.role)
   const trail = useTrailState()
@@ -58,34 +56,27 @@ export default function StockList() {
         <div className={ui.pageHeader}>
           <div>
             <h1 className={ui.pageTitle}>Stok Barang</h1>
-            <p className="m-0 mt-1 text-sm text-dark-500">
-              Barang milik sendiri, dinilai dengan harga rata-rata.
-            </p>
+            {canWrite && (
+              <p className="m-0 mt-1 text-sm text-dark-600">
+                Untuk memakai stok di sebuah PO, buka{" "}
+                <Link to="/purchase-needs" className={ui.entityLink}>
+                  Tambah Pembelian
+                </Link>
+                .
+              </p>
+            )}
           </div>
           {canWrite && (
             <div className={ui.pageActions}>
               <button
                 type="button"
-                className={`${ui.btnPrimary} min-w-[160px] whitespace-nowrap`}
+                className={`${ui.btnPrimary} whitespace-nowrap`}
                 onClick={() => setOpening(true)}
               >
                 Stok Awal
               </button>
             </div>
           )}
-        </div>
-
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
-          <StatCard
-            label="Total Nilai Stok"
-            value={summary ? formatRupiah(summary.totalValue) : PENDING_FIGURE}
-            tone="violet"
-          />
-          <StatCard
-            label="Jumlah Produk"
-            value={summary ? formatNumber(summary.productCount) : PENDING_FIGURE}
-            tone="green"
-          />
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
@@ -113,6 +104,13 @@ export default function StockList() {
           }}
         />
 
+        <p className="m-0 text-sm text-dark-600">
+          Total Nilai Stok{" "}
+          <span className="text-base font-semibold tabular-nums text-dark-900">
+            {summary ? formatRupiah(summary.totalValue) : PENDING_FIGURE}
+          </span>
+        </p>
+
         <div className={ui.tableWrap}>
           <table className="w-full min-w-[900px] border-collapse">
             <thead>
@@ -124,7 +122,7 @@ export default function StockList() {
                   onSort={list.setSort}
                   className="w-[280px]"
                 />
-                <th className={`${ui.thCenter} w-[90px]`}>Satuan</th>
+                <th className={`${ui.th} w-[90px]`}>Satuan</th>
                 <SortHeader
                   label="Jumlah"
                   sortKey="qty"
@@ -132,7 +130,7 @@ export default function StockList() {
                   onSort={list.setSort}
                   className="w-[110px]"
                 />
-                <th className={`${ui.thCenter} w-[150px]`}>Harga Rata-Rata</th>
+                <th className={`${ui.th} w-[150px]`}>Harga Rata-Rata</th>
                 <SortHeader
                   label="Nilai Stok"
                   sortKey="value"
@@ -140,8 +138,8 @@ export default function StockList() {
                   onSort={list.setSort}
                   className="w-[160px]"
                 />
-                <th className={`${ui.thCenter} w-[140px]`}>Terakhir Bergerak</th>
-                {canWrite && <th className={`${ui.thCenter} w-[110px]`}>Aksi</th>}
+                <th className={`${ui.th} w-[140px]`}>Terakhir Bergerak</th>
+                {canWrite && <th className={`${ui.th} w-[110px]`}>Aksi</th>}
               </tr>
             </thead>
             <tbody>
@@ -164,15 +162,15 @@ export default function StockList() {
                         {b.itemCode ? `${b.itemCode} - ${b.itemName}` : b.itemName}
                       </Link>
                     </td>
-                    <td className={ui.tdCenter}>{b.unitCode}</td>
-                    <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>
+                    <td className={ui.td}>{b.unitCode}</td>
+                    <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
                       {formatNumber(b.qty)}
                     </td>
-                    <td className={ui.tdCenter}>{b.avgCost ? formatRupiah(b.avgCost) : "-"}</td>
-                    <td className={ui.tdCenter}>{formatRupiah(b.value)}</td>
-                    <td className={ui.tdCenter}>{formatDate(b.lastMovedAt)}</td>
+                    <td className={ui.tdNumber}>{b.avgCost ? formatRupiah(b.avgCost) : "-"}</td>
+                    <td className={ui.tdNumber}>{formatRupiah(b.value)}</td>
+                    <td className={`${ui.td} whitespace-nowrap`}>{formatDate(b.lastMovedAt)}</td>
                     {canWrite && (
-                      <td className={ui.tdCenter}>
+                      <td className={ui.td}>
                         <button
                           type="button"
                           className={`rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
@@ -200,7 +198,7 @@ export default function StockList() {
         </div>
       </div>
 
-      {opening && <OpeningModal onClose={() => setOpening(false)} />}
+      {opening && <OpeningStockModal onClose={() => setOpening(false)} />}
       {adjusting && <AdjustModal balance={adjusting} onClose={() => setAdjusting(null)} />}
     </>
   )

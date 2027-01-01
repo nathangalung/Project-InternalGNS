@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 
 import verify_seed
-from helpers import inputs, invoice_doc, line, po_doc, staged
+from fixture_builders import inputs, invoice_doc, line, po_doc, staged
 from seed_model import build
 
 
-def test_every_check_is_one_insert_inside_a_rolled_back_transaction(
+def test_every_check_is_a_single_insert_inside_a_rolled_back_transaction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     rec = staged("a.xlsx#S", "Q-1/GNS/I/2026", "2026-10-01", [line(1, 1000)])
@@ -19,7 +19,7 @@ def test_every_check_is_one_insert_inside_a_rolled_back_transaction(
     model = build(data)
     sql = verify_seed.script(model)
     names = [name for name, _ in verify_seed.checks(model)]
-    assert "every PO product line is priced above zero" in names
+    assert "every PO product line is priced above 0" in names
     assert "invoice buyers are the printed buyers" in names
     assert "invoice status equals the last history move" in names
     assert "numbers restart at 00001 each year without gaps" in names
@@ -47,5 +47,5 @@ def test_only_a_delivered_po_needs_a_delivery_note_number(
     data = inputs([rec], [po], [])
     monkeypatch.setattr(verify_seed, "load_inputs", lambda: data)
     found = dict(verify_seed.checks(build(data)))
-    sql = found["delivery-note numbers have the new format, DELIVERED has one"]
+    sql = found["delivery-note numbers have the new format, DELIVERED has a number"]
     assert "(delivery_note_number IS NULL AND status = 'DELIVERED')" in sql

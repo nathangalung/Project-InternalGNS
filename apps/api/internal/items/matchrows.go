@@ -13,13 +13,13 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// matchChunk rows share one statement per lookup.
+// matchChunk rows share a statement per lookup.
 const matchChunk = 100
 
 // ErrNoTx: executor cannot begin transactions.
 var ErrNoTx = errors.New("items: executor cannot begin a transaction")
 
-// MatchRows resolves one import atomically.
+// MatchRows resolves an import atomically.
 func (r *Repo) MatchRows(ctx context.Context, req MatchRowsRequest, minScore float32, userID int64) ([]MatchRowResult, error) {
 	b, ok := r.db.(db.TxBeginner)
 	if !ok {
@@ -28,7 +28,12 @@ func (r *Repo) MatchRows(ctx context.Context, req MatchRowsRequest, minScore flo
 	var out []MatchRowResult
 	err := db.WithTx(ctx, b, func(tx pgx.Tx) error {
 		m := &rowMatcher{repo: r.WithExec(tx), req: req, minScore: minScore, userID: userID,
-			created: map[string]int64{}, made: map[int64]bool{}}
+			createdByKey: map[string]int64{}, createdItemIDs: map[int64]bool{}}
+		if req.AutoCreate {
+			if err := m.repo.lockNames(ctx); err != nil {
+				return err
+			}
+		}
 		var err error
 		out, err = m.run(ctx)
 		return err
@@ -36,16 +41,16 @@ func (r *Repo) MatchRows(ctx context.Context, req MatchRowsRequest, minScore flo
 	return out, err
 }
 
-// rowMatcher carries one import's state.
+// rowMatcher carries an import's state.
 type rowMatcher struct {
 	repo     *Repo
 	req      MatchRowsRequest
 	minScore float32
 	userID   int64
-	// created dedups auto-creates across chunks.
-	created map[string]int64
-	// made marks this import's products.
-	made map[int64]bool
+	// createdByKey dedups auto-creates across chunks.
+	createdByKey map[string]int64
+	// createdItemIDs marks this import's products.
+	createdItemIDs map[int64]bool
 	// catalog loads once per import.
 	catalog *similarIndex
 	// heads count shared first lines.
@@ -63,7 +68,7 @@ func (m *rowMatcher) byName(ctx context.Context, texts []string, textRow []int, 
 			return err
 		}
 		// Added rows never match.
-		m.catalog = newSimilarIndex(slices.DeleteFunc(cat, func(c catalogItem) bool { return m.made[c.id] }))
+		m.catalog = newSimilarIndex(slices.DeleteFunc(cat, func(c catalogItem) bool { return m.createdItemIDs[c.id] }))
 	}
 	var rest []string
 	var restRow []int
@@ -85,7 +90,7 @@ func (m *rowMatcher) byName(ctx context.Context, texts []string, textRow []int, 
 	for t, list := range byText {
 		var kept []candidate
 		for _, c := range list {
-			if !m.made[c.ItemID] && !conflicts(rest[t], c.ItemName) {
+			if !m.createdItemIDs[c.ItemID] && !conflicts(rest[t], c.ItemName) {
 				kept = append(kept, c)
 			}
 		}
@@ -151,7 +156,7 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 	}
 	for _, h := range hits {
 		source := "IMPA_EXACT"
-		if m.made[h.ItemID] {
+		if m.createdItemIDs[h.ItemID] {
 			source = "CREATED"
 		}
 		picks[codeRow[h.Idx-1]] = pick{itemID: h.ItemID, confidence: 1, source: source}
@@ -213,7 +218,7 @@ func (m *rowMatcher) chunk(ctx context.Context, start int, rows []MatchRowInput)
 	return out, nil
 }
 
-// autoCreate adds one item per key.
+// autoCreate adds an item per key.
 func (m *rowMatcher) autoCreate(ctx context.Context, row MatchRowInput) (int64, error) {
 	// Key on the stored name.
 	name := clipName(requestName(row.Name, m.heads))
@@ -222,7 +227,7 @@ func (m *rowMatcher) autoCreate(ctx context.Context, row MatchRowInput) (int64, 
 	}
 	impa := row.IMPACode
 	key := autoCreateKey(impa, name)
-	if id, ok := m.created[key]; ok {
+	if id, ok := m.createdByKey[key]; ok {
 		return id, nil
 	}
 	var impaPtr *string
@@ -233,10 +238,10 @@ func (m *rowMatcher) autoCreate(ctx context.Context, row MatchRowInput) (int64, 
 	if err != nil {
 		return 0, err
 	}
-	m.created[key], m.made[it.ID] = it.ID, true
+	m.createdByKey[key], m.createdItemIDs[it.ID] = it.ID, true
 	// Its text names it too.
-	if k := autoCreateKey("", name); impa != "" && m.created[k] == 0 {
-		m.created[k] = it.ID
+	if k := autoCreateKey("", name); impa != "" && m.createdByKey[k] == 0 {
+		m.createdByKey[k] = it.ID
 	}
 	return it.ID, nil
 }
@@ -281,6 +286,12 @@ type historyHit struct {
 	ItemID int64 `db:"item_id"`
 }
 
+// nearHit adds the past text.
+type nearHit struct {
+	historyHit
+	Text string `db:"text"`
+}
+
 // matchHistoryBatch finds past offers, client first.
 func (r *Repo) matchHistoryBatch(ctx context.Context, rows []MatchRowInput, clientID *int64) ([]historyHit, error) {
 	names := make([]string, len(rows))
@@ -320,11 +331,17 @@ func (m *rowMatcher) nearHistory(ctx context.Context, rows []MatchRowInput, pick
 	if err != nil {
 		return err
 	}
-	hits, err := pgx.CollectRows(res, pgx.RowToStructByName[historyHit])
+	hits, err := pgx.CollectRows(res, pgx.RowToStructByName[nearHit])
 	if err != nil {
 		return err
 	}
 	for _, h := range hits {
+		request := open[h.Idx-1].Name
+		// Best first, never another size.
+		if picks[at[h.Idx-1]].itemID != 0 || conflicts(request, h.Text) ||
+			!slices.Equal(tokenNumbers(request), tokenNumbers(h.Text)) {
+			continue
+		}
 		picks[at[h.Idx-1]] = pick{itemID: h.ItemID, confidence: 0.9, source: "HISTORY", review: msgReviewNearHistory}
 	}
 	return nil
@@ -344,7 +361,7 @@ func (r *Repo) matchCandidatesBatch(ctx context.Context, texts []string) ([]cand
 	return db.All[candidate](ctx, r.db, r.store.Get("items.match_candidates"), texts, nums, leads)
 }
 
-// splitRow is one stored form.
+// splitRow is a stored form.
 type splitRow struct {
 	Idx  int64  `db:"idx"`
 	Name string `db:"name"`
@@ -386,4 +403,12 @@ func (r *Repo) splitRows(ctx context.Context, in []MatchRowInput) ([]MatchRowInp
 		out[i].Name, out[i].IMPACode = s.Name, s.Code
 	}
 	return out, nil
+}
+
+// autoCreateKey uses IMPA, else normalized name.
+func autoCreateKey(impa, name string) string {
+	if impa != "" {
+		return "impa:" + impa
+	}
+	return "name:" + strings.ToLower(strings.Join(strings.Fields(name), " "))
 }

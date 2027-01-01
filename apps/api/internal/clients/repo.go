@@ -94,13 +94,13 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		return out, err
 	}
 
-	dataSQL, dataArgs := c.Data(
+	listSQL, listArgs := c.Select(
 		r.store.Get("clients.list_base"),
 		listq.OrderBy(sortable, f.SortBy, f.SortDir, tiebreak),
 		listq.Page(f.Limit, f.Offset),
 	)
 
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return out, err
 	}
@@ -111,9 +111,9 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	return out, err
 }
 
-// GetByID returns one client.
+// GetByID returns a client.
 func (r *Repo) GetByID(ctx context.Context, id int64) (Client, error) {
-	return db.One[Client](ctx, r.db, ErrNotFound, r.store.Get("clients.get_by_ids"), []int64{id})
+	return db.Single[Client](ctx, r.db, ErrNotFound, r.store.Get("clients.get_by_ids"), []int64{id})
 }
 
 // GetByIDs maps ids to clients, missing absent.
@@ -230,16 +230,7 @@ func (r *Repo) ListContacts(ctx context.Context, companyID int64) ([]Contact, er
 
 // GetContact reads a contact, deactivated included.
 func (r *Repo) GetContact(ctx context.Context, companyID, contactID int64) (Contact, error) {
-	return db.One[Contact](ctx, r.db, ErrNotFound, r.store.Get("clients.get_contact"), companyID, contactID)
-}
-
-// Summary aggregates KPIs.
-func (r *Repo) Summary(ctx context.Context) (Summary, error) {
-	rows, err := r.db.Query(ctx, r.store.Get("clients.summary"))
-	if err != nil {
-		return Summary{}, err
-	}
-	return pgx.CollectOneRow(rows, pgx.RowToStructByName[Summary])
+	return db.Single[Contact](ctx, r.db, ErrNotFound, r.store.Get("clients.get_contact"), companyID, contactID)
 }
 
 // CreateContact inserts new contact.
@@ -299,7 +290,7 @@ type Usage struct {
 	Invoices       int64
 }
 
-// Uses lists non-zero counts for 409.
+// Uses lists counts above 0 for 409.
 func (u Usage) Uses() []string {
 	var out []string
 	for _, c := range []struct {

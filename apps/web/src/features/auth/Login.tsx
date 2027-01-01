@@ -2,37 +2,35 @@ import LoginForm from "./LoginForm"
 
 const logoImg = "/logo.png"
 
+// Navy fades into the sea.
+const shipPhoto =
+  "absolute inset-x-0 bottom-0 hidden h-2/3 bg-cover bg-bottom md:block md:bg-[linear-gradient(to_bottom,var(--color-primary-900),color-mix(in_srgb,var(--color-primary-900)_35%,transparent)_45%,color-mix(in_srgb,var(--color-primary-900)_10%,transparent)),url(/login-ship.webp)]"
+
 type LoginProps = {
   onLogin: (email: string, password: string) => Promise<void>
 }
 
 export default function Login({ onLogin }: LoginProps) {
   return (
-    <div className="flex min-h-screen">
-      {/* Brand panel */}
-      <div className="relative hidden flex-[0_0_45%] max-w-[45%] flex-col items-center justify-center overflow-hidden bg-[linear-gradient(160deg,var(--color-primary-400)_0%,var(--color-primary-600)_40%,var(--color-primary-800)_100%)] p-12 md:flex">
+    <div className="flex min-h-screen bg-white max-md:flex-col">
+      <div className="relative flex items-center gap-3 bg-primary-900 px-6 py-4 md:w-[40%] md:flex-col md:gap-0 md:px-8 md:py-[6vh]">
+        <div aria-hidden="true" className={shipPhoto} />
         <img
-          className="pointer-events-none absolute left-1/2 top-1/2 h-[170%] w-[170%] -translate-x-1/2 -translate-y-1/2 object-contain opacity-30"
+          className="relative size-10 object-contain md:size-44 lg:size-56"
           src={logoImg}
           alt=""
         />
-        <div className="relative z-10 text-center [text-shadow:0_2px_8px_rgba(0,0,0,0.3)]">
-          <h1 className="text-3xl font-bold tracking-tight text-white">PT Global Niaga Sakti</h1>
-          <p className="mt-1 text-lg text-white/80">Admin Panel</p>
-        </div>
+        <p className="relative m-0 text-center font-semibold text-white md:text-xl lg:text-3xl">
+          PT Global Niaga Sakti
+        </p>
       </div>
 
-      {/* Form panel */}
-      <div className="flex flex-1 items-center justify-center p-6 md:p-12">
-        <div className="w-full max-w-[420px]">
-          <h2 className="mb-2 text-3xl font-bold text-dark-900">Halo!</h2>
-          <p className="mb-10 text-base text-dark-500">
-            Masukkan kredensial Anda untuk mengakses dasbor.
-          </p>
-
+      <main className="flex flex-1 justify-center p-6 max-md:pt-12 md:items-center md:p-12">
+        <div className="w-full max-w-[380px]">
+          <h1 className="m-0 mb-6 text-2xl font-semibold text-dark-900">Masuk</h1>
           <LoginForm onLogin={onLogin} />
         </div>
-      </div>
+      </main>
     </div>
   )
 }

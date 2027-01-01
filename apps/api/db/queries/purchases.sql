@@ -39,7 +39,7 @@ WHERE p.id = $1;
 
 -- name: purchases.lines
 -- The PO side reads live.
-SELECT pl.id, pl.item_id, it.name AS item_name, it.impa_code AS item_code, it.kind, pl.unit_id, un.code AS unit_code,
+SELECT pl.id, pl.item_id, it.name AS item_name, it.impa_code AS item_code, COALESCE(pi.billed_kind, it.kind) AS kind, pl.unit_id, un.code AS unit_code,
        pl.qty::text AS qty, pl.unit_price::text AS unit_price, pl.line_total::text AS line_total,
        pl.shipping_share::text AS shipping_share,
        ROUND((pl.line_total + pl.shipping_share) / pl.qty, 2)::text AS landed_unit_cost,
@@ -83,7 +83,7 @@ SELECT c.line_id AS po_item_id, po.id AS po_id, po.quotation_id, po.po_number,
        GREATEST(c.open_qty - c.ordered_qty, 0)::text AS need_qty, COALESCE(sb.qty, 0)::text AS stock_qty,
        COALESCE(pv.id, rec.vendor_id) AS vendor_id, COALESCE(pv.name, rec.vendor_name)::text AS vendor_name,
        CASE WHEN pv.id IS NOT NULL THEN NULLIF(pi.cost_price, 0)
-            ELSE COALESCE(nota.unit_price, rec.cost_price) END::text AS unit_cost
+            WHEN fn_item_sold_in_unit(c.item_id, c.unit_id) THEN COALESCE(nota.unit_price, rec.cost_price) END::text AS unit_cost
 FROM purchase_orders po
 CROSS JOIN LATERAL fn_po_line_coverage(po.id) c
 JOIN purchase_order_items pi ON pi.id = c.line_id
@@ -129,21 +129,21 @@ WHERE po.id = $1;
 -- name: purchases.set_receipt
 UPDATE purchases SET receipt_object_key = $2, updated_by = $3 WHERE id = $1;
 
--- name: purchases.orders_base
+-- name: purchases.by_po_list_base
 -- Label filled in Go.
 SELECT o.po_id, o.quotation_id, o.po_number, o.po_date::text AS po_date, o.client_name, o.line_count,
        o.done_count, o.need_count, o.late_count, o.state, ''::text AS state_label
 FROM v_po_purchasing o
 WHERE 1=1;
 
--- name: purchases.orders_count_base
+-- name: purchases.by_po_list_count_base
 SELECT COUNT(*) FROM v_po_purchasing o
 WHERE 1=1;
 
 -- name: purchases.by_po
 -- Go drops cancelled sources.
 SELECT c.line_id AS po_item_id, pi.line_number, c.item_id, COALESCE(pi.item_name, '') AS item_name,
-       pi.item_code, qi.internal_note, pv.name AS planned_vendor, COALESCE(it.kind, 'goods') AS kind, un.code AS unit_code, c.qty::text AS qty, c.billed, c.received_qty::text AS received_qty,
+       pi.item_code, qi.internal_note, pv.name AS planned_vendor, COALESCE(pi.billed_kind, it.kind, 'goods') AS kind, un.code AS unit_code, c.qty::text AS qty, c.billed, c.received_qty::text AS received_qty,
        c.taken_qty::text AS taken_qty, c.ordered_qty::text AS ordered_qty, c.open_qty::text AS open_qty,
        (c.received_cost + c.taken_cost)::text AS actual_cost, COALESCE(sb.qty, 0)::text AS stock_qty,
        COALESCE(src.sources, '[]'::jsonb) AS sources
@@ -160,7 +160,7 @@ LEFT JOIN LATERAL (
   FROM (
     SELECT p.purchase_date AS d, 0 AS k, pl.id,
            jsonb_build_object('kind', 'purchase', 'purchaseId', p.id, 'purchaseNo', p.purchase_no,
-             'purchaseLineId', pl.id, 'purchaseRowVersion', p.row_version, 'purchaseStatus', p.status,
+             'purchaseLineId', pl.id, 'purchaseStatus', p.status,
              'purchaseLate', fn_purchase_effective_status(p.status, p.expected_date) = 'late',
              'vendorName', v.name, 'qty', pl.po_qty::text,
              'cost', fn_purchase_line_po_cost(pl.line_total, pl.shipping_share, pl.qty, pl.po_qty)::text,

@@ -13,10 +13,10 @@ DECLARE
 BEGIN
   PERFORM fn_quotation_lock_draft(p_quotation_id);
   IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
-    RAISE EXCEPTION 'Tambahkan minimal satu baris produk.' USING ERRCODE = 'P0014';
+    RAISE EXCEPTION 'Tambahkan minimal 1 baris produk.' USING ERRCODE = 'P0014';
   END IF;
   IF p_before_line IS NOT NULL THEN
-    PERFORM fn_quotation_line_of(p_quotation_id, p_before_line);
+    PERFORM fn_quotation_require_line(p_quotation_id, p_before_line);
   END IF;
   v_items := fn_prepare_quotation_lines(p_items, p_user_id);
   PERFORM fn_renew_entered_prices(p_quotation_id, v_items);

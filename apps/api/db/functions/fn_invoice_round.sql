@@ -30,7 +30,7 @@ BEGIN
   IF p_total = v_inv.total THEN
     RETURN;
   END IF;
-  v_settled := fn_invoice_settled(p_invoice_id);
+  v_settled := fn_invoice_settled_amount(p_invoice_id);
   IF p_total < v_settled THEN
     RAISE EXCEPTION 'Total tidak boleh di bawah yang sudah dibayar %.', fn_rupiah_text(v_settled)
       USING ERRCODE = 'P0014', COLUMN = 'total';

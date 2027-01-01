@@ -16,7 +16,7 @@ SELECT role, is_active, session_version
 FROM users
 WHERE id = $1;
 
--- name: users.get_by_id_admin
+-- name: users.get_by_id_any_status
 -- Keeps inactive accounts so reactivation works.
 SELECT id, email, name, password_hash, role,
        is_active, created_at, updated_at
@@ -49,7 +49,7 @@ RETURNING id, email, name, password_hash, role,
           is_active, created_at, updated_at;
 
 -- name: users.update_password
--- New hash, cleared lockout, bumped session version.
+-- New hash, bumped session version.
 UPDATE users
 SET password_hash = $1,
     updated_by = $2,

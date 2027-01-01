@@ -1,4 +1,4 @@
--- Canonical current body of fn_item_for_unit (deployed by migration 00155).
+-- Canonical current body of fn_item_for_unit (deployed by migration 00158).
 CREATE OR REPLACE FUNCTION public.fn_item_for_unit(p_item_id bigint, p_unit_id smallint, p_user_id bigint)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -16,8 +16,9 @@ BEGIN
     RETURN v_sibling;
   END IF;
 
-  -- One maker at a time.
+  -- A single maker at a time.
   PERFORM pg_advisory_xact_lock(hashtext('fn_item_for_unit'));
+  SELECT * INTO v_item FROM items WHERE id = p_item_id;
   IF v_item.default_unit_id IS NULL THEN
     -- First unit offered wins.
     UPDATE items i SET default_unit_id = p_unit_id, updated_by = p_user_id

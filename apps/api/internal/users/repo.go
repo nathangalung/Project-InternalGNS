@@ -18,7 +18,7 @@ import (
 
 var (
 	ErrNotFound = errors.New("user not found")
-	// ErrLastSuperadmin keeps one superadmin active.
+	// ErrLastSuperadmin keeps a superadmin active.
 	ErrLastSuperadmin = errors.New("cannot demote or deactivate the last active superadmin")
 	// ErrEmailTaken renders as a 409, not 500.
 	ErrEmailTaken = errors.New("email already used")
@@ -27,7 +27,7 @@ var (
 // Sentinel messages the handler renders.
 const (
 	emailTakenMessage     = "Email sudah digunakan pengguna lain."
-	lastSuperadminMessage = "Superadmin aktif terakhir tidak dapat diturunkan atau dinonaktifkan."
+	lastSuperadminMessage = "Minimal 1 Super Admin harus tetap aktif. Peran dan status akun ini tidak dapat diubah."
 )
 
 // isUniqueViolation spots email duplicates.
@@ -51,7 +51,7 @@ func NewRepo(exec db.Executor, store queries.Store) *Repo {
 }
 
 func (r *Repo) GetByEmail(ctx context.Context, email string) (User, error) {
-	return db.One[User](ctx, r.db, ErrNotFound, r.store.Get("users.get_by_email"), email)
+	return db.Single[User](ctx, r.db, ErrNotFound, r.store.Get("users.get_by_email"), email)
 }
 
 // LockStatus is login throttle state.
@@ -62,7 +62,7 @@ type LockStatus struct {
 
 // LockStatus reads throttle state.
 func (r *Repo) LockStatus(ctx context.Context, email string) (LockStatus, error) {
-	return db.One[LockStatus](ctx, r.db, ErrNotFound, r.store.Get("users.lock_status"), email)
+	return db.Single[LockStatus](ctx, r.db, ErrNotFound, r.store.Get("users.lock_status"), email)
 }
 
 // RecordFailedLogin counts a miss, never locks.
@@ -93,16 +93,16 @@ type AuthContext struct {
 
 // AuthContext reads auth state per request.
 func (r *Repo) AuthContext(ctx context.Context, id int64) (AuthContext, error) {
-	a, err := db.One[AuthContext](ctx, r.db, ErrNotFound, r.store.Get("users.auth_context"), id)
+	a, err := db.Single[AuthContext](ctx, r.db, ErrNotFound, r.store.Get("users.auth_context"), id)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return AuthContext{}, fmt.Errorf("read auth context: %w", err)
 	}
 	return a, err
 }
 
-// GetByIDAdmin reads any account, active or not.
-func (r *Repo) GetByIDAdmin(ctx context.Context, id int64) (User, error) {
-	u, err := db.One[User](ctx, r.db, ErrNotFound, r.store.Get("users.get_by_id_admin"), id)
+// GetByIDAnyStatus reads any account, active or not.
+func (r *Repo) GetByIDAnyStatus(ctx context.Context, id int64) (User, error) {
+	u, err := db.Single[User](ctx, r.db, ErrNotFound, r.store.Get("users.get_by_id_any_status"), id)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return User{}, fmt.Errorf("read user: %w", err)
 	}
@@ -110,7 +110,7 @@ func (r *Repo) GetByIDAdmin(ctx context.Context, id int64) (User, error) {
 }
 
 func (r *Repo) GetByID(ctx context.Context, id int64) (User, error) {
-	return db.One[User](ctx, r.db, ErrNotFound, r.store.Get("users.get_by_id"), id)
+	return db.Single[User](ctx, r.db, ErrNotFound, r.store.Get("users.get_by_id"), id)
 }
 
 func (r *Repo) Create(ctx context.Context, req CreateUserRequest, actorID int64) (User, error) {
@@ -171,13 +171,13 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		return out, err
 	}
 
-	dataSQL, dataArgs := c.Data(
+	listSQL, listArgs := c.Select(
 		r.store.Get("users.list_base"),
 		listq.OrderBy(sortable, f.SortBy, f.SortDir, tiebreak),
 		listq.Page(f.Limit, f.Offset),
 	)
 
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return out, err
 	}
@@ -223,7 +223,7 @@ func (r *Repo) InTx(ctx context.Context, fn func(q *Repo, tx db.Executor) error)
 	return r.inTx(ctx, func(q *Repo) error { return fn(q, q.db) })
 }
 
-// Update runs as one unit under guard.
+// Update runs as a single unit under guard.
 func (r *Repo) Update(ctx context.Context, id int64, req UpdateUserRequest, actorID int64) (User, error) {
 	var out User
 	err := r.inTx(ctx, func(q *Repo) error {
@@ -291,7 +291,7 @@ func (r *Repo) update(ctx context.Context, id int64, req UpdateUserRequest, acto
 
 // precheck skips is_active so reactivation works.
 func (r *Repo) precheck(ctx context.Context, id int64) (updatePrecheck, error) {
-	p, err := db.One[updatePrecheck](ctx, r.db, ErrNotFound, r.store.Get("users.update_precheck"), id)
+	p, err := db.Single[updatePrecheck](ctx, r.db, ErrNotFound, r.store.Get("users.update_precheck"), id)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return updatePrecheck{}, fmt.Errorf("read user precheck: %w", err)
 	}

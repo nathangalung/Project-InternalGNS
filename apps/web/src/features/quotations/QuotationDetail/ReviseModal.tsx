@@ -19,11 +19,13 @@ type ReviseModalProps = {
 export default function ReviseModal({
   quotationId,
   version,
-  rowVersion,
+  rowVersion: opened,
   onClose,
 }: ReviseModalProps) {
   const navigate = useNavigate()
   const trail = useTrailState()
+  // The version the owner saw
+  const [rowVersion] = useState(opened)
   const noteId = useId()
   const [note, setNote] = useState("")
   const revise = useReviseQuotation()
@@ -61,13 +63,13 @@ export default function ReviseModal({
             onClick={submit}
             disabled={revise.isPending}
           >
-            {revise.isPending ? "Membuat…" : "Buat Revisi"}
+            {revise.isPending ? "Membuat..." : "Buat Revisi"}
           </button>
         </>
       }
     >
       <div className={ui.modalSection}>
-        <p className="text-sm leading-6 text-[#4A4455]">
+        <p className="text-sm leading-6 text-dark-600">
           Quotation ini akan berstatus Revisi dan tidak dapat diubah lagi. Draf baru versi{" "}
           {version + 1} dibuat dengan isi yang sama, lalu dibuka untuk Anda ubah.
         </p>

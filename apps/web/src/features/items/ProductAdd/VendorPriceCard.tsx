@@ -11,32 +11,32 @@ import {
   AutocompleteItem,
   AutocompleteList,
 } from "@/components/ui/autocomplete"
+import { cn } from "@/lib/class-names"
+import { formatNumber } from "@/lib/format"
 import type { LookupFailure } from "@/lib/lookup"
 import { productUrlError } from "@/lib/store-link"
 import { dropdown, dropdownLabel, ui } from "@/lib/ui"
-import { cn } from "@/lib/utils"
+import { AddNewButton } from "./AddNewButton"
 import { expiredNote } from "./autofill"
-import {
-  AddNewButton,
-  type DropdownKey,
-  formatRp,
-  type HistorisOption,
-  type ProductAddFormData,
-  type VendorOption,
-} from "./helpers"
+import type {
+  DropdownKey,
+  PriceHistoryOption,
+  ProductAddForm,
+  VendorOption,
+} from "./productAddForm"
 
 type VendorPriceCardProps = {
-  form: ProductAddFormData
-  onChange: (field: keyof ProductAddFormData, value: string) => void
+  form: ProductAddForm
+  onChange: (field: keyof ProductAddForm, value: string) => void
   onPickVendor: (vendor: VendorOption) => void
-  onPickHistoris: (harga: number) => void
+  onPickHistoryPrice: (price: number) => void
   vendorMatches: VendorOption[]
   exactVendor?: VendorOption
   vendorOpen: boolean
-  historisOptions: HistorisOption[]
+  priceHistoryOptions: PriceHistoryOption[]
   setOpenDropdown: (key: DropdownKey | null) => void
   closeIfMatch: (key: DropdownKey) => void
-  isJumlahFilled: boolean
+  isQtyFilled: boolean
   // Needs a catalog offer first
   canPickVendor?: boolean
   isVendorFilled: boolean
@@ -53,7 +53,7 @@ type VendorPriceCardProps = {
   linkUrl?: string
   // Absent unless the role writes the catalog
   onLinkChange?: (url: string) => void
-  // Zero cost on a non Pengiriman
+  // Cost 0 on a non Pengiriman
   costError?: string
   // Price far from usual
   costWarning?: string
@@ -67,15 +67,15 @@ export default function VendorPriceCard({
   form,
   onChange,
   onPickVendor,
-  onPickHistoris,
+  onPickHistoryPrice,
   vendorMatches,
   exactVendor,
   vendorOpen,
-  historisOptions,
+  priceHistoryOptions,
   setOpenDropdown,
   closeIfMatch,
-  isJumlahFilled,
-  canPickVendor = isJumlahFilled,
+  isQtyFilled,
+  canPickVendor = isQtyFilled,
   isVendorFilled,
   profit,
   profitPct,
@@ -101,7 +101,7 @@ export default function VendorPriceCard({
   return (
     <div
       className={`${ui.modalSection} transition-opacity duration-200 ease-[ease] ${
-        !isJumlahFilled ? "opacity-60" : "opacity-100"
+        !isQtyFilled ? "opacity-60" : "opacity-100"
       }`}
     >
       <div className={ui.modalSectionHeading}>Vendor dan Harga Beli</div>
@@ -114,12 +114,12 @@ export default function VendorPriceCard({
 
       <div className={ui.field}>
         <label htmlFor={vendorId} className={ui.fieldLabel}>
-          Nama Vendor <span className="text-primary-700">*</span>
+          Nama Vendor <span className="text-error">*</span>
         </label>
         <Autocomplete
-          value={form.namaVendor}
+          value={form.vendorName}
           onValueChange={(v, d) => {
-            if (d.reason === "input-change") onChange("namaVendor", v)
+            if (d.reason === "input-change") onChange("vendorName", v)
           }}
           open={vendorOpen && canPickVendor}
           onOpenChange={(open) => (open ? setOpenDropdown("vendor") : closeIfMatch("vendor"))}
@@ -129,9 +129,7 @@ export default function VendorPriceCard({
             id={vendorId}
             className={`font-sans ${ui.disabledField}`}
             placeholder={
-              isJumlahFilled && !canPickVendor
-                ? "Pilih produk offer dulu"
-                : "Ketik atau pilih vendor"
+              isQtyFilled && !canPickVendor ? "Pilih produk offer dulu" : "Ketik atau pilih vendor"
             }
             onFocus={() => {
               if (canPickVendor) setOpenDropdown("vendor")
@@ -154,16 +152,16 @@ export default function VendorPriceCard({
             ) : (
               <AutocompleteList>
                 {vendorMatches.map((v) => {
-                  const isActive = exactVendor?.nama === v.nama
+                  const isActive = exactVendor?.name === v.name
                   return (
-                    <AutocompleteItem key={v.nama} value={v.nama} onClick={() => onPickVendor(v)}>
-                      <span className={dropdownLabel(isActive)}>{v.nama}</span>
+                    <AutocompleteItem key={v.name} value={v.name} onClick={() => onPickVendor(v)}>
+                      <span className={dropdownLabel(isActive)}>{v.name}</span>
                       {v.expiredOn !== undefined ? (
-                        <span className="text-caption leading-6 text-[#92400E]">
+                        <span className="text-[13px] leading-6 text-accent-800">
                           Harga lewat 6 bulan
                         </span>
-                      ) : v.harga > 0 ? (
-                        <span className={priceCls(isActive)}>Rp{formatRp(v.harga)}</span>
+                      ) : v.price > 0 ? (
+                        <span className={priceCls(isActive)}>Rp{formatNumber(v.price)}</span>
                       ) : isActive ? (
                         <CheckIcon />
                       ) : null}
@@ -176,7 +174,7 @@ export default function VendorPriceCard({
           </AutocompleteContent>
         </Autocomplete>
         {exactVendor?.storeUrl && (
-          <span className="flex min-w-0 items-center gap-1.5 text-xs text-dark-600">
+          <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-dark-600">
             Link produk <StoreLink url={exactVendor.storeUrl} />
           </span>
         )}
@@ -198,7 +196,7 @@ export default function VendorPriceCard({
             aria-describedby={linkError ? linkErrorId : undefined}
           />
           {linkError && (
-            <p id={linkErrorId} className="m-0 text-[12px] text-error">
+            <p id={linkErrorId} className="m-0 text-[13px] text-error">
               {linkError}
             </p>
           )}
@@ -208,39 +206,39 @@ export default function VendorPriceCard({
       <div className={ui.row2}>
         <div className={ui.field}>
           <label htmlFor={buyId} className={ui.fieldLabel}>
-            Harga Beli Satuan <span className="text-primary-700">*</span>
+            Harga Beli Satuan <span className="text-error">*</span>
           </label>
           <MoneyInput
             id={buyId}
             className={`${ui.fieldInput} font-sans ${ui.disabledField} ${costError ? "border-error" : ""}`}
             placeholder="Masukkan harga beli"
-            value={form.hargaBeli}
-            onValueChange={(v) => onChange("hargaBeli", v)}
+            value={form.costPrice}
+            onValueChange={(v) => onChange("costPrice", v)}
             disabled={!isVendorFilled}
             aria-invalid={costError ? true : undefined}
             aria-describedby={costError ? costErrorId : undefined}
           />
           {costError && (
-            <p ref={reveal} id={costErrorId} className="m-0 text-[12px] text-error">
+            <p ref={reveal} id={costErrorId} className="m-0 text-[13px] text-error">
               {costError}
             </p>
           )}
           {costExpiredOn !== undefined && <ExpiredNote on={costExpiredOn} />}
-          <p role="status" className="m-0 text-[12px] text-[#92400E] empty:hidden">
+          <p role="status" className="m-0 text-[13px] text-accent-800 empty:hidden">
             {costWarning}
           </p>
         </div>
         {pricing && (
           <div className={ui.field}>
             <label htmlFor={sellId} className={ui.fieldLabel}>
-              Harga Jual Satuan <span className="text-primary-700">*</span>
+              Harga Jual Satuan <span className="text-error">*</span>
             </label>
             <MoneyInput
               id={sellId}
               className={`${ui.fieldInput} font-sans ${ui.disabledField}`}
               placeholder="Masukkan harga jual"
-              value={form.hargaJual}
-              onValueChange={(v) => onChange("hargaJual", v)}
+              value={form.sellingPrice}
+              onValueChange={(v) => onChange("sellingPrice", v)}
               disabled={!isVendorFilled}
             />
             {sellingExpiredOn !== undefined && <ExpiredNote on={sellingExpiredOn} />}
@@ -253,10 +251,10 @@ export default function VendorPriceCard({
           <Menu.Root modal={false}>
             <Menu.Trigger
               disabled={!isVendorFilled}
-              className={`relative flex w-full items-center justify-center rounded-md border px-6 py-[11px] text-sm font-bold ${ui.focusRing} ${
+              className={`relative flex w-full items-center justify-center rounded-md border px-6 py-[11px] text-sm font-semibold ${ui.focusRing} ${
                 isVendorFilled
-                  ? "cursor-pointer border-[rgba(99,14,212,0.2)] bg-transparent text-primary-700"
-                  : "cursor-not-allowed border-[rgba(99,14,212,0.1)] bg-[#F7F7F8] text-[#A386D6]"
+                  ? "cursor-pointer border-dark-300 bg-white text-dark-900 hover:bg-dark-50"
+                  : "cursor-not-allowed border-dark-200 bg-dark-50 text-dark-500"
               }`}
             >
               <span>Riwayat Harga Jual</span>
@@ -287,13 +285,13 @@ export default function VendorPriceCard({
                     "max-h-(--available-height) w-(--anchor-width) overflow-y-auto outline-none",
                   )}
                 >
-                  {historisOptions.length === 0 && (
+                  {priceHistoryOptions.length === 0 && (
                     <div className={`px-5 py-2.5 ${dropdownLabel(false)}`}>
                       Belum ada riwayat harga.
                     </div>
                   )}
-                  {historisOptions.map((h, i) => {
-                    const isActive = form.hargaJual === String(h.harga)
+                  {priceHistoryOptions.map((h, i) => {
+                    const isActive = form.sellingPrice === String(h.price)
                     return (
                       <Menu.Item
                         key={i}
@@ -301,10 +299,10 @@ export default function VendorPriceCard({
                           dropdown().item(),
                           "outline-none data-highlighted:bg-dark-100",
                         )}
-                        onClick={() => onPickHistoris(h.harga)}
+                        onClick={() => onPickHistoryPrice(h.price)}
                       >
-                        <span className={dropdownLabel(isActive)}>{h.keterangan}</span>
-                        <span className={priceCls(isActive)}>Rp{formatRp(h.harga)}</span>
+                        <span className={dropdownLabel(isActive)}>{h.label}</span>
+                        <span className={priceCls(isActive)}>Rp{formatNumber(h.price)}</span>
                       </Menu.Item>
                     )
                   })}
@@ -318,19 +316,13 @@ export default function VendorPriceCard({
         </>
       )}
 
-      {pricing && (
-        <div className={ui.field}>
-          <span className={ui.fieldLabel}>Profit</span>
-          <div
-            className={`${ui.fieldInput} flex cursor-default items-center ${
-              profit === 0 ? "text-dark-500" : "text-dark-900"
-            } ${!isVendorFilled ? "bg-[#F7F7F8]" : ""}`}
-          >
-            {profit === 0
-              ? "Otomatis terisi"
-              : `${profit < 0 ? "-" : ""}Rp${formatRp(Math.abs(profit))} (${profitPct})`}
-          </div>
-        </div>
+      {pricing && profit !== 0 && (
+        <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm text-dark-600">
+          Profit per Satuan
+          <span className="font-semibold tabular-nums text-dark-900">
+            {`${profit < 0 ? "-" : ""}Rp${formatNumber(Math.abs(profit))} (${profitPct})`}
+          </span>
+        </p>
       )}
     </div>
   )
@@ -343,10 +335,10 @@ function reveal(el: HTMLElement | null): void {
 
 // Why the price is empty.
 function ExpiredNote({ on }: { on: string }) {
-  return <p className="m-0 text-[12px] text-[#92400E]">{expiredNote(on)}</p>
+  return <p className="m-0 text-[13px] text-accent-800">{expiredNote(on)}</p>
 }
 
 // Price beside a row label.
 function priceCls(active: boolean): string {
-  return `text-caption leading-6 ${active ? "font-bold text-primary-700" : "font-normal text-[#4A4455]"}`
+  return `text-[13px] leading-6 ${active ? "font-semibold text-primary-700" : "font-normal text-dark-600"}`
 }

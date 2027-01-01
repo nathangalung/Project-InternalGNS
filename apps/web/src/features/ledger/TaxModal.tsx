@@ -3,21 +3,26 @@ import Modal from "@/components/shared/Modal"
 import MoneyInput from "@/components/shared/MoneyInput"
 import { todayInJakarta } from "@/lib/date-range"
 import { isVersionConflict } from "@/lib/errors"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { formErrors } from "@/lib/form-errors"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { PayableRow } from "@/types/api"
 import Field, { errorProps } from "./Field"
-import { type TaxErrors, type TaxForm, taxErrors, taxForm, taxInput } from "./helpers"
 import { useSetPurchaseTax } from "./hooks"
-import { STALE_BILL } from "./PaymentModal"
+import { type TaxErrors, type TaxForm, taxErrors, taxForm, taxInput } from "./purchaseTaxForm"
 import SaveFooter from "./SaveFooter"
 
-const FIELDS = ["ppnAmount", "fakturNo", "fakturDate"] as const
+const FIELDS = ["ppnAmount", "taxInvoiceNo", "taxInvoiceDate"] as const
+
+const STALE_TAX_INVOICE =
+  "Data nota ini baru saja berubah. Tutup lalu buka lagi untuk melihat yang terbaru."
 
 // The vendor's PPN and faktur.
-export default function TaxModal({ row, onClose }: { row: PayableRow; onClose: () => void }) {
+export default function TaxModal({ row: live, onClose }: { row: PayableRow; onClose: () => void }) {
   const id = useId()
+  // As opened, like the form
+  const [row] = useState(live)
   const [today] = useState(todayInJakarta)
   const [form, setForm] = useState<TaxForm>(() => taxForm(row))
   const [errors, setErrors] = useState<TaxErrors>({})
@@ -33,7 +38,7 @@ export default function TaxModal({ row, onClose }: { row: PayableRow; onClose: (
     const found = taxErrors(form, today)
     setErrors(found)
     setBanner(null)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) return focusInvalid()
     try {
       await save.mutateAsync({
         id: row.purchaseId,
@@ -43,10 +48,11 @@ export default function TaxModal({ row, onClose }: { row: PayableRow; onClose: (
       toast.success("Faktur pajak disimpan.")
       onClose()
     } catch (err) {
-      if (isVersionConflict(err)) return setBanner(STALE_BILL)
+      if (isVersionConflict(err)) return setBanner(STALE_TAX_INVOICE)
       const split = formErrors(err, FIELDS, "Gagal menyimpan faktur pajak.")
       setErrors(split.fields)
       setBanner(split.banner)
+      if (Object.keys(split.fields).length > 0) focusInvalid()
     }
   }
 
@@ -63,7 +69,7 @@ export default function TaxModal({ row, onClose }: { row: PayableRow; onClose: (
         />
       }
     >
-      <p className="m-0 pb-4 text-sm leading-6 text-[#4A4455]">
+      <p className="m-0 pb-4 text-sm leading-6 text-dark-600">
         <strong className="text-dark-900">{row.purchaseNo}</strong>, {row.vendorName}. PPN dari
         vendor bisa dikreditkan kalau faktur pajaknya ada, dan tidak masuk harga modal barang.
       </p>
@@ -87,23 +93,23 @@ export default function TaxModal({ row, onClose }: { row: PayableRow; onClose: (
         </Field>
       </div>
       <div className={`${ui.modalSection} ${ui.row2}`}>
-        <Field id={`${id}-no`} label="No. Faktur Pajak" error={errors.fakturNo}>
+        <Field id={`${id}-no`} label="No. Faktur Pajak" error={errors.taxInvoiceNo}>
           <input
-            {...errorProps(`${id}-no`, errors.fakturNo)}
+            {...errorProps(`${id}-no`, errors.taxInvoiceNo)}
             className={`${ui.fieldInput} font-sans`}
             maxLength={40}
-            value={form.fakturNo}
-            onChange={(e) => set("fakturNo", e.target.value)}
+            value={form.taxInvoiceNo}
+            onChange={(e) => set("taxInvoiceNo", e.target.value)}
           />
         </Field>
-        <Field id={`${id}-day`} label="Tanggal Faktur" error={errors.fakturDate}>
+        <Field id={`${id}-day`} label="Tanggal Faktur" error={errors.taxInvoiceDate}>
           <input
-            {...errorProps(`${id}-day`, errors.fakturDate)}
+            {...errorProps(`${id}-day`, errors.taxInvoiceDate)}
             type="date"
             max={today}
             className={`${ui.fieldInput} font-sans`}
-            value={form.fakturDate}
-            onChange={(e) => set("fakturDate", e.target.value)}
+            value={form.taxInvoiceDate}
+            onChange={(e) => set("taxInvoiceDate", e.target.value)}
           />
         </Field>
       </div>

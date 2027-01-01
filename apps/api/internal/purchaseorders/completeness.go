@@ -53,13 +53,13 @@ type LineCompleteness struct {
 	ShipDestination *string `db:"ship_destination"`
 }
 
-// CompletenessGap is one missing field.
+// CompletenessGap is a missing field.
 type CompletenessGap struct {
 	Code  GapCode `json:"code"`
 	Label string  `json:"label"`
 }
 
-// CompletenessIssue is one record's gaps.
+// CompletenessIssue is a record's gaps.
 type CompletenessIssue struct {
 	Kind IssueKind `json:"kind"`
 	ID   int64     `json:"id"`
@@ -95,7 +95,7 @@ const (
 	KindLine          IssueKind = "line"
 )
 
-// GapCode tags one missing field.
+// GapCode tags a missing field.
 type GapCode string
 
 const (
@@ -163,7 +163,7 @@ func missingClientFields(c ClientCompleteness) []CompletenessGap {
 	return missing
 }
 
-// One of phone, email, link, address.
+// Any of phone, email, link, address.
 func missingVendorFields(v VendorCompleteness) []CompletenessGap {
 	if filled(v.Phone) || filled(v.Email) || filled(v.StoreURL) || filled(v.Location) {
 		return nil
@@ -274,7 +274,7 @@ func lineGaps(l LineCompleteness) ([]CompletenessGap, []string) {
 	return missing, words
 }
 
-// positive reads a decimal above zero.
+// positive reads a decimal above 0.
 func positive(v string) bool {
 	f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
 	return err == nil && f > 0
@@ -284,7 +284,7 @@ func positive(v string) bool {
 func completenessFields(issues []CompletenessIssue) map[string]string {
 	fields := make(map[string]string, len(issues))
 	for _, is := range issues {
-		fields[scopeWord[is.Kind]+":"+strconv.FormatInt(is.ID, 10)] = is.Message
+		fields[string(is.Kind)+":"+strconv.FormatInt(is.ID, 10)] = is.Message
 	}
 	return fields
 }

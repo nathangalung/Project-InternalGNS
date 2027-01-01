@@ -6,7 +6,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from helpers import Doc, inputs, invoice_doc, line, po_doc, staged
+from fixture_builders import Doc, inputs, invoice_doc, line, po_doc, staged
 from seed_model import build, clean_email, second_parties
 from vendors import (
     Decisions,
@@ -43,7 +43,7 @@ def test_clients_take_the_address_their_latest_invoice_prints() -> None:
     assert (other.buyer_name, other.buyer_address) == ("PT LAIN SEKALI", "Gedung Lain")
 
 
-def test_two_people_in_one_attn_become_two_contacts() -> None:
+def test_2_people_in_an_attn_become_2_contacts() -> None:
     contact = {
         "name": "Bp. Satu Contoh / Ibu Dua Contoh",
         "email": "satu@contoh.invalid,",
@@ -159,7 +159,7 @@ def test_owner_decisions_load_and_lookalikes_go_to_review(tmp_path: Path) -> Non
     assert out.read_text().splitlines()[0] == "vendor_a,vendor_b,score,reason"
 
 
-def test_a_contact_of_two_clients_keeps_its_email_at_both() -> None:
+def test_a_contact_of_2_clients_keeps_its_email_at_both() -> None:
     contact = {"name": "Ibu Satu Contoh", "email": "satu@contoh.invalid", "phone": None}
     model = build(
         inputs(

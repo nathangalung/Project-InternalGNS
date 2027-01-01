@@ -18,7 +18,7 @@ BEGIN
   FOR v_line IN
     SELECT id, quotation_id FROM quotation_items WHERE request_id = p_id
   LOOP
-    PERFORM fn_quotation_part_free(v_line.quotation_id, 'line:' || v_line.id, p_user_id);
+    PERFORM fn_quotation_require_part_free(v_line.quotation_id, 'line:' || v_line.id, p_user_id);
   END LOOP;
 
   DELETE FROM quotation_item_requests WHERE id = p_id;

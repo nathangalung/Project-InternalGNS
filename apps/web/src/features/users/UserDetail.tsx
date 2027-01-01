@@ -1,5 +1,9 @@
-import { useEffect, useId, useState } from "react"
+import { useId, useState } from "react"
+import FieldError from "@/components/shared/FieldError"
+import FormActions from "@/components/shared/FormActions"
 import NavTrail from "@/components/shared/NavTrail"
+import RecordHeader from "@/components/shared/RecordHeader"
+import StatusSwitch from "@/components/shared/StatusSwitch"
 import {
   Select,
   SelectContent,
@@ -8,85 +12,53 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useMe } from "@/features/auth/hooks"
-import { PartialUserUpdateError } from "@/features/users/api"
+import * as usersApi from "@/features/users/api"
 import ChangeOwnPasswordModal from "@/features/users/ChangeOwnPasswordModal"
-import { endsSessions, ROLE_HINT, ROLE_LABEL, ROLE_ORDER } from "@/features/users/helpers"
 import { useEndOwnSession, useUpdateUser } from "@/features/users/hooks"
 import PasswordChecklist from "@/features/users/PasswordChecklist"
 import PasswordInput from "@/features/users/PasswordInput"
 import { passwordIsValid } from "@/features/users/password"
-import { useNavTrail } from "@/hooks/useNavTrail"
+import { endsSessions, ROLE_HINT, ROLE_LABEL, ROLE_ORDER } from "@/features/users/roles"
+import { useRecordForm } from "@/hooks/useRecordForm"
+import { errorMessage } from "@/lib/errors"
 import { formErrors, isInlineFormError } from "@/lib/form-errors"
 import { listCrumb } from "@/lib/nav-trail"
-import { controlHeight, ui } from "@/lib/ui"
+import { ui } from "@/lib/ui"
 import { EMAIL_ERROR, isValidEmail } from "@/lib/validation"
-import type { Role, UserRow } from "@/types/api"
+import type { UserRow } from "@/types/api"
 
 type UserDetailProps = {
   user: UserRow
 }
 
+function formOf(u: UserRow) {
+  return { name: u.name, email: u.email, role: u.role, isActive: u.isActive }
+}
+
 // Opened without a trail.
 const fallback = [listCrumb("/users")]
-
-const ROLE_OPTIONS: { value: Role; label: string }[] = ROLE_ORDER.map((r) => ({
-  value: r,
-  label: ROLE_LABEL[r],
-}))
 
 const FIELDS = ["name", "email", "password", "role"] as const
 
 type Field = (typeof FIELDS)[number]
 
-const labelClass = "mb-2 block text-overline font-bold uppercase tracking-[1.1px] text-[#4A4455]"
-
-const inputClass = `${controlHeight} w-full rounded-md border-[1.5px] bg-[#F2F4F6] px-4 py-3 font-sans text-[14px] font-medium text-[#191C1E] outline-none transition-colors duration-150 ${ui.fieldFocus}`
-
-const fieldErrorClass = "mt-1.5 text-[12px] text-[#B91C1C]"
-
-function borderFor(error: string | undefined): string {
-  return error ? "border-[#DC2626]" : "border-transparent"
-}
-
 export default function UserDetail({ user }: UserDetailProps) {
-  const nav = useNavTrail(fallback)
-  const [name, setName] = useState(user.name)
-  const [email, setEmail] = useState(user.email)
+  const { form, set, dirty: edited, merged, restart } = useRecordForm(formOf(user))
+  const { name, email, role, isActive } = form
   const [password, setPassword] = useState("")
-  const [role, setRole] = useState<Role>(user.role)
-  const [isActive, setIsActive] = useState(user.isActive)
   const [showChangeOwn, setShowChangeOwn] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({})
 
-  const nameId = useId()
-  const emailId = useId()
-  const passwordId = useId()
+  const fid = useId()
   const checklistId = useId()
-  const roleId = useId()
-  const statusId = useId()
-  const statusHintId = useId()
 
   const { data: me } = useMe()
   const isSelf = me?.id === user.id
   const updateUser = useUpdateUser()
   const endSession = useEndOwnSession()
 
-  useEffect(() => {
-    setName(user.name)
-    setEmail(user.email)
-    setPassword("")
-    setRole(user.role)
-    setIsActive(user.isActive)
-  }, [user.name, user.email, user.role, user.isActive])
-
-  const dirty =
-    name !== user.name ||
-    email !== user.email ||
-    role !== user.role ||
-    isActive !== user.isActive ||
-    password.length > 0
-
+  const dirty = edited || password.length > 0
   const willEndSessions = endsSessions(user, { role, isActive, password })
 
   const clearField = (field: Field) => {
@@ -94,11 +66,8 @@ export default function UserDetail({ user }: UserDetailProps) {
   }
 
   const handleCancel = () => {
-    setName(user.name)
-    setEmail(user.email)
+    restart(formOf(user))
     setPassword("")
-    setRole(user.role)
-    setIsActive(user.isActive)
     setFieldErrors({})
     setSubmitError(null)
   }
@@ -108,22 +77,31 @@ export default function UserDetail({ user }: UserDetailProps) {
     const errs: Partial<Record<Field, string>> = {}
     if (!name.trim()) errs.name = "Nama wajib diisi."
     if (!email.trim()) errs.email = "Email wajib diisi."
-    else if (!isValidEmail(email.trim())) errs.email = EMAIL_ERROR
+    // An older address may stay.
+    else if (email.trim() !== user.email && !isValidEmail(email.trim())) errs.email = EMAIL_ERROR
     if (password.length > 0 && !passwordIsValid(password))
       errs.password = "Kata sandi belum memenuhi semua aturan."
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs)
       return
     }
-    const endsOwnSession = isSelf && willEndSessions
+    let now: UserRow
     try {
-      await updateUser.mutateAsync({
+      now = await usersApi.get(user.id)
+    } catch (err) {
+      setSubmitError(errorMessage(err, "Gagal menyimpan perubahan."))
+      return
+    }
+    const f = merged(formOf(now))
+    const endsOwnSession = isSelf && endsSessions(now, { ...f, password })
+    try {
+      const saved = await updateUser.mutateAsync({
         id: user.id,
         input: {
-          name: name.trim(),
-          email: email.trim(),
-          role,
-          isActive,
+          name: f.name.trim(),
+          email: f.email.trim(),
+          role: f.role,
+          isActive: f.isActive,
           ...(password ? { password } : {}),
         },
         endsOwnSession,
@@ -132,10 +110,12 @@ export default function UserDetail({ user }: UserDetailProps) {
         endSession("Akses akun Anda berubah. Silakan masuk kembali.")
         return
       }
+      restart(formOf(saved))
       setPassword("")
       setFieldErrors({})
     } catch (err) {
-      if (err instanceof PartialUserUpdateError) {
+      if (err instanceof usersApi.PartialUserUpdateError) {
+        restart(f)
         const split = formErrors(err.passwordError, FIELDS, "Kata sandi gagal diperbarui.")
         setFieldErrors(split.fields)
         setSubmitError(
@@ -151,176 +131,67 @@ export default function UserDetail({ user }: UserDetailProps) {
     }
   }
 
+  const inputCls = (error?: string) => `${ui.fieldInput} ${error ? "border-error" : ""}`
+
   return (
     <div className={ui.pageContent}>
-      <div className="flex flex-col gap-3">
-        <NavTrail current={`Pengguna ${user.name}`} fallback={fallback} />
+      <NavTrail current={`Pengguna ${user.name}`} fallback={fallback} />
 
-        <div className="flex items-center gap-5">
-          <button
-            type="button"
-            onClick={nav.back}
-            aria-label={`Kembali ke ${nav.previous.label}`}
-            title="Kembali"
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white shadow-[0px_1px_2px_rgba(0,0,0,0.05)] ${ui.focusRing}`}
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#4A4455"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="19" y1="12" x2="5" y2="12" />
-              <polyline points="12 19 5 12 12 5" />
-            </svg>
-          </button>
-          <h1 className={ui.pageTitle}>Detail Pengguna</h1>
-        </div>
-      </div>
+      <RecordHeader name={user.name} isActive={user.isActive} />
 
-      <div className="flex flex-col gap-6">
-        <div className="flex items-center gap-5 rounded-lg bg-white px-6 py-5">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-dark-100">
-            <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-              <circle cx="32" cy="24" r="12" fill="#191C1E" />
-              <path
-                d="M12 56 C12 44, 21 39, 32 39 C43 39, 52 44, 52 56 L52 60 C52 62, 50 64, 48 64 L16 64 C14 64, 12 62, 12 60 Z"
-                fill="#191C1E"
-              />
-            </svg>
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="m-0 break-words text-[18px] font-bold leading-6 tracking-[-0.4px] text-[#191C1E]">
-              {user.name}
-            </h2>
-            <span className="text-[13px] font-medium leading-[18px] text-[#4A4455]">
-              {ROLE_LABEL[user.role]}
-            </span>
-          </div>
-          <div
-            className={`flex shrink-0 flex-col gap-0.5 rounded-[10px] border px-4 py-2.5 ${
-              user.isActive ? "border-[#BBF7D0] bg-[#F0FDF4]" : "border-[#FECACA] bg-[#FEF2F2]"
-            }`}
-          >
-            <span className="text-[9px] font-semibold uppercase leading-[11px] tracking-[1.4px] text-dark-500">
-              Status
-            </span>
-            <span
-              className={`text-[13px] font-extrabold leading-4 tracking-[0.2px] ${
-                user.isActive ? "text-[#065F46]" : "text-[#991B1B]"
-              }`}
-            >
-              {user.isActive ? "Aktif" : "Nonaktif"}
-            </span>
-          </div>
-        </div>
+      <section aria-labelledby={`${fid}-data`} className={`${ui.panel} flex flex-col gap-5`}>
+        <h2 id={`${fid}-data`} className={ui.sectionTitle}>
+          Data Pengguna
+        </h2>
 
-        <div className="flex flex-col gap-8 rounded-lg bg-white p-8">
+        <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
           <div>
-            <h3 className="m-0 text-[20px] font-bold leading-7 tracking-[-0.5px] text-[#191C1E]">
-              Data Personal &amp; Akses
-            </h3>
-            <p className="mt-1 text-[14px] font-normal leading-5 text-[#4A4455]">
-              Kelola informasi dan hak akses pengguna.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-x-8 gap-y-6">
-            <div>
-              <label htmlFor={nameId} className={labelClass}>
+            <div className={ui.field}>
+              <label htmlFor={`${fid}-name`} className={ui.fieldLabel}>
                 Nama Lengkap
               </label>
               <input
-                id={nameId}
+                id={`${fid}-name`}
                 type="text"
                 value={name}
                 autoComplete="off"
                 aria-invalid={!!fieldErrors.name || undefined}
-                aria-describedby={fieldErrors.name ? `${nameId}-err` : undefined}
+                aria-describedby={fieldErrors.name ? `${fid}-name-error` : undefined}
                 onChange={(e) => {
-                  setName(e.target.value)
+                  set({ name: e.target.value })
                   clearField("name")
                 }}
-                className={`${inputClass} ${borderFor(fieldErrors.name)}`}
+                className={inputCls(fieldErrors.name)}
               />
-              {fieldErrors.name && (
-                <div id={`${nameId}-err`} className={fieldErrorClass}>
-                  {fieldErrors.name}
-                </div>
-              )}
             </div>
+            <FieldError id={`${fid}-name-error`} message={fieldErrors.name} />
+          </div>
 
-            <div>
-              <label htmlFor={emailId} className={labelClass}>
+          <div>
+            <div className={ui.field}>
+              <label htmlFor={`${fid}-email`} className={ui.fieldLabel}>
                 Alamat Email
               </label>
               <input
-                id={emailId}
+                id={`${fid}-email`}
                 type="email"
                 value={email}
                 autoComplete="off"
                 aria-invalid={!!fieldErrors.email || undefined}
-                aria-describedby={fieldErrors.email ? `${emailId}-err` : undefined}
+                aria-describedby={fieldErrors.email ? `${fid}-email-error` : undefined}
                 onChange={(e) => {
-                  setEmail(e.target.value)
+                  set({ email: e.target.value })
                   clearField("email")
                 }}
-                className={`${inputClass} ${borderFor(fieldErrors.email)}`}
+                className={inputCls(fieldErrors.email)}
               />
-              {fieldErrors.email && (
-                <div id={`${emailId}-err`} className={fieldErrorClass}>
-                  {fieldErrors.email}
-                </div>
-              )}
             </div>
+            <FieldError id={`${fid}-email-error`} message={fieldErrors.email} />
+          </div>
 
-            {isSelf ? (
-              <div>
-                <span className={labelClass}>Kata Sandi</span>
-                <button
-                  type="button"
-                  className={`${ui.btnOutline} ${controlHeight} w-full`}
-                  onClick={() => setShowChangeOwn(true)}
-                >
-                  Ubah Kata Sandi
-                </button>
-                <p className="mt-1.5 text-[12px] text-[#4A4455]">Memerlukan kata sandi saat ini.</p>
-              </div>
-            ) : (
-              <div>
-                <label htmlFor={passwordId} className={labelClass}>
-                  Kata Sandi Baru
-                </label>
-                <PasswordInput
-                  id={passwordId}
-                  value={password}
-                  onChange={(v) => {
-                    setPassword(v)
-                    clearField("password")
-                  }}
-                  autoComplete="new-password"
-                  className={`${inputClass} ${borderFor(fieldErrors.password)}`}
-                  invalid={!!fieldErrors.password}
-                  describedBy={
-                    fieldErrors.password ? `${passwordId}-err ${checklistId}` : checklistId
-                  }
-                />
-                {fieldErrors.password && (
-                  <div id={`${passwordId}-err`} className={fieldErrorClass}>
-                    {fieldErrors.password}
-                  </div>
-                )}
-                <PasswordChecklist id={checklistId} value={password} />
-              </div>
-            )}
-
-            <div>
-              <label id={`${roleId}-label`} htmlFor={roleId} className={labelClass}>
+          <div>
+            <div className={ui.field}>
+              <label id={`${fid}-role-label`} htmlFor={`${fid}-role`} className={ui.fieldLabel}>
                 Peran
               </label>
               <Select
@@ -329,98 +200,97 @@ export default function UserDetail({ user }: UserDetailProps) {
                 value={role}
                 onValueChange={(next) => {
                   if (next === null) return
-                  setRole(next)
+                  set({ role: next })
                   clearField("role")
                 }}
               >
-                <SelectTrigger id={roleId} aria-labelledby={`${roleId}-label ${roleId}-value`}>
-                  <SelectValue id={`${roleId}-value`} />
+                <SelectTrigger
+                  id={`${fid}-role`}
+                  aria-labelledby={`${fid}-role-label ${fid}-role-value`}
+                >
+                  <SelectValue id={`${fid}-role-value`} />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROLE_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
+                  {ROLE_ORDER.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {ROLE_LABEL[r]}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <p className="mt-1.5 text-[12px] text-dark-500">{ROLE_HINT[role]}</p>
-              {fieldErrors.role && <div className={fieldErrorClass}>{fieldErrors.role}</div>}
             </div>
+            <p className="m-0 mt-1.5 text-[13px] text-dark-600">{ROLE_HINT[role]}</p>
+            <FieldError id={`${fid}-role-error`} message={fieldErrors.role} />
           </div>
 
-          <div className="border-t border-[#ECEEF0] pt-6">
-            <div className="flex items-center justify-between gap-6 rounded-md bg-[#F2F4F6] px-6 py-5">
-              <div className="flex-1">
-                <div id={statusId} className="text-[14px] font-bold leading-5 text-[#191C1E]">
-                  Status Akun
-                </div>
-                <div
-                  id={statusHintId}
-                  className="mt-1 text-[12px] font-normal leading-4 text-[#4A4455]"
-                >
-                  Menonaktifkan akun akan segera memutuskan semua sesi aktif dan mencegah pengguna
-                  masuk kembali ke sistem.
-                </div>
-              </div>
+          {isSelf ? (
+            <div className={`${ui.field} items-start`}>
+              <span className={ui.fieldLabel}>Kata Sandi</span>
               <button
                 type="button"
-                onClick={() => setIsActive((a) => !a)}
-                role="switch"
-                aria-checked={isActive}
-                aria-labelledby={statusId}
-                aria-describedby={statusHintId}
-                className={`relative h-8 w-14 shrink-0 rounded-full transition-colors duration-200 motion-reduce:transition-none ${ui.focusRing} ${
-                  isActive ? "bg-primary-700" : "bg-dark-300"
-                }`}
+                className={ui.btnOutline}
+                onClick={() => setShowChangeOwn(true)}
               >
-                <span
-                  className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.15)] transition-[left] duration-200 motion-reduce:transition-none ${
-                    isActive ? "left-7" : "left-1"
-                  }`}
-                />
+                Ubah Kata Sandi
               </button>
             </div>
-          </div>
-
-          {submitError && (
-            <div
-              role="alert"
-              className="rounded-md border-l-4 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#7F1D1D]"
-            >
-              {submitError}
+          ) : (
+            <div>
+              <div className={ui.field}>
+                <label htmlFor={`${fid}-password`} className={ui.fieldLabel}>
+                  Kata Sandi Baru
+                </label>
+                <PasswordInput
+                  id={`${fid}-password`}
+                  value={password}
+                  onChange={(v) => {
+                    setPassword(v)
+                    clearField("password")
+                  }}
+                  autoComplete="new-password"
+                  className={inputCls(fieldErrors.password)}
+                  invalid={!!fieldErrors.password}
+                  describedBy={
+                    fieldErrors.password ? `${fid}-password-error ${checklistId}` : checklistId
+                  }
+                />
+              </div>
+              <FieldError id={`${fid}-password-error`} message={fieldErrors.password} />
+              <PasswordChecklist id={checklistId} value={password} />
             </div>
           )}
         </div>
-      </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-4">
-        {dirty && willEndSessions && (
-          <p className="mr-auto text-[13px] text-[#92400E]">
-            {isSelf
-              ? "Perubahan ini mengakhiri sesi Anda. Anda perlu masuk kembali."
-              : "Pengguna akan keluar dari semua sesi."}
-          </p>
+        <StatusSwitch
+          label="Status Akun"
+          hint="Menonaktifkan akun akan segera memutuskan semua sesi aktif dan mencegah pengguna masuk kembali ke sistem."
+          on={isActive}
+          onChange={(on) => set({ isActive: on })}
+        />
+
+        {submitError && (
+          <div role="alert" className={ui.alert}>
+            {submitError}
+          </div>
         )}
-        <div className="flex gap-4 max-sm:w-full">
-          <button
-            type="button"
-            onClick={handleCancel}
-            disabled={!dirty || updateUser.isPending}
-            className={`${ui.modalCancel} whitespace-nowrap disabled:cursor-default disabled:text-dark-300 disabled:hover:bg-transparent max-sm:flex-1 max-sm:px-4`}
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={!dirty || updateUser.isPending}
-            className={`${ui.modalSubmit} whitespace-nowrap max-sm:flex-1 max-sm:px-4`}
-          >
-            {updateUser.isPending ? "Menyimpan…" : "Simpan Perubahan"}
-          </button>
-        </div>
-      </div>
+
+        <FormActions
+          dirty={dirty}
+          saving={updateUser.isPending}
+          onCancel={handleCancel}
+          onSave={handleSubmit}
+          note={
+            dirty &&
+            willEndSessions && (
+              <p className="m-0 mr-auto text-[13px] text-accent-800">
+                {isSelf
+                  ? "Perubahan ini mengakhiri sesi Anda. Anda perlu masuk kembali."
+                  : "Pengguna akan keluar dari semua sesi."}
+              </p>
+            )
+          }
+        />
+      </section>
 
       {showChangeOwn && <ChangeOwnPasswordModal onClose={() => setShowChangeOwn(false)} />}
     </div>

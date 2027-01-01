@@ -96,13 +96,13 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		return out, err
 	}
 
-	dataSQL, dataArgs := c.Data(
+	listSQL, listArgs := c.Select(
 		r.store.Get("purchase_orders.list_base"),
 		listq.OrderBy(sortable, f.SortBy, f.SortDir, tiebreak),
 		listq.Page(f.Limit, f.Offset),
 	)
 
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return out, err
 	}
@@ -124,9 +124,9 @@ func (r *Repo) GetByQuotation(ctx context.Context, quotationID int64) (PurchaseO
 	return r.get(ctx, nil, quotationID)
 }
 
-// get reads one PO, nil matches nothing.
+// get reads a PO, nil matches nothing.
 func (r *Repo) get(ctx context.Context, id, quotationID any) (PurchaseOrder, error) {
-	po, err := db.One[PurchaseOrder](ctx, r.db, ErrNotFound, r.store.Get("purchase_orders.get"), id, quotationID)
+	po, err := db.Single[PurchaseOrder](ctx, r.db, ErrNotFound, r.store.Get("purchase_orders.get"), id, quotationID)
 	if err == nil {
 		po.withTransitions()
 	}
@@ -422,7 +422,7 @@ func (r *Repo) UpdateItems(
 	}
 
 	var newVersion int32
-	err = r.db.QueryRow(ctx, r.store.Get("purchase_orders.update_items_versioned"),
+	err = r.db.QueryRow(ctx, r.store.Get("purchase_orders.update_items"),
 		id, ifMatch, actorID, req.DiscountPct, req.Notes,
 		req.ShippingAddress, req.ShippingDays, req.ShippingCost, payload, req.ShippingPPN,
 		req.PPNEnabled, req.PaymentTerms, req.ClientRefNo, req.DiscountSteps,

@@ -22,13 +22,13 @@ BEGIN
   FOR v_step IN SELECT e FROM jsonb_array_elements(p_steps) AS e LOOP
     v_kind := v_step->>'kind';
     v_text := btrim(v_step->>'value');
-    -- Two decimals, never negative.
+    -- At most 2 decimals, never negative.
     v_value := CASE WHEN v_text ~ '^[0-9]{1,13}(\.[0-9]{1,2})?$' THEN v_text::numeric END;
     IF v_kind = 'pct' AND NOT COALESCE(v_value > 0 AND v_value <= 100, FALSE) THEN
-      RAISE EXCEPTION 'Diskon persen harus lebih dari 0 sampai 100 dengan paling banyak dua desimal.'
+      RAISE EXCEPTION 'Diskon persen harus lebih dari 0 sampai 100 dengan paling banyak 2 desimal.'
         USING ERRCODE = 'P0014', COLUMN = format('discountSteps[%s].value', v_i);
     ELSIF v_kind = 'nominal' AND NOT COALESCE(v_value > 0, FALSE) THEN
-      RAISE EXCEPTION 'Diskon nominal harus lebih dari 0 dengan paling banyak dua desimal.'
+      RAISE EXCEPTION 'Diskon nominal harus lebih dari 0 dengan paling banyak 2 desimal.'
         USING ERRCODE = 'P0014', COLUMN = format('discountSteps[%s].value', v_i);
     ELSIF v_kind IS DISTINCT FROM 'pct' AND v_kind IS DISTINCT FROM 'nominal' THEN
       RAISE EXCEPTION 'Jenis diskon harus persen atau nominal.'

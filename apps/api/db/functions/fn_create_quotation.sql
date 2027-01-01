@@ -10,7 +10,7 @@ DECLARE
   v_contact_name        VARCHAR;
   v_item                JSONB;
   v_line_no             SMALLINT := 0;
-  v_total_produk        NUMERIC(15,2) := 0;
+  v_product_total        NUMERIC(15,2) := 0;
   v_total               NUMERIC(15,2) := 0;
   v_total_discount      NUMERIC(15,2) := 0;
   v_qty                 NUMERIC(12,2);
@@ -22,7 +22,7 @@ DECLARE
 BEGIN
   -- 1. Validation
   IF p_items IS NULL OR jsonb_array_length(p_items) = 0 THEN
-    RAISE EXCEPTION 'Quotation harus memiliki minimal satu baris.'
+    RAISE EXCEPTION 'Quotation harus memiliki minimal 1 baris.'
       USING ERRCODE = 'P0014';
   END IF;
 
@@ -77,7 +77,7 @@ BEGIN
     v_line := ROUND(v_qty * v_selling_price * (1 - v_pct / 100), 2);
 
     v_total          := v_total + (v_qty * v_selling_price);
-    v_total_produk   := v_total_produk + (v_qty * v_selling_price);
+    v_product_total   := v_product_total + (v_qty * v_selling_price);
     v_total_discount := v_total_discount
                         + ROUND(v_qty * v_selling_price, 2)
                         - v_line;
@@ -97,15 +97,15 @@ BEGIN
     contact_id, contact_name,
     client_ref_no, vessel_name, status,
     payment_terms, validity_days, discount_pct, discount_steps,
-    total_produk, total, total_discount,
-    dpp_nilai_lain, ppn_amount, grand_total,
+    product_total, total, total_discount,
+    other_tax_base, ppn_amount, grand_total,
     notes, created_by, updated_by, ppn_enabled, shipping_ppn
   ) VALUES (
     v_quotation_no, 1, p_company_client_id, v_company_name,
     p_contact_id, v_contact_name,
     p_client_ref_no, p_vessel_name, p_status,
     p_payment_terms, p_validity_days, v_pct, p_discount_steps,
-    v_total_produk, v_total, v_total_discount,
+    v_product_total, v_total, v_total_discount,
     v_dpp, v_ppn, v_total - v_total_discount + v_ppn,
     p_notes, p_created_by, p_created_by, p_ppn_enabled, p_shipping_ppn
   ) RETURNING id INTO v_quotation_id;

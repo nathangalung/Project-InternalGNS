@@ -1,12 +1,12 @@
 .PHONY: help setup \
-        db-up db-down db-logs db-shell db-ui db-ui-down deps-up local-db \
-        stack-up stack-down stack-logs ps reset \
+        db-up db-down db-logs db-shell db-ui db-ui-down deps-up require-local-db \
+        stack-up stack-down stack-logs ps stack-reset \
         migrate migrate-up migrate-status migrate-down migrate-new \
-        seed seed-build seed-sql seed-dev reimport-dev db-functions-dump \
+        seed-master seed-build seed-historical-sql seed-dev replace-business-data-dev db-functions-dump \
         api web dev build \
-        test test-db-reset test-api test-api-ci test-web \
-        cover cover-api cover-web mutation e2e e2e-csp examples \
-        lint lint-fix fmt types gen-types rfq-fixtures \
+        test test-db-reset test-api test-web \
+        cover cover-api cover-web mutation e2e e2e-csp export-examples \
+        lint lint-fix fmt typecheck-web gen-types rfq-fixtures \
         hooks-install hooks-run \
         images image-api image-web \
         orphan-blobs-dry orphan-blobs-purge \
@@ -33,9 +33,9 @@ SEED_DIR     := $(API_DIR)/db/seeds
 IMPORT_DIR   := $(API_DIR)/db/import
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) \
 	  | sort \
-	  | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-20s\033[0m %s\n",$$1,$$2}'
+	  | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-26s\033[0m %s\n",$$1,$$2}'
 
 # Local toolchain prep.
 setup: ## Prep env, deps, tools
@@ -88,7 +88,7 @@ stack-logs: ## Tail dev stack logs
 ps: ## List dev containers
 	$(COMPOSE_DEV) ps
 
-reset: ## Wipe dev stack and volumes
+stack-reset: ## Wipe dev stack and volumes
 	$(COMPOSE_DEV) down -v
 
 # Migrations.
@@ -109,27 +109,26 @@ migrate-new: ## Create a new migration NAME=
 	goose -dir $(MIG_DIR) -s create $(NAME) sql
 
 # Stdin: psql -f misreads UTF-8 on Windows.
-seed: ## Load master data only (idempotent)
+seed-master: ## Load master data only (idempotent)
 	@echo ">> $(SEED_DIR)/01_master.sql"
 	@PGCLIENTENCODING=UTF8 psql "$(DATABASE_URL)" -v ON_ERROR_STOP=1 < $(SEED_DIR)/01_master.sql
 
 # Built locally from Data/, never committed.
 seed-build: ## Rebuild the historical seed from Data/
 	cd $(IMPORT_DIR) && uv run build_seed.py --check-sources \
-	  && uv run parse.py && uv run clean_products.py \
-	  && uv run build_docs.py && uv run validate_docs.py && uv run build_seed.py
+	  && uv run parse_quotations.py && uv run clean_products.py \
+	  && uv run build_orders_and_invoices.py && uv run validate_orders_and_invoices.py && uv run build_seed.py
 
-seed-sql: ## Write db/seeds/03_historical.sql from the last seed-build outputs
+seed-historical-sql: ## Write db/seeds/03_historical.sql from the last seed-build outputs
 	cd $(IMPORT_DIR) && uv run build_seed.py
 
-seed-dev: migrate seed-sql ## Migrate and load all seeds (dev only)
+seed-dev: migrate seed-historical-sql ## Migrate and load all seeds (dev only)
 	@set -e; for f in $(SEED_DIR)/*.sql; do \
 	  echo ">> $$f"; \
 	  PGCLIENTENCODING=UTF8 psql "$(DATABASE_URL)" -v ON_ERROR_STOP=1 < $$f; \
 	done
 
-# Refuse a non local database.
-local-db:
+require-local-db: ## Refuse a non local database
 	@host=$$(echo "$(DATABASE_URL)" \
 	  | sed -e 's#^.*://##' -e 's#^[^@/]*@##' -e 's#[/?].*$$##' \
 	        -e 's#:[0-9]*$$##' -e 's#^\[##' -e 's#\]$$##'); \
@@ -139,8 +138,8 @@ local-db:
 	esac
 
 # Prod runs it by hand, see docs.
-reimport-dev: local-db ## Replace business data with historical seed
-	$(MAKE) seed-sql
+replace-business-data-dev: require-local-db ## Replace business data with historical seed
+	$(MAKE) seed-historical-sql
 	@echo ">> $(IMPORT_DIR)/replace_business_data.sql"
 	@PGCLIENTENCODING=UTF8 psql "$(DATABASE_URL)" -X -q -v ON_ERROR_STOP=1 \
 	  -f $(IMPORT_DIR)/replace_business_data.sql
@@ -174,7 +173,7 @@ test: test-api test-web ## Run all tests
 
 # The name guard also stops make -n.
 test-db-reset: db-up ## Recreate the throwaway test database
-	$(if $(filter-out 1,$(words $(CI_TEST_DB)))$(filter-out %test,$(CI_TEST_DB)),$(error refusing CI_TEST_DB '$(CI_TEST_DB)': it must be one name ending in test))
+	$(if $(filter-out 1,$(words $(CI_TEST_DB)))$(filter-out %test,$(CI_TEST_DB)),$(error refusing CI_TEST_DB '$(CI_TEST_DB)': it must be a single name ending in test))
 	@$(COMPOSE_DEV) exec -T postgres psql -U gns_app -d postgres \
 	  -c "DROP DATABASE IF EXISTS $(CI_TEST_DB) WITH (FORCE);" \
 	  -c "CREATE DATABASE $(CI_TEST_DB) OWNER gns_app;" >/dev/null
@@ -182,8 +181,6 @@ test-db-reset: db-up ## Recreate the throwaway test database
 # Storage suites need MinIO too.
 test-api: deps-up test-db-reset ## Run Go tests against a throwaway DB
 	cd $(API_DIR) && $(GO_TEST)
-
-test-api-ci: test-api ## Run Go tests the way CI does
 
 test-web: ## Typecheck and unit-test FE
 	cd $(WEB_DIR) && bun run typecheck && bun run test
@@ -231,7 +228,7 @@ e2e-csp: deps-up ## Playwright suite under the enforcing production CSP
 	    E2E_BASE_URL=http://localhost:4173 E2E_API_URL=http://localhost:8091/api/v1 bun run e2e:csp; }
 
 # Invented data only, never apps/api/.env.
-examples: deps-up ## Regenerate docs/example, one per export
+export-examples: deps-up ## Regenerate docs/export_examples, a file per export
 	$(MAKE) test-db-reset CI_TEST_DB=gns_examples_test
 	cd $(API_DIR) && go build -o bin/api-examples ./cmd/api
 	@pw="Ex!$$(openssl rand -hex 10)7"; \
@@ -240,14 +237,14 @@ examples: deps-up ## Regenerate docs/example, one per export
 	  JWT_SECRET=$$(openssl rand -hex 32) CORS_ALLOWED_ORIGINS=http://localhost:5174 \
 	  SUPERADMIN_EMAIL=contoh@example.com SUPERADMIN_NAME=Contoh SUPERADMIN_PASSWORD=$$pw \
 	  MINIO_ENDPOINT=localhost:9000 MINIO_ACCESS_KEY=minioadmin MINIO_SECRET_KEY=minioadmin \
-	  PDF_SIGNER_NAME="Diah Arimurti" PDF_BANK_ACCOUNT_NO=1234567890 \
+	  PDF_INVOICE_SIGNER_NAME="Diah Arimurti" PDF_BANK_ACCOUNT_NO=1234567890 \
 	  CORETAX_SELLER_TIN=0987654321098765 CORETAX_SELLER_IDTKU=0987654321098765000000; \
 	cd $(API_DIR) && ./bin/api-examples -bootstrap >/dev/null && \
 	PGCLIENTENCODING=UTF8 psql "$$DATABASE_URL" -q -v ON_ERROR_STOP=1 < db/seeds/01_master.sql >/dev/null && \
 	{ ./bin/api-examples > bin/api-examples.log 2>&1 & pid=$$!; trap 'kill $$pid' EXIT; \
 	  for _ in $$(seq 1 30); do curl -fsS http://localhost:8093/readyz >/dev/null 2>&1 && break; sleep 1; done; \
 	  cd ../web && E2E_ADMIN_EMAIL=$$SUPERADMIN_EMAIL E2E_ADMIN_PASSWORD=$$pw \
-	    E2E_API_URL=http://localhost:8093/api/v1 bun e2e/examples.ts; }
+	    E2E_API_URL=http://localhost:8093/api/v1 bun e2e/export-examples.ts; }
 
 lint: ## Lint api and web
 	cd $(API_DIR) && go vet ./...
@@ -264,7 +261,7 @@ fmt: ## Format api and web
 	cd $(API_DIR) && gofmt -w -s .
 	cd $(WEB_DIR) && bun run format
 
-types: ## TypeScript typecheck (FE)
+typecheck-web: ## TypeScript typecheck (FE)
 	cd $(WEB_DIR) && bun run typecheck
 
 # CI reruns this and fails on diff.

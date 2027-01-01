@@ -55,11 +55,11 @@ func main() {
 		Queries:       store,
 		TemplatesRoot: "templates/documents",
 		Pdf: deps.PdfSettings{
-			SignerName:    "Bryan Hutagalung",
-			BankName:      "BCA",
-			BankAccountNo: "001-234-5678",
-			BankAccountNm: "PT GLOBAL NIAGA SAKTI",
-			PaymentTerms:  "Net 30 days",
+			SignerName:      "Bryan Hutagalung",
+			BankName:        "BCA",
+			BankAccountNo:   "001-234-5678",
+			BankAccountName: "PT GLOBAL NIAGA SAKTI",
+			PaymentTerms:    "Net 30 days",
 		},
 	}
 

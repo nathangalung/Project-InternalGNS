@@ -29,11 +29,11 @@ export type InvoiceFilterSearch = {
 
 // Filter status by API key.
 const STATUS_BY_KEY: Record<InvoiceBackendStatus, InvoiceDisplayStatus> = {
-  draft: "DRAF",
-  sent: "DIKIRIM",
-  paid: "DIBAYAR",
-  overdue: "TERLAMBAT",
-  cancelled: "DIBATALKAN",
+  draft: "DRAFT",
+  sent: "SENT",
+  paid: "PAID",
+  overdue: "OVERDUE",
+  cancelled: "CANCELLED",
 }
 const STATUS_KEYS = Object.keys(STATUS_BY_KEY) as InvoiceBackendStatus[]
 const KEY_BY_STATUS = Object.fromEntries(STATUS_KEYS.map((k) => [STATUS_BY_KEY[k], k])) as Record<
@@ -52,8 +52,8 @@ function readFilters(raw: Record<string, unknown>): InvoiceFilterValues {
     dueStart: due.start,
     dueEnd: due.end,
     statuses: csvOf(raw.status, STATUS_KEYS).map((k) => STATUS_BY_KEY[k]),
-    minHarga: amount(raw.min) ?? "",
-    maxHarga: amount(raw.max) ?? "",
+    minTotal: amount(raw.min) ?? "",
+    maxTotal: amount(raw.max) ?? "",
     awaiting: raw.awaiting === 1 || raw.awaiting === "1" || raw.awaiting === true,
   }
 }
@@ -69,8 +69,8 @@ function writeFilters(f: InvoiceFilterValues): InvoiceFilterSearch {
     due: due.preset,
     dueFrom: due.from,
     dueTo: due.to,
-    min: amount(f.minHarga),
-    max: amount(f.maxHarga),
+    min: amount(f.minTotal),
+    max: amount(f.maxTotal),
     awaiting: f.awaiting ? 1 : undefined,
   })
 }

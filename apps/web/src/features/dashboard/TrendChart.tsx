@@ -9,36 +9,21 @@ import {
 } from "react"
 import { niceTicks } from "@/lib/chart"
 
-// Drawn at its real width, so text stays 11px.
+// Drawn at its real width, so text stays 13px.
 const WIDE = 1000
 const H = 300
 // Least room per month label.
 const LABEL_ROOM = 36
 const PAD = { top: 24, right: 32, bottom: 40, left: 70 }
 
-const LINE_COLOR = "#7C3AED"
-const DASHED_COLOR = "#94A3B8"
-
-export const CHART_MONTHS = [
-  "JAN",
-  "FEB",
-  "MAR",
-  "APR",
-  "MEI",
-  "JUN",
-  "JUL",
-  "AGS",
-  "SEP",
-  "OKT",
-  "NOV",
-  "DES",
-]
+const LINE_COLOR = "var(--color-primary-700)"
+const DASHED_COLOR = "var(--color-dark-500)"
 
 type TrendChartProps = {
   series: Record<string, number[]>
   activeKey: string
   comparisonKey?: string
-  monthLabels?: string[]
+  labels: string[]
   formatValue?: (v: number) => string
   formatAxisTick?: (v: number) => string
   // Smallest axis step, rupiah larger.
@@ -49,7 +34,7 @@ export default function TrendChart({
   series,
   activeKey,
   comparisonKey,
-  monthLabels = CHART_MONTHS,
+  labels,
   formatValue = (v) => v.toLocaleString("id-ID"),
   formatAxisTick,
   minStep = 1,
@@ -87,9 +72,9 @@ export default function TrendChart({
 
   const cW = W - PAD.left - PAD.right
   const cH = H - PAD.top - PAD.bottom
-  const gx = (i: number) => PAD.left + (i / (monthLabels.length - 1)) * cW
+  const gx = (i: number) => PAD.left + (i / (labels.length - 1)) * cW
   // Narrow charts skip months, latest kept.
-  const labelEvery = Math.max(1, Math.ceil(LABEL_ROOM / (cW / Math.max(monthLabels.length - 1, 1))))
+  const labelEvery = Math.max(1, Math.ceil(LABEL_ROOM / (cW / Math.max(labels.length - 1, 1))))
   const gy = (v: number) => PAD.top + cH - ((v - minVal) / (maxVal - minVal)) * cH
   const makePath = (data: number[]) =>
     data.map((v, i) => `${i === 0 ? "M" : "L"} ${gx(i).toFixed(1)} ${gy(v).toFixed(1)}`).join(" ")
@@ -101,7 +86,7 @@ export default function TrendChart({
     comparisonKey && comparisonData[i] !== undefined ? formatValue(comparisonData[i]) : undefined
   const pointLabel = (i: number) => {
     const comparison = comparisonAt(i)
-    return `${monthLabels[i]}, ${activeKey}: ${formatValue(activeData[i])}${
+    return `${labels[i]}, ${activeKey}: ${formatValue(activeData[i])}${
       comparison !== undefined ? `, ${comparisonKey}: ${comparison}` : ""
     }`
   }
@@ -142,8 +127,8 @@ export default function TrendChart({
       setHoverIdx(null)
       return
     }
-    const idx = Math.round(fraction * (monthLabels.length - 1))
-    setHoverIdx(Math.max(0, Math.min(monthLabels.length - 1, idx)))
+    const idx = Math.round(fraction * (labels.length - 1))
+    setHoverIdx(Math.max(0, Math.min(labels.length - 1, idx)))
   }
 
   const chartLabel = `Grafik ${activeKey}${comparisonKey ? ` dibanding ${comparisonKey}` : ""} per periode`
@@ -174,32 +159,34 @@ export default function TrendChart({
                 y1={gy(tick)}
                 x2={W - PAD.right}
                 y2={gy(tick)}
-                stroke={tick === 0 && minVal < 0 ? "#94A3B8" : "#F1F5F9"}
+                stroke={
+                  tick === 0 && minVal < 0 ? "var(--color-dark-400)" : "var(--color-dark-200)"
+                }
                 strokeWidth="1"
               />
               <text
                 x={PAD.left - 8}
                 y={gy(tick) + 4}
                 textAnchor="end"
-                fontSize="11"
-                fontWeight="700"
-                fill="#94A3B8"
+                fontSize="13"
+                fontWeight="500"
+                fill="var(--color-dark-600)"
               >
                 {formatAxisTick ? formatAxisTick(tick) : Math.round(tick).toLocaleString("id-ID")}
               </text>
             </g>
           ))}
 
-          {monthLabels.map((m, i) =>
-            (monthLabels.length - 1 - i) % labelEvery !== 0 ? null : (
+          {labels.map((m, i) =>
+            (labels.length - 1 - i) % labelEvery !== 0 ? null : (
               <text
                 key={m}
                 x={gx(i)}
                 y={H - 12}
                 textAnchor="middle"
-                fontSize="11"
-                fontWeight="700"
-                fill="#64748B"
+                fontSize="13"
+                fontWeight="500"
+                fill="var(--color-dark-600)"
               >
                 {m}
               </text>
@@ -222,7 +209,7 @@ export default function TrendChart({
             d={makePath(activeData)}
             fill="none"
             stroke={LINE_COLOR}
-            strokeWidth="3"
+            strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -257,7 +244,7 @@ export default function TrendChart({
               vectorEffect="non-scaling-stroke"
               className="stroke-primary-600 opacity-0 group-focus-visible:opacity-100"
             />
-            <circle cx={gx(i)} cy={gy(v)} r={4} fill={LINE_COLOR} />
+            <circle cx={gx(i)} cy={gy(v)} r={3} fill={LINE_COLOR} />
           </g>
         ))}
 
@@ -265,7 +252,7 @@ export default function TrendChart({
 
         {shownIdx !== null && activeData[shownIdx] !== undefined && (
           <Tooltip
-            monthLabel={monthLabels[shownIdx]}
+            monthLabel={labels[shownIdx]}
             activeLabel={activeKey}
             activeValue={formatValue(activeData[shownIdx])}
             comparisonLabel={comparisonKey}
@@ -291,7 +278,7 @@ export default function TrendChart({
             <tbody>
               {activeData.map((v, i) => (
                 <tr key={i}>
-                  <th scope="row">{monthLabels[i]}</th>
+                  <th scope="row">{labels[i]}</th>
                   <td>{formatValue(v)}</td>
                   {comparisonKey && <td>{comparisonAt(i) ?? "-"}</td>}
                 </tr>
@@ -328,9 +315,9 @@ function Tooltip({
   const padX = 14
   const padY = 12
   const lineGap = 6
-  const monthFontSize = 11
+  const monthFontSize = 13
   const valueFontSize = 14
-  const labelFontSize = 11
+  const labelFontSize = 13
 
   const showComparison = comparisonLabel !== undefined && comparisonValue !== undefined
   const longestText = Math.max(
@@ -362,40 +349,36 @@ function Tooltip({
         y1={PAD.top}
         x2={x}
         y2={PAD.top + (H - PAD.top - PAD.bottom)}
-        stroke="#CBD5E1"
+        stroke="var(--color-dark-300)"
         strokeWidth="1"
         strokeDasharray="3 3"
       />
       <circle cx={x} cy={y} r={6} fill="#fff" stroke={LINE_COLOR} strokeWidth="3" />
 
-      <rect
-        x={tx}
-        y={ty}
-        width={tooltipW}
-        height={tooltipH}
-        rx={8}
-        fill="#0F172A"
-        stroke="rgba(124, 58, 237, 0.4)"
-        strokeWidth="1"
-      />
+      <rect x={tx} y={ty} width={tooltipW} height={tooltipH} rx={6} fill="var(--color-dark-900)" />
       <text
         x={tx + padX}
         y={monthY}
         fontSize={monthFontSize}
         fontWeight={600}
-        fill="#94A3B8"
-        letterSpacing="0.5"
+        fill="var(--color-dark-400)"
       >
-        {monthLabel.toUpperCase()}
+        {monthLabel}
       </text>
-      <text x={tx + padX} y={activeY} fontSize={labelFontSize} fontWeight={500} fill="#A78BFA">
+      <text
+        x={tx + padX}
+        y={activeY}
+        fontSize={labelFontSize}
+        fontWeight={500}
+        fill="var(--color-dark-300)"
+      >
         {activeLabel}
       </text>
       <text
         x={tx + tooltipW - padX}
         y={activeY}
         fontSize={valueFontSize}
-        fontWeight={700}
+        fontWeight={600}
         fill="#fff"
         textAnchor="end"
       >
@@ -408,7 +391,7 @@ function Tooltip({
             y={comparisonY}
             fontSize={labelFontSize}
             fontWeight={500}
-            fill="#94A3B8"
+            fill="var(--color-dark-300)"
           >
             {comparisonLabel}
           </text>
@@ -416,8 +399,8 @@ function Tooltip({
             x={tx + tooltipW - padX}
             y={comparisonY}
             fontSize={valueFontSize}
-            fontWeight={700}
-            fill="#CBD5E1"
+            fontWeight={600}
+            fill="var(--color-dark-300)"
             textAnchor="end"
           >
             {comparisonValue}

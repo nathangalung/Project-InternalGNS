@@ -1,7 +1,7 @@
 // Package profit reads PO profit.
 package profit
 
-// POProfit is one PO's profit.
+// POProfit is a PO's profit.
 type POProfit struct {
 	PoID            int64   `db:"po_id"            json:"poId"`
 	SalesValue      string  `db:"sales_value"      json:"salesValue"`

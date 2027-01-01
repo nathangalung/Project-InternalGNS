@@ -9,7 +9,6 @@ export const queryKeys = {
     lists: () => ["clients", "list"] as const,
     list: (params: { limit?: number; offset?: number } = {}) =>
       ["clients", "list", params] as const,
-    summary: () => ["clients", "summary"] as const,
     detail: (id: number) => ["clients", "detail", id] as const,
     search: (q: string) => ["clients", "search", q] as const,
     contacts: (companyId: number) => ["clients", companyId, "contacts"] as const,
@@ -24,8 +23,8 @@ export const queryKeys = {
     list: (params: Record<string, unknown> = {}) => ["items", "list", params] as const,
     detail: (id: number) => ["items", "detail", id] as const,
     search: (q: string) => ["items", "search", q] as const,
-    searchAdvanced: (q: string, minScore?: number, limit?: number, isActive?: boolean) =>
-      ["items", "search-advanced", q, minScore ?? null, limit ?? null, isActive ?? null] as const,
+    catalogSearch: (q: string, minScore?: number, limit?: number, isActive?: boolean) =>
+      ["items", "catalog-search", q, minScore ?? null, limit ?? null, isActive ?? null] as const,
     vendors: (id: number) => ["items", id, "vendors"] as const,
     priceHistory: (id: number, limit?: number) => ["items", id, "price-history", limit] as const,
     images: (id: number) => ["items", id, "images"] as const,

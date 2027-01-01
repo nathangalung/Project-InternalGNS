@@ -1,7 +1,8 @@
 import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
-import { storeLinkBody, storeLinkError } from "@/features/items/helpers"
 import { useAddVendorToItem } from "@/features/items/hooks"
+import { storeLinkError } from "@/features/items/itemErrors"
+import { storeLinkBody } from "@/features/items/vendorLink"
 import { productUrlError } from "@/lib/store-link"
 import { ui } from "@/lib/ui"
 
@@ -60,7 +61,7 @@ export default function StoreLinkModal({
       footer={
         <>
           {formError && (
-            <span role="alert" className="flex-1 text-[12px] text-error">
+            <span role="alert" className="flex-1 text-[13px] text-error">
               {formError}
             </span>
           )}
@@ -108,7 +109,7 @@ export default function StoreLinkModal({
             aria-describedby={shownError ? errorId : undefined}
           />
           {shownError && (
-            <p id={errorId} className="text-[12px] text-error">
+            <p id={errorId} className="text-[13px] text-error">
               {shownError}
             </p>
           )}

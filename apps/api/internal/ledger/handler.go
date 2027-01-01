@@ -38,7 +38,7 @@ func failed(w http.ResponseWriter, r *http.Request, err error) bool {
 	case errors.Is(err, ErrVersionMismatch):
 		httperr.Render(w, httperr.VersionConflict())
 	default:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 	}
 	return true
 }
@@ -145,7 +145,7 @@ func (h *Handler) Payables(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteList(w, total, rows)
 }
 
-// Aging handles GET /summary of one side.
+// Aging handles GET /summary of a side.
 func (h *Handler) Aging(read func(context.Context) (Aging, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		out, err := read(r.Context())
@@ -156,7 +156,7 @@ func (h *Handler) Aging(read func(context.Context) (Aging, error)) http.HandlerF
 	}
 }
 
-// Payments handles GET /{id}/payments of one side.
+// Payments handles GET /{id}/payments of a side.
 func (h *Handler) Payments(read func(context.Context, int64) ([]Payment, error), notFound string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := httpx.PathID(w, r, "id", msgBadID)
@@ -194,8 +194,8 @@ func (h *Handler) PayInvoice(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// SetPaymentSlip handles PUT /receivables/{id}/payments/{paymentId}/slip.
-func (h *Handler) SetPaymentSlip(w http.ResponseWriter, r *http.Request) {
+// SetWithholdingSlip handles PUT /receivables/{id}/payments/{paymentId}/withholding-slip.
+func (h *Handler) SetWithholdingSlip(w http.ResponseWriter, r *http.Request) {
 	id, ifMatch, ok := versioned(w, r)
 	if !ok {
 		return
@@ -204,11 +204,11 @@ func (h *Handler) SetPaymentSlip(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in PaymentSlipInput
-	if !httpx.DecodeJSON(w, r, &in) || invalid(w, slipErrors(&in)) {
+	var in WithholdingSlipInput
+	if !httpx.DecodeJSON(w, r, &in) || invalid(w, withholdingSlipErrors(&in)) {
 		return
 	}
-	if failed(w, r, h.repo.SetPaymentSlip(r.Context(), id, payment, ifMatch, in.PphDocNo, deps.CurrentUserID(r.Context()))) {
+	if failed(w, r, h.repo.SetWithholdingSlip(r.Context(), id, payment, ifMatch, in.PphDocNo, deps.CurrentUserID(r.Context()))) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -270,7 +270,7 @@ func (h *Handler) TaxRecap(w http.ResponseWriter, r *http.Request) {
 
 // taxLabels name the export rows.
 var taxLabels = map[TaxKind]string{
-	TaxOutput: "PPN Keluaran", TaxInput: "PPN Masukan", TaxWithheld: "PPh Dipotong Klien",
+	TaxKindOutput: "PPN Keluaran", TaxKindInput: "PPN Masukan", TaxKindWithheld: "PPh Dipotong Klien",
 }
 
 // ExportTax handles GET /tax-recap/export.xlsx.
@@ -287,14 +287,14 @@ func (h *Handler) ExportTax(w http.ResponseWriter, r *http.Request) {
 	rows := make([][]string, 0, len(out.Documents))
 	for _, d := range out.Documents {
 		rows = append(rows, []string{
-			taxLabels[d.Kind], d.Date, d.DocumentNo, text(d.TaxNo), d.Party, text(d.Npwp), d.Base, d.Amount,
+			taxLabels[d.Kind], d.Date, d.DocumentNo, text(d.TaxDocumentNo), d.Party, text(d.Npwp), d.Base, d.Amount,
 		})
 	}
-	data, err := sheet.Write("Rekap Pajak", headers, rows, 6, 7)
+	workbook, err := sheet.Write("Rekap Pajak", headers, rows, 6, 7)
 	if failed(w, r, err) {
 		return
 	}
-	httpx.WriteXLSX(w, fmt.Sprintf("rekap-pajak-%s-%s", p.From.Format(time.DateOnly), p.To.Format(time.DateOnly)), data)
+	httpx.WriteXLSX(w, fmt.Sprintf("tax-recap-%s-%s", p.From.Format(time.DateOnly), p.To.Format(time.DateOnly)), workbook)
 }
 
 // text derefs an optional cell.

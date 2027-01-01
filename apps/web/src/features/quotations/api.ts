@@ -91,11 +91,16 @@ export async function create(input: QuotationCreateInput): Promise<QuotationCrea
 // Held parts refuse others with edit_locked.
 
 // Claim or renew a part.
-export async function lockPart(id: number, part: string): Promise<QuotationLockGranted> {
+export async function lockPart(
+  id: number,
+  part: string,
+  renew = false,
+): Promise<QuotationLockGranted> {
   return apiRequest<QuotationLockGranted>({
     path: `/quotations/${id}/locks`,
     method: "POST",
-    body: { part } satisfies QuotationLockInput,
+    body: { part, ...(renew && { renew }) } satisfies QuotationLockInput,
+    savesNothing: true,
   })
 }
 
@@ -171,7 +176,7 @@ export async function updateHeader(id: number, input: QuotationHeaderInput): Pro
   await apiRequest<void>({ path: `/quotations/${id}/header`, method: "PUT", body: input })
 }
 
-// Change notices for one draft.
+// Change notices for a draft.
 export function openEvents(id: number, signal: AbortSignal): Promise<Response> {
   return openStream(`/quotations/${id}/events`, signal)
 }

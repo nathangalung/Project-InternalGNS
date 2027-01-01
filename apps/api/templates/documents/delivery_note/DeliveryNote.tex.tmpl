@@ -3,24 +3,27 @@
 % Scalable fonts for the underlined 13pt title.
 \RequirePackage{fix-cm}
 
-% Portrait: two signature blocks need the height.
+% Portrait: 2 signature blocks need the height.
 \documentclass[a4paper]{article}
 
 \usepackage{fontspec}
-% No calt: it turns hyphens into minuses.
+% Glyphs the main font lacks.
+\directlua{luaotfload.add_fallback("docfallback", {"DejaVu Sans:mode=node;"})}
+% calt and tlig swap characters.
 \setmainfont{Plus Jakarta Sans}[
-  RawFeature     = -calt,
+  RawFeature     = {-calt;-tlig;fallback=docfallback},
   BoldFont       = Plus Jakarta Sans Bold,
   ItalicFont     = Plus Jakarta Sans Italic,
   BoldItalicFont = Plus Jakarta Sans Bold Italic,
 ]
 
-% One margin, header and page count inside.
+% Same margin, header and page count inside.
 \usepackage[a4paper, margin=0.75cm, includehead, includefoot, headheight=9.7pt, headsep=6pt, footskip=14pt]{geometry}
 \usepackage{graphicx}
 \usepackage{longtable}
 \usepackage{array}
 \usepackage{tabularx}
+\usepackage{varwidth}
 \usepackage{colortbl}
 \usepackage{xcolor}
 \usepackage{ragged2e}
@@ -31,7 +34,7 @@
 
 \hypersetup{colorlinks=true, urlcolor=blue, linkcolor=black}
 
-% Shared sizes, same in all three documents.
+% Shared sizes, same in all 3 documents.
 \newsavebox{\DocAddrBox}
 \newsavebox{\DocContactBox}
 \newsavebox{\DocLogoBox}
@@ -69,7 +72,7 @@
   \fancyhf{}
   \renewcommand{\headrulewidth}{0.4pt}
   \fancyhead[L]{\footnotesize\textbf{PT. GLOBAL NIAGA SAKTI} \quad|\quad DELIVERY NOTE}
-  \fancyhead[R]{\footnotesize [[.DeliveryNoteNo]] \quad|\quad [[.PONo]]}
+  \fancyhead[R]{\footnotesize [[.DeliveryNoteNo]]}
   \fancyfoot[C]{\footnotesize \thepage\ of \pageref{LastPage}}
 }
 \pagestyle{mainpages}
@@ -92,7 +95,7 @@
   \vspace{0pt}
   \raggedleft
   {\DocHeadSize
-  Telp. +62 21-5099 6969 (ext. 1249)\\
+  Tel. +62 21-5099 6969 (ext. 1249)\\
   WA. +62 811-980-982/+62 811-999-0991\\
   Email: sales@globalsakti.com\\
   Website: www.globalsakti.com\par
@@ -133,9 +136,10 @@
 \begin{minipage}[t]{0.40\textwidth}
   \raggedleft
   {\DocPartySize
-  \begin{tabular}[t]{@{}l@{\,}l@{\,}l@{}}
+  % Short values stay flush, long wrap.
+  \begin{tabular}[t]{@{}l@{\,}l@{\,}>{\raggedright\hyphenpenalty=10000\arraybackslash}V{5.6cm}@{}}
     Date    & : & [[.DateLine]] \\[1pt]
-    PO No   & : & [[.PONo]] \\[1pt]
+    PO No.  & : & [[.PONo]] \\[1pt]
     PO Date & : & [[.PODate]] \\
   \end{tabular}
   }
@@ -190,23 +194,23 @@
 
 \end{longtable}
 
-% One box keeps both acknowledgements together.
+% A single box keeps both acknowledgements together.
 \vspace{1.0cm}
 \noindent
 \begin{minipage}[t]{\textwidth}
   \noindent
   \begin{minipage}[t]{0.48\textwidth}
     \DocPartySize
-    Seen \& checked the above mentioned articles\\
-    in good order \& condition\\[2.2cm]
+    Seen and checked the above-mentioned articles\\
+    in good order and condition\\[2.2cm]
     \rule{6cm}{0.4pt}
   \end{minipage}%
   \hfill
   \begin{minipage}[t]{0.48\textwidth}
     \raggedleft
     \DocPartySize
-    Received the above mentioned articles\\
-    in good order \& condition\\[2.2cm]
+    Received the above-mentioned articles\\
+    in good order and condition\\[2.2cm]
     \rule{6cm}{0.4pt}
   \end{minipage}
 \end{minipage}

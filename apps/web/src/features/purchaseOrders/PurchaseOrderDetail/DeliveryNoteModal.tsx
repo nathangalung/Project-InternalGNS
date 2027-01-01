@@ -14,7 +14,7 @@ import {
 
 type DeliveryNoteModalProps = {
   poId: number
-  // If-Match for the save
+  // As opened, like the notes
   rowVersion: number
   items: PurchaseOrderItemRow[]
   // Throws when the download fails
@@ -25,7 +25,7 @@ type DeliveryNoteModalProps = {
 // Changed notes save before the download.
 export default function DeliveryNoteModal({
   poId,
-  rowVersion,
+  rowVersion: opened,
   items,
   onDownload,
   onClose,
@@ -33,6 +33,7 @@ export default function DeliveryNoteModal({
   const id = useId()
   const rows = useMemo(() => deliveryNoteRows(items), [items])
   const [notes, setNotes] = useState(() => rows.map((r) => r.note))
+  const [rowVersion, setRowVersion] = useState(opened)
   const [errors, setErrors] = useState<FormErrors<string> | null>(null)
   const [downloading, setDownloading] = useState(false)
   const save = useSaveDeliveryNote()
@@ -43,7 +44,7 @@ export default function DeliveryNoteModal({
     setErrors(null)
     if (changes) {
       try {
-        await save.mutateAsync({ id: poId, notes: changes, rowVersion })
+        setRowVersion((await save.mutateAsync({ id: poId, notes: changes, rowVersion })).rowVersion)
       } catch (err) {
         setErrors(deliveryNoteErrors(err, rows.length))
         return
@@ -81,11 +82,11 @@ export default function DeliveryNoteModal({
       }
     >
       <div className={ui.modalSection}>
-        <p className="m-0 text-[13px] leading-[1.5] text-[#4A4455]">
+        <p className="m-0 text-[13px] leading-[1.5] text-dark-600">
           Catatan dicetak di kolom Notes setiap baris. Kosongkan bila tidak perlu.
         </p>
         {errors?.banner && (
-          <p role="alert" className="m-0 text-sm text-[#B91C1C]">
+          <p role="alert" className="m-0 text-sm text-error">
             {errors.banner}
           </p>
         )}
@@ -97,7 +98,7 @@ export default function DeliveryNoteModal({
               <li key={r.lineId} className={ui.field}>
                 <label htmlFor={inputId} className={ui.fieldLabel}>
                   {i + 1}. {r.name}{" "}
-                  <span className="font-normal text-[#6B7280]">
+                  <span className="font-normal text-dark-500">
                     {formatNumber(r.qty)} {r.unit}
                   </span>
                 </label>
@@ -119,7 +120,7 @@ export default function DeliveryNoteModal({
                   <p
                     id={`${inputId}-error`}
                     role="alert"
-                    className="m-0 mt-1 text-xs text-[#B91C1C]"
+                    className="m-0 mt-1 text-[13px] text-error"
                   >
                     {fieldError}
                   </p>

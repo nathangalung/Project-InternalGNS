@@ -1,16 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import Modal from "@/components/shared/Modal"
-import { optionalCls } from "@/features/clients/ClientAdd/helpers"
+import { optionalCls } from "@/features/clients/ClientAdd/clientAddForm"
 import * as itemsApi from "@/features/items/api"
-import { costMissing, findVendorByName, ZERO_COST_ERROR } from "@/features/items/helpers"
 import {
   useActiveVendorOptions,
   useItemPriceHistory,
-  useItemSearchAdvanced,
+  useItemSearch,
   useItems,
   useItemVendors,
   useLineRecommendation,
 } from "@/features/items/hooks"
+import { COST_REQUIRED_ERROR, costMissing } from "@/features/items/itemKinds"
+import { findVendorByName } from "@/features/items/vendorLink"
 import { useUnits } from "@/features/units/hooks"
 import { unitChoices } from "@/features/units/match"
 import * as vendorsApi from "@/features/vendors/api"
@@ -21,8 +22,8 @@ import { formatPercent, toNum } from "@/lib/format"
 import { impaCodeError, normalizeImpa } from "@/lib/impa"
 import { lookupFailure } from "@/lib/lookup"
 import { moneyFromStored } from "@/lib/money-input"
-import { keepLines, oneLine } from "@/lib/one-line"
 import { INLINE_LOOKUP } from "@/lib/query-client"
+import { keepLines, singleLine } from "@/lib/single-line"
 import { productUrlError } from "@/lib/store-link"
 import { ui } from "@/lib/ui"
 import ProductCreateModal from "../ProductCreateModal"
@@ -39,19 +40,19 @@ import {
   withSavedVendors,
 } from "./autofill"
 import { copyNote, copyRow, matchedCatalog } from "./copyOffer"
+import IdentityCard from "./IdentityCard"
+import PriceConfirmModal from "./PriceConfirmModal"
 import {
   type CatalogItem,
   type DropdownKey,
   EMPTY_VENDOR_FORM,
-  type HistorisOption,
   INITIAL_FORM,
   type NewVendorForm,
-  type ProductAddFormData,
-  type ProductAddInitialData,
+  type PriceHistoryOption,
+  type ProductAddForm,
+  type ProductAddInitialLine,
   type VendorOption,
-} from "./helpers"
-import IdentityCard from "./IdentityCard"
-import PriceConfirmModal from "./PriceConfirmModal"
+} from "./productAddForm"
 import VendorAddModal from "./VendorAddModal"
 import VendorPriceCard from "./VendorPriceCard"
 
@@ -59,8 +60,8 @@ type ProductAddProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   // False keeps the dialog and its input
-  onSuccess?: (data: ProductAddFormData & { profit: number }) => undefined | Promise<boolean>
-  initialData?: ProductAddInitialData | null
+  onSuccess?: (data: ProductAddForm & { profit: number }) => undefined | Promise<boolean>
+  initialLine?: ProductAddInitialLine | null
   // Client whose history picks the defaults
   clientId?: number
   // A quotation draft may stay unpriced
@@ -86,7 +87,7 @@ export default function ProductAdd({ open, ...props }: ProductAddProps) {
   return <ProductAddDialog {...props} />
 }
 
-type NewProductSeed = { nama: string; kode: string }
+type NewProductSeed = { name: string; impaCode: string }
 
 // Rp0 means never priced.
 function knownPrice(price: number | null | undefined): number | null {
@@ -94,36 +95,36 @@ function knownPrice(price: number | null | undefined): number | null {
 }
 
 // Form from the saved line.
-function formFrom(initialData: ProductAddInitialData): ProductAddFormData {
+function formFrom(initialLine: ProductAddInitialLine): ProductAddForm {
   return {
-    requestedKodeImpa: initialData.requestedKodeImpa ?? initialData.kodeImpa ?? "",
+    requestedImpa: initialLine.requestedImpa ?? initialLine.impaCode ?? "",
     // An input drops line breaks.
-    requestedNama: oneLine(initialData.requestedNama ?? initialData.nama ?? ""),
-    kodeImpa: initialData.kodeImpa,
-    nama: oneLine(initialData.nama),
-    jumlahProduk: String(initialData.jumlah),
-    satuan: initialData.satuan,
-    namaVendor: initialData.vendor,
-    hargaBeli: moneyFromStored(initialData.hargaBeli),
-    hargaJual: moneyFromStored(initialData.hargaJual),
-    itemId: initialData.itemId,
-    requestedItemId: initialData.requestedItemId,
-    vendorProductId: initialData.vendorProductId,
-    vendorId: initialData.vendorId,
-    productUrl: initialData.productUrl,
-    internalNote: initialData.internalNote,
+    requestedName: singleLine(initialLine.requestedName ?? initialLine.name ?? ""),
+    impaCode: initialLine.impaCode,
+    name: singleLine(initialLine.name),
+    qty: String(initialLine.qty),
+    unit: initialLine.unit,
+    vendorName: initialLine.vendor,
+    costPrice: moneyFromStored(initialLine.costPrice),
+    sellingPrice: moneyFromStored(initialLine.sellingPrice),
+    itemId: initialLine.itemId,
+    requestedItemId: initialLine.requestedItemId,
+    vendorProductId: initialLine.vendorProductId,
+    vendorId: initialLine.vendorId,
+    productUrl: initialLine.productUrl,
+    internalNote: initialLine.internalNote,
   }
 }
 
 // Pickable before the vendor lists load.
-function savedVendors(initialData: ProductAddInitialData | null | undefined): VendorOption[] {
-  if (!initialData?.vendor || initialData.vendorId === undefined) return []
+function savedVendors(initialLine: ProductAddInitialLine | null | undefined): VendorOption[] {
+  if (!initialLine?.vendor || initialLine.vendorId === undefined) return []
   return [
     {
-      nama: initialData.vendor,
-      harga: initialData.hargaBeli ?? 0,
-      vendorId: initialData.vendorId,
-      vendorProductId: initialData.vendorProductId,
+      name: initialLine.vendor,
+      price: initialLine.costPrice ?? 0,
+      vendorId: initialLine.vendorId,
+      vendorProductId: initialLine.vendorProductId,
     },
   ]
 }
@@ -132,7 +133,7 @@ function savedVendors(initialData: ProductAddInitialData | null | undefined): Ve
 function ProductAddDialog({
   onOpenChange,
   onSuccess,
-  initialData,
+  initialLine,
   clientId,
   allowIncomplete = false,
   docKind = "quotation",
@@ -140,26 +141,30 @@ function ProductAddDialog({
   purchaseOnly = false,
   storeLinks = false,
 }: Omit<ProductAddProps, "open">) {
-  const [form, setForm] = useState<ProductAddFormData>(() =>
-    initialData ? formFrom(initialData) : INITIAL_FORM,
+  const [form, setForm] = useState<ProductAddForm>(() =>
+    initialLine ? formFrom(initialLine) : INITIAL_FORM,
   )
   const noteId = useId()
   const [openDropdown, setOpenDropdown] = useState<DropdownKey | null>(null)
 
-  const [initialPrices, setInitialPrices] = useState<{ beli: number | null; jual: number | null }>(
-    () => ({ beli: knownPrice(initialData?.hargaBeli), jual: knownPrice(initialData?.hargaJual) }),
-  )
+  const [initialPrices, setInitialPrices] = useState<{
+    cost: number | null
+    selling: number | null
+  }>(() => ({
+    cost: knownPrice(initialLine?.costPrice),
+    selling: knownPrice(initialLine?.sellingPrice),
+  }))
   const [showConfirm, setShowConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
   // Quote dates of emptied prices
-  const [expired, setExpired] = useState<{ beli?: string; jual?: string }>({})
+  const [expired, setExpired] = useState<{ cost?: string; selling?: string }>({})
 
-  const [pickedItemId, setPickedItemId] = useState<number | null>(initialData?.itemId ?? null)
+  const [pickedItemId, setPickedItemId] = useState<number | null>(initialLine?.itemId ?? null)
   // Item whose defaults are still to apply
   const [autofillFor, setAutofillFor] = useState<number | null>(null)
   // Vendor and prices at the pick
-  const autofillBase = useRef<AutofillBase>({ namaVendor: "", hargaBeli: "", hargaJual: "" })
-  const [extraVendors, setExtraVendors] = useState<VendorOption[]>(() => savedVendors(initialData))
+  const autofillBase = useRef<AutofillBase>({ vendorName: "", costPrice: "", sellingPrice: "" })
+  const [addedVendors, setAddedVendors] = useState<VendorOption[]>(() => savedVendors(initialLine))
   // Create form and its start
   const [productNew, setProductNew] = useState<NewProductSeed | null>(null)
   // Request missing from catalog
@@ -173,13 +178,13 @@ function ProductAddDialog({
   const [copyMessage, setCopyMessage] = useState<{ text: string; ok: boolean } | null>(null)
 
   const { data: units } = useUnits()
-  const satuanOptions = useMemo(() => unitChoices(units, form.satuan), [units, form.satuan])
+  const unitOptions = useMemo(() => unitChoices(units, form.unit), [units, form.unit])
 
-  // One box searches name or code.
-  const productQueryRaw = form.nama.trim()
+  // The box searches name or code.
+  const productQueryRaw = form.name.trim()
   const productQueryDebounced = useDebouncedValue(productQueryRaw, 250)
   // Never offer a deactivated product.
-  const productSearch = useItemSearchAdvanced(
+  const productSearch = useItemSearch(
     productQueryDebounced,
     { limit: 10, isActive: true },
     INLINE_LOOKUP,
@@ -191,92 +196,97 @@ function ProductAddDialog({
     if (productQueryDebounced.length > 0) {
       return (searchResp?.hits ?? []).map((h) => ({
         id: h.id,
-        kode: h.impaCode ?? "",
-        nama: h.name,
+        impaCode: h.impaCode ?? "",
+        name: h.name,
         defaultUnitId: h.defaultUnitId,
         stock: stockText(h.stock),
       }))
     }
     return (itemsAll?.rows ?? []).map((r) => ({
       id: r.id,
-      kode: r.impaCode ?? "",
-      nama: r.name,
+      impaCode: r.impaCode ?? "",
+      name: r.name,
       defaultUnitId: r.defaultUnitId,
     }))
   }, [productQueryDebounced, searchResp, itemsAll])
 
   const itemVendors = useItemVendors(pickedItemId ?? undefined)
-  const unitId = units?.find((u) => u.code === form.satuan)?.id
+  const unitId = units?.find((u) => u.code === form.unit)?.id
   // The product in this unit
   const hintRec = useLineRecommendation(form.itemId, clientId, unitId).data
-  const variantId = hintRec?.productUnitCode ? hintRec.offerItemId : undefined
+  // Unchanged PO lines keep products.
+  const stored = initialLine?.source
+  const keepsItem = stored && form.itemId === stored.offeredItemId && unitId === stored.unitId
+  const variantId = hintRec?.productUnitCode && !keepsItem ? hintRec.offerItemId : undefined
   const variantVendors = useItemVendors(variantId === pickedItemId ? undefined : variantId)
   const vendorRows = itemVendors.data
   // Every active vendor is searchable.
-  const vendorQueryDebounced = useDebouncedValue(form.namaVendor.trim(), 250)
+  const vendorQueryDebounced = useDebouncedValue(form.vendorName.trim(), 250)
   const vendorSearchQuery = useActiveVendorOptions(vendorQueryDebounced)
   const vendorSearch = vendorSearchQuery.data
   const vendorOptions: VendorOption[] = useMemo(() => {
     const remote = (variantVendors.data ?? []).map(linkedVendorOption)
     const known = new Set(remote.map((v) => v.vendorId))
     remote.push(...(vendorRows ?? []).filter((r) => !known.has(r.vendorId)).map(linkedVendorOption))
-    const sameItem = pickedItemId === (initialData?.itemId ?? null)
+    const sameItem = pickedItemId === (initialLine?.itemId ?? null)
     return mergeVendorOptions(
-      withSavedVendors(remote, extraVendors, sameItem),
+      withSavedVendors(remote, addedVendors, sameItem),
       vendorSearch?.rows ?? [],
     )
-  }, [vendorRows, variantVendors.data, extraVendors, vendorSearch, pickedItemId, initialData])
+  }, [vendorRows, variantVendors.data, addedVendors, vendorSearch, pickedItemId, initialLine])
 
   // Apply the recommendation once per pick.
   const recommendationQuery = useLineRecommendation(autofillFor ?? undefined, clientId)
   const recommendation = recommendationQuery.data
+  const recommendationFresh = recommendationQuery.isSuccess && !recommendationQuery.isFetching
   // Offer stock and last purchase
   const hint =
     hintRec?.itemId === form.itemId
       ? offerHint(
           hintRec,
-          form.namaVendor === hintRec?.vendorName &&
-            toNum(form.hargaBeli) === toNum(hintRec?.costPrice),
+          form.vendorName === hintRec?.vendorName &&
+            toNum(form.costPrice) === toNum(hintRec?.costPrice),
         )
       : ""
-  const savedKind = form.itemId === initialData?.itemId ? initialData?.kind : undefined
+  const savedKind = form.itemId === initialLine?.itemId ? initialLine?.kind : undefined
   const kind = hintRec?.itemId === form.itemId ? hintRec?.kind : savedKind
   // An unknown kind waits for the server.
   const kindKnown = form.itemId === undefined || kind !== undefined
-  const zeroCost =
-    kindKnown && form.hargaBeli.trim() !== "" && costMissing(toNum(form.hargaBeli), kind)
+  const costRefused =
+    kindKnown && form.costPrice.trim() !== "" && costMissing(toNum(form.costPrice), kind)
   const otherUnit = hintRec?.productUnitCode
   const oddCost = costWarning(
-    toNum(form.hargaBeli),
+    toNum(form.costPrice),
     storedCosts(otherUnit ? variantVendors.data : vendorRows),
-    form.satuan,
+    form.unit,
     otherUnit ? { code: otherUnit, costs: storedCosts(vendorRows) } : undefined,
   )
   useEffect(() => {
-    if (autofillFor === null || recommendation === undefined) return
+    // Never fill a cached price.
+    if (autofillFor === null || recommendation === undefined || !recommendationFresh) return
     if (recommendation && recommendation.itemId === autofillFor) {
       const fields = recommendationFields(recommendation)
       const { form: next, applied } = applyUntouched(form, autofillBase.current, fields)
       setForm(next)
       setInitialPrices((prev) => ({
-        beli: applied.beli ? knownPrice(Number(next.hargaBeli)) : prev.beli,
-        jual: applied.jual ? knownPrice(Number(next.hargaJual)) : prev.jual,
+        cost: applied.cost ? knownPrice(Number(next.costPrice)) : prev.cost,
+        selling: applied.selling ? knownPrice(Number(next.sellingPrice)) : prev.selling,
       }))
       setExpired((prev) => ({
-        beli: applied.beli ? recommendation.costExpiredOn : prev.beli,
-        jual: applied.jual ? recommendation.sellingExpiredOn : prev.jual,
+        cost: applied.cost ? recommendation.costExpiredOn : prev.cost,
+        selling: applied.selling ? recommendation.sellingExpiredOn : prev.selling,
       }))
     }
     setAutofillFor(null)
-  }, [autofillFor, recommendation, form])
+  }, [autofillFor, recommendation, recommendationFresh, form])
 
   const priceHistory = useItemPriceHistory(pricing ? (pickedItemId ?? undefined) : undefined, 10)
   const priceHistoryRows = priceHistory.data
-  const historisOptions: HistorisOption[] = useMemo(
+  const priceHistoryOptions: PriceHistoryOption[] = useMemo(
     () =>
       (priceHistoryRows ?? []).map((r) => ({
-        keterangan: `${r.quotationNo} - ${r.clientName}`,
-        harga: Number(r.sellingPrice) || 0,
+        label: `${r.quotationNo} - ${r.clientName}`,
+        price: Number(r.sellingPrice) || 0,
       })),
     [priceHistoryRows],
   )
@@ -286,46 +296,49 @@ function ProductAddDialog({
   const productOpen = openDropdown === "product"
   const vendorOpen = openDropdown === "vendor"
 
-  const hargaBeliVal = toNum(form.hargaBeli)
-  const profit = toNum(form.hargaJual) - hargaBeliVal
-  const profitPct = formatPercent(hargaBeliVal > 0 ? (profit / hargaBeliVal) * 100 : 0)
+  const costValue = toNum(form.costPrice)
+  const profit = toNum(form.sellingPrice) - costValue
+  const profitPct = formatPercent(costValue > 0 ? (profit / costValue) * 100 : 0)
 
   const po = docKind === "po"
-  const isRequestFilled = form.requestedNama.trim().length > 0
+  const isRequestFilled = form.requestedName.trim().length > 0
   // A PO line is named by its offer.
-  const isNamed = po ? form.nama.trim().length > 0 : isRequestFilled
-  const requestImpaError = impaCodeError(form.requestedKodeImpa)
-  const offerCodeError = po ? impaCodeError(form.kodeImpa) : null
+  const isNamed = po ? form.name.trim().length > 0 : isRequestFilled
+  const requestImpaError = impaCodeError(form.requestedImpa)
+  const offerCodeError = po ? impaCodeError(form.impaCode) : null
   // Drafts open unit and qty on request.
-  const isProductFilled = form.nama.trim().length > 0 || (allowIncomplete && isRequestFilled)
-  const isSatuanFilled = isProductFilled && form.satuan.trim().length > 0
+  const isProductFilled = form.name.trim().length > 0 || (allowIncomplete && isRequestFilled)
+  const isUnitFilled = isProductFilled && form.unit.trim().length > 0
   // Purchase-only edit never waits on product.
-  const isJumlahFilled = purchaseOnly || (isSatuanFilled && form.jumlahProduk.trim().length > 0)
+  const isQtyFilled = purchaseOnly || (isUnitFilled && form.qty.trim().length > 0)
   // A vendor links only a catalog offer.
   const hasOffer = purchaseOnly || form.itemId !== undefined
-  const canPickVendor = isJumlahFilled && hasOffer
-  const exactVendor = vendorOptions.find((v) => v.nama === form.namaVendor)
+  const canPickVendor = isQtyFilled && hasOffer
+  const exactVendor = vendorOptions.find((v) => v.name === form.vendorName)
   const isVendorFilled = canPickVendor && exactVendor !== undefined
-  const isHargaJualValid = !pricing || toNum(form.hargaJual) > 0
-  // Typed link, else the stored one.
+  const isSellingPriceValid = !pricing || toNum(form.sellingPrice) > 0
+  // Typed link, else the stored link.
   const linkUrl = form.productUrl ?? exactVendor?.storeUrl ?? ""
   const linkValid = !storeLinks || !exactVendor || productUrlError(linkUrl) === null
   // A typed vendor must be an option.
-  const vendorTyped = form.namaVendor.trim().length > 0
-  const isLineIncomplete = !exactVendor || !isHargaJualValid
+  const vendorTyped = form.vendorName.trim().length > 0
+  const isLineIncomplete = !exactVendor || !isSellingPriceValid
   const canSubmit =
     requestImpaError === null &&
     offerCodeError === null &&
     linkValid &&
-    !zeroCost &&
+    !costRefused &&
     (allowIncomplete
-      ? isNamed && isJumlahFilled && (!vendorTyped || (exactVendor !== undefined && hasOffer))
-      : isNamed && isVendorFilled && isHargaJualValid)
-  const pricesUnlocked = allowIncomplete ? isJumlahFilled : isVendorFilled
+      ? isNamed && isQtyFilled && (!vendorTyped || (exactVendor !== undefined && hasOffer))
+      : isNamed && isVendorFilled && isSellingPriceValid)
+  const pricesUnlocked = allowIncomplete ? isQtyFilled : isVendorFilled
 
-  function handleChange(field: keyof ProductAddFormData, value: string) {
+  // Hand edits void running matches.
+  const offerEdits = useRef(0)
+
+  function handleChange(field: keyof ProductAddForm, value: string) {
     // Typed request drops the catalog pick.
-    if (field === "requestedNama" || field === "requestedKodeImpa") {
+    if (field === "requestedName" || field === "requestedImpa") {
       setForm((prev) => ({ ...prev, [field]: value, requestedItemId: undefined }))
       setCopyMessage(null)
       setMissing(null)
@@ -333,13 +346,14 @@ function ProductAddDialog({
     }
     // Typed offer drops the picked code.
     // A PO line keeps its own code.
-    if (field === "nama") {
-      setForm((prev) => ({ ...prev, nama: value, kodeImpa: po ? prev.kodeImpa : "" }))
+    if (field === "name") {
+      offerEdits.current += 1
+      setForm((prev) => ({ ...prev, name: value, impaCode: po ? prev.impaCode : "" }))
       return
     }
-    // A typed link belongs to one vendor.
-    if (field === "namaVendor") {
-      setForm((prev) => ({ ...prev, namaVendor: value, productUrl: undefined }))
+    // A typed link belongs to its vendor.
+    if (field === "vendorName") {
+      setForm((prev) => ({ ...prev, vendorName: value, productUrl: undefined }))
       return
     }
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -351,20 +365,20 @@ function ProductAddDialog({
 
   // The client's lines, unless edited.
   function requestedText() {
-    return keepLines(form.requestedNama, initialData?.requestedNama)
+    return keepLines(form.requestedName, initialLine?.requestedName)
   }
 
   function handlePreSubmit() {
     if (!canSubmit || saving) return
 
-    const currentBeli = toNum(form.hargaBeli)
-    const currentJual = toNum(form.hargaJual)
+    const currentCost = toNum(form.costPrice)
+    const currentSelling = toNum(form.sellingPrice)
 
-    const isBeliChanged = initialPrices.beli !== null && currentBeli !== initialPrices.beli
-    const isJualChanged =
-      pricing && initialPrices.jual !== null && currentJual !== initialPrices.jual
+    const isCostChanged = initialPrices.cost !== null && currentCost !== initialPrices.cost
+    const isSellingChanged =
+      pricing && initialPrices.selling !== null && currentSelling !== initialPrices.selling
 
-    if (isBeliChanged || isJualChanged) {
+    if (isCostChanged || isSellingChanged) {
       setShowConfirm(true)
     } else {
       void executeSubmit()
@@ -378,7 +392,7 @@ function ProductAddDialog({
       storeLinks && exactVendor && typed !== undefined && typed !== (exactVendor.storeUrl ?? "")
         ? typed
         : undefined
-    const typedForm = { ...form, requestedNama: requestedText(), kind }
+    const typedForm = { ...form, requestedName: requestedText(), kind }
     const data = exactVendor
       ? {
           ...typedForm,
@@ -388,7 +402,7 @@ function ProductAddDialog({
         }
       : {
           ...typedForm,
-          namaVendor: "",
+          vendorName: "",
           vendorId: undefined,
           vendorProductId: undefined,
           productUrl,
@@ -413,15 +427,16 @@ function ProductAddDialog({
 
   const productMatches = productCatalog.slice(0, 3)
 
-  const vendorQuery = form.namaVendor.trim().toLowerCase()
+  const vendorQuery = form.vendorName.trim().toLowerCase()
   const vendorMatches = vendorQuery
-    ? vendorOptions.filter((v) => v.nama.toLowerCase().includes(vendorQuery))
+    ? vendorOptions.filter((v) => v.name.toLowerCase().includes(vendorQuery))
     : vendorOptions
 
-  const currentBeli = toNum(form.hargaBeli)
-  const currentJual = toNum(form.hargaJual)
-  const isBeliChanged = initialPrices.beli !== null && currentBeli !== initialPrices.beli
-  const isJualChanged = pricing && initialPrices.jual !== null && currentJual !== initialPrices.jual
+  const currentCost = toNum(form.costPrice)
+  const currentSelling = toNum(form.sellingPrice)
+  const isCostChanged = initialPrices.cost !== null && currentCost !== initialPrices.cost
+  const isSellingChanged =
+    pricing && initialPrices.selling !== null && currentSelling !== initialPrices.selling
 
   // The list each dropdown shows.
   const productFailure = lookupFailure(
@@ -436,29 +451,29 @@ function ProductAddDialog({
     const stale = v.expiredOn !== undefined
     setForm((prev) => ({
       ...prev,
-      namaVendor: v.nama,
-      hargaBeli: stale ? "" : v.harga > 0 ? String(v.harga) : prev.hargaBeli,
+      vendorName: v.name,
+      costPrice: stale ? "" : v.price > 0 ? String(v.price) : prev.costPrice,
       vendorId: v.vendorId,
       vendorProductId: v.vendorProductId,
       productUrl: undefined,
     }))
-    if (v.harga > 0 || stale)
-      setInitialPrices((prev) => ({ ...prev, beli: stale ? null : v.harga }))
-    setExpired((prev) => ({ ...prev, beli: v.expiredOn }))
+    if (v.price > 0 || stale)
+      setInitialPrices((prev) => ({ ...prev, cost: stale ? null : v.price }))
+    setExpired((prev) => ({ ...prev, cost: v.expiredOn }))
     setOpenDropdown(null)
   }
 
-  function pickHistoris(harga: number) {
-    handleChange("hargaJual", String(harga))
-    setInitialPrices((prev) => ({ ...prev, jual: harga }))
+  function pickHistoryPrice(price: number) {
+    handleChange("sellingPrice", String(price))
+    setInitialPrices((prev) => ({ ...prev, selling: price }))
     setOpenDropdown(null)
   }
 
   // Reuse an active same-name vendor.
   async function submitNewVendor() {
-    const name = newVendorForm.nama.trim()
+    const name = newVendorForm.name.trim()
     if (!name || newVendorSaving) return
-    const harga = toNum(newVendorForm.harga)
+    const price = toNum(newVendorForm.price)
     setNewVendorError(null)
     setNewVendorSaving(true)
     try {
@@ -467,24 +482,24 @@ function ProductAddDialog({
         findVendorByName(existing.rows, name) ??
         (await createVendor.mutateAsync({
           name,
-          contactName: newVendorForm.narahubung.trim() || undefined,
-          phone: newVendorForm.telepon.trim() || undefined,
+          contactName: newVendorForm.contactName.trim() || undefined,
+          phone: newVendorForm.phone.trim() || undefined,
           email: newVendorForm.email.trim() || undefined,
           storeUrl: newVendorForm.link.trim() || undefined,
         }))
-      const newVendor: VendorOption = { nama: vendor.name, harga, vendorId: vendor.id }
-      setExtraVendors((prev) =>
+      const newVendor: VendorOption = { name: vendor.name, price, vendorId: vendor.id }
+      setAddedVendors((prev) =>
         prev.some((v) => v.vendorId === newVendor.vendorId) ? prev : [...prev, newVendor],
       )
       setForm((prev) => ({
         ...prev,
-        namaVendor: newVendor.nama,
-        hargaBeli: harga > 0 ? String(harga) : prev.hargaBeli,
+        vendorName: newVendor.name,
+        costPrice: price > 0 ? String(price) : prev.costPrice,
         vendorId: newVendor.vendorId,
         vendorProductId: undefined,
         productUrl: undefined,
       }))
-      if (harga > 0) setInitialPrices((prev) => ({ ...prev, beli: harga }))
+      if (price > 0) setInitialPrices((prev) => ({ ...prev, cost: price }))
       setShowVendorNew(false)
     } catch (err) {
       setNewVendorError(errorMessage(err, "Gagal menyimpan vendor."))
@@ -495,24 +510,29 @@ function ProductAddDialog({
 
   // A pick fills offer code and name.
   function pickProduct(item: CatalogItem) {
+    offerEdits.current += 1
     setMissing(null)
     setCopyMessage(null)
     setPickedItemId(item.id ?? null)
     setAutofillFor(item.id ?? null)
     // Pick clears the vendor, prices stay.
-    autofillBase.current = { namaVendor: "", hargaBeli: form.hargaBeli, hargaJual: form.hargaJual }
+    autofillBase.current = {
+      vendorName: "",
+      costPrice: form.costPrice,
+      sellingPrice: form.sellingPrice,
+    }
     const unit =
       item.defaultUnitId && units ? units.find((u) => u.id === item.defaultUnitId) : undefined
     setForm((prev) => ({
       ...prev,
       itemId: item.id,
-      kodeImpa: item.kode,
-      nama: item.nama,
-      namaVendor: "",
+      impaCode: item.impaCode,
+      name: item.name,
+      vendorName: "",
       vendorId: undefined,
       vendorProductId: undefined,
       productUrl: undefined,
-      ...(unit ? { satuan: unit.code } : {}),
+      ...(unit ? { unit: unit.code } : {}),
     }))
   }
 
@@ -521,20 +541,22 @@ function ProductAddDialog({
     setCopyMessage(null)
     setMissing(null)
     setCopying(true)
+    const edits = offerEdits.current
     try {
       const request = requestedText()
       // Same matcher as the Excel import.
       const res = await itemsApi.matchRows(
-        [copyRow(form.requestedKodeImpa, request, form.jumlahProduk, form.satuan)],
+        [copyRow(form.requestedImpa, request, form.qty, form.unit)],
         { clientId },
       )
+      if (offerEdits.current !== edits) return
       const row = res.rows[0]
       if (!row?.matched) {
         // Import saw sibling rows.
-        const imported = request === initialData?.requestedNama ? initialData.newName : undefined
+        const imported = request === initialLine?.requestedName ? initialLine.newName : undefined
         setMissing({
-          nama: imported || row?.newName || oneLine(request),
-          kode: normalizeImpa(form.requestedKodeImpa),
+          name: imported || row?.newName || singleLine(request),
+          impaCode: normalizeImpa(form.requestedImpa),
         })
         setCopyMessage({
           text: "Produk request belum ada di katalog. Cari di Nama Produk Offer atau buat produk baru.",
@@ -543,7 +565,7 @@ function ProductAddDialog({
         return
       }
       pickProduct(matchedCatalog(row.matched))
-      setCopyMessage({ text: copyNote(row.source), ok: true })
+      setCopyMessage({ text: copyNote(row.source, row.review), ok: true })
     } catch (err) {
       setCopyMessage({ text: errorMessage(err, "Gagal menyalin produk request."), ok: false })
     } finally {
@@ -556,7 +578,7 @@ function ProductAddDialog({
   useEffect(() => {
     if (autoCopied.current) return
     autoCopied.current = true
-    const unoffered = initialData && initialData.itemId === undefined && !po
+    const unoffered = initialLine && initialLine.itemId === undefined && !po
     if (unoffered && isRequestFilled && requestImpaError === null) void copyRequestToOffer()
   })
 
@@ -564,20 +586,20 @@ function ProductAddDialog({
     <>
       <div className={productNew || showVendorNew ? "hidden" : ""}>
         <Modal
-          title={DIALOG_TITLE[docKind][initialData ? "edit" : "add"]}
+          title={DIALOG_TITLE[docKind][initialLine ? "edit" : "add"]}
           onClose={handleCancel}
           footer={
             <>
               {allowIncomplete
-                ? isJumlahFilled &&
+                ? isQtyFilled &&
                   isLineIncomplete && (
-                    <span className="flex-1 text-[12px] text-dark-600">
+                    <span className="flex-1 text-[13px] text-dark-600">
                       Belum lengkap. Tetap tersimpan di Draf dan dilengkapi sebelum dikirim.
                     </span>
                   )
                 : isVendorFilled &&
-                  !isHargaJualValid && (
-                    <span className="flex-1 text-[12px] text-error">
+                  !isSellingPriceValid && (
+                    <span className="flex-1 text-[13px] text-error">
                       Harga jual harus lebih dari 0
                     </span>
                   )}
@@ -591,7 +613,7 @@ function ProductAddDialog({
                   onClick={handlePreSubmit}
                   disabled={!canSubmit || saving}
                 >
-                  {saving ? "Menyimpan..." : initialData ? "Simpan Perubahan" : "Simpan Data"}
+                  {saving ? "Menyimpan..." : initialLine ? "Simpan Perubahan" : "Simpan Data"}
                 </button>
               </div>
             </>
@@ -599,7 +621,7 @@ function ProductAddDialog({
         >
           <fieldset disabled={purchaseOnly} className="m-0 min-w-0 border-0 p-0">
             {purchaseOnly && (
-              <p className="m-0 mb-2 text-xs text-dark-500">
+              <p className="m-0 mb-2 text-[13px] text-dark-500">
                 Produk dan jumlah mengikuti PO klien. Ubah harga beli dan vendor di bawah.
               </p>
             )}
@@ -609,14 +631,14 @@ function ProductAddDialog({
               productCatalog={productCatalog}
               productMatches={productMatches}
               productOpen={productOpen}
-              satuanOptions={satuanOptions}
+              unitOptions={unitOptions}
               setOpenDropdown={setOpenDropdown}
               closeIfMatch={closeIfMatch}
               isProductFilled={isProductFilled}
-              isSatuanFilled={isSatuanFilled}
+              isUnitFilled={isUnitFilled}
               onAddProductNew={() => {
                 setOpenDropdown(null)
-                setProductNew({ nama: "", kode: "" })
+                setProductNew({ name: "", impaCode: "" })
               }}
               onPickProduct={pickProduct}
               productFailure={productFailure}
@@ -635,14 +657,14 @@ function ProductAddDialog({
             form={form}
             onChange={handleChange}
             onPickVendor={pickVendor}
-            onPickHistoris={pickHistoris}
+            onPickHistoryPrice={pickHistoryPrice}
             vendorMatches={vendorMatches}
             exactVendor={exactVendor}
             vendorOpen={vendorOpen}
-            historisOptions={historisOptions}
+            priceHistoryOptions={priceHistoryOptions}
             setOpenDropdown={setOpenDropdown}
             closeIfMatch={closeIfMatch}
-            isJumlahFilled={isJumlahFilled}
+            isQtyFilled={isQtyFilled}
             canPickVendor={canPickVendor}
             isVendorFilled={pricesUnlocked}
             profit={profit}
@@ -657,10 +679,10 @@ function ProductAddDialog({
               setNewVendorError(null)
               setShowVendorNew(true)
             }}
-            costError={zeroCost ? ZERO_COST_ERROR : undefined}
+            costError={costRefused ? COST_REQUIRED_ERROR : undefined}
             costWarning={oddCost}
-            costExpiredOn={form.hargaBeli.trim() === "" ? expired.beli : undefined}
-            sellingExpiredOn={toNum(form.hargaJual) === 0 ? expired.jual : undefined}
+            costExpiredOn={form.costPrice.trim() === "" ? expired.cost : undefined}
+            sellingExpiredOn={toNum(form.sellingPrice) === 0 ? expired.selling : undefined}
             linkUrl={linkUrl}
             onLinkChange={
               storeLinks ? (url) => setForm((prev) => ({ ...prev, productUrl: url })) : undefined
@@ -682,7 +704,7 @@ function ProductAddDialog({
                   value={form.internalNote ?? ""}
                   onChange={(e) => handleChange("internalNote", e.target.value)}
                 />
-                <p id={`${noteId}-hint`} className="m-0 text-xs text-dark-600">
+                <p id={`${noteId}-hint`} className="m-0 text-[13px] text-dark-600">
                   Hanya untuk tim. Tidak dicetak di PDF klien dan tampil lagi saat pembelian.
                 </p>
               </div>
@@ -701,8 +723,8 @@ function ProductAddDialog({
           }}
           onSuccess={(data) => {
             // Offer the created item itself.
-            pickProduct({ id: data.id, kode: data.kode, nama: data.nama })
-            if (data.satuan) handleChange("satuan", data.satuan)
+            pickProduct({ id: data.id, impaCode: data.impaCode, name: data.name })
+            if (data.unit) handleChange("unit", data.unit)
             setProductNew(null)
           }}
           onPickExisting={(item) => {
@@ -728,12 +750,12 @@ function ProductAddDialog({
         open={showConfirm}
         onCancel={() => setShowConfirm(false)}
         onConfirm={() => void executeSubmit()}
-        isBeliChanged={isBeliChanged}
-        isJualChanged={isJualChanged}
-        initialBeli={initialPrices.beli}
-        initialJual={initialPrices.jual}
-        currentBeli={currentBeli}
-        currentJual={currentJual}
+        isCostChanged={isCostChanged}
+        isSellingChanged={isSellingChanged}
+        initialCost={initialPrices.cost}
+        initialSelling={initialPrices.selling}
+        currentCost={currentCost}
+        currentSelling={currentSelling}
       />
     </>
   )

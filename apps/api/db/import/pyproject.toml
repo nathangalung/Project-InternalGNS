@@ -30,9 +30,10 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "BLE", "DTZ", "PERF", "PIE", "RU
 
 [tool.ruff.lint.isort]
 known-first-party = [
-    "build_docs", "build_seed", "clean_products", "dedup", "docs_extract", "issued", "pdf_quote", "docs_manifest",
-    "helpers", "parse", "paths", "quotation", "reconcile", "scan", "seed_model", "seed_sql",
-    "sheets", "unit_map", "validate_docs", "values", "verify_seed",
+    "build_orders_and_invoices", "build_seed", "cell_values", "clean_products", "dedup", "fixture_builders",
+    "issued_pdfs", "order_invoice_readers", "orders_invoices_manifest", "parse_quotations", "paths", "pdf_quote",
+    "quotation", "reconcile", "scan", "seed_model", "seed_sql", "sheets", "unit_map",
+    "validate_orders_and_invoices", "verify_seed",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -40,4 +41,4 @@ known-first-party = [
 "tests/*" = ["DTZ001", "E501"]
 "tests_local/*" = ["DTZ001", "E501"]
 # Source paths stay whole for searching.
-"local/docs_manifest.py" = ["E501"]
+"local/orders_invoices_manifest.py" = ["E501"]

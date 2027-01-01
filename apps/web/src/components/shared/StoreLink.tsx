@@ -18,7 +18,7 @@ function stopClick(e: MouseEvent) {
   e.stopPropagation()
 }
 
-// New tab link, unsafe ones fall back.
+// New tab link, unsafe falls back.
 export default function StoreLink({
   url,
   kind = "product",
@@ -40,7 +40,7 @@ export default function StoreLink({
           : `Buka produk di ${link.host} di tab baru`
       }
       onClick={stopClick}
-      className={`inline-flex max-w-full items-center gap-1 text-xs font-medium ${ui.entityLink} ${className}`}
+      className={`inline-flex max-w-full items-center gap-1 text-[13px] font-medium ${ui.entityLink} ${className}`}
     >
       <span className="truncate">{link.host}</span>
       <svg
@@ -61,7 +61,7 @@ export default function StoreLink({
   )
   if (!labeled) return anchor
   return (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs text-dark-500">
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-[13px] text-dark-500">
       <span className="shrink-0">{kind === "store" ? "Link Toko" : "Link Produk"}</span>
       {anchor}
     </span>

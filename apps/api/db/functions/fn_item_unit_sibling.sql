@@ -6,7 +6,7 @@ CREATE OR REPLACE FUNCTION public.fn_item_unit_sibling(p_item_id bigint, p_unit_
 AS $function$
   -- Coded products never split.
   SELECT CASE
-    WHEN NOT i.is_active OR i.impa_code IS NOT NULL OR fn_price_in_unit(i.id, p_unit_id) THEN i.id
+    WHEN NOT i.is_active OR i.impa_code IS NOT NULL OR fn_item_sold_in_unit(i.id, p_unit_id) THEN i.id
     ELSE (SELECT s.id FROM items s
           WHERE s.is_active AND s.default_unit_id = p_unit_id
             AND regexp_replace(LOWER(s.name), '\s', '', 'g') = regexp_replace(LOWER(i.name), '\s', '', 'g')

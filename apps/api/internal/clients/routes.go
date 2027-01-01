@@ -23,7 +23,6 @@ func Routes(d deps.Deps) chi.Router {
 
 	r.Get("/", h.List)
 	r.Post("/", h.Create)
-	r.Get("/summary", h.Summary)
 	r.Get("/search", h.Search)
 	r.Get("/{id}", h.Get)
 	r.Put("/{id}", h.Update)
@@ -50,7 +49,7 @@ func logoAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetpr
 		Bucket:        storage.BucketClientLogos,
 		KeyPrefix:     "clients",
 		OwnerNotFound: ErrNotFound,
-		NotFoundMsg:   "client not found",
+		NotFoundMsg:   "Klien tidak ditemukan. Muat ulang halaman.",
 		NoAssetMsg:    "no logo attached",
 		UploadTTL:     logoUploadExpiry,
 		DownloadTTL:   logoDownloadExpiry,

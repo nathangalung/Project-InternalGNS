@@ -17,7 +17,7 @@ SELECT po.id,
        po.file_size,
        po.uploaded_at,
        po.notes,
-       po.file_url,
+       po.file_object_key,
        po.cancel_doc_key,
        po.cancel_refund_note,
        po.discount_pct::text AS discount_pct,
@@ -29,9 +29,9 @@ SELECT po.id,
        q.grand_total::text AS quotation_total,
        q.subtotal::text     AS quotation_subtotal,
        COALESCE(t.po_subtotal::text, '0')         AS po_subtotal,
-       COALESCE(t.po_total_produk::text, '0')     AS po_total_produk,
+       COALESCE(t.po_product_total::text, '0')     AS po_product_total,
        COALESCE(t.po_total_profit::text, '0')     AS po_total_profit,
-       COALESCE(t.po_dpp_nilai_lain::text, '0')   AS po_dpp_nilai_lain,
+       COALESCE(t.po_other_tax_base::text, '0')   AS po_other_tax_base,
        COALESCE(t.po_ppn_amount::text, '0')       AS po_ppn_amount,
        COALESCE(t.po_grand_total::text, '0')      AS po_grand_total,
        COALESCE(t.po_total_discount::text, '0')   AS po_total_discount,
@@ -80,7 +80,7 @@ SELECT po.id,
        po.file_size,
        po.uploaded_at,
        po.notes,
-       po.file_url,
+       po.file_object_key,
        po.cancel_doc_key,
        po.cancel_refund_note,
        po.discount_pct::text AS discount_pct,
@@ -92,9 +92,9 @@ SELECT po.id,
        q.grand_total::text AS quotation_total,
        q.subtotal::text     AS quotation_subtotal,
        COALESCE(t.po_subtotal::text, '0')         AS po_subtotal,
-       COALESCE(t.po_total_produk::text, '0')     AS po_total_produk,
+       COALESCE(t.po_product_total::text, '0')     AS po_product_total,
        COALESCE(t.po_total_profit::text, '0')     AS po_total_profit,
-       COALESCE(t.po_dpp_nilai_lain::text, '0')   AS po_dpp_nilai_lain,
+       COALESCE(t.po_other_tax_base::text, '0')   AS po_other_tax_base,
        COALESCE(t.po_ppn_amount::text, '0')       AS po_ppn_amount,
        COALESCE(t.po_grand_total::text, '0')      AS po_grand_total,
        COALESCE(t.po_total_discount::text, '0')   AS po_total_discount,
@@ -247,10 +247,10 @@ WHERE po.id = $1;
 SELECT fn_issue_delivery_note($1::bigint, $2::bigint);
 
 -- name: purchase_orders.change_status
--- $4 is the note; CANCELLED requires one.
+-- $4 is the note; CANCELLED requires it.
 SELECT fn_change_po_status($1::bigint, $2::text, $3::bigint, $4::text);
 
--- name: purchase_orders.update_items_versioned
+-- name: purchase_orders.update_items
 SELECT fn_update_po_items_versioned(
     $1::bigint, $2::int, $3::bigint, $4::numeric, $5::text,
     $6::text, $7::int, $8::numeric, $9::jsonb, $10::boolean,

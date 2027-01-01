@@ -1,7 +1,7 @@
 """Build the clean product master from the staged quotation lines.
 
-Reads out/staged.json (written by parse.py) and writes out/products.json
-(one canonical item per product, with the lines it came from) and
+Reads out/staged.json (written by parse_quotations.py) and writes out/products.json
+(a canonical item per product, with the lines it came from) and
 out/review_products.csv (everything a person should look at, with a reason).
 
 Rules (survey report, product quality section 10; plan decisions win):
@@ -11,7 +11,7 @@ Rules (survey report, product quality section 10; plan decisions win):
   8x150mm", "Impa 650878 (30m)") keeps the request as the name and the note
   in the description. Nama Asli is not used: it is the supplier's listing
   and is often misaligned with its row.
-- Structure: the name is one line; the remaining lines are the description.
+- Structure: the name is a single line; the remaining lines are the description.
   Catalogue prose after a wide gap, "IMPA nnnnnn" mentions, order and request
   note lines and heading lines are stripped; pack sizes go to pack_note.
   Names stay our own cleaned text; no catalogue text is fetched.
@@ -19,7 +19,7 @@ Rules (survey report, product quality section 10; plan decisions win):
   and the spelling fixes seen in the corpus (SYNONYMS), numbers glued to
   their units, punctuation dropped, stop words dropped. It covers the name
   and the description, so a size on a second line still counts.
-- Tiers: lines sharing a validated IMPA code are one product unless the
+- Tiers: lines sharing a validated IMPA code are the same product unless the
   text contradicts the code (text too different, another kind, disjoint
   numbers, variant words both sides state). Contradicting lines split off
   and lose the code; with no product on most of the code's lines the code
@@ -28,10 +28,10 @@ Rules (survey report, product quality section 10; plan decisions win):
   candidates (token_sort >= 90, or ratio >= 92 on the space-free key)
   that pass every guard go to review; they never merge.
 - Guards: numbers, part numbers, variant words, short tokens, IMPA codes
-  and item kinds. A union never puts two IMPA codes in one item.
+  and item kinds. A union never puts 2 IMPA codes in an item.
 - IMPA: a valid cell is used; a code written as "IMPA nnnnnn" fills an
   empty cell; a cell that disagrees with the text, an invalid cell and a
-  bare six-digit number in brackets give no code and a review row.
+  bare 6-digit number in brackets give no code and a review row.
 """
 
 from __future__ import annotations
@@ -50,8 +50,8 @@ from typing import Any
 
 from rapidfuzz import fuzz, process
 
+from cell_values import IMPA_SECTIONS, impa_codes_in_text, is_no_offer, parse_impa
 from paths import OUT_DIR, OVERRIDES_FILE
-from values import IMPA_SECTIONS, impa_codes_in_text, is_no_offer, parse_impa
 
 Record = dict[str, Any]
 Text = tuple[str, str | None, str | None, str | None]
@@ -131,7 +131,7 @@ class Cleaned:
 
 
 def _clean_line(line: str) -> list[str]:
-    """Cut catalogue prose; a layout gap of four spaces or more breaks the line."""
+    """Cut catalogue prose; a layout gap of 4 spaces or more breaks the line."""
     line = _LABEL.sub("", _BULLET.sub("", line).strip())
     m = _GLUED_PROSE.match(line)
     if m and _is_prose(m.group(2)):
@@ -194,7 +194,7 @@ def _join_brackets(s: str) -> list[str]:
 
 
 def clean_text_block(raw: str, rfq: bool = False, note: str | None = None) -> Cleaned:
-    """Split raw product text into a one-line name, a description and notes.
+    """Split raw product text into a 1-line name, a description and notes.
 
     rfq: the first line is the client's own, so an IMPA RFQ group heading
     there moves behind the coded short description. note: an offer note
@@ -454,14 +454,14 @@ def features(
     """
     key = comparison_key(text)
     tokens = key.split()
-    extra = comparison_key("\n".join(echo)).split()
-    groups = _variant_groups(tokens + extra)
+    echo_tokens = comparison_key("\n".join(echo)).split()
+    groups = _variant_groups(tokens + echo_tokens)
     return Features(
         key=key,
         sorted_key=" ".join(sorted(set(tokens))),
         flat_key=key.replace(" ", ""),
         numbers=tuple(sorted(_num(n) for n in _NUMBER.findall(key))),
-        parts=_parts(tokens) | _parts(extra),
+        parts=_parts(tokens) | _parts(echo_tokens),
         variants=tuple(sorted((g, frozenset(v)) for g, v in groups.items())),
         shorts=frozenset(
             t
@@ -501,7 +501,7 @@ def blocking_guard(
 
 
 def impa_guard(a: Features, b: Features) -> str | None:
-    """What keeps two texts under one code apart, or None.
+    """What keeps 2 texts under a code apart, or None.
 
     A shared code lowers only the text bar: every hard guard still runs,
     and the texts must reach token_sort IMPA_TEXT_MIN (never token_set).
@@ -517,7 +517,7 @@ def impa_guard(a: Features, b: Features) -> str | None:
 
 @dataclass(frozen=True)
 class Issue:
-    """A finding on one line that needs a human look."""
+    """A finding on a line that needs a human look."""
 
     reason: str
     detail: str
@@ -533,7 +533,7 @@ IMPA_CHECKS: list[tuple[str, bool, str, str]] = [
     (r"794[23]\d\d", False, r"nyyhy", "survey 3e: a halogen-free marine cable, not NYYHY"),
     (r"61473\d", False, r"amplas", "survey 3e: emery tape 50mm x 36.5m, another spec"),
     ("233843", False, r"\bd\b", "survey 3e: a straight eye-bolt shackle, not a D shackle"),
-    ("510801", False, r"plasti", "survey 3e: a corn broom, not a plastic one"),
+    ("510801", False, r"plasti", "survey 3e: a corn broom, not plastic"),
     ("614054", False, r"weld|\blas\b|\brods?\b|electrode", "survey 3f: a hose band code"),
     ("851116", False, r"majun|\brags?\b", "survey 3f: a welding helmet code"),
 ]
@@ -588,7 +588,7 @@ def _sizes(text: str) -> dict[str, set[float]]:
     """Sizes on the first line that names any, by unit: {"mm": {125.0}}.
 
     An RFQ group heading ("Calipers Outside") above the spec names none,
-    so the spec line is the one read; catalogue prose further down is not.
+    so the spec line is the line read; catalogue prose further down is not.
     """
     for line in text.strip().split("\n"):
         out: dict[str, set[float]] = defaultdict(set)
@@ -634,8 +634,8 @@ def line_impa(line: Record) -> LineImpa:
     """Return the confident IMPA code of a staged line and any issues.
 
     When the cell and the text disagree, or the text names several codes,
-    no code is used and every code seen becomes a mark: two lines whose
-    marks differ are never one product.
+    no code is used and every code seen becomes a mark: 2 lines whose
+    marks differ are never the same product.
     """
     cell: str | None = line.get("impa")
     texts = [t for t in (line.get("request"), line.get("offer")) if t]
@@ -696,7 +696,7 @@ def _alpha(text: str) -> set[str]:
 
 
 def _is_fragment(offer: str, request: str) -> bool:
-    """A two-word offer naming nothing the request names ("DOUBLE WALL")."""
+    """A 2-word offer naming nothing the request names ("DOUBLE WALL")."""
     return (
         len(offer.split()) <= 2
         and len(_alpha(request)) >= 4
@@ -713,7 +713,7 @@ def line_source(line: Record) -> Source:
 
     The offer, unless it was not made, is a placeholder ("please provide
     details", "To be Confirm", kept as a note), or only qualifies the
-    request: a brand or IMPA note, a bare code, a pack size or a two-word
+    request: a brand or IMPA note, a bare code, a pack size or a 2-word
     fragment. Then the request is the name and the offer, if it adds
     anything, its description. rfq is set when the text's first line is
     the client's own, so an RFQ group heading may move behind it.
@@ -745,7 +745,7 @@ def line_source(line: Record) -> Source:
 
 @dataclass
 class Variant:
-    """Lines with one comparison key and one IMPA code."""
+    """Lines with the same comparison key and IMPA code."""
 
     key: str
     impa: str | None
@@ -806,8 +806,10 @@ def _variants(
             offered = [x for x in impa_codes_in_text(line.get("offer")) if x != used]
             if offered:
                 # An unusable offered code still separates sizes.
-                extra = "IMPA " + "/".join(offered)
-                c = replace(c, description=f"{c.description}\n{extra}" if c.description else extra)
+                impa_note = "IMPA " + "/".join(offered)
+                c = replace(
+                    c, description=f"{c.description}\n{impa_note}" if c.description else impa_note
+                )
             f = features(c.text, c.echo, li.marks)
             key = (f.identity, used, labels.get(ref))
             v = by_key.get(key)
@@ -836,8 +838,8 @@ def _variants(
 class _Clusters:
     """Union-find with the item rules built in.
 
-    A union never joins two IMPA codes, never puts two differently keyed
-    variants of one quotation in one item (a client lists distinct
+    A union never joins 2 IMPA codes, never puts 2 differently keyed
+    variants of a quotation in an item (a client lists distinct
     products on distinct lines), and checks the hard guards against every
     member, not just the pair that matched (complete linkage).
     """
@@ -861,7 +863,7 @@ class _Clusters:
         return bool(ci and cj and ci != cj)
 
     def same_quotation(self, i: int, j: int) -> bool:
-        """True when i and j hold different lines of one quotation."""
+        """True when i and j hold different lines of the same quotation."""
         ki, kj = self.keys[self.find(i)], self.keys[self.find(j)]
         small, big = sorted((ki, kj), key=len)
         return any(q in big and big[q] != k for q, k in small.items())
@@ -918,7 +920,7 @@ class Catalog:
 
 
 def _impa_tier(variants: list[Variant], uf: _Clusters, pending: list[_Pending]) -> tuple[int, int]:
-    """Join lines under one code; split codes holding different products."""
+    """Join lines under the same code; split codes holding different products."""
     by_code: dict[str, list[int]] = defaultdict(list)
     for i, v in enumerate(variants):
         if v.impa:
@@ -958,7 +960,7 @@ def _impa_tier(variants: list[Variant], uf: _Clusters, pending: list[_Pending]) 
             keep = groups[0][0]
             for g in groups[1:]:
                 why = _impa_block(variants, groups[0], g[0])
-                split = f"code {code} stays with the other item ({why}); this one lost it"
+                split = f"code {code} stays with the other item ({why}); this item lost it"
                 pending.append(_Pending("impa_split", g[0], keep, None, split))
         main = groups[0]
         for i in main[1:]:
@@ -967,7 +969,7 @@ def _impa_tier(variants: list[Variant], uf: _Clusters, pending: list[_Pending]) 
 
 
 def _impa_block(variants: list[Variant], group: list[int], i: int) -> str | None:
-    """What keeps variant i out of a group under one code (complete linkage)."""
+    """What keeps variant i out of a group under a code (complete linkage)."""
     v = variants[i]
     for m in group:
         other = variants[m]
@@ -1116,7 +1118,7 @@ def _resolve_overrides(
         elif missing:
             problem = f"lines not in the staged data: {missing}"
         elif action == "merge" and len(set(refs)) < 2:
-            problem = "a merge needs two lines"
+            problem = "a merge needs 2 lines"
         elif action == "set_impa" and rec.get("impa") is not None:
             if parse_impa(rec.get("impa"))[0] is None:
                 problem = f"{rec.get('impa')!r} is not an IMPA code"
@@ -1152,7 +1154,7 @@ def _apply_merges(
         first, *rest = (where[r] for r in o.refs)
         for i in rest:
             if uf.code_conflict(first, i):
-                detail = f"override {o.n}: the lines hold two IMPA codes; set one first"
+                detail = f"override {o.n}: the lines hold 2 IMPA codes; set a code first"
                 bad.append({"n": o.n, "refs": o.refs, "detail": detail})
                 break
             merges += uf.union(first, i, force=True)
@@ -1357,7 +1359,7 @@ def build_products(quotations: list[Record], overrides: list[Record] | None = No
         if p["default_unit"] is None:
             add("no_unit", root, None, None, "no line carries a unit", whole=True)
         if len(p["name"].split()) == 1 and not p["description"] and not re.search(r"\d", p["name"]):
-            add("generic_name", root, None, None, "one word, no description", whole=True)
+            add("generic_name", root, None, None, "a single word, no description", whole=True)
         if len(p["name"]) > LONG_NAME:
             add(
                 "long_name",
@@ -1450,7 +1452,7 @@ def write_outputs(cat: Catalog, out_dir: Path) -> None:
 def main() -> int:
     staged = OUT_DIR / "staged.json"
     if not staged.is_file():
-        print(f"{staged} is missing; run parse.py first", file=sys.stderr)
+        print(f"{staged} is missing; run parse_quotations.py first", file=sys.stderr)
         return 1
     data = json.loads(staged.read_text(encoding="utf-8"))
     overrides = json.loads(OVERRIDES.read_text(encoding="utf-8")) if OVERRIDES.is_file() else []

@@ -57,7 +57,7 @@ linters:
           disabled: true
         - name: var-naming
           arguments:
-            - ["ID", "URL", "API", "DB", "HTTP", "JSON", "JWT", "PO", "QIR", "IMPA"]
+            - ["ID", "URL", "API", "DB", "HTTP", "JSON", "JWT", "PO", "IMPA"]
             - []
     staticcheck:
       checks:

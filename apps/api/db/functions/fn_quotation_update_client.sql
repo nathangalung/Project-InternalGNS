@@ -21,7 +21,7 @@ BEGIN
     RAISE EXCEPTION 'Klien hanya dapat diganti saat quotation berstatus Draf. Untuk quotation yang sudah dikirim, buat revisi lalu ganti kliennya di draf revisi.'
       USING ERRCODE = 'P0013';
   END IF;
-  PERFORM fn_quotation_part_held(p_quotation_id, 'header', p_user_id);
+  PERFORM fn_quotation_require_part_held(p_quotation_id, 'header', p_user_id);
 
   SELECT name INTO v_name FROM company_client
   WHERE id = p_client_id AND is_active

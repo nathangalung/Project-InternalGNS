@@ -1,10 +1,11 @@
 import { costWarning } from "@/features/items/ProductAdd/autofill"
 import { resolveUnit, type UnitIndex, unitCode } from "@/features/units/match"
+import { formatNumber } from "@/lib/format"
 import type { LineRecommendation, MatchRowResult } from "@/types/api"
 import { isLineComplete, type LineProblem } from "./lines"
 import type { ProductItem } from "./wizard"
 
-// Number or zero.
+// Number, else 0.
 function amount(v: string | undefined): number {
   const n = Number(v)
   return Number.isFinite(n) ? n : 0
@@ -26,16 +27,16 @@ export function importedLines(
       itemId: m?.itemId,
       vendorId: rec?.vendorId,
       vendorProductId: rec?.vendorProductId,
-      nama: m?.itemName ?? "",
-      kodeImpa: m?.impaCode ?? "",
-      requestedNama: r.requested.name,
-      requestedKodeImpa: r.requested.impaCode.toUpperCase(),
+      name: m?.itemName ?? "",
+      impaCode: m?.impaCode ?? "",
+      requestedName: r.requested.name,
+      requestedImpa: r.requested.impaCode.toUpperCase(),
       vendor: rec?.vendorName ?? "",
-      jumlah: r.requested.qty,
-      satuan: m?.defaultUnitCode ?? unitCode(unitByText, r.requested.unit),
-      hargaBeli: Number(rec?.costPrice) > 0 ? Number(rec?.costPrice) : null,
+      qty: r.requested.qty,
+      unit: m?.defaultUnitCode ?? unitCode(unitByText, r.requested.unit),
+      costPrice: Number(rec?.costPrice) > 0 ? Number(rec?.costPrice) : null,
       kind: rec?.kind,
-      hargaJual: amount(rec?.sellingPrice),
+      sellingPrice: amount(rec?.sellingPrice),
       checked: false,
       newName: r.newName,
       // Stock hint, never sent
@@ -44,7 +45,7 @@ export function importedLines(
   })
 }
 
-// Adds unit and price doubts.
+// Adds unit, quantity, price doubts.
 export function withDoubts(
   rows: MatchRowResult[],
   recs: LineRecommendation[],
@@ -61,13 +62,16 @@ export function withDoubts(
       asked && offered && asked !== offered
         ? `Klien minta satuan ${asked}, produk ini ${offered}.`
         : undefined,
+      r.requested.qtyText
+        ? `Jumlah di berkas tertulis ${r.requested.qtyText} dan dibaca ${formatNumber(r.requested.qty)}. Pastikan jumlahnya benar.`
+        : undefined,
       costWarning(amount(rec?.costPrice), [amount(rec?.usualCost)], offered ?? ""),
     ].filter(Boolean)
     return doubts.length ? { ...r, review: doubts.join(" ") } : r
   })
 }
 
-// Every row lands in one group.
+// Every row lands in a single group.
 export function importSummary(
   lines: ProductItem[],
   rows: MatchRowResult[],
@@ -81,19 +85,19 @@ export function importSummary(
   const unknown = rows.filter((r) => !r.matched).length
   const createdRows = rows.filter((r) => r.matched && !r.review && r.source === "CREATED")
   const created = createdRows.length
-  // Repeated requests share one product.
+  // Repeated requests share a product.
   const products = new Set(createdRows.map((r) => r.matched?.itemId)).size
   const asProducts = products < created ? ` sebagai ${products} produk baru` : ""
   const catalog = rows.length - history - check - unknown - created
   const pending = lines.filter((l) => !isLineComplete(l, pricing)).length
   const filled = lines.length - pending
   const fill = pending
-    ? `${filled} terisi otomatis. ${pending} perlu dilengkapi sebelum dikirim.`
+    ? `Terisi otomatis: ${filled} produk. Perlu dilengkapi sebelum dikirim: ${pending} produk.`
     : "Semua terisi otomatis."
   const units = unknownUnits
-    ? ` ${unknownUnits} produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah.`
+    ? ` Ada ${unknownUnits} produk yang satuannya belum dikenal. Pilih satuannya lewat tombol Ubah.`
     : ""
-  const head = `${lines.length} produk diimpor: ${history} dari quotation sebelumnya, ${catalog} cocok dengan katalog, `
+  const head = `Berhasil mengimpor ${lines.length} produk: ${history} dari quotation sebelumnya, ${catalog} cocok dengan katalog, `
   if (!autoCreate) {
     const missing = unknown
       ? " Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah."

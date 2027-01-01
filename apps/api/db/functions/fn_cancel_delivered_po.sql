@@ -1,4 +1,4 @@
--- Canonical current body of fn_cancel_delivered_po (deployed by migration 00154).
+-- Canonical current body of fn_cancel_delivered_po (deployed by migration 00168).
 CREATE OR REPLACE FUNCTION public.fn_cancel_delivered_po(p_po_id bigint, p_if_match integer, p_reason text, p_doc_key text, p_refund_note text, p_returns jsonb, p_user_id bigint)
  RETURNS void
  LANGUAGE plpgsql
@@ -8,11 +8,12 @@ DECLARE
   v_returns   JSONB := COALESCE(p_returns, '[]');
   v_purchases BIGINT[];
   v_po        purchase_orders;
-  v_inv       RECORD;
+  v_inv       invoices;
   l           RECORD;
   v_i         INT;
   v_refund    NUMERIC;
   v_cost      NUMERIC;
+  v_due       NUMERIC;
 BEGIN
   -- Purchases, invoice, then the PO.
   v_purchases := ARRAY(SELECT DISTINCT pl.purchase_id FROM purchase_lines pl
@@ -20,13 +21,16 @@ BEGIN
     JOIN purchases p ON p.id = pl.purchase_id AND p.status <> 'cancelled'
     WHERE pi.po_id = p_po_id AND pl.po_qty > 0);
   PERFORM 1 FROM purchases WHERE id = ANY(v_purchases) ORDER BY id FOR UPDATE;
-  SELECT id, status INTO v_inv FROM invoices WHERE po_id = p_po_id AND status <> 'cancelled' FOR UPDATE;
+  SELECT * INTO v_inv FROM invoices WHERE po_id = p_po_id AND status <> 'cancelled' FOR UPDATE;
   SELECT * INTO v_po FROM purchase_orders WHERE id = p_po_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'PO tidak ditemukan. Muat ulang halaman.'
       USING ERRCODE = 'P0011';
   END IF;
   IF v_po.row_version <> p_if_match OR EXISTS (
+       -- A Pengganti issued meanwhile.
+       SELECT 1 FROM invoices
+       WHERE po_id = p_po_id AND status <> 'cancelled' AND id IS DISTINCT FROM v_inv.id) OR EXISTS (
        SELECT 1 FROM purchase_lines pl
        JOIN purchase_order_items pi ON pi.id = pl.po_item_id
        JOIN purchases p ON p.id = pl.purchase_id AND p.status <> 'cancelled'
@@ -49,13 +53,13 @@ BEGIN
 
   PERFORM fn_stock_lock(ARRAY(SELECT offered_item_id FROM purchase_order_items
                               WHERE po_id = p_po_id AND offered_item_id IS NOT NULL));
-  -- Every return names one received line.
+  -- Every return names a received line.
   FOR v_i IN 0 .. jsonb_array_length(v_returns) - 1 LOOP
     v_refund := (v_returns->v_i->>'refundAmount')::NUMERIC;
     PERFORM 1 FROM purchase_lines pl
     JOIN purchases p ON p.id = pl.purchase_id AND p.status = 'received'
     JOIN purchase_order_items pi ON pi.id = pl.po_item_id AND pi.po_id = p_po_id
-    JOIN items it ON it.id = pl.item_id AND it.kind = 'goods'
+    JOIN items it ON it.id = pl.item_id AND COALESCE(pi.billed_kind, it.kind) = 'goods'
     WHERE pl.id = (v_returns->v_i->>'purchaseLineId')::BIGINT AND pl.po_qty > 0;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Barang yang diretur harus sudah diterima untuk PO ini. Muat ulang halaman.'
@@ -73,7 +77,7 @@ BEGIN
     FROM purchase_lines pl
     JOIN purchases p ON p.id = pl.purchase_id AND p.status <> 'cancelled'
     JOIN purchase_order_items pi ON pi.id = pl.po_item_id AND pi.po_id = p_po_id
-    JOIN items it ON it.id = pl.item_id AND it.kind = 'goods'
+    JOIN items it ON it.id = pl.item_id AND COALESCE(pi.billed_kind, it.kind) = 'goods'
     JOIN units u ON u.id = pl.unit_id
     LEFT JOIN LATERAL (SELECT ret, idx FROM jsonb_array_elements(v_returns) WITH ORDINALITY x(ret, idx)
                        WHERE (ret->>'purchaseLineId')::BIGINT = pl.id LIMIT 1) r ON TRUE
@@ -94,7 +98,7 @@ BEGIN
       VALUES (l.id, l.po_qty, l.refund, p_user_id);
       INSERT INTO purchase_status_history (purchase_id, from_status, to_status, note, changed_by)
       VALUES (l.purchase_id, 'received', 'received',
-              format('%s %s %s diretur ke vendor, uang kembali %s', fn_qty_text(l.po_qty), l.unit_code, l.item_name,
+              format('Diretur ke vendor: %s %s %s, uang kembali %s', fn_qty_text(l.po_qty), l.unit_code, l.item_name,
                      fn_rupiah_text(l.refund)), p_user_id);
     END IF;
   END LOOP;
@@ -104,6 +108,13 @@ BEGIN
 
   -- Received money stays, waiting for its refund.
   IF v_inv.id IS NOT NULL THEN
+    -- Paid before payments had entries.
+    v_due := COALESCE(v_inv.total, 0) - fn_invoice_settled_amount(v_inv.id);
+    IF v_inv.status = 'paid' AND v_due > 0 THEN
+      PERFORM fn_cash_record(NULL, COALESCE(v_inv.paid_at::date, v_inv.invoice_date), 'in', 'Pembayaran Invoice', v_due,
+                             left(BTRIM('Pembayaran ' || v_inv.invoice_no || ' ' || COALESCE(v_inv.buyer_name, '')), 500),
+                             v_inv.id, NULL, 0, NULL, v_inv.payment_proof_key, p_user_id);
+    END IF;
     UPDATE invoices SET status = 'cancelled', updated_by = p_user_id WHERE id = v_inv.id;
     INSERT INTO invoice_status_history (invoice_id, from_status, to_status, note, changed_by)
     VALUES (v_inv.id, v_inv.status, 'cancelled', 'PO dibatalkan. ' || v_reason, p_user_id);

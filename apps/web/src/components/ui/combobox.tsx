@@ -1,7 +1,7 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
 import { CheckIcon } from "@/components/document/icons"
+import { cn, type WithClassName } from "@/lib/class-names"
 import { dropdown } from "@/lib/ui"
-import { cn, type WithClassName } from "@/lib/utils"
 
 // Search picker, filter={null} for server search.
 
@@ -60,17 +60,21 @@ function ComboboxItem({
   children,
   ...props
 }: WithClassName<ComboboxPrimitive.Item.Props>) {
-  const dd = dropdown()
+  const dropdownClasses = dropdown()
   return (
     <ComboboxPrimitive.Item
       data-slot="combobox-item"
-      className={cn(dd.item(), "group outline-none data-highlighted:bg-dark-100", className)}
+      className={cn(
+        dropdownClasses.item(),
+        "group outline-none data-highlighted:bg-dark-100",
+        className,
+      )}
       {...props}
     >
       <span
         className={cn(
-          dd.label(),
-          "group-data-selected:font-bold group-data-selected:text-primary-700",
+          dropdownClasses.label(),
+          "group-data-selected:font-semibold group-data-selected:text-primary-700",
         )}
       >
         {children}

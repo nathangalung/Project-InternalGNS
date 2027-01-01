@@ -1,31 +1,27 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
+import StoredFileModal from "@/components/shared/StoredFileModal"
 import { useMe } from "@/features/auth/hooks"
-import { getCompanyInitials } from "@/features/clients/helpers"
 import PaymentsCard from "@/features/ledger/PaymentsCard"
 import CompletenessModal from "@/features/purchaseOrders/PurchaseOrderDetail/CompletenessModal"
-import { completenessIssues } from "@/features/purchaseOrders/PurchaseOrderDetail/helpers"
+import { completenessIssues } from "@/features/purchaseOrders/PurchaseOrderDetail/poErrors"
 import { filedLines } from "@/features/quotations/discount"
 import ClientSummaryCard from "@/features/quotations/QuotationDetail/ClientSummaryCard"
 import CostBreakdown from "@/features/quotations/QuotationDetail/CostBreakdown"
-import { totalLineProfit } from "@/features/quotations/QuotationDetail/helpers"
+import { totalLineProfit } from "@/features/quotations/QuotationDetail/lineProfit"
 import ProductTable from "@/features/quotations/QuotationDetail/ProductTable"
-import ShippingTable from "@/features/quotations/QuotationDetail/ShippingTable"
+import ShippingSummary from "@/features/quotations/QuotationDetail/ShippingSummary"
 import { useTrailState } from "@/hooks/useNavTrail"
-import { downloadPdf, fetchObjectUrl } from "@/lib/api-client"
-import { errorMessage } from "@/lib/errors"
+import { downloadPdf } from "@/lib/api-client"
 import { fileNameFromKey } from "@/lib/file-preview"
 import { computeTaxBreakdown, formatRupiah, toNum } from "@/lib/format"
 import { managesInvoices, managesPOs } from "@/lib/rbac"
-import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
-import type { InvoiceDetail as InvoiceDetailData, PoCompletenessIssue } from "@/types/api"
+import type { InvoiceDetail as InvoiceDetailView, PoCompletenessIssue } from "@/types/api"
 import { invoiceItemsToProducts, invoiceItemsToShipping } from "../adapters"
-import * as invApi from "../api"
 import { runDownload, safeFileName } from "../download"
 import {
   useCancelInvoice,
-  useInvoiceAttachmentDownloadUrl,
   useInvoiceItems,
   useReplaceInvoice,
   useSendInvoice,
@@ -35,31 +31,20 @@ import {
 import ActionModal, { type ActionModalKind } from "./ActionModal"
 import DatesCard from "./DatesCard"
 import DescriptionModal from "./DescriptionModal"
+import { datesLocked, toInputDate } from "./dates"
 import { descriptionsEditable } from "./description"
 import FileCard from "./FileCard"
 import Header from "./Header"
 import HistoryCard from "./HistoryCard"
-import {
-  clientInfoOf,
-  datesLocked,
-  historyItems,
-  invoiceActions,
-  invoiceDisplayStatus,
-  toInputDate,
-} from "./helpers"
+import { historyItems } from "./history"
 import RecipientModal from "./RecipientModal"
 import RoundingModal from "./RoundingModal"
+import { clientCardOf } from "./recipient"
 import StatusBar from "./StatusBar"
+import { invoiceActions, invoiceDisplayStatus } from "./statusActions"
 
 type InvoiceDetailProps = {
-  inv: InvoiceDetailData
-}
-
-// Open presigned file in tab.
-async function openPresigned(downloadUrl: string): Promise<void> {
-  const objectUrl = await fetchObjectUrl(downloadUrl)
-  window.open(objectUrl, "_blank", "noopener,noreferrer")
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+  inv: InvoiceDetailView
 }
 
 // Invoice read model only, for finance.
@@ -68,10 +53,6 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
   const trail = useTrailState()
   const { data: invItems } = useInvoiceItems(inv.id)
   const uploadAttachment = useUploadInvoiceAttachment()
-  const { data: attachmentDownload } = useInvoiceAttachmentDownloadUrl(
-    inv.id,
-    inv.attachmentObjectKey,
-  )
   const sendInvoice = useSendInvoice()
   const cancelInvoice = useCancelInvoice()
   const replaceInvoice = useReplaceInvoice()
@@ -85,6 +66,7 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
   const [modal, setModal] = useState<ActionModalKind | null>(null)
   const [showDescriptions, setShowDescriptions] = useState(false)
   const [rounding, setRounding] = useState(false)
+  const [viewing, setViewing] = useState<{ title: string; path: string } | null>(null)
   // Paid or cancelled keeps its total.
   const totalEditable = manages && !datesLocked(inv.status)
   const [changingRecipient, setChangingRecipient] = useState(false)
@@ -106,17 +88,17 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
   const busy = sendInvoice.isPending || cancelInvoice.isPending || replaceInvoice.isPending
 
   // PPN and grand total as stored.
-  const totalProduk = products.reduce((s, p) => s + p.qty * p.hargaSatuan, 0)
+  const productTotal = products.reduce((s, p) => s + p.qty * p.unitPrice, 0)
   const totalProfit = totalLineProfit(products)
-  const totalShip = shipping.hargaSatuan
+  const totalShip = shipping.unitPrice
   // Snapshot discount lands on stored DPP.
-  const nominalDiskon = toNum(inv.totalDiscount)
-  const total = totalProduk + totalShip
-  const subTotal = total - nominalDiskon
+  const totalDiscount = toNum(inv.totalDiscount)
+  const total = productTotal + totalShip
+  const subTotal = total - totalDiscount
   const fallback = inv.shippingPpn
-    ? computeTaxBreakdown([totalProduk - nominalDiskon, totalShip], inv.ppnEnabled)
-    : computeTaxBreakdown([totalProduk - nominalDiskon], inv.ppnEnabled, totalShip)
-  const dppNilaiLain = toNum(inv.dppNilaiLain) || fallback.dppNilaiLain
+    ? computeTaxBreakdown([productTotal - totalDiscount, totalShip], inv.ppnEnabled)
+    : computeTaxBreakdown([productTotal - totalDiscount], inv.ppnEnabled, totalShip)
+  const otherTaxBase = toNum(inv.otherTaxBase) || fallback.otherTaxBase
   const ppn12 = toNum(inv.ppnAmount) || fallback.ppnAmount
   const grandTotal = toNum(inv.total) || fallback.grandTotal
 
@@ -156,27 +138,9 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
     else void runDownload(downloadInvoicePdf, "Gagal mengunduh PDF invoice.")
   }
 
-  async function handleProofDownload() {
-    try {
-      const { downloadUrl } = await invApi.presignPaymentProofDownload(inv.id)
-      await openPresigned(downloadUrl)
-    } catch (err) {
-      toast.error(errorMessage(err, "Gagal membuka bukti pembayaran."))
-    }
-  }
-
-  async function handleAttachmentDownload() {
-    if (!attachmentDownload?.downloadUrl) return
-    try {
-      await openPresigned(attachmentDownload.downloadUrl)
-    } catch (err) {
-      toast.error(errorMessage(err, "Gagal membuka lampiran."))
-    }
-  }
-
   return (
     <div className={ui.pageContent}>
-      <Header inv={inv} status={status} onDownloadPdf={startPdf} />
+      <Header inv={inv} onDownloadPdf={startPdf} />
       <StatusBar
         inv={inv}
         status={status}
@@ -208,61 +172,86 @@ export default function InvoiceDetail({ inv }: InvoiceDetailProps) {
           await updateDates.mutateAsync({ id: inv.id, input, rowVersion: inv.rowVersion })
         }}
       />
-      <input
-        ref={attachmentInputRef}
-        type="file"
-        className="hidden"
-        aria-label="Pilih lampiran invoice"
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) uploadAttachment.mutate({ id: inv.id, file })
-          e.target.value = ""
-        }}
-      />
-      <FileCard
-        fileName={fileNameFromKey(inv.attachmentObjectKey)}
-        onUpload={
-          // Filed invoices keep their attachment.
-          manages && !datesLocked(inv.status)
-            ? () => attachmentInputRef.current?.click()
-            : undefined
-        }
-        onDownload={() => void handleAttachmentDownload()}
-      />
       <ClientSummaryCard
         clientName={inv.companyName}
         clientId={inv.companyClientId}
-        clientInitials={getCompanyInitials(inv.companyName)}
-        clientInfo={clientInfoOf(inv)}
-        shippingAlamat={shipping.alamat || undefined}
+        clientCard={clientCardOf(inv)}
+        // Its row carries the address.
         contactLabel="Penerima"
         onChangeContact={recipientEditable ? () => setChangingRecipient(true) : undefined}
       />
+      {(totalShip > 0 || shipping.address) && (
+        <ShippingSummary shipping={shipping} showPrice={totalShip > 0} showDays={false} />
+      )}
+      <ProductTable products={products} showProfit={hasCost} showRequest={false} />
       {toNum(inv.unbilledDelivery) > 0 && (
-        <p role="note" className="m-0 rounded-md bg-[#FEF3C7] p-4 text-sm text-[#92400E]">
+        <p
+          role="note"
+          className="m-0 rounded-lg border border-warning/40 bg-warning/6 px-5 py-3.5 text-sm text-accent-800"
+        >
           Biaya pengiriman {formatRupiah(inv.unbilledDelivery)} di PO tidak ikut ditagih di invoice
           ini. Tagih lewat quotation jasa pengiriman tersendiri.
         </p>
       )}
-      {totalShip > 0 && <ShippingTable shipping={shipping} showDays={false} />}
-      <ProductTable products={products} showProfit={hasCost} showRequest={false} />
-      <CostBreakdown
-        hasProducts={products.length > 0}
-        total={total}
-        discounts={filedLines(toNum(inv.discountPct), nominalDiskon, inv.discountSteps)}
-        subTotal={subTotal}
-        dppNilaiLain={dppNilaiLain}
-        ppn12={ppn12}
-        withPPN={inv.ppnEnabled}
-        shippingPpn={inv.shippingPpn}
-        shipping={totalShip}
-        totalProfit={totalProfit}
-        showProfit={hasCost}
-        grandTotal={grandTotal}
-        rounding={toNum(inv.rounding)}
-        onAdjust={totalEditable ? () => setRounding(true) : undefined}
-      />
-      <HistoryCard items={history} onDownloadProof={() => void handleProofDownload()} />
+      <div className="flex flex-col gap-5 lg:flex-row-reverse lg:items-start">
+        <div className="w-full lg:max-w-md">
+          <CostBreakdown
+            hasProducts={products.length > 0}
+            total={total}
+            discounts={filedLines(toNum(inv.discountPct), totalDiscount, inv.discountSteps)}
+            subTotal={subTotal}
+            otherTaxBase={otherTaxBase}
+            ppn12={ppn12}
+            withPPN={inv.ppnEnabled}
+            shippingPpn={inv.shippingPpn}
+            shipping={totalShip}
+            totalProfit={totalProfit}
+            showProfit={hasCost}
+            grandTotal={grandTotal}
+            rounding={toNum(inv.rounding)}
+            onAdjust={totalEditable ? () => setRounding(true) : undefined}
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-5">
+          <input
+            ref={attachmentInputRef}
+            type="file"
+            className="hidden"
+            aria-label="Pilih lampiran invoice"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) uploadAttachment.mutate({ id: inv.id, file })
+              e.target.value = ""
+            }}
+          />
+          <FileCard
+            fileName={fileNameFromKey(inv.attachmentObjectKey)}
+            onUpload={
+              // Filed invoices keep their attachment.
+              manages && !datesLocked(inv.status)
+                ? () => attachmentInputRef.current?.click()
+                : undefined
+            }
+            onView={() =>
+              setViewing({
+                title: "Lampiran Invoice",
+                path: `/invoices/${inv.id}/attachment/download-url`,
+              })
+            }
+          />
+          <HistoryCard
+            items={history}
+            onViewProof={(historyId) =>
+              setViewing({
+                title: "Bukti Pembayaran",
+                path: `/invoices/history/${historyId}/payment-proof/download-url`,
+              })
+            }
+          />
+        </div>
+      </div>
+
+      {viewing && <StoredFileModal {...viewing} onClose={() => setViewing(null)} />}
 
       {rounding && totalEditable && <RoundingModal inv={inv} onClose={() => setRounding(false)} />}
 

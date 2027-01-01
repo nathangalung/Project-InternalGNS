@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { dedupeByCompany, fromClientHit, fromClientRow } from "@/features/clients/helpers"
+import { dedupeByCompany, fromClientHit, fromClientRow } from "@/features/clients/adapters"
 import { useClient, useClientContacts, useClientSearch, useClients } from "@/features/clients/hooks"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
 import { lookupFailure } from "@/lib/lookup"

@@ -1,4 +1,4 @@
-import { PO_NUMBER_MISSING } from "./PurchaseOrderDetail/helpers"
+import { PO_NUMBER_MISSING } from "./PurchaseOrderDetail/poEditRules"
 
 // Kept whole, wraps only when wider.
 export default function PoNumber({ value }: { value?: string }) {

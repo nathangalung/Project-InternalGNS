@@ -23,7 +23,7 @@ BEGIN
         updated_at = NOW()
   RETURNING c.last_seq INTO v_seq;
 
-  -- Pad to five digits; lpad alone would cut a sixth.
+  -- Pad to 5 digits, lpad alone would cut more.
   RETURN p_doc_type || '-'
       || lpad(v_seq::TEXT, GREATEST(5, length(v_seq::TEXT)), '0')
       || '/GNS/' || fn_month_to_roman(EXTRACT(MONTH FROM CURRENT_DATE)::INTEGER)

@@ -1,5 +1,6 @@
 import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
+import StatusSwitch from "@/components/shared/StatusSwitch"
 import {
   Select,
   SelectContent,
@@ -7,11 +8,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ROLE_HINT, ROLE_LABEL, ROLE_ORDER } from "@/features/users/helpers"
 import { useCreateUser } from "@/features/users/hooks"
 import PasswordChecklist from "@/features/users/PasswordChecklist"
 import PasswordInput from "@/features/users/PasswordInput"
 import { passwordIsValid } from "@/features/users/password"
+import { ROLE_HINT, ROLE_LABEL, ROLE_ORDER } from "@/features/users/roles"
 import { formErrors, isInlineFormError } from "@/lib/form-errors"
 import { ui } from "@/lib/ui"
 import { EMAIL_ERROR, isValidEmail } from "@/lib/validation"
@@ -29,7 +30,7 @@ const FIELDS = ["name", "email", "password", "role"] as const
 
 type Field = (typeof FIELDS)[number]
 
-const errorText = "text-[12px] text-[#B91C1C]"
+const errorText = "text-[13px] text-error"
 
 export default function UserAddModal({ open, onOpenChange }: UserAddModalProps) {
   const [name, setName] = useState("")
@@ -47,8 +48,6 @@ export default function UserAddModal({ open, onOpenChange }: UserAddModalProps) 
   const roleHeadingId = useId()
   const roleId = useId()
   const roleHintId = useId()
-  const statusId = useId()
-  const statusHintId = useId()
 
   const createUser = useCreateUser()
   const isSaving = createUser.isPending
@@ -142,7 +141,7 @@ export default function UserAddModal({ open, onOpenChange }: UserAddModalProps) 
         <div className={ui.row2}>
           <div className={ui.field}>
             <label htmlFor={nameId} className={ui.fieldLabel}>
-              Nama Lengkap <span className="text-primary-700">*</span>
+              Nama Lengkap <span className="text-error">*</span>
             </label>
             <input
               id={nameId}
@@ -166,7 +165,7 @@ export default function UserAddModal({ open, onOpenChange }: UserAddModalProps) 
           </div>
           <div className={ui.field}>
             <label htmlFor={emailId} className={ui.fieldLabel}>
-              Alamat Email <span className="text-primary-700">*</span>
+              Alamat Email <span className="text-error">*</span>
             </label>
             <input
               id={emailId}
@@ -189,13 +188,10 @@ export default function UserAddModal({ open, onOpenChange }: UserAddModalProps) 
             )}
           </div>
         </div>
-      </div>
 
-      <div className={ui.modalSection}>
-        <div className={ui.modalSectionHeading}>Kata Sandi</div>
         <div className={ui.field}>
           <label htmlFor={passwordId} className={ui.fieldLabel}>
-            Kata Sandi <span className="text-primary-700">*</span>
+            Kata Sandi <span className="text-error">*</span>
           </label>
           <PasswordInput
             id={passwordId}
@@ -248,7 +244,7 @@ export default function UserAddModal({ open, onOpenChange }: UserAddModalProps) 
               ))}
             </SelectContent>
           </Select>
-          <p id={roleHintId} className="text-[12px] text-dark-500">
+          <p id={roleHintId} className="text-[13px] text-dark-600">
             {ROLE_HINT[role]}
           </p>
           {serverErrors.role && <span className={errorText}>{serverErrors.role}</span>}
@@ -256,36 +252,12 @@ export default function UserAddModal({ open, onOpenChange }: UserAddModalProps) 
       </div>
 
       <div className={ui.modalSection}>
-        <div className="flex items-center justify-between gap-3 rounded-md border border-[rgba(204,195,216,0.1)] bg-[#F2F4F6] px-[14px] py-2.5">
-          <div className="flex-1">
-            <div id={statusId} className="text-[13px] font-bold leading-[18px] text-[#191C1E]">
-              Status Aktif
-            </div>
-            <div
-              id={statusHintId}
-              className="mt-0.5 text-[12px] font-normal leading-4 text-[#4A4455]"
-            >
-              Pengguna dapat langsung login dan mengakses sistem.
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsActive((a) => !a)}
-            role="switch"
-            aria-checked={isActive}
-            aria-labelledby={statusId}
-            aria-describedby={statusHintId}
-            className={`relative h-[22px] w-10 shrink-0 rounded-full transition-colors duration-200 motion-reduce:transition-none ${ui.focusRing} ${
-              isActive ? "bg-primary-700" : "bg-dark-300"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.15)] transition-[left] duration-200 motion-reduce:transition-none ${
-                isActive ? "left-5" : "left-0.5"
-              }`}
-            />
-          </button>
-        </div>
+        <StatusSwitch
+          label="Status Aktif"
+          hint="Pengguna dapat langsung login dan mengakses sistem."
+          on={isActive}
+          onChange={setIsActive}
+        />
       </div>
     </Modal>
   )

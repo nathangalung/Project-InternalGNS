@@ -2,7 +2,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, useId, useRef, useState } from "react"
 import { useAuth, useMe } from "@/features/auth/hooks"
 import ChangeOwnPasswordModal from "@/features/users/ChangeOwnPasswordModal"
-import { ROLE_LABEL } from "@/features/users/helpers"
+import { ROLE_LABEL } from "@/features/users/roles"
 import { roleCanAccess, type Section, sectionFromPathname } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import type { Role } from "@/types/api"
@@ -13,21 +13,20 @@ type NavItem = { label: string; page: Section; to: string; hiddenFor?: readonly 
 
 type NavGroup = { label: string; icon: string; items: readonly NavItem[] }
 
-const OPS: readonly Role[] = ["operational", "operational_input"]
+const BUYERS: readonly Role[] = ["superadmin", "operational", "operational_input"]
 
 const HEADS: readonly Role[] = ["superadmin", "finance"]
 
-// Five items at most each.
+// At most 5 items each.
 const navGroups: readonly NavGroup[] = [
   { label: "Dashboard", icon: "grid", items: [{ label: "Dashboard", page: "dashboard", to: "/" }] },
   {
     label: "Operations",
     icon: "shopping-cart",
     items: [
-      { label: "Quotation", page: "quotation", to: "/quotations" },
-      { label: "Purchase Order", page: "purchase-orders", to: "/purchase-orders" },
-      { label: "Add Purchase", page: "purchase-needs", to: "/purchase-needs" },
-      { label: "Purchase Monitoring", page: "purchases", to: "/purchases" },
+      { label: "Quotations", page: "quotation", to: "/quotations" },
+      { label: "Client POs", page: "purchase-orders", to: "/purchase-orders" },
+      { label: "Purchases", page: "purchases", to: "/purchases" },
       { label: "Stock", page: "stock", to: "/stock" },
     ],
   },
@@ -35,15 +34,15 @@ const navGroups: readonly NavGroup[] = [
     label: "Records",
     icon: "receipt",
     items: [
-      // Operations reach it from Monitoring.
+      // Buyers use the Per Nota tab.
       {
         label: "Purchase Records",
-        page: "purchase-notas",
-        to: "/purchases/notas",
-        hiddenFor: OPS,
+        page: "purchase-receipts",
+        to: "/purchases/receipts",
+        hiddenFor: BUYERS,
       },
       { label: "Sales Records", page: "invoices", to: "/invoices" },
-      { label: "Tax Recap", page: "tax-recap", to: "/tax-recap" },
+      { label: "Tax Summary", page: "tax-recap", to: "/tax-recap" },
     ],
   },
   {
@@ -79,9 +78,8 @@ const navGroups: readonly NavGroup[] = [
 
 // Pages lit under another item.
 const SHOWN_UNDER: Partial<Record<Section, Section>> = {
-  "dashboard-financial": "dashboard",
-  "dashboard-operational": "dashboard",
-  "purchase-notas": "purchases",
+  "purchase-receipts": "purchases",
+  "purchase-needs": "purchases",
   payables: "receivables",
 }
 
@@ -189,7 +187,7 @@ export default function Sidebar() {
     g.items.some((i) => i.page === activeSection),
   )?.label
 
-  // One group open at a time
+  // Only a single group opens
   const [openGroup, setOpenGroup] = useState<string>()
   // biome-ignore lint/correctness/useExhaustiveDependencies: any new page reopens its group
   useEffect(() => setOpenGroup(activeGroup), [activeGroup, pathname])
@@ -216,7 +214,7 @@ export default function Sidebar() {
           icon ? "pl-3" : "pl-9"
         } ${
           item.page === activeSection
-            ? "rounded-r-none border-r-[3px] border-primary-400 bg-primary-600/15 pr-[calc(0.75rem-3px)] text-primary-400 hover:bg-primary-600/20 hover:text-primary-300"
+            ? "bg-white/10 pr-3 text-white"
             : "pr-3 text-dark-400 hover:bg-dark-800 hover:text-dark-200"
         }`}
         onClick={() => setDrawerOpen(false)}
@@ -264,7 +262,7 @@ export default function Sidebar() {
       <aside
         ref={asideRef}
         id={drawerId}
-        className={`fixed left-0 top-0 z-[100] flex h-screen w-[220px] flex-shrink-0 flex-col overflow-y-auto bg-dark-900 py-5 motion-reduce:transition-none lg:visible lg:translate-x-0 ${
+        className={`fixed left-0 top-0 z-[100] flex h-screen w-[232px] flex-shrink-0 flex-col overflow-y-auto bg-dark-900 py-5 motion-reduce:transition-none lg:visible lg:translate-x-0 ${
           drawerOpen
             ? "translate-x-0 shadow-lg transition-[transform,translate,scale,rotate]"
             : "-translate-x-full max-lg:invisible lg:shadow-none transition-[transform,translate,scale,rotate,visibility]"
@@ -273,8 +271,9 @@ export default function Sidebar() {
         <div className="mb-6 flex items-center gap-2 px-4">
           <img src={logoImg} className="h-7 w-7 object-contain" alt="GNS" />
           <div className="flex flex-col gap-0.5">
-            <h2 className="text-sm font-bold leading-tight text-white">PT Global Niaga Sakti</h2>
-            <span className="text-caption leading-tight text-dark-400">Admin Panel</span>
+            <h2 className="text-sm font-semibold leading-tight text-white">
+              PT Global Niaga Sakti
+            </h2>
           </div>
           <button
             ref={closeBtnRef}
@@ -330,18 +329,18 @@ export default function Sidebar() {
           })}
         </nav>
 
-        <div className="group mx-3 mb-3 mt-auto flex items-center gap-2.5 rounded-md border border-primary-600/25 bg-dark-900/85 px-3 py-2.5 transition-colors hover:border-primary-600/45 hover:bg-dark-900">
+        <div className="group mx-3 mb-3 mt-auto flex items-center gap-2.5 rounded-md border border-white/10 px-3 py-2.5">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="text-caption [overflow-wrap:anywhere] font-semibold leading-tight text-white">
+            <div className="text-[13px] [overflow-wrap:anywhere] font-semibold leading-tight text-white">
               {me?.name ?? ""}
             </div>
-            <div className="text-[10px] font-semibold uppercase leading-tight tracking-wide text-dark-400">
+            <div className="text-[13px] font-semibold leading-tight text-dark-400">
               {me?.role ? ROLE_LABEL[me.role] : ""}
             </div>
           </div>
           <button
             type="button"
-            className={`${iconBtn} h-[30px] w-[30px] flex-shrink-0 rounded-md border border-white/[0.06] bg-white/[0.04] text-dark-400 transition-colors hover:border-primary-400/40 hover:bg-primary-600/20 hover:text-primary-300`}
+            className={`${iconBtn} h-[30px] w-[30px] flex-shrink-0 rounded-md border border-white/[0.06] bg-white/[0.04] text-dark-400 transition-colors hover:bg-white/10 hover:text-white`}
             onClick={openChangePassword}
             title="Ubah Kata Sandi"
             aria-label="Ubah Kata Sandi"

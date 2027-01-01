@@ -1,24 +1,24 @@
-import type { ClientInfo } from "@/features/quotations/types"
+import type { ClientCard } from "@/features/quotations/types"
 import { formatPhone } from "@/lib/format"
 import type { ClientRow, ContactRow } from "@/types/api"
 
-// One contact's own channels.
+// A contact's own channels.
 export type ContactChannels = { name?: string; email?: string; phone?: string }
 
 // Contact fields only from the document's contact.
-export function clientCardInfo(
-  base: ClientInfo,
+export function clientCardFields(
+  base: ClientCard,
   client: ClientRow | undefined,
   contact: ContactChannels | undefined,
-): ClientInfo {
+): ClientCard {
   return {
     ...base,
-    narahubung: base.narahubung ?? contact?.name,
+    contactName: base.contactName ?? contact?.name,
     phone: contact?.phone,
     email: contact?.email,
-    nomorTKU: client?.tkuId,
+    tkuId: client?.tkuId,
     npwp: client?.npwp,
-    lokasi: client?.address,
+    address: client?.address,
     country: client?.countryCode,
   }
 }

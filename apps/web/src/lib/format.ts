@@ -1,6 +1,6 @@
 import { JAKARTA_TZ } from "@/lib/date-range"
 
-// Not loaded yet, never shown as zero.
+// Not loaded yet, never shown as 0.
 export const PENDING_FIGURE = "-"
 
 // NaN-safe string or null -> number.
@@ -10,7 +10,7 @@ export function toNum(v: string | number | null | undefined): number {
   return Number.isFinite(n) ? n : 0
 }
 
-// Sen only when present, always two digits.
+// Sen only when present, always 2 digits.
 export function formatRupiah(value: string | number | null | undefined, fallback = "Rp0"): string {
   if (value === null || value === undefined || value === "") return fallback
   const n = typeof value === "number" ? value : Number(value)
@@ -136,7 +136,7 @@ export function discountShares(nominal: number, gross: number[]): number[] | nul
   return parts.map((p) => Number(p.f) / 100)
 }
 
-// One discount step as numbers.
+// A discount step as numbers.
 export type StepValue = { kind: "pct" | "nominal"; value: number }
 
 // Mirrors fn_discount_steps_apply, each step compounds.
@@ -159,7 +159,7 @@ export function computeTaxBreakdown(
   untaxed = 0,
 ): {
   subtotal: number
-  dppNilaiLain: number
+  otherTaxBase: number
   ppnAmount: number
   grandTotal: number
 } {
@@ -176,7 +176,7 @@ export function computeTaxBreakdown(
   }
   return {
     subtotal: net / 100,
-    dppNilaiLain: dpp / 100,
+    otherTaxBase: dpp / 100,
     ppnAmount: ppn / 100,
     grandTotal: (net + ppn) / 100,
   }

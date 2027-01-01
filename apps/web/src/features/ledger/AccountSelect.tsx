@@ -1,10 +1,10 @@
 import LoadError from "@/components/shared/LoadError"
 import { ui } from "@/lib/ui"
+import { beforeOpening } from "./accountForm"
 import { errorProps } from "./Field"
-import { beforeOpening } from "./helpers"
 import { useAccounts } from "./hooks"
 
-// Active accounts, plus the stored one.
+// Active accounts, plus the stored account.
 export default function AccountSelect({
   id,
   value,
@@ -48,7 +48,7 @@ export default function AccountSelect({
         ))}
       </select>
       {warning && (
-        <p role="status" className="m-0 text-[12px] text-accent-900">
+        <p role="status" className="m-0 text-[13px] text-accent-900">
           {warning}
         </p>
       )}

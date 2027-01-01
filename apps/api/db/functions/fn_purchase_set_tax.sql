@@ -1,12 +1,12 @@
 -- Canonical current body of fn_purchase_set_tax (deployed by migration 00152).
-CREATE OR REPLACE FUNCTION public.fn_purchase_set_tax(p_purchase_id bigint, p_if_match integer, p_ppn numeric, p_faktur_no text, p_faktur_date date, p_user_id bigint)
+CREATE OR REPLACE FUNCTION public.fn_purchase_set_tax(p_purchase_id bigint, p_if_match integer, p_ppn numeric, p_tax_invoice_no text, p_tax_invoice_date date, p_user_id bigint)
  RETURNS void
  LANGUAGE plpgsql
 AS $function$
 DECLARE
   v_version INT;
   v_status  TEXT;
-  v_no      TEXT := NULLIF(BTRIM(p_faktur_no), '');
+  v_no      TEXT := NULLIF(BTRIM(p_tax_invoice_no), '');
 BEGIN
   SELECT row_version, status INTO v_version, v_status FROM purchases WHERE id = p_purchase_id FOR UPDATE;
   IF NOT FOUND THEN
@@ -25,23 +25,23 @@ BEGIN
     RAISE EXCEPTION 'PPN tidak boleh negatif.'
       USING ERRCODE = 'P0014', COLUMN = 'ppnAmount';
   END IF;
-  IF (v_no IS NULL) <> (p_faktur_date IS NULL) THEN
+  IF (v_no IS NULL) <> (p_tax_invoice_date IS NULL) THEN
     RAISE EXCEPTION 'Isi nomor dan tanggal faktur pajak, atau kosongkan keduanya.'
-      USING ERRCODE = 'P0014', COLUMN = 'fakturNo';
+      USING ERRCODE = 'P0014', COLUMN = 'taxInvoiceNo';
   END IF;
-  IF p_faktur_date > CURRENT_DATE THEN
+  IF p_tax_invoice_date > CURRENT_DATE THEN
     RAISE EXCEPTION 'Tanggal faktur pajak tidak boleh setelah hari ini.'
-      USING ERRCODE = 'P0014', COLUMN = 'fakturDate';
+      USING ERRCODE = 'P0014', COLUMN = 'taxInvoiceDate';
   END IF;
-  IF p_faktur_date < DATE '2000-01-01' THEN
+  IF p_tax_invoice_date < DATE '2000-01-01' THEN
     RAISE EXCEPTION 'Tanggal faktur pajak terlalu lama. Cek tahunnya.'
-      USING ERRCODE = 'P0014', COLUMN = 'fakturDate';
+      USING ERRCODE = 'P0014', COLUMN = 'taxInvoiceDate';
   END IF;
   IF v_no IS NOT NULL AND COALESCE(p_ppn, 0) = 0 THEN
     RAISE EXCEPTION 'Isi PPN sesuai faktur pajaknya.'
       USING ERRCODE = 'P0014', COLUMN = 'ppnAmount';
   END IF;
-  UPDATE purchases SET ppn_amount = COALESCE(p_ppn, 0), faktur_no = v_no, faktur_date = p_faktur_date,
+  UPDATE purchases SET ppn_amount = COALESCE(p_ppn, 0), tax_invoice_no = v_no, tax_invoice_date = p_tax_invoice_date,
                        updated_by = p_user_id
   WHERE id = p_purchase_id;
   PERFORM fn_purchase_ppn_check(p_purchase_id);

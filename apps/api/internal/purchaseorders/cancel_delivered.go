@@ -24,7 +24,7 @@ const maxCancelText = 500
 
 var refundText = regexp.MustCompile(`^[0-9]{1,13}(\.[0-9]{1,2})?$`)
 
-// CancelReturn sends one bought line back.
+// CancelReturn sends a bought line back.
 type CancelReturn struct {
 	PurchaseLineID int64 `json:"purchaseLineId"`
 	// What the vendor gives back.
@@ -52,7 +52,7 @@ func cancelErrors(id int64, in *CancelDeliveredRequest) map[string]string {
 		f.Add("reason", fmt.Sprintf("Alasan paling banyak %d karakter.", maxCancelText))
 	}
 	if in.RefundNote != nil && utf8.RuneCountInString(*in.RefundNote) > maxCancelText {
-		f.Add("refundNote", fmt.Sprintf("Catatan refund paling banyak %d karakter.", maxCancelText))
+		f.Add("refundNote", fmt.Sprintf("Catatan uang kembali paling banyak %d karakter.", maxCancelText))
 	}
 	folder := storage.OwnerFolder("po", id, cancelFolder)
 	if !strings.HasPrefix(in.DocumentKey, folder) || storage.ValidateAssetFileName(storage.BucketPODocs, in.DocumentKey) != nil {
@@ -63,7 +63,7 @@ func cancelErrors(id int64, in *CancelDeliveredRequest) map[string]string {
 		ret := &in.Returns[i]
 		ret.RefundAmount = strings.TrimSpace(ret.RefundAmount)
 		if seen[ret.PurchaseLineID] {
-			f.Add(fmt.Sprintf("returns[%d].purchaseLineId", i), "Barang ini terkirim dua kali.")
+			f.Add(fmt.Sprintf("returns[%d].purchaseLineId", i), "Barang ini terkirim 2 kali.")
 		}
 		seen[ret.PurchaseLineID] = true
 		if !refundText.MatchString(ret.RefundAmount) {
@@ -105,7 +105,7 @@ func (h *Handler) CancelDelivered(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrInvalidTransition):
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"status": err.Error()}))
 	default:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 	}
 }
 

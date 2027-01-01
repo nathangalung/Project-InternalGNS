@@ -18,10 +18,10 @@ var rowLabels = map[RowStatus]string{
 	RowCancelled: "Dibatalkan",
 }
 
-var orderLabels = map[OrderState]string{
-	OrderNeed:    "Perlu Dibeli",
-	OrderWaiting: "Menunggu Barang",
-	OrderDone:    "Lengkap",
+var poProgressLabels = map[PoProgressState]string{
+	PoProgressNeed:    "Perlu Dibeli",
+	PoProgressWaiting: "Menunggu Barang",
+	PoProgressDone:    "Lengkap",
 }
 
 // num reads a stored decimal.

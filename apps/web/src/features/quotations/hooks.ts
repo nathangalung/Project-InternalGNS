@@ -7,8 +7,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { profitKey } from "@/features/profit/hooks"
+import { purchaseKeys } from "@/features/purchases/api"
 import * as quotationsApi from "@/features/quotations/api"
-import { nextExpiry } from "@/features/quotations/live"
+import { nextExpiry } from "@/features/quotations/draftEdit"
 import { STALE_QUOTATION, statusChangeToast } from "@/features/quotations/status"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { followEventStream, isFinalRefusal } from "@/lib/event-stream"
@@ -94,6 +96,8 @@ export function useChangeQuotationStatus() {
       invalidateQuotationDeps(qc)
       // Accepting creates a PO.
       qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })
+      qc.invalidateQueries({ queryKey: purchaseKeys.all })
+      qc.invalidateQueries({ queryKey: profitKey })
     },
     onError: (err) => {
       // Reload what changed meanwhile.
@@ -255,8 +259,14 @@ export function useQuotationLive(
   }, [id, expiry, qc])
 }
 
-// Refused renewals drop, failed ones retry.
-export function useEditLocks(id: number | undefined) {
+// Refused renewals drop, failed renewals retry.
+export function useEditLocks(
+  id: number | undefined,
+  // Another user took the claim.
+  onLost?: (part: string, err: unknown) => void,
+) {
+  const lost = useRef(onLost)
+  lost.current = onLost
   const held = useRef(new Set<string>())
   const [heldParts, setHeldParts] = useState<ReadonlySet<string>>(() => new Set())
   const sync = useCallback(() => setHeldParts(new Set(held.current)), [])
@@ -301,11 +311,12 @@ export function useEditLocks(id: number | undefined) {
       // Claims wait with the page.
       if (isExpired()) return
       for (const part of parts) {
-        quotationsApi.lockPart(id, part).catch((err: unknown) => {
+        quotationsApi.lockPart(id, part, true).catch((err: unknown) => {
           // A failed request keeps the part.
           if (!isFinalRefusal(err)) return
-          parts.delete(part)
+          if (!parts.delete(part)) return
           sync()
+          lost.current?.(part, err)
         })
       }
     }

@@ -1,8 +1,8 @@
-import { storedCost } from "@/features/items/helpers"
+import { storedCost } from "@/features/items/itemKinds"
 import type {
   LineAuthor,
   ProductRow,
-  QuotationData,
+  QuotationView,
   ShippingRow,
 } from "@/features/quotations/types"
 import { formatDate, formatDateTime, formatRupiah, toNum } from "@/lib/format"
@@ -15,8 +15,8 @@ import type {
 } from "@/types/api"
 import { filedLines } from "./discount"
 import { parseQty, requestedCode } from "./lines"
-import { lineUnitProfit } from "./QuotationDetail/helpers"
-import type { QuotationRow } from "./QuotationList/helpers"
+import { lineUnitProfit } from "./QuotationDetail/lineProfit"
+import type { QuotationRow } from "./QuotationList/quotationRow"
 import { quotationStatusLabel } from "./status"
 import type { ProductItem } from "./wizard"
 
@@ -25,7 +25,7 @@ export function historyAction(ev: ApiStatusEvent): string {
   const to = quotationStatusLabel(ev.toStatus)
   if (!ev.fromStatus) return `Dibuat sebagai ${to}`
   if (ev.fromStatus === ev.toStatus) return ev.note || to
-  const move = `${quotationStatusLabel(ev.fromStatus)} → ${to}`
+  const move = `${quotationStatusLabel(ev.fromStatus)} menjadi ${to}`
   return ev.note ? `${move}: ${ev.note}` : move
 }
 
@@ -36,10 +36,10 @@ export function historyDate(ev: ApiStatusEvent): string {
 }
 
 // Offered item, else the request.
-function offered(it: ApiQuotationItem): { kode: string; nama: string } {
+function offered(it: ApiQuotationItem): { impaCode: string; name: string } {
   return {
-    kode: it.offeredImpa ?? it.requestedImpa ?? "",
-    nama: it.offeredName ?? it.requestedName,
+    impaCode: it.offeredImpa ?? it.requestedImpa ?? "",
+    name: it.offeredName ?? it.requestedName,
   }
 }
 
@@ -60,27 +60,46 @@ export function toWizardProduct(
   unitName: string,
 ): ProductItem {
   const sell = Number(it.sellingPrice)
-  const { kode, nama } = offered(it)
+  const { impaCode, name } = offered(it)
   return {
     id: it.id ?? fallbackId,
     itemId: it.offeredItemId ?? it.requestedItemId,
     requestedItemId: it.requestedItemId,
     vendorId: it.vendorId,
     vendorProductId: it.vendorProductId,
-    nama,
-    kodeImpa: kode,
-    requestedNama: it.requestedName,
-    requestedKodeImpa: it.requestedImpa ?? "",
+    name,
+    impaCode,
+    requestedName: it.requestedName,
+    requestedImpa: it.requestedImpa ?? "",
     vendor: it.vendorName ?? "",
-    jumlah: parseQty(it.qty),
-    satuan: unitName,
-    hargaBeli: storedCost(it.costPrice, it.offeredKind),
+    qty: parseQty(it.qty),
+    unit: unitName,
+    costPrice: storedCost(it.costPrice, it.offeredKind),
     kind: it.offeredKind,
-    hargaJual: Number.isFinite(sell) ? sell : 0,
+    sellingPrice: Number.isFinite(sell) ? sell : 0,
     noOffer: it.itemType === "product" && !it.isAvailable ? true : undefined,
     checked: it.isChecked,
     internalNote: it.internalNote,
     ...lineAuthors(it),
+  }
+}
+
+// Unsaved line for the summary.
+export function toSummaryRow(p: ProductItem): ProductRow {
+  return {
+    lineId: p.id,
+    impaCode: p.impaCode,
+    name: p.name,
+    requestedImpa: requestedCode(p),
+    requestedName: p.requestedName || p.name,
+    qty: p.qty,
+    unit: p.unit,
+    unitPrice: p.sellingPrice,
+    unitProfit: p.sellingPrice - (p.costPrice ?? 0),
+    costPrice: p.costPrice ?? undefined,
+    vendor: p.vendor || undefined,
+    noOffer: p.noOffer,
+    internalNote: p.internalNote,
   }
 }
 
@@ -89,9 +108,9 @@ export function toItemInput(p: ProductItem, unitId: number, pricing = true): Quo
   const base = {
     requestedItemId: p.requestedItemId,
     requestedImpa: requestedCode(p) || undefined,
-    requestedName: p.requestedNama || p.nama,
+    requestedName: p.requestedName || p.name,
     offeredItemId: p.itemId,
-    qty: String(p.jumlah),
+    qty: String(p.qty),
     unitId,
     isChecked: p.checked,
     internalNote: p.internalNote,
@@ -101,8 +120,8 @@ export function toItemInput(p: ProductItem, unitId: number, pricing = true): Quo
     ...base,
     vendorProductId: p.vendorProductId,
     vendorId: p.vendorProductId === undefined ? p.vendorId : undefined,
-    sellingPrice: pricing ? String(p.hargaJual) : undefined,
-    costPrice: p.hargaBeli === null ? undefined : String(p.hargaBeli),
+    sellingPrice: pricing ? String(p.sellingPrice) : undefined,
+    costPrice: p.costPrice === null ? undefined : String(p.costPrice),
     productUrl: p.productUrl,
   }
 }
@@ -115,18 +134,18 @@ function toProductRow(
 ): ProductRow {
   const sell = Number(it.sellingPrice)
   const cost = it.costPrice !== undefined ? Number(it.costPrice) : 0
-  const { kode, nama } = offered(it)
+  const { impaCode, name } = offered(it)
   return {
     itemId: it.offeredItemId ?? it.requestedItemId,
     lineId: it.id,
-    kode,
-    nama,
-    requestedKode: it.requestedImpa ?? "",
-    requestedNama: it.requestedName,
+    impaCode,
+    name,
+    requestedImpa: it.requestedImpa ?? "",
+    requestedName: it.requestedName,
     qty: Number(it.qty),
-    satuan: unitName,
-    hargaSatuan: Number.isFinite(sell) ? sell : 0,
-    profitSatuan:
+    unit: unitName,
+    unitPrice: Number.isFinite(sell) ? sell : 0,
+    unitProfit:
       Number.isFinite(sell) && Number.isFinite(cost)
         ? lineUnitProfit(
             sell,
@@ -147,22 +166,22 @@ function toProductRow(
 
 function toShipping(items: ApiQuotationItem[]): ShippingRow {
   const ship = items.find((i) => i.itemType === "shipping")
-  if (!ship) return { nama: "", deadline: "", hargaSatuan: 0 }
+  if (!ship) return { name: "", deadline: "", unitPrice: 0 }
   const cost = Number(ship.sellingPrice)
   return {
-    nama: ship.requestedName,
+    name: ship.requestedName,
     deadline: "",
-    hargaSatuan: Number.isFinite(cost) ? cost : 0,
-    alamat: ship.shipDestination,
-    hari: ship.shippingDays,
+    unitPrice: Number.isFinite(cost) ? cost : 0,
+    address: ship.shipDestination,
+    days: ship.shippingDays,
   }
 }
 
 // API detail to view model.
-export function toQuotationData(
+export function toQuotationView(
   api: ApiQuotationDetail,
   unitOf: (id?: number) => string,
-): QuotationData {
+): QuotationView {
   const products = api.items
     .filter((i) => i.itemType === "product")
     .map((i) => ({
@@ -173,7 +192,7 @@ export function toQuotationData(
   const shipping = toShipping(api.items)
   const grandTotal = Number(api.grandTotal)
   const subtotal = Number(api.subtotal)
-  const dpp = Number(api.dppNilaiLain)
+  const dpp = Number(api.otherTaxBase)
   const ppn = Number(api.ppnAmount)
   const totalDiscount = Number(api.totalDiscount)
   const discount = Number(api.discountPct)
@@ -184,15 +203,15 @@ export function toQuotationData(
     version: api.version,
     client: api.companyClientName,
     clientId: api.companyClientId,
-    clientInfo: {
-      narahubung: api.contactName,
+    clientCard: {
+      contactName: api.contactName,
       referenceNumber: api.clientRefNo,
     },
     createdAt: formatDateTime(api.createdAt),
     status,
-    totalBayar: Number.isFinite(grandTotal) ? grandTotal : 0,
+    grandTotal: Number.isFinite(grandTotal) ? grandTotal : 0,
     subtotal: Number.isFinite(subtotal) ? subtotal : 0,
-    dppNilaiLain: Number.isFinite(dpp) ? dpp : 0,
+    otherTaxBase: Number.isFinite(dpp) ? dpp : 0,
     ppnAmount: Number.isFinite(ppn) ? ppn : 0,
     ppnEnabled: api.ppnEnabled,
     shippingPpn: api.shippingPpn,
@@ -224,11 +243,10 @@ export function toTableRow(api: ApiQuotationRow): QuotationRow {
   return {
     id: String(api.id),
     displayNo: api.quotationNo,
-    version: api.version,
     client: api.companyName,
     clientId: api.companyClientId,
     date: formatDate(api.createdAt),
-    hargaBeli: moneyText(api.totalHargaBeli),
+    totalCost: moneyText(api.totalCost),
     total: moneyText(api.grandTotal),
     status: quotationStatusLabel(api.status),
   }

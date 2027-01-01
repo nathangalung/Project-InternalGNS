@@ -40,8 +40,12 @@ func NewHandler(repo *Repo) *Handler {
 
 // renderSaveErr names the code holder, never self.
 func (h *Handler) renderSaveErr(w http.ResponseWriter, r *http.Request, err error, code *string, self int64) {
+	if errors.Is(err, ErrNameTwin) {
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameTwin}))
+		return
+	}
 	if !errors.Is(err, ErrIMPATaken) {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	p := IMPATakenProblem{Error: httperr.Unprocessable(map[string]string{"impaCode": msgIMPATaken})}
@@ -76,18 +80,6 @@ func (h *Handler) moveMarkedCode(ctx context.Context, name string, code **string
 	return nil
 }
 
-// refuseTwin answers a repeated product.
-func (h *Handler) refuseTwin(w http.ResponseWriter, r *http.Request, name string, code *string, unitID *int16, self int64) bool {
-	twin, err := h.repo.HasNameTwin(r.Context(), name, code, unitID, self)
-	switch {
-	case err != nil:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
-	case twin:
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameTwin}))
-	}
-	return err != nil || twin
-}
-
 // deref reads an optional text.
 func deref(s *string) string {
 	if s == nil {
@@ -116,22 +108,31 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			f.IsActive = &v
 		}
 	}
-	if s := q.Get("unitId"); s != "" {
-		v, err := strconv.ParseInt(s, 10, 16)
-		if err != nil {
-			httperr.Render(w, httperr.BadRequest("invalid unitId"))
-			return
-		}
-		u := int16(v)
-		f.UnitID = &u
+	var ok bool
+	if f.UnitID, ok = unitParam(w, q.Get("unitId")); !ok {
+		return
 	}
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, res.Total, res.Rows)
+}
+
+// unitParam reads the unit filter.
+func unitParam(w http.ResponseWriter, s string) (*int16, bool) {
+	if s == "" {
+		return nil, true
+	}
+	v, err := strconv.ParseInt(s, 10, 16)
+	if err != nil {
+		httperr.Render(w, httperr.BadRequest("invalid unitId"))
+		return nil, false
+	}
+	u := int16(v)
+	return &u, true
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +141,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item, err := h.repo.GetByID(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "item not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Produk tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, item)
@@ -151,7 +152,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
 	}
-	req.Name = oneLine(req.Name)
+	req.Name = singleLine(req.Name)
 	if req.Name == "" {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameRequired}))
 		return
@@ -165,16 +166,15 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.moveMarkedCode(r.Context(), req.Name, &req.IMPACode, 0); err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
-		return
-	}
-
-	if (req.IsActive == nil || *req.IsActive) && h.refuseTwin(w, r, req.Name, req.IMPACode, req.DefaultUnitID, 0) {
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
 	userID := deps.CurrentUserID(r.Context())
-	item, err := h.repo.Create(r.Context(), req, userID)
+	named := productName{name: req.Name, code: req.IMPACode, unitID: req.DefaultUnitID, active: req.IsActive == nil || *req.IsActive}
+	item, err := h.repo.SaveUnique(r.Context(), named, func(repo *Repo) (Item, error) {
+		return repo.Create(r.Context(), req, userID)
+	})
 	if err != nil {
 		h.renderSaveErr(w, r, err, req.IMPACode, 0)
 		return
@@ -192,7 +192,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
 	}
-	req.Name = oneLine(req.Name)
+	req.Name = singleLine(req.Name)
 	if req.Name == "" {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameRequired}))
 		return
@@ -206,18 +206,17 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.moveMarkedCode(r.Context(), req.Name, &req.IMPACode, id); err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
-		return
-	}
-
-	if req.IsActive && h.refuseTwin(w, r, req.Name, req.IMPACode, req.DefaultUnitID, id) {
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
 	userID := deps.CurrentUserID(r.Context())
-	item, err := h.repo.Update(r.Context(), id, req, userID)
+	named := productName{self: id, name: req.Name, code: req.IMPACode, unitID: req.DefaultUnitID, active: req.IsActive}
+	item, err := h.repo.SaveUnique(r.Context(), named, func(repo *Repo) (Item, error) {
+		return repo.Update(r.Context(), id, req, userID)
+	})
 	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("item not found"))
+		httperr.Render(w, httperr.NotFound("Produk tidak ditemukan. Muat ulang halaman."))
 		return
 	}
 	if err != nil {
@@ -237,23 +236,23 @@ func (h *Handler) Rename(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
 	}
-	name := oneLine(req.Name)
+	name := singleLine(req.Name)
 	if name == "" {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameRequired}))
 		return
 	}
 	item, err := h.repo.GetByID(r.Context(), id)
-	if err == nil && item.IsActive && h.refuseTwin(w, r, name, item.IMPACode, item.DefaultUnitID, id) {
-		return
-	}
 	if err == nil {
-		item, err = h.repo.Rename(r.Context(), id, name, deps.CurrentUserID(r.Context()))
+		named := productName{self: id, name: name, code: item.IMPACode, unitID: item.DefaultUnitID, active: item.IsActive}
+		item, err = h.repo.SaveUnique(r.Context(), named, func(repo *Repo) (Item, error) {
+			return repo.Rename(r.Context(), id, name, deps.CurrentUserID(r.Context()))
+		})
 	}
 	switch {
 	case errors.Is(err, ErrNotFound):
-		httperr.Render(w, httperr.NotFound("item not found"))
+		httperr.Render(w, httperr.NotFound("Produk tidak ditemukan. Muat ulang halaman."))
 	case err != nil:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		h.renderSaveErr(w, r, err, nil, id)
 	default:
 		httpx.WriteJSON(w, http.StatusOK, item)
 	}
@@ -273,7 +272,7 @@ func (h *Handler) AddVendor(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"vendorId": "Pilih vendor."}))
 		return
 	}
-	// Blank cost stores zero, typed is screened.
+	// Blank cost stores 0, typed is screened.
 	if req.CostPrice != nil && strings.TrimSpace(*req.CostPrice) != "" {
 		if msg := validate.NonNegative("Harga beli", *req.CostPrice); msg != "" {
 			httperr.Render(w, httperr.Unprocessable(map[string]string{"costPrice": msg}))
@@ -298,7 +297,7 @@ func (h *Handler) AddVendor(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrVendorNotFound):
-			httperr.Render(w, httperr.NotFound("vendor not found"))
+			httperr.Render(w, httperr.NotFound("Vendor tidak ditemukan. Muat ulang halaman."))
 			return
 		case errors.Is(err, ErrVendorInactive):
 			httperr.Render(w, httperr.Unprocessable(map[string]string{
@@ -306,14 +305,14 @@ func (h *Handler) AddVendor(w http.ResponseWriter, r *http.Request) {
 			}))
 			return
 		}
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, row)
 }
 
-// SearchAdvanced merges item, offer, history layers.
-func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
+// Search merges item, offer, history layers.
+func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	if key := httpx.BadQueryParam(r.URL.Query()); key != "" {
 		httperr.Render(w, httperr.BadRequest("invalid text in query parameter "+key))
 		return
@@ -338,6 +337,11 @@ func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
 		if v, err := strconv.ParseBool(s); err == nil {
 			onlyActive = &v
 		}
+	}
+
+	unitID, ok := unitParam(w, r.URL.Query().Get("unitId"))
+	if !ok {
+		return
 	}
 
 	ctx := r.Context()
@@ -366,22 +370,22 @@ func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if err := eg.Wait(); err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	if len(items) == searchLayerCap || len(offers) == searchLayerCap || len(requests) == searchLayerCap {
-		slog.WarnContext(ctx, "search-advanced layer reached its cap; total is a lower bound",
+		slog.WarnContext(ctx, "item search layer reached its cap; total is a lower bound",
 			"cap", searchLayerCap, "items", len(items), "offers", len(offers), "requests", len(requests))
 	}
 
 	// Load real flag and identity per candidate.
-	meta, err := h.repo.ItemMetaByIDs(ctx, candidateItemIDs(items, offers, requests))
+	meta, err := h.repo.CatalogEntriesByIDs(ctx, candidateItemIDs(items, offers, requests))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
-	resp := mergeAdvanced(q, items, offers, requests, meta, onlyActive, limit, offset)
+	resp := mergeSearchHits(q, items, offers, requests, meta, onlyActive, unitID, limit, offset)
 	// Stock for the shown page.
 	ids := make([]int64, len(resp.Hits))
 	for i, hit := range resp.Hits {
@@ -389,7 +393,7 @@ func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
 	}
 	stock, err := h.repo.StockByIDs(ctx, ids)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range resp.Hits {
@@ -398,7 +402,7 @@ func (h *Handler) SearchAdvanced(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteList(w, int64(resp.Total), resp)
 }
 
-// MaxMatchRows bounds one transaction-holding batch.
+// MaxMatchRows bounds a transaction-holding batch.
 const MaxMatchRows = 500
 
 // msgMinScoreRange refuses a useless threshold.
@@ -425,7 +429,7 @@ func (h *Handler) MatchRows(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(req.Rows) > MaxMatchRows {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{
-			"rows": fmt.Sprintf("Terlalu banyak baris dalam satu permintaan: paling banyak %d. Bagi menjadi beberapa kelompok.", MaxMatchRows),
+			"rows": fmt.Sprintf("Paling banyak %d baris sekali kirim. Bagi menjadi beberapa kelompok.", MaxMatchRows),
 		}))
 		return
 	}
@@ -444,7 +448,7 @@ func (h *Handler) MatchRows(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	out, err := h.repo.MatchRows(ctx, req, minScore, deps.CurrentUserID(ctx))
 	if err != nil {
-		httperr.RenderDBErrCtx(ctx, w, err)
+		httperr.RenderDBErr(ctx, w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, MatchRowsResponse{Rows: out})
@@ -461,7 +465,7 @@ func (h *Handler) ListVendorsForItem(w http.ResponseWriter, r *http.Request) {
 	}
 	vendors, err := h.repo.ListVendorsForItem(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range vendors {
@@ -481,9 +485,9 @@ func (h *Handler) PriceHistory(w http.ResponseWriter, r *http.Request) {
 		renderItemErr(w, r, err)
 		return
 	}
-	history, err := h.repo.SuggestSellingPrices(r.Context(), id, limit)
+	history, err := h.repo.PriceHistory(r.Context(), id, limit)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, history)
@@ -501,10 +505,10 @@ func (h *Handler) requireItem(ctx context.Context, id int64) error {
 // renderItemErr maps sentinels to problems.
 func renderItemErr(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("item not found"))
+		httperr.Render(w, httperr.NotFound("Produk tidak ditemukan. Muat ulang halaman."))
 		return
 	}
-	httperr.RenderDBErrCtx(r.Context(), w, err)
+	httperr.RenderDBErr(r.Context(), w, err)
 }
 
 // maxRecommendIDs matches the RFQ import cap.
@@ -523,7 +527,7 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 	units, ok := parseUnitList(q.Get("unitIds"), len(ids))
 	if !ok {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{
-			"unitIds": "Isi satu satuan untuk setiap produk, dipisah koma.",
+			"unitIds": "Isi 1 satuan untuk setiap produk, dipisah koma.",
 		}))
 		return
 	}
@@ -538,7 +542,7 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 	}
 	recs, err := h.repo.Recommend(r.Context(), clientID, ids, units)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range recs {
@@ -599,7 +603,7 @@ func (h *Handler) RecentQuotations(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.repo.RecentQuotations(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range rows {

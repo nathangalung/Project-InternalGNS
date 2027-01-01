@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from values import parse_date
+from cell_values import parse_date
 
 Record = dict[str, Any]
 
@@ -23,7 +23,7 @@ FIELDS = ("gross", "discount", "net", "dpp", "ppn", "grand")
 
 
 def parse_rupiah(text: str) -> int | None:
-    """Read "Grand Total Rp 343.008.830" (or "Rp -" for zero)."""
+    """Read "Grand Total Rp 343.008.830" (or "Rp -" for 0)."""
     m = re.search(r"Rp\.?\s*(\d[\d.]*|-)", text or "")
     if m is None:
         return None
@@ -84,7 +84,7 @@ def _line_in(ln: Record, words: set[str]) -> bool:
 
     Only the first line of the request and offer counts (notes below it
     rarely print). Part numbers decide when the line has them: half of
-    its codes (letters with digits, or three digits or more) must be
+    its codes (letters with digits, or 3 digits or more) must be
     printed. Otherwise nearly all its words, short numbers included, must
     be, since a bare "30" also prints as "30 Days".
     """
@@ -111,8 +111,8 @@ def pdf_grand_differs(rec: Record) -> bool:
 def classify_unmatched(unmatched: list[Record], records: list[Record]) -> None:
     """Say why each unattached PDF has no record of its own.
 
-    A PDF printing the same number, date and total as an attached one is
-    a copy of it; one with the same total under another number is listed
+    A PDF printing the same number, date and total as an attached PDF is
+    a copy of it; a PDF with the same total under another number is listed
     with it (a PDF printing another workbook's total); anything else has no
     workbook.
     """
@@ -237,8 +237,8 @@ def _record_cause(p: Record, c: Record, rec: Record) -> str | None:
     printed = [p[f] for f in FIELDS if p.get(f) is not None]
     if printed and all(v == 0 for v in printed) and c["gross"]:
         if "print_price_list" in rec["flags"]:
-            return "print_total_zero_price_list"
-        return "print_totals_zero"
+            return "print_total_0_price_list"
+        return "print_totals_0"
     return None
 
 
@@ -255,7 +255,7 @@ def _field_cause(field: str, p: Record, c: Record, rec: Record) -> str:
             return "print_line_amounts_differ"
         return "line_amounts_differ"
     if p.get(field) == 0 and c.get(field):
-        return "print_field_zero"
+        return "print_field_0"
     if gross_differs:
         return "follows_gross_difference"
     if field == "discount":
@@ -305,7 +305,7 @@ def compare_totals(rec: Record) -> list[Record]:
             if rec.get("pdf_content") is False:
                 cause = "workbook_holds_other_content"
             elif pdf["grand"] == 0:
-                cause = "pdf_total_zero"
+                cause = "pdf_total_0"
             elif print_grand is not None:
                 cause = "workbook_changed_after_pdf"
             else:

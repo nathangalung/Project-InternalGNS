@@ -6,7 +6,7 @@ AS $function$
 DECLARE
   v_id BIGINT;
 BEGIN
-  -- None named, the oldest active one.
+  -- None named, the oldest active.
   SELECT id INTO v_id FROM bank_accounts
   WHERE CASE WHEN p_id IS NULL THEN is_active ELSE id = p_id AND (is_active OR id = p_kept) END
   ORDER BY id LIMIT 1

@@ -4,15 +4,15 @@ Tool, framework dan dependency langsung yang dipakai di repo ini. Dependency
 transitif tidak ditulis di sini, daftarnya ada di `go.mod`, `bun.lock` dan
 `uv.lock`. Bump hanya lewat PR yang mengubah file ini bersama file pinnya.
 
-## Ringkasan Platform
+## Platform Overview
 
 | Nama | Versi | Kegunaan | Dipin Di |
 |---|---|---|---|
 | Go | 1.27.5 | Backend REST API | `apps/api/go.mod`, `apps/api/Containerfile` |
 | Bun | 1.5.0 | Package manager dan runtime web | `apps/web/package.json` `packageManager`, `apps/web/Containerfile` |
 | React | 19.3.1 | SPA | `apps/web/package.json`, `bun.lock` |
-| PostgreSQL | 18.7-alpine | Database | `compose.dev.yml`, `deploy/quadlet/gns-postgres.container`, `.github/actions/services/action.yml` |
-| Silo (fork MinIO) | `RELEASE.2026-12-16T00-00-00Z` | Object storage | `compose.dev.yml`, `deploy/quadlet/gns-minio.container`, `.github/actions/services/action.yml` |
+| PostgreSQL | 18.7-alpine | Database | `compose.dev.yml`, `deploy/quadlet/internalgns-postgres.container`, `.github/actions/services/action.yml` |
+| Silo (fork MinIO) | `RELEASE.2026-12-16T00-00-00Z` | Object storage | `compose.dev.yml`, `deploy/quadlet/internalgns-minio.container`, `.github/actions/services/action.yml` |
 | LuaLaTeX (TeX Live Debian trixie) | dari paket Debian, tidak dipin | Render PDF | `apps/api/Containerfile` |
 | Podman | 6.1 di AlmaLinux 10 | Container di dev, CI dan produksi | `deploy/host/setup.sh`, `docs/deploy_vps.md` |
 | Caddy | 2.11.9-alpine | Edge TLS dan reverse proxy | `deploy/quadlet/internalgns-caddy.container` |
@@ -42,7 +42,7 @@ govet (`enable-all` kecuali fieldalignment dan shadow), ineffassign, misspell,
 nilerr, prealloc, revive, rowserrcheck, sqlclosecheck, staticcheck, unconvert,
 unparam, unused.
 
-### Dependency Langsung
+### Direct Dependencies
 
 | Modul | Versi | Kegunaan | Dipakai Di |
 |---|---|---|---|
@@ -57,7 +57,7 @@ unparam, unused.
 | `github.com/xuri/excelize/v2` | v2.11.1 | Export XLSX dan baca RFQ | `internal/shared/sheet`, `internal/quotations`, `internal/invoices`, `internal/dashboard`, `scripts/rfqfixtures` |
 | `github.com/xuri/nfp` | v0.0.2-0.20250530014748-2ddeb826f9a9 | Parser format angka Excel | `internal/quotations` |
 | `golang.org/x/net` | v0.65.0 | `html/charset` untuk decode RFQ | `internal/quotations` |
-| `github.com/shopspring/decimal` | v1.6.0 | Angka uang presisi | `internal/dashboard`, `internal/invoices` |
+| `github.com/shopspring/decimal` | v1.6.0 | Angka uang presisi | `internal/invoices`, `internal/pdfgen`, `internal/purchases` |
 | `golang.org/x/sync` | v0.25.0 | `errgroup` | `internal/items` |
 | `github.com/caarlos0/env/v11` | v11.4.2 | Parse config dari env | `internal/app` |
 | `github.com/joho/godotenv` | v1.5.1 | Muat `.env` saat dev | `internal/app` |
@@ -70,9 +70,9 @@ unparam, unused.
 
 | Nama | Versi | Kegunaan | Dipin Di |
 |---|---|---|---|
-| PostgreSQL | 18.7-alpine | Database utama | `compose.dev.yml`, `deploy/quadlet/gns-postgres.container`, `.github/actions/services/action.yml` |
+| PostgreSQL | 18.7-alpine | Database utama | `compose.dev.yml`, `deploy/quadlet/internalgns-postgres.container`, `.github/actions/services/action.yml` |
 | `pg_trgm` | ikut Postgres | Pencarian trigram produk | `CREATE EXTENSION` di `apps/api/db/migrations` |
-| `pg_stat_statements` | ikut Postgres | Statistik query produksi | `shared_preload_libraries` di `deploy/quadlet/gns-postgres.container` |
+| `pg_stat_statements` | ikut Postgres | Statistik query produksi | `shared_preload_libraries` di `deploy/quadlet/internalgns-postgres.container` |
 | plpgsql | ikut Postgres | Fungsi bisnis di `db/functions` | `apps/api/db/migrations` |
 | psql | 14+ | Muat seed SQL dan cek | `README.md`, `Makefile` |
 | pg_dump, pg_restore, createdb | dari image Postgres | Backup dan restore | `scripts/backup.sh`, `scripts/restore.sh` |
@@ -80,7 +80,7 @@ unparam, unused.
 
 ## PDF
 
-### Engine dan Binary
+### Engine and Binaries
 
 | Nama | Versi | Kegunaan | Dipakai Di |
 |---|---|---|---|
@@ -89,7 +89,7 @@ unparam, unused.
 | fc-cache (fontconfig) | Debian trixie | Index font | `apps/api/Containerfile` |
 | pdfinfo, pdftotext, pdftoppm, pdfimages (poppler-utils) | Debian, dipasang saat job CI | Test layout PDF | `internal/pdfgen` test, job `pdf layout (lualatex)` di `ci.yml` |
 
-### Paket Debian di Image API
+### Debian Packages in the API Image
 
 Dari `apps/api/Containerfile`, stage `runtime` (`debian:trixie-slim`), dipasang
 dengan `apt-get install --no-install-recommends` setelah `apt-get upgrade`.
@@ -100,11 +100,12 @@ dengan `apt-get install --no-install-recommends` setelah `apt-get upgrade`.
 | `texlive-latex-recommended` | Paket LaTeX dasar |
 | `texlive-latex-extra` | Paket LaTeX tambahan |
 | `texlive-fonts-recommended` | Font TeX dasar |
+| `fonts-dejavu-core` | DejaVu Sans, pengganti karakter yang tidak ada di font utama |
 | `fontconfig` | Penemuan font sistem |
 | `ca-certificates` | TLS keluar |
 | `tzdata` | Zona waktu Asia/Jakarta |
 
-### Paket LaTeX
+### LaTeX Packages
 
 Semua dari `\usepackage` dan `\RequirePackage` di
 `apps/api/templates/documents/*/*.tex.tmpl`. Document class `article` dengan
@@ -113,12 +114,13 @@ Semua dari `\usepackage` dan `\RequirePackage` di
 | Paket | Template | Kegunaan |
 |---|---|---|
 | `fix-cm` | ketiganya | Font math terskala di judul 13pt |
-| `fontspec` | ketiganya | Font OpenType, `RawFeature = -calt` |
+| `fontspec` | ketiganya | Font OpenType, `RawFeature = {-calt;-tlig;fallback=docfallback}` |
 | `geometry` | ketiganya | Margin 0.75 cm |
 | `fancyhdr` | ketiganya | Running header dan nomor halaman |
 | `lastpage` | ketiganya | Total halaman |
 | `longtable` | ketiganya | Tabel lintas halaman |
 | `tabularx` | ketiganya | Blok pihak dan terms |
+| `varwidth` | quotation, delivery note, invoice | Blok kanan yang turun baris |
 | `array` | ketiganya | Kolom `p` |
 | `colortbl` | ketiganya | Warna baris tabel |
 | `xcolor` | ketiganya | Warna |
@@ -126,23 +128,21 @@ Semua dari `\usepackage` dan `\RequirePackage` di
 | `hyperref` | ketiganya | Metadata PDF |
 | `microtype` | ketiganya | Tipografi |
 | `ragged2e` | ketiganya | Rata kiri |
-| `booktabs` | dua template | Garis tabel |
-| `makecell` | dua template | Sel multi baris |
-| `multirow` | dua template | Sel lintas baris |
 
-### Font dan Aset
+### Fonts and Assets
 
 | Nama | Kegunaan | Lokasi |
 |---|---|---|
 | Plus Jakarta Sans (Regular, Italic, Bold, BoldItalic, TTF) | Font utama PDF lewat `\setmainfont` | `apps/api/templates/fonts/PlusJakartaSans`, disalin ke `/usr/local/share/fonts/plusjakartasans/` |
+| DejaVu Sans | Cadangan untuk karakter yang tidak dimiliki Plus Jakarta Sans, seperti ⌀, ℃ dan μ | Paket Debian `fonts-dejavu-core` |
 | `Logo_Vertical.png` | Kop surat | `apps/api/templates/assets` |
 | `Signature.jpg` | Tanda tangan quotation | `apps/api/templates/assets` |
 
-## Tool Import Python (`apps/api/db/import`)
+## Python Import Tool (`apps/api/db/import`)
 
 Semua dijalankan lewat `uv run`. Python tidak dipanggil langsung.
 
-### Runtime dan Dependency
+### Runtime and Dependencies
 
 | Nama | Versi Di `uv.lock` | Kegunaan | Dipin Di |
 |---|---|---|---|
@@ -153,15 +153,15 @@ Semua dijalankan lewat `uv run`. Python tidak dipanggil langsung.
 | pytest | 9.2.0 | Test (`tests`, `tests_local`) | `pyproject.toml` grup `dev` |
 | ruff | 0.17.8 | Lint dan isort, `target-version = "py311"` | `pyproject.toml` grup `dev` |
 
-### Binary Eksternal
+### External Binaries
 
 | Binary | Kegunaan | Dipakai Di |
 |---|---|---|
-| `pdftotext` | Baca angka dari PDF historis | `docs_extract.py`, `reconcile.py` |
-| `pdfinfo` | Tanggal buat PDF | `issued.py` |
+| `pdftotext` | Baca angka dari PDF historis | `order_invoice_readers.py`, `reconcile.py` |
+| `pdfinfo` | Tanggal buat PDF | `issued_pdfs.py` |
 | `psql` | Verifikasi seed | `verify_seed.py` |
 
-## Container dan Image
+## Containers and Images
 
 Setiap image ditulis lengkap (`docker.io/...`) dan dipin dengan digest index
 multi-arch.
@@ -172,15 +172,15 @@ multi-arch.
 | `docker.io/library/debian` | trixie-slim | `apps/api/Containerfile` stage `runtime` |
 | `docker.io/oven/bun` | 1.5.0-alpine | `apps/web/Containerfile` stage `build` |
 | `docker.io/library/nginx` | 1.30.9-alpine | `apps/web/Containerfile` stage `runtime` |
-| `docker.io/library/postgres` | 18.7-alpine | `compose.dev.yml`, `gns-postgres.container`, services action |
-| `docker.io/pgsty/silo` | `RELEASE.2026-12-16T00-00-00Z` | `compose.dev.yml`, `gns-minio.container`, services action |
+| `docker.io/library/postgres` | 18.7-alpine | `compose.dev.yml`, `internalgns-postgres.container`, services action |
+| `docker.io/pgsty/silo` | `RELEASE.2026-12-16T00-00-00Z` | `compose.dev.yml`, `internalgns-minio.container`, services action |
 | `docker.io/library/caddy` | 2.11.9-alpine | `internalgns-caddy.container` |
 | `docker.io/sosedoff/pgweb` | 0.17.0 | `compose.dev.yml` (dev saja) |
 | `ghcr.io/<owner>/internalgns-api` dan `internalgns-web` | `vX.Y.Z`, `sha-<short>` | ditulis `deploy.sh` | `scripts/deploy.sh`, `release.yml` |
 
 Detail image:
 
-- API: biner statis `CGO_ENABLED=0`, `-trimpath`, `-ldflags "-s -w"`, dua biner
+- API: biner statis `CGO_ENABLED=0`, `-trimpath`, `-ldflags "-s -w"`, 2 biner
   (`api`, `orphan-blobs`), jalan sebagai `appuser` UID 10001, `TZ=Asia/Jakarta`.
   Healthcheck `/app/api --healthcheck` memeriksa `/readyz`.
 - Web: `bun install --frozen-lockfile` lalu `bun run build`, disajikan nginx
@@ -193,9 +193,9 @@ Detail image:
 | Fitur | Nilai |
 |---|---|
 | `server_tokens` | off |
-| gzip | on, level 5, min 1024 byte, text, CSS, JS, JSON, SVG |
+| gzip | on, juga lewat Caddy (`gzip_proxied any`), level 5, min 1024 byte, text, CSS, JS, JSON, SVG |
 | Header | `X-Content-Type-Options`, `X-Frame-Options DENY`, `Referrer-Policy`, `Permissions-Policy` |
-| Cache | `/assets/` immutable satu tahun, `/index.html` no-cache |
+| Cache | `/assets/` immutable 1 tahun, `/index.html` no-cache |
 | Rute | `/healthz` untuk healthcheck, fallback SPA ke `/index.html` |
 
 ### Caddy (`deploy/caddy/Caddyfile`)
@@ -208,7 +208,7 @@ Detail image:
 | `{$WEB_HOST}` | CSP SPA yang dipaksakan, `reverse_proxy internalgns-web:80` |
 | Port | 80, 443, 443/udp |
 
-## Produksi
+## Production
 
 ### Host
 
@@ -232,19 +232,19 @@ Paket `dnf` yang dipasang `setup.sh`: `podman`, `firewalld`,
 Tool OS lain yang dipanggil: `grubby`, `semanage`, `setenforce`, `getenforce`,
 `firewall-cmd`, `visudo`, `restorecon`, `journalctl`.
 
-### Unit Quadlet dan Systemd
+### Quadlet and Systemd Units
 
 | Unit | Isi |
 |---|---|
-| `gns-postgres.container` | Postgres, volume `internalgns-pgdata.volume` |
-| `gns-minio.container` | Silo, volume `internalgns-minio.volume` |
+| `internalgns-postgres.container` | Postgres, volume `internalgns-pgdata.volume` |
+| `internalgns-minio.container` | Silo, volume `internalgns-minio.volume` |
 | `internalgns-api.container` | API, image dari drop-in `deploy.sh` |
 | `internalgns-web.container` | nginx, `--cpus=0.25 --memory=128m` |
 | `internalgns-caddy.container` | Caddy, volume `internalgns-caddy-data` dan `internalgns-caddy-config` |
 | `internalgns.network`, `internalgns-edge.network` | Jaringan internal dan edge |
 | `internalgns-backup.service`, `internalgns-backup.timer` | Backup harian 01:30 WIB |
 
-### Skrip Operasional (`scripts/*.sh`)
+### Deploy and Backup Scripts (`scripts/*.sh`)
 
 | Skrip | Tool yang Dipanggil |
 |---|---|
@@ -253,7 +253,7 @@ Tool OS lain yang dipanggil: `grubby`, `semanage`, `setenforce`, `getenforce`,
 | `restore.sh` | `podman`, `mcli`, `createdb`, `pg_restore`, `psql`, `sha256sum`, `mktemp`, `find`, `awk` |
 | `backup-lib.sh` | `podman`, `mcli`, `psql`, `find`, `awk` |
 
-## CI dan Rilis (`.github`)
+## CI and Release (`.github`)
 
 Semua job jalan di `ubuntu-26.04`. Action dipin dengan SHA penuh dan versi di
 komentar.
@@ -272,10 +272,10 @@ komentar.
 | `actions/attest` | v4.2.2 | Attestation provenance dan SBOM |
 | `./.github/actions/services` | lokal | composite | Postgres dan Silo lewat `podman run`, `setup-go` serta API untuk e2e dan Lighthouse |
 
-Job di `ci.yml`: `backend`, `pdf` (lualatex di image API), `frontend`,
+Job di `ci.yml`: `backend-static-checks`, `backend-test`, `pdf` (lualatex di image API), `frontend`,
 `coverage-api`, `coverage-web`, `e2e` (Chromium dari
-`playwright install --with-deps`), `lighthouse`, `security` (Trivy fs, `.trivyignore`
-kosong), `images` (build image web). `release.yml` membangun image dengan
+`playwright install --with-deps`), `lighthouse`, `vulnerability-scan` (Trivy fs, `.trivyignore`
+kosong), `web-image` (build image web). `release.yml` membangun image dengan
 `podman build`, scan, SBOM, `podman push` ke `ghcr.io`, lalu attest.
 
 ### Dependabot (`.github/dependabot.yml`)
@@ -284,7 +284,7 @@ kosong), `images` (build image web). `release.yml` membangun image dengan
 |---|---|---|---|
 | `gomod` | `/apps/api` | Mingguan, Senin 06:00 WIB | Grup minor dan patch |
 | `bun` | `/apps/web` | Mingguan | Grup minor dan patch, grup `@tanstack/*`, major diabaikan |
-| `github-actions` | `/`, `/.github/actions/*` | Mingguan | Satu grup |
+| `github-actions` | `/`, `/.github/actions/*` | Mingguan | 1 grup |
 | `docker` | `/apps/api`, `/apps/web` | Bulanan | nginx tetap di cabang stable |
 | `docker-compose` | `/` | Bulanan | Major Postgres diabaikan |
 
@@ -300,7 +300,7 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | `gofmt` (lokal) | ikut Go | `gofmt -s -w` |
 | `golangci-lint` (lokal) | ikut instalasi lokal | `--fast-only` |
 
-## Tool Dev
+## Development Tools
 
 | Tool | Versi | Kegunaan | Sumber |
 |---|---|---|---|
@@ -311,18 +311,18 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | goose CLI | v3.30.2 | Migrasi | `Makefile` |
 | uv | >=0.14.0 | Tool import dan pre-commit | `pyproject.toml`, `Makefile` |
 | pre-commit | 4.7.0 | Git hook | `Makefile` |
-| skopeo | tidak dipin | Hitung digest image saat bump | catatan di bagian Aturan Pin |
+| skopeo | tidak dipin | Hitung digest image saat bump | catatan di bagian Pin and Bump Rules |
 | lualatex | TeX Live | PDF lokal dan test layout | `README.md` |
 | git, curl | tidak dipin | Umum | `README.md`, skrip |
 | bunx | ikut Bun | Menjalankan CLI paket, misalnya `playwright install` | `.github/workflows/ci.yml` |
 | GitHub CLI (`gh`) | bawaan runner GitHub | Mencari run CI tag di workflow release | `.github/workflows/release.yml` |
-| openssl | tidak dipin | Secret acak untuk `make examples` | `Makefile` |
+| openssl | tidak dipin | Secret acak untuk `make export-examples` | `Makefile` |
 
 ## Frontend Web (`apps/web`)
 
 `package.json` memakai range caret, versi persisnya dari `bun.lock`.
 
-### Runtime dan Konfigurasi Bun
+### Bun Runtime and Configuration
 
 | Nama | Versi | Kegunaan | Dipin Di |
 |---|---|---|---|
@@ -339,7 +339,7 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | `@tanstack/react-router` | ^1.172.1 | 1.172.1 | Routing berbasis file |
 | `@tanstack/react-query` | ^5.108.9 | 5.108.9 | Server state |
 | `@base-ui/react` | ^1.10.0 | 1.10.0 | Primitive UI: `combobox`, `menu`, `dialog`, `select`, `autocomplete`, `csp-provider` |
-| `tailwind-variants` | ^4.2.0 | 4.2.0 | `createTV`, `cnMerge` di `src/lib/utils.ts` |
+| `tailwind-variants` | ^4.2.0 | 4.2.0 | `createTV`, `cnMerge` di `src/lib/class-names.ts` |
 | `clsx` | ^2.1.1 | 2.1.1 | Gabung class |
 | `@fontsource/inter` | ^5.3.2 | 5.3.2 | Font Inter 400, 500, 600, 700 self-hosted |
 
@@ -365,7 +365,7 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | `@types/react` | ^19.3.4 | 19.3.4 | Tipe React |
 | `@types/react-dom` | ^19.3.0 | 19.3.0 | Tipe React DOM |
 
-### Font, CSS dan Aset
+### Fonts, CSS and Assets
 
 | Nama | Kegunaan | Lokasi |
 |---|---|---|
@@ -373,7 +373,7 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | `tailwindcss/theme.css`, `tailwindcss/utilities.css` | Layer Tailwind tanpa preflight | `src/styles/tailwind.css` |
 | `favicon.png`, `apple-touch-icon.png`, `logo.png`, `og-image.png`, `robots.txt` | Aset statis | `apps/web/public` |
 
-### Config Web
+### Web Configuration
 
 | File | Isi Pokok |
 |---|---|
@@ -386,7 +386,7 @@ Semua ekosistem memakai `cooldown` 3 hari.
 | `tsconfig.json` | Target ES2020, `moduleResolution` bundler, `strict`, alias `@/*` |
 | `tsr.config.json` | Route di `src/routes`, output `src/routeTree.gen.ts` |
 
-## Aturan Pin dan Bump
+## Pin and Bump Rules
 
 GitHub Actions di `.github/workflows` dipin dengan SHA commit penuh dan rilis
 di komentar (`@<sha> # v7.0.1`). Dependabot `github-actions` menaikkan
@@ -394,12 +394,12 @@ keduanya bersama.
 
 Image container (kedua Containerfile, `compose.dev.yml`, unit Quadlet dan
 services action CI) dipin sebagai `name:tag@sha256:<digest>`. Digest adalah
-index multi-arch, bukan manifest satu platform, jadi host arm64 tetap bisa
+index multi-arch, bukan manifest per platform, jadi host arm64 tetap bisa
 pull. Hitung digest baru dengan
 `skopeo inspect --raw docker://<name:tag> | sha256sum`. Dependabot `docker`
 (Containerfile) dan `docker-compose` (`compose.dev.yml`) menaikkan tag dan
 digest bersama. Unit Quadlet dan services action tidak dibaca Dependabot, jadi
-bump manual. Langkah backend pertama di `ci.yml` gagal sampai pin Postgres dan
+bump manual. Langkah pertama `backend-static-checks` di `ci.yml` gagal sampai pin Postgres dan
 Silo di services action sama dengan `compose.dev.yml` dan `deploy/quadlet`. Tag
 Silo (`RELEASE.<timestamp>`) tidak bisa diurutkan Dependabot, jadi pindah rilis
 secara manual.
@@ -412,7 +412,7 @@ rilis.
 - **Patch atau minor**: perbarui lock file (`go.sum`, `bun.lock`, `uv.lock`),
   jalankan `make test`, `make e2e` dan test layout PDF, lalu rilis.
 - **Major**: jalankan ulang
-  `make reset && make seed-dev` di volume baru, lalu jalankan satu quotation
+  `make stack-reset && make seed-dev` di volume baru, lalu jalankan sebuah quotation
   sampai invoice.
 - **Major Postgres**: butuh `pg_upgrade` atau dump dan restore volume produksi
   (lihat `backup_restore.md`). Jadwalkan maintenance window.

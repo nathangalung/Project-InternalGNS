@@ -11,7 +11,7 @@ const columns = [
   { label: "No. Quotation" },
   { label: "Narahubung" },
   { label: "Jumlah Produk" },
-  { label: "Total Penawaran" },
+  { label: "Total Quotation" },
   { label: "Status" },
 ]
 
@@ -25,24 +25,22 @@ export default function ClientQuotations({ clientId }: { clientId: number }) {
       rows={data}
       isPending={isPending}
       isError={isError}
-      columns={showTotal ? columns : columns.filter((c) => c.label !== "Total Penawaran")}
+      columns={showTotal ? columns : columns.filter((c) => c.label !== "Total Quotation")}
       rowKey={(r) => String(r.id)}
       renderRow={(r) => (
         <>
-          <td className={ui.tdCenter}>{formatDate(r.createdAt)}</td>
-          <td className={`${ui.tdCenter} whitespace-nowrap`}>
+          <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.createdAt)}</td>
+          <td className={`${ui.td} whitespace-nowrap`}>
             <EntityLink kind="quotation" id={r.id}>
               {r.quotationNo}
             </EntityLink>
           </td>
-          <td className={ui.tdCenter}>{r.contactName ?? "-"}</td>
-          <td className={ui.tdCenter}>{r.productCount} produk</td>
+          <td className={ui.td}>{r.contactName ?? "-"}</td>
+          <td className={ui.tdNumber}>{r.productCount}</td>
           {showTotal && (
-            <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>
-              {formatRupiah(r.grandTotal)}
-            </td>
+            <td className={`${ui.tdNumber} text-dark-900`}>{formatRupiah(r.grandTotal)}</td>
           )}
-          <td className={ui.tdCenter}>
+          <td className={ui.td}>
             <QuotationStatusBadge status={r.status} />
           </td>
         </>

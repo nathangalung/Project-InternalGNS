@@ -20,14 +20,19 @@ export function lookupThrow({ throwOnError }: LookupOptions): LookupOptions {
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      // Offline fails, never waits.
+      networkMode: "always",
+      refetchOnReconnect: true,
       staleTime: 30_000,
       gcTime: 5 * 60_000,
       retry: shouldRetry,
       refetchOnWindowFocus: false,
-      // Only network errors and 5xx throw.
-      throwOnError: (error) => !(error instanceof ApiError) || error.status >= 500,
+      // Failed refetches keep the page.
+      throwOnError: (error, query) =>
+        query.state.data === undefined && (!(error instanceof ApiError) || error.status >= 500),
     },
     mutations: {
+      networkMode: "always",
       retry: 0,
     },
   },

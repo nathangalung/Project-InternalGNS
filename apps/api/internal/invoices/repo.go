@@ -128,13 +128,13 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		return out, err
 	}
 
-	dataSQL, dataArgs := c.Data(
+	listSQL, listArgs := c.Select(
 		r.store.Get("invoices.list_base"),
 		listq.OrderBy(sortable, f.SortBy, f.SortDir, tiebreak),
 		listq.Page(f.Limit, f.Offset),
 	)
 
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return out, err
 	}
@@ -146,7 +146,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 }
 
 func (r *Repo) GetByID(ctx context.Context, id int64) (Invoice, error) {
-	return db.One[Invoice](ctx, r.db, ErrNotFound, r.store.Get("invoices.get_by_id"), id)
+	return db.Single[Invoice](ctx, r.db, ErrNotFound, r.store.Get("invoices.get_by_id"), id)
 }
 
 // GetDetail returns an invoice with its header.
@@ -164,9 +164,9 @@ func (r *Repo) documentHeader(ctx context.Context, id int64) (InvoiceDetail, err
 	return r.detailRow(ctx, id, nil)
 }
 
-// detailRow reads one invoice, nil matches nothing.
+// detailRow reads an invoice, nil matches nothing.
 func (r *Repo) detailRow(ctx context.Context, id, quotationID any) (InvoiceDetail, error) {
-	return db.One[InvoiceDetail](ctx, r.db, ErrNotFound, r.store.Get("invoices.get_detail"), id, quotationID)
+	return db.Single[InvoiceDetail](ctx, r.db, ErrNotFound, r.store.Get("invoices.get_detail"), id, quotationID)
 }
 
 func (r *Repo) detail(ctx context.Context, id, quotationID any) (InvoiceDetail, error) {
@@ -193,6 +193,15 @@ func (r *Repo) History(ctx context.Context, invoiceID int64) ([]StatusHistoryEnt
 		return nil, fmt.Errorf("invoice history: %w", err)
 	}
 	return out, nil
+}
+
+// HistoryProof reads a move's proof.
+func (r *Repo) HistoryProof(ctx context.Context, historyID int64) (string, error) {
+	var key string
+	if err := r.db.QueryRow(ctx, r.store.Get("invoices.history_proof"), historyID).Scan(&key); err != nil {
+		return "", fmt.Errorf("invoice history proof: %w", err)
+	}
+	return key, nil
 }
 
 func (r *Repo) ListItems(ctx context.Context, invoiceID int64) ([]InvoiceItem, error) {

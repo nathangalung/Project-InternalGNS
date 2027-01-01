@@ -34,7 +34,7 @@ type ListFilter struct {
 	Q        string
 	Statuses []string
 	VendorID *int64
-	// Notas buying for one PO
+	// Notas buying for a PO
 	PoID *int64
 	// File still to upload
 	NoReceipt bool
@@ -66,7 +66,7 @@ var listOrder = listq.Whitelist{
 	Columns: map[string]listq.Column{
 		"date":  {Expr: "p.purchase_date", Dir: listq.Desc},
 		"no":    {Expr: listq.DocNoOrder("p.purchase_no"), Dir: listq.Desc},
-		"total": {Expr: "(t.goods + p.shipping_cost + p.ppn_amount)", Dir: listq.Desc},
+		"total": {Expr: "(t.goods + p.shipping_cost + p.ppn_amount - t.returned)", Dir: listq.Desc},
 	},
 }
 
@@ -136,8 +136,8 @@ func (r *Repo) List(ctx context.Context, f ListFilter) ([]Purchase, int64, error
 		return nil, 0, fmt.Errorf("count purchases: %w", err)
 	}
 	order := listq.OrderBy(listOrder, f.SortBy, f.SortDir, listq.Column{Expr: "p.id", Dir: listq.Desc})
-	dataSQL, dataArgs := c.Data(r.store.Get("purchases.list_base"), order, listq.Page(f.Limit, f.Offset))
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	listSQL, listArgs := c.Select(r.store.Get("purchases.list_base"), order, listq.Page(f.Limit, f.Offset))
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list purchases: %w", err)
 	}
@@ -148,9 +148,9 @@ func (r *Repo) List(ctx context.Context, f ListFilter) ([]Purchase, int64, error
 	return labelled(out), total, nil
 }
 
-// Get reads one nota.
+// Get reads a nota.
 func (r *Repo) Get(ctx context.Context, id int64) (Purchase, error) {
-	p, err := db.One[Purchase](ctx, r.db, ErrNotFound, r.store.Get("purchases.get"), id)
+	p, err := db.Single[Purchase](ctx, r.db, ErrNotFound, r.store.Get("purchases.get"), id)
 	if err != nil {
 		return Purchase{}, err
 	}
@@ -263,8 +263,8 @@ func (r *Repo) Needs(ctx context.Context, f NeedFilter) ([]Need, int64, error) {
 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count needs: %w", err)
 	}
-	dataSQL, dataArgs := c.Data(r.store.Get("purchases.needs_base"), needOrder, listq.Page(f.Limit, f.Offset))
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	listSQL, listArgs := c.Select(r.store.Get("purchases.needs_base"), needOrder, listq.Page(f.Limit, f.Offset))
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list needs: %w", err)
 	}
@@ -277,7 +277,7 @@ func (r *Repo) Needs(ctx context.Context, f NeedFilter) ([]Need, int64, error) {
 
 // ByPO reads a PO's coverage.
 func (r *Repo) ByPO(ctx context.Context, poID int64) (PoCoverage, error) {
-	out, err := db.One[PoCoverage](ctx, r.db, ErrNotFound, r.store.Get("purchases.po_header"), poID)
+	out, err := db.Single[PoCoverage](ctx, r.db, ErrNotFound, r.store.Get("purchases.po_header"), poID)
 	if err != nil {
 		return PoCoverage{}, err
 	}
@@ -292,7 +292,7 @@ func (r *Repo) ByPO(ctx context.Context, poID int64) (PoCoverage, error) {
 	for i := range out.Lines {
 		out.Lines[i].Sources = liveSources(out.Lines[i].Sources)
 	}
-	if out.Purchases, _, err = r.List(ctx, ListFilter{PoID: &poID, SortBy: "no", SortDir: "asc", Limit: maxPoNotas}); err != nil {
+	if out.Purchases, _, err = r.List(ctx, ListFilter{PoID: &poID, SortBy: "no", SortDir: "asc", Limit: maxPoPurchases}); err != nil {
 		return PoCoverage{}, err
 	}
 	for i, p := range out.Purchases {
@@ -301,11 +301,11 @@ func (r *Repo) ByPO(ctx context.Context, poID int64) (PoCoverage, error) {
 	return out, nil
 }
 
-// maxPoNotas bounds one PO's notas.
-const maxPoNotas = 1000
+// maxPoPurchases bounds a PO's notas.
+const maxPoPurchases = 1000
 
-// OrderFilter narrows the PO list.
-type OrderFilter struct {
+// PoProgressFilter narrows the PO list.
+type PoProgressFilter struct {
 	Q      string
 	States []string
 	Late   bool
@@ -313,14 +313,14 @@ type OrderFilter struct {
 	Offset int
 }
 
-// orderNewest puts new POs first.
-var orderNewest = listq.OrderBy(listq.Whitelist{
+// poNewestFirst puts new POs first.
+var poNewestFirst = listq.OrderBy(listq.Whitelist{
 	Default: "po",
 	Columns: map[string]listq.Column{"po": {Expr: "o.po_date DESC, o.po_id", Dir: listq.Desc}},
 }, "", "", listq.Column{})
 
-// Orders pages Daftar Pembelian per PO.
-func (r *Repo) Orders(ctx context.Context, f OrderFilter) ([]PoOrder, int64, error) {
+// ListByPO pages Daftar Pembelian per PO.
+func (r *Repo) ListByPO(ctx context.Context, f PoProgressFilter) ([]PoProgress, int64, error) {
 	c := listq.New()
 	if f.Q != "" {
 		p := c.Arg(listq.Contains(f.Q))
@@ -337,21 +337,21 @@ func (r *Repo) Orders(ctx context.Context, f OrderFilter) ([]PoOrder, int64, err
 		c.And("o.late_count > 0")
 	}
 	var total int64
-	countSQL, countArgs := c.Count(r.store.Get("purchases.orders_count_base"))
+	countSQL, countArgs := c.Count(r.store.Get("purchases.by_po_list_count_base"))
 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count PO orders: %w", err)
 	}
-	dataSQL, dataArgs := c.Data(r.store.Get("purchases.orders_base"), orderNewest, listq.Page(f.Limit, f.Offset))
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	listSQL, listArgs := c.Select(r.store.Get("purchases.by_po_list_base"), poNewestFirst, listq.Page(f.Limit, f.Offset))
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list PO orders: %w", err)
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByName[PoOrder])
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByName[PoProgress])
 	if err != nil {
 		return nil, 0, fmt.Errorf("scan PO orders: %w", err)
 	}
 	for i := range out {
-		out[i].StateLabel = orderLabels[out[i].State]
+		out[i].StateLabel = poProgressLabels[out[i].State]
 	}
 	return out, total, nil
 }

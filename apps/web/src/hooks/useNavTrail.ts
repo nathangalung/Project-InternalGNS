@@ -13,6 +13,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import { type Crumb, crumbTarget, pageLabel, pushTrail, readTrail } from "@/lib/nav-trail"
@@ -96,8 +97,18 @@ export function useNavTrail(fallback: Crumb[]): NavTrail {
   const index = useRouterState({ select: (s) => s.location.state.__TSR_index })
   const crumbs = trail.length > 0 ? trail : fallback
 
+  // A closed page never navigates.
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+
   const goTo = useCallback(
     (at: number) => {
+      if (!open.current) return
       const target =
         trail.length > 0
           ? crumbTarget(trail, at, index)
@@ -110,6 +121,7 @@ export function useNavTrail(fallback: Crumb[]): NavTrail {
 
   const leaveTo = useCallback(
     (page: Crumb) => {
+      if (!open.current) return
       const last = trail.length - 1
       if (last >= 0 && trail[last].path === page.path) goTo(last)
       else void navigate({ href: page.href, state: { trail } })

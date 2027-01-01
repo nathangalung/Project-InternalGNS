@@ -61,7 +61,6 @@ func (r *Renderer) Render(ctx context.Context, name string, data any) ([]byte, e
 	path := filepath.Join(r.templatesRoot, name)
 	tmpl, err := template.New(filepath.Base(path)).
 		Delims("[[", "]]").
-		Funcs(funcMap()).
 		ParseFiles(path)
 	if err != nil {
 		return nil, fmt.Errorf("parse template: %w", err)
@@ -148,16 +147,17 @@ func (r *Renderer) runLatex(ctx context.Context, dir, texPath string) error {
 		if ctx.Err() != nil {
 			return fmt.Errorf("lualatex: %w", ctx.Err())
 		}
-		return errors.New("lualatex failed: " + truncate(stdout.String(), 4000))
+		return errors.New("lualatex failed: " + logTail(stdout.String(), 4000))
 	}
 	return nil
 }
 
-func truncate(s string, n int) string {
+// logTail keeps the cause, printed last.
+func logTail(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}
-	return s[:n] + "...(truncated)"
+	return "(truncated)..." + s[len(s)-n:]
 }
 
 // LatexEscape escapes user text for LaTeX.
@@ -176,12 +176,22 @@ func LatexEscape(s string) string {
 		"<", `\textless{}`,
 		">", `\textgreater{}`,
 		"|", `\textbar{}`,
+		"（", "(",
+		"）", ")",
 	)
-	return r.Replace(s)
+	return r.Replace(strings.Map(controlToSpace, s))
+}
+
+// controlToSpace keeps line breaks.
+func controlToSpace(r rune) rune {
+	if r != '\n' && (unicode.IsSpace(r) || unicode.IsControl(r)) {
+		return ' '
+	}
+	return r
 }
 
 // UntaxedShipping marks untaxed shipping, own line.
-const UntaxedShipping = `\newline\mbox{(Tanpa PPN)}`
+const UntaxedShipping = `\newline\mbox{(No PPN)}`
 
 // ProductLabel prints the IMPA code first.
 func ProductLabel(name string, code *string) string {
@@ -214,7 +224,7 @@ func LatexBreakable(s string) string {
 	for _, r := range s {
 		if unicode.IsSpace(r) {
 			flush()
-			b.WriteRune(r)
+			b.WriteString(LatexEscape(string(r)))
 			continue
 		}
 		run = append(run, r)
@@ -257,7 +267,7 @@ func FormatIDRCents(numericStr string) string {
 	return b.String()
 }
 
-// FormatQty trims trailing zeros.
+// FormatQty trims trailing 0 digits.
 func FormatQty(numericStr string) string {
 	s := strings.TrimSpace(numericStr)
 	if s == "" {
@@ -278,12 +288,4 @@ func JakartaDateLine(t time.Time) string {
 	months := []string{"January", "February", "March", "April", "May", "June",
 		"July", "August", "September", "October", "November", "December"}
 	return fmt.Sprintf("Jakarta, %d %s %d", t.Day(), months[int(t.Month())-1], t.Year())
-}
-
-// funcMap exposes helpers inside templates.
-func funcMap() template.FuncMap {
-	return template.FuncMap{
-		"esc": LatexEscape,
-		"idr": FormatIDRCents,
-	}
 }

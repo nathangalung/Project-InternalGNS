@@ -3,7 +3,7 @@
  * Signs in once per browser with a real login made inside Chrome, so the
  * API's HttpOnly refresh cookie lands in the browser's own jar. Each audited
  * page then restores its session from that cookie, as a reader's would.
- * LHCI reuses one browser for every URL, and Lighthouse's storage reset
+ * LHCI reuses the same browser for every URL, and Lighthouse's storage reset
  * leaves cookies alone. The /login URL is audited before any sign-in.
  */
 

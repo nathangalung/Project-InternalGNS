@@ -17,7 +17,7 @@ const (
 	Desc Direction = "DESC"
 )
 
-// Column is one whitelisted sort expression.
+// Column is a whitelisted sort expression.
 type Column struct {
 	Expr string
 	Dir  Direction
@@ -113,8 +113,8 @@ func (c *Conditions) Count(base string) (string, []any) {
 	return base + c.where.String(), c.cloneArgs()
 }
 
-// Data renders the paged statement.
-func (c *Conditions) Data(base string, order Order, p Paging) (string, []any) {
+// Select renders the paged statement.
+func (c *Conditions) Select(base string, order Order, p Paging) (string, []any) {
 	args := c.cloneArgs()
 	// Limit 0 is unbounded, so no LIMIT.
 	if p.Limit <= 0 {
@@ -144,7 +144,7 @@ func Contains(s string) string {
 }
 
 // DocNoOrder sorts by year, number, Rev, text.
-// Legacy numbers (seven digits up) keep text order.
+// Legacy numbers (7 digits up) keep text order.
 func DocNoOrder(col string) string {
 	year := `COALESCE(substring(` + col + ` FROM '/([0-9]{4})(?: Rev\.[0-9]+)?$'), '')`
 	seq := `substring(` + col + ` FROM '^[A-Z]+-([0-9]{5,6})/GNS/[IVX]+/[0-9]{4}(?: Rev\.[0-9]+)?$')::numeric`

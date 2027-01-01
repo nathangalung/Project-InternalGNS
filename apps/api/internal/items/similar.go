@@ -17,12 +17,15 @@ var simplePunct = strings.NewReplacer(
 )
 
 var (
+	reGroupedNum   = regexp.MustCompile(`\b([1-9]\d{0,2})(?:,(\d{3})|\.(000))(\D|$)`)
 	reDecimalComma = regexp.MustCompile(`(\d),(\d)`)
 	reMixedFrac    = regexp.MustCompile(`(\d)\s*-\s*(\d+/\d+)`)
 	reTimes        = regexp.MustCompile(`(\d)\s*[X*]\s*(\d)`)
-	reTrailingZero = regexp.MustCompile(`(\d)\.0+\b`)
+	reTrailing0s   = regexp.MustCompile(`(\d)\.0+\b`)
 	reWholeFrac    = regexp.MustCompile(`(\d)\s+(\d+/\d+)`)
-	reGluedClear   = regexp.MustCompile(`(\d|ZZ|RS|DDU|NR)(C[2-5])\b`)
+	reGluedClear   = regexp.MustCompile(`(\d|ZZ|2Z|RS|RSH|RSR|DDU|LLU|NR)(C[2-5])\b`)
+	reShield       = regexp.MustCompile(`(\d{3,})[ /-]*2Z\b`)
+	reSealed       = regexp.MustCompile(`(\d{3,})[ /-]*(?:2RS1|2RSH|2RSR|DDU|LLU)\b`)
 	reNonToken     = regexp.MustCompile(`[^A-Z0-9./_ ]+`)
 	reLoneDot      = regexp.MustCompile(`(^|[^0-9])[./]|[./]([^0-9]|$)`)
 )
@@ -74,8 +77,11 @@ var synonyms = map[string]string{
 	"KIPAS": "FAN", "SIKU": "ELBOW", "KATUP": "VALVE", "SARINGAN": "FILTER",
 	"BAN": "TYRE", "TIRE": "TYRE", "COLOUR": "COLOR", "GREY": "GRAY", "ABU": "GRAY",
 	"ALUMINIUM": "ALUMINUM", "STAINLESS": "SS", "SUS": "SS", "AKI": "ACCU",
+	"GALV": "GALVANIZED", "GALVANIS": "GALVANIZED", "GALVANISED": "GALVANIZED",
+	"UNGALVANIZED": "UNGALV", "UNGALVANISED": "UNGALV",
+	"KIRI": "LEFT", "KANAN": "RIGHT", "INNER": "INTERNAL", "OUTER": "EXTERNAL",
 	"BEARINGS": "BEARING", "LAHER": "BEARING", "KOMPRESOR": "COMPRESSOR",
-	"PCS": "", "PC": "", "UNIT": "", "SET": "", "QTY": "", "NO": "",
+	"PCS": "", "PC": "", "UNIT": "", "QTY": "", "NO": "",
 }
 
 // stopWords carry no identity.
@@ -89,6 +95,7 @@ var stopWords = map[string]bool{
 // matchTokens normalizes a name into tokens.
 func matchTokens(s string) []string {
 	s = simplePunct.Replace(strings.ToUpper(s))
+	s = reGroupedNum.ReplaceAllString(s, "$1$2$3$4")
 	s = reDecimalComma.ReplaceAllString(s, "$1.$2")
 	s = reMixedFrac.ReplaceAllString(s, "$1 $2")
 	s = reTimes.ReplaceAllString(s, "$1 X $2")
@@ -97,8 +104,11 @@ func matchTokens(s string) []string {
 		s = u.re.ReplaceAllString(s, u.rep)
 	}
 	s = reGluedClear.ReplaceAllString(s, "$1 $2")
-	s = reTrailingZero.ReplaceAllString(s, "$1")
-	// 2 1/2 is one size.
+	// Makers' codes for ZZ, 2RS.
+	s = reShield.ReplaceAllString(s, "$1 ZZ")
+	s = reSealed.ReplaceAllString(s, "$1 2RS")
+	s = reTrailing0s.ReplaceAllString(s, "$1")
+	// Keep 2 1/2 a single size.
 	s = reWholeFrac.ReplaceAllString(s, "${1}_$2")
 	s = reNonToken.ReplaceAllString(s, " ")
 	s = reLoneDot.ReplaceAllString(s, "$1 $2")
@@ -133,7 +143,7 @@ func matchTokens(s string) []string {
 	return out
 }
 
-// clearance classes stay one token.
+// clearance classes stay a single token.
 var clearance = map[string]bool{"C2": true, "C3": true, "C4": true, "C5": true, "CN": true}
 
 // negated marks an excluded word.
@@ -157,12 +167,14 @@ func isAlnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 func isNumber(t string) bool { return t != "" && t[0] >= '0' && t[0] <= '9' }
 
-// catalogItem is one tokenized product.
+// catalogItem is a tokenized product.
 type catalogItem struct {
 	id        int64
 	name      string
 	hasVendor bool
 	tokens    []string
+	// key is the normalized name.
+	key string
 	// soft only adds when asked.
 	soft map[string]bool
 }
@@ -179,7 +191,7 @@ func newSimilarIndex(items []catalogItem) *similarIndex {
 	ix := &similarIndex{items: items, byTok: map[string][]int{}, weight: map[string]float64{}}
 	for i := range ix.items {
 		it := &ix.items[i]
-		it.tokens = tokenSet(it.name)
+		it.tokens, it.key = nameTokens(it.name)
 		core := matchTokens(reParens.ReplaceAllStringFunc(simplePunct.Replace(it.name), keepVariant))
 		it.soft = map[string]bool{}
 		for _, t := range it.tokens {
@@ -203,15 +215,15 @@ func uniq(ts []string) []string {
 	return slices.Compact(ts)
 }
 
-// w weighs an unseen token as rare.
-func (ix *similarIndex) w(t string) float64 {
+// tokenWeight weighs an unseen token as rare.
+func (ix *similarIndex) tokenWeight(t string) float64 {
 	if v, ok := ix.weight[t]; ok {
 		return v
 	}
 	return math.Log(float64(len(ix.items) + 1))
 }
 
-// numConflict says the two differ in size or part.
+// numConflict finds a different size or part.
 func numConflict(req, item []string) bool {
 	return mutualMiss(req, item, true) || mutualMiss(req, item, false)
 }
@@ -253,36 +265,36 @@ func missesKeyNumber(req, item []string) bool {
 
 // Token matcher thresholds.
 const (
-	// similarScore admits a token match.
-	similarScore = 0.6
-	// similarSure needs no second look.
-	similarSure = 0.85
-	// commonShare skips tokens in more products.
-	commonShare = 20
+	// tokenMatchThreshold admits a token match.
+	tokenMatchThreshold = 0.6
+	// tokenReviewThreshold needs no second look.
+	tokenReviewThreshold = 0.85
+	// commonTokenDivisor skips tokens in more products.
+	commonTokenDivisor = 20
 )
 
 // pick finds the best product without a number conflict.
 func (ix *similarIndex) pick(request string, minScore float64) pick {
-	req := tokenSet(request)
+	req, key := nameTokens(request)
 	branded := hasBrand(req)
 	// Free words cost nothing.
-	free := func(t string) bool { return branded && neutral[t] }
+	free := func(t string) bool { return branded && brandNeutralWords[t] }
 	var reqW float64
 	for _, t := range req {
 		if !bound(t) {
-			reqW += ix.w(t)
+			reqW += ix.tokenWeight(t)
 		}
 	}
 	seen := map[int]bool{}
 	for _, t := range req {
 		// Common words alone never qualify.
-		if list := ix.byTok[t]; !bound(t) && len(list) <= max(len(ix.items)/commonShare, 3) {
+		if list := ix.byTok[t]; !bound(t) && len(list) <= max(len(ix.items)/commonTokenDivisor, 3) {
 			for _, i := range list {
 				seen[i] = true
 			}
 		}
 	}
-	floor := max(similarScore, minScore)
+	floor := max(tokenMatchThreshold, minScore)
 	var top, topSame *catalogItem
 	var topScore, topSameScore float64
 	for i := range seen {
@@ -297,13 +309,13 @@ func (ix *similarIndex) pick(request string, minScore float64) pick {
 			case bound(t):
 				continue
 			case slices.Contains(req, t):
-				both += ix.w(t)
-				itemW += ix.w(t)
+				both += ix.tokenWeight(t)
+				itemW += ix.tokenWeight(t)
 				hit = hit || !it.soft[t] && !brands[t]
 				brandHit = brandHit || brands[t]
 				continue
 			case !it.soft[t] && !free(t):
-				itemW += ix.w(t)
+				itemW += ix.tokenWeight(t)
 			}
 			missed = true
 		}
@@ -314,10 +326,14 @@ func (ix *similarIndex) pick(request string, minScore float64) pick {
 		rw := reqW
 		for _, t := range req {
 			if !bound(t) && free(t) && !slices.Contains(it.tokens, t) {
-				rw -= ix.w(t)
+				rw -= ix.tokenWeight(t)
 			}
 		}
 		score := 0.7*both/itemW + 0.3*both/max(rw, both)
+		// The same name beats ties.
+		if it.key == key {
+			score = 2
+		}
 		if score >= floor && sharesBrand(req, it.tokens) && (topSame == nil || better(score, it, topSameScore, topSame)) {
 			topSame, topSameScore = it, score
 		}
@@ -334,7 +350,7 @@ func (ix *similarIndex) pick(request string, minScore float64) pick {
 	}
 	p := pick{itemID: top.id, confidence: float32(min(topScore, 1)), source: "CATALOG_SIMILAR"}
 	p.review = reviewFor(req, top.tokens)
-	if p.review == "" && topScore < similarSure {
+	if p.review == "" && topScore < tokenReviewThreshold {
 		p.review = msgReviewSimilar
 	}
 	return p
@@ -353,7 +369,11 @@ func better(score float64, it *catalogItem, topScore float64, top *catalogItem) 
 func missingNumbers(req, item []string) []string {
 	var out []string
 	for _, t := range req {
-		if isNumber(t) && len(t) >= 2 && !slices.Contains(item, t) {
+		// C3 and 2RS hold digits.
+		if slices.Contains(req, "C"+t) || t == "2" && slices.Contains(req, "RS") {
+			continue
+		}
+		if isNumber(t) && !slices.Contains(item, t) {
 			out = append(out, t)
 		}
 	}
@@ -363,9 +383,9 @@ func missingNumbers(req, item []string) []string {
 // variantGroups hold words naming another variant.
 var variantGroups = [][]string{
 	{"WHITE", "BLACK", "RED", "BLUE", "YELLOW", "GREEN", "GRAY", "ORANGE", "BROWN", "PINK", "PURPLE", "SILVER", "GOLD"},
-	{"SS", "BLACK", "GALV", "GALVANIZED", "UNGALV", "BRASS", "COPPER", "ALUMINUM"},
-	{"LEFT", "RIGHT", "KIRI", "KANAN"},
-	{"INTERNAL", "EXTERNAL", "INNER", "OUTER"},
+	{"SS", "BLACK", "GALVANIZED", "UNGALV", "BRASS", "COPPER", "ALUMINUM"},
+	{"LEFT", "RIGHT"},
+	{"INTERNAL", "EXTERNAL"},
 	{"PHILLIPS", "FLAT"},
 	{"MALE", "FEMALE"},
 	{"LPG", "OXYGEN", "ACETYLENE"},
@@ -398,6 +418,12 @@ var boundUnits = setOf("T", "KG", "G", "M", "MM", "CM", "IN", "L", "ML", "V", "W
 
 // tokenSet adds number unit pairs.
 func tokenSet(s string) []string {
+	set, _ := nameTokens(s)
+	return set
+}
+
+// nameTokens also keeps word order.
+func nameTokens(s string) (set []string, key string) {
 	ts := matchTokens(s)
 	out := slices.Clone(ts)
 	for j, u := range ts {
@@ -411,7 +437,19 @@ func tokenSet(s string) []string {
 			}
 		}
 	}
-	return uniq(out)
+	return uniq(out), strings.Join(ts, " ")
+}
+
+// tokenNumbers also keeps single digits.
+func tokenNumbers(s string) []string {
+	var out []string
+	for _, t := range matchTokens(s) {
+		// Names often repeat a code.
+		if isNumber(t) && !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // bound marks a number unit.
@@ -452,7 +490,7 @@ var measureWords = map[string]bool{"MM": true, "CM": true, "M": true, "IN": true
 	"L": true, "ML": true, "ID": true, "OD": true, "T": true, "W": true, "H": true, "D": true, "X": true,
 	"DIA": true, "LTR": true, "MTR": true, "METER": true, "TON": true, "GR": true, "HZ": true, "V": true, "A": true}
 
-// reParens finds one bracket group.
+// reParens finds a bracket group.
 var reParens = regexp.MustCompile(`\([^()]*\)`)
 
 // keepVariant drops only size brackets.

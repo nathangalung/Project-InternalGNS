@@ -6,7 +6,7 @@ AS $function$
 DECLARE
   v_code TEXT;
 BEGIN
-  -- No unit, or the one the row already has, is always fine.
+  -- No unit, or the unit the row already has, is always fine.
   IF p_unit IS NULL OR p_unit IS NOT DISTINCT FROM p_kept THEN
     RETURN;
   END IF;

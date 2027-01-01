@@ -59,7 +59,7 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	return &Client{mc: mc}, nil
 }
 
-// putPartSize bounds one upload part's memory.
+// putPartSize bounds an upload part's memory.
 const putPartSize = 16 << 20
 
 // PutObject streams an object in server-side.
@@ -81,7 +81,7 @@ func (c *Client) GetObject(ctx context.Context, bucket, objectKey string) (io.Re
 	if err != nil {
 		return nil, "", 0, fmt.Errorf("storage: get object: %w", err)
 	}
-	info, err := obj.Stat()
+	stat, err := obj.Stat()
 	if err != nil {
 		_ = obj.Close()
 		if minio.ToErrorResponse(err).Code == "NoSuchKey" {
@@ -89,7 +89,7 @@ func (c *Client) GetObject(ctx context.Context, bucket, objectKey string) (io.Re
 		}
 		return nil, "", 0, fmt.Errorf("storage: stat object: %w", err)
 	}
-	return obj, info.ContentType, info.Size, nil
+	return obj, stat.ContentType, stat.Size, nil
 }
 
 // ObjectExists lets PUT refuse replacing objects.
@@ -123,21 +123,21 @@ func (c *Client) PresignGet(_ context.Context, bucket, objectKey string, _ time.
 	return objectPath(bucket, objectKey)
 }
 
-// ObjectInfo is the metadata the sweeper uses.
-type ObjectInfo struct {
+// StoredObject is the metadata the sweeper uses.
+type StoredObject struct {
 	Key          string
 	LastModified time.Time
 	Size         int64
 }
 
 // ListObjects returns every key, walking recursively.
-func (c *Client) ListObjects(ctx context.Context, bucket string) ([]ObjectInfo, error) {
-	var out []ObjectInfo
+func (c *Client) ListObjects(ctx context.Context, bucket string) ([]StoredObject, error) {
+	var out []StoredObject
 	for obj := range c.mc.ListObjects(ctx, bucket, minio.ListObjectsOptions{Recursive: true}) {
 		if obj.Err != nil {
 			return nil, fmt.Errorf("storage: list %q: %w", bucket, obj.Err)
 		}
-		out = append(out, ObjectInfo{
+		out = append(out, StoredObject{
 			Key:          obj.Key,
 			LastModified: obj.LastModified,
 			Size:         obj.Size,
@@ -146,7 +146,7 @@ func (c *Client) ListObjects(ctx context.Context, bucket string) ([]ObjectInfo, 
 	return out, nil
 }
 
-// RemoveObject deletes one key, missing is fine.
+// RemoveObject deletes a key, missing is fine.
 func (c *Client) RemoveObject(ctx context.Context, bucket, key string) error {
 	if err := c.mc.RemoveObject(ctx, bucket, key, minio.RemoveObjectOptions{}); err != nil {
 		return fmt.Errorf("storage: remove %q/%q: %w", bucket, key, err)
@@ -164,6 +164,9 @@ func BuildFolderKey(folder, fileName string) string {
 	// Nanoseconds keep repeated names on distinct keys.
 	return folder + fmt.Sprintf("%d-%s", time.Now().UTC().UnixNano(), sanitizeFileName(fileName))
 }
+
+// maxKeyName leaves the stamp room.
+const maxKeyName = 200
 
 func sanitizeFileName(s string) string {
 	s = strings.TrimSpace(s)
@@ -188,6 +191,10 @@ func sanitizeFileName(s string) string {
 	out := b.String()
 	if out == "" {
 		return "file"
+	}
+	// The store caps names (255).
+	if ext := path.Ext(out); len(out) > maxKeyName && len(ext) < maxKeyName {
+		out = out[:maxKeyName-len(ext)] + ext
 	}
 	return out
 }

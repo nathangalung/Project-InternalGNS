@@ -1,17 +1,17 @@
 import Modal from "@/components/shared/Modal"
+import { formatNumber } from "@/lib/format"
 import { ui } from "@/lib/ui"
-import { formatRp } from "./helpers"
 
 type PriceConfirmModalProps = {
   open: boolean
   onCancel: () => void
   onConfirm: () => void
-  isBeliChanged: boolean
-  isJualChanged: boolean
-  initialBeli: number | null
-  initialJual: number | null
-  currentBeli: number
-  currentJual: number
+  isCostChanged: boolean
+  isSellingChanged: boolean
+  initialCost: number | null
+  initialSelling: number | null
+  currentCost: number
+  currentSelling: number
 }
 
 // Confirm price changes modal.
@@ -19,12 +19,12 @@ export default function PriceConfirmModal({
   open,
   onCancel,
   onConfirm,
-  isBeliChanged,
-  isJualChanged,
-  initialBeli,
-  initialJual,
-  currentBeli,
-  currentJual,
+  isCostChanged,
+  isSellingChanged,
+  initialCost,
+  initialSelling,
+  currentCost,
+  currentSelling,
 }: PriceConfirmModalProps) {
   if (!open) return null
   return (
@@ -43,21 +43,22 @@ export default function PriceConfirmModal({
         </div>
       }
     >
-      <div className="flex flex-col gap-3 text-sm text-[#374151]">
-        <p className="leading-[1.5] text-[#4B5563]">Apakah Anda yakin mengubah:</p>
+      <div className="flex flex-col gap-3 text-sm text-dark-700">
+        <p className="leading-[1.5] text-dark-600">Apakah Anda yakin mengubah:</p>
         <ul className="list-disc pl-5">
-          {isBeliChanged && initialBeli !== null && (
+          {isCostChanged && initialCost !== null && (
             <li className="mb-2">
               Harga beli dari{" "}
-              <strong className="whitespace-nowrap">Rp{formatRp(initialBeli)}</strong> menjadi{" "}
-              <strong className="whitespace-nowrap">Rp{formatRp(currentBeli)}</strong>
+              <strong className="whitespace-nowrap">Rp{formatNumber(initialCost)}</strong> menjadi{" "}
+              <strong className="whitespace-nowrap">Rp{formatNumber(currentCost)}</strong>
             </li>
           )}
-          {isJualChanged && initialJual !== null && (
+          {isSellingChanged && initialSelling !== null && (
             <li>
               Harga jual dari{" "}
-              <strong className="whitespace-nowrap">Rp{formatRp(initialJual)}</strong> menjadi{" "}
-              <strong className="whitespace-nowrap">Rp{formatRp(currentJual)}</strong>
+              <strong className="whitespace-nowrap">Rp{formatNumber(initialSelling)}</strong>{" "}
+              menjadi{" "}
+              <strong className="whitespace-nowrap">Rp{formatNumber(currentSelling)}</strong>
             </li>
           )}
         </ul>

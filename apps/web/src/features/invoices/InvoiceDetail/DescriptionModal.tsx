@@ -14,7 +14,7 @@ import {
 
 type DescriptionModalProps = {
   invoiceId: number
-  // If-Match for the save
+  // As opened, like the texts
   rowVersion: number
   items: InvoiceItemRow[]
   // Throws when the download fails
@@ -25,7 +25,7 @@ type DescriptionModalProps = {
 // Changed descriptions save before download.
 export default function DescriptionModal({
   invoiceId,
-  rowVersion,
+  rowVersion: opened,
   items,
   onDownload,
   onClose,
@@ -33,6 +33,7 @@ export default function DescriptionModal({
   const id = useId()
   const rows = useMemo(() => descriptionRows(items), [items])
   const [texts, setTexts] = useState(() => rows.map((r) => r.description))
+  const [rowVersion, setRowVersion] = useState(opened)
   const [errors, setErrors] = useState<FormErrors<string> | null>(null)
   const [downloading, setDownloading] = useState(false)
   const save = useSaveInvoiceDescriptions()
@@ -43,7 +44,8 @@ export default function DescriptionModal({
     setErrors(null)
     if (changes) {
       try {
-        await save.mutateAsync({ id: invoiceId, lines: changes, rowVersion })
+        const saved = await save.mutateAsync({ id: invoiceId, lines: changes, rowVersion })
+        setRowVersion(saved.rowVersion)
       } catch (err) {
         setErrors(descriptionErrors(err, rows.length))
         return
@@ -81,11 +83,11 @@ export default function DescriptionModal({
       }
     >
       <div className={ui.modalSection}>
-        <p className="m-0 text-[13px] leading-[1.5] text-[#4A4455]">
+        <p className="m-0 text-[13px] leading-[1.5] text-dark-600">
           Deskripsi dicetak di kolom Description setiap baris. Kosongkan bila tidak perlu.
         </p>
         {errors?.banner && (
-          <p role="alert" className="m-0 text-sm text-[#B91C1C]">
+          <p role="alert" className="m-0 text-sm text-error">
             {errors.banner}
           </p>
         )}
@@ -97,7 +99,7 @@ export default function DescriptionModal({
               <li key={r.lineId} className={ui.field}>
                 <label htmlFor={inputId} className={ui.fieldLabel}>
                   {i + 1}. {r.name}{" "}
-                  <span className="font-normal text-[#6B7280]">
+                  <span className="font-normal text-dark-500">
                     {formatNumber(r.qty)} {r.unit}
                   </span>
                 </label>
@@ -119,7 +121,7 @@ export default function DescriptionModal({
                   <p
                     id={`${inputId}-error`}
                     role="alert"
-                    className="m-0 mt-1 text-xs text-[#B91C1C]"
+                    className="m-0 mt-1 text-[13px] text-error"
                   >
                     {fieldError}
                   </p>

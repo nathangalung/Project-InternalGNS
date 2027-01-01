@@ -23,7 +23,7 @@ func NewExportHandler(repo *Repo, r *pdfgen.Renderer, s deps.PdfSettings) *Expor
 	return &ExportHandler{repo: repo, renderer: r, settings: s}
 }
 
-type exportItem struct {
+type pdfLine struct {
 	No          int
 	Qty         string
 	Unit        string
@@ -33,7 +33,7 @@ type exportItem struct {
 	Amount      string
 }
 
-type exportData struct {
+type pdfDocument struct {
 	InvoiceNo         string
 	ReplacesInvoiceNo string
 	PONo              string
@@ -41,15 +41,14 @@ type exportData struct {
 	CompanyName       string
 	CompanyNPWP       string
 	CompanyAddress    string
-	VesselName        string
 	InvoiceDate       string
 	DueDate           string
-	Items             []exportItem
+	Items             []pdfLine
 	Total             string
 	Discounts         []pdfgen.DiscountRow
 	Subtotal          string
 	WithPPN           bool
-	DPPNilaiLain      string
+	OtherTaxBase      string
 	PPN               string
 	// Empty without a correction.
 	Rounding        string
@@ -69,19 +68,19 @@ func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	det, err := h.repo.documentHeader(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "invoice not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Invoice tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 
 	items, err := h.repo.ListItems(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
-	pdf, err := h.renderer.Render(r.Context(), "invoice/Invoice.tex.tmpl", h.buildData(det, items))
+	pdf, err := h.renderer.Render(r.Context(), "invoice/Invoice.tex.tmpl", h.buildDocument(det, items))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
@@ -90,8 +89,8 @@ func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// buildData maps one invoice, marks included.
-func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) exportData {
+// buildDocument maps an invoice, marks included.
+func (h *ExportHandler) buildDocument(det InvoiceDetail, items []InvoiceItem) pdfDocument {
 	// Discount comes from the snapshot, not quotation.
 	discount := pdfgen.StrDeref(det.TotalDiscount)
 
@@ -100,29 +99,25 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 		poDate = det.PoDate.Format("2 January 2006")
 	}
 
-	expItems := make([]exportItem, 0, len(items))
+	expItems := make([]pdfLine, 0, len(items))
 	totalStr := "0"
 	for i, it := range items {
-		unit := ""
-		if it.UnitCode != nil {
-			unit = *it.UnitCode
-		}
 		// Print gross, legacy rows print net.
 		gross := it.UnitPrice
 		if it.GrossUnitPrice != nil {
 			gross = *it.GrossUnitPrice
 		}
 		amt := pdfgen.BigMul(it.Qty, gross)
-		// Total covers shipping, so Total - Diskon = DPP.
+		// Total covers shipping, so Total less discount = DPP.
 		totalStr = pdfgen.BigAdd(totalStr, amt)
 		name := pdfgen.ProductLabel(it.ItemName, it.ItemCode)
 		if it.LineType == "shipping" && det.PPNEnabled && !det.ShippingPPN {
 			name += pdfgen.UntaxedShipping
 		}
-		expItems = append(expItems, exportItem{
+		expItems = append(expItems, pdfLine{
 			No:          i + 1,
 			Qty:         pdfgen.FormatQty(it.Qty),
-			Unit:        pdfgen.LatexEscape(unit),
+			Unit:        pdfgen.LatexEscape(pdfgen.StrDeref(it.UnitCode)),
 			Name:        name,
 			Description: pdfgen.LatexAddress(lineDescription(it), pdfgen.CellKeep),
 			UnitPrice:   pdfgen.FormatIDRCents(gross),
@@ -141,15 +136,14 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 		terms = *det.PaymentTerms
 	}
 
-	return exportData{
+	return pdfDocument{
 		InvoiceNo:         pdfgen.LatexEscape(det.InvoiceNo),
-		ReplacesInvoiceNo: pdfgen.LatexEscape(pdfgen.StrDeref(det.ReplacesInvoiceNo)),
-		PONo:              pdfgen.LatexEscape(pdfgen.StrDeref(det.PoNumber)),
+		ReplacesInvoiceNo: pdfgen.LatexBreakable(pdfgen.StrDeref(det.ReplacesInvoiceNo)),
+		PONo:              pdfgen.LatexBreakable(pdfgen.StrDeref(det.PoNumber)),
 		PODate:            poDate,
 		CompanyName:       pdfgen.LatexBreakable(det.CompanyName),
 		CompanyNPWP:       pdfgen.LatexEscape(pdfgen.StrDeref(det.CompanyNpwp)),
 		CompanyAddress:    pdfgen.LatexAddress(pdfgen.StrDeref(det.CompanyAddress), pdfgen.PartyKeep),
-		VesselName:        pdfgen.LatexEscape(pdfgen.StrDeref(det.VesselName)),
 		InvoiceDate:       det.InvoiceDate.Format("2 January 2006"),
 		DueDate:           dueDate,
 		Items:             expItems,
@@ -157,22 +151,22 @@ func (h *ExportHandler) buildData(det InvoiceDetail, items []InvoiceItem) export
 		Discounts:         pdfgen.DiscountRows(det.DiscountSteps, pdfgen.StrDeref(det.DiscountPct), discount),
 		Subtotal:          pdfgen.FormatIDRCents(pdfgen.StrDeref(det.Dpp)),
 		WithPPN:           det.PPNEnabled,
-		DPPNilaiLain:      pdfgen.FormatIDRCents(pdfgen.StrDeref(det.DppNilaiLain)),
+		OtherTaxBase:      pdfgen.FormatIDRCents(pdfgen.StrDeref(det.OtherTaxBase)),
 		PPN:               pdfgen.FormatIDRCents(pdfgen.StrDeref(det.PpnAmount)),
 		Rounding:          roundingRow(det.Rounding),
 		GrandTotal:        pdfgen.FormatIDRCents(pdfgen.StrDeref(det.Total)),
 		PaymentTerms:      pdfgen.LatexEscape(terms),
 		BankName:          pdfgen.LatexEscape(h.settings.BankName),
 		BankAccountNo:     pdfgen.LatexEscape(h.settings.BankAccountNo),
-		BankAccountName:   pdfgen.LatexEscape(h.settings.BankAccountNm),
+		BankAccountName:   pdfgen.LatexEscape(h.settings.BankAccountName),
 		DateLine:          pdfgen.JakartaDateLine(det.InvoiceDate.In(tz.Jakarta())),
 		SignerName:        pdfgen.LatexEscape(h.settings.SignerName),
 	}
 }
 
-// roundingRow leaves out a zero correction.
+// roundingRow leaves out a 0 correction.
 func roundingRow(s string) string {
-	if pdfgen.IsZero(s) {
+	if pdfgen.Is0(s) {
 		return ""
 	}
 	return pdfgen.FormatIDRCents(s)

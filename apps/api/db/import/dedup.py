@@ -4,7 +4,7 @@
   copy left in a workbook: it is dropped and listed on its workbook's
   record.
 - Identical content (client, date, discount, lines) answering the same
-  request is one quotation. The copy with the most evidence survives and
+  request is the same quotation. The copy with the most evidence survives and
   every other copy stays on it as an alias (path, printed number,
   reference, vessel, terms), flagged where they differ. A print export
   whose printed grand total matches a record of the same number and date
@@ -13,7 +13,7 @@
   lines form a revision chain ordered by date; a revision sheet always
   joins the DATA record its workbook bound it to.
 - Anything else sharing a number stays separate and is flagged. Records
-  answering one request with no line in common, and revisions filed
+  answering the same request with no line in common, and revisions filed
   under another number, are linked by related_to for the owner.
 """
 
@@ -93,7 +93,7 @@ def _same_line(a: Record, b: Record, fuzzy: bool) -> bool:
 
 
 def _shared(la: list[Record], lb: list[Record], fuzzy: bool) -> int:
-    """How many lines pair up one to one."""
+    """How many lines pair up 1 to 1."""
     used: set[int] = set()
     n = 0
     for x in la:
@@ -110,12 +110,12 @@ def _offered(r: Record) -> list[Record]:
 
 
 def similarity(a: Record, b: Record) -> float:
-    """Jaccard share of the offered lines two records have in common.
+    """Jaccard share of the offered lines both records have in common.
 
     A line is shared when its request text matches and the offers agree,
     so a workbook reused for another offer under the old request text
     (a rag offered against a welding helmet request)
-    does not match. Offered lines only, so two quotations that split one
+    does not match. Offered lines only, so quotations that split a
     request between them (each offering what the other marks No Offer)
     do not match either.
     """
@@ -127,7 +127,7 @@ def similarity(a: Record, b: Record) -> float:
 
 
 def _grown(a: Record, b: Record) -> bool:
-    """One record keeps most of the other's lines and adds more (Q-499's
+    """A record keeps most of the other's lines and adds more (Q-499's
     19-line Q-502 grew to 35 lines, 15 of them kept)."""
     la, lb = _offered(a), _offered(b)
     n = _shared(la, lb, fuzzy=False)
@@ -141,7 +141,7 @@ def _common_line(a: Record, b: Record) -> bool:
 
 # Request references
 
-# Reference formats that identify one client's requests.
+# Reference formats that identify a client's requests.
 _REF_FORMATS = {
     "voyage": r"[VO]\d{9}",
     "8404": r"8404",
@@ -166,7 +166,7 @@ def _ref_format(key: str) -> str | None:
 
 
 def _printed_ref(r: Record) -> str:
-    """The printed reference, when it can decide whether two records match."""
+    """The printed reference, when it can decide whether records match."""
     if r.get("client_ref_source") != "print":
         return ""
     if {"client_ref_foreign_format", "client_ref_conflicts_file_name"} & set(r["flags"]):
@@ -189,7 +189,7 @@ def _any_refs(r: Record) -> set[str]:
 def _mark_refs(records: list[Record]) -> None:
     """Flag printed references that cannot identify this record's request.
 
-    A format one client uses for nine in ten of its references (Pelita's
+    A format a client uses for 9 in 10 of its references (Pelita's
     V-YY-NNNN-NNN-X) printed on another client's quotation was left over
     from a copied workbook; so was a printed reference the file name
     contradicts (a '-2' copy printing another request than its file name).
@@ -232,10 +232,10 @@ def _sheet_vessel(r: Record) -> str:
 
 
 def same_request(a: Record, b: Record) -> bool:
-    """Whether two records can answer the same client request.
+    """Whether both records can answer the same client request.
 
-    Two usable printed references decide on their own, since a copied
-    workbook can keep a stale vessel line; otherwise two known vessels
+    Usable printed references on both decide on their own, since a copied
+    workbook can keep a stale vessel line; otherwise known vessels
     must agree. A missing reference or vessel never rules a match out.
     """
     ra, rb = _printed_ref(a), _printed_ref(b)
@@ -415,7 +415,7 @@ def _drop_identical(records: list[Record], dropped: list[Record]) -> list[Record
     return kept
 
 
-def _close(a: float | None, b: float | None) -> bool:
+def _nearly_equal(a: float | None, b: float | None) -> bool:
     return a is not None and b is not None and abs(a - b) <= 1
 
 
@@ -424,7 +424,9 @@ def _same_print(a: Record, b: Record) -> bool:
     return (
         _digits(a["number"]["original"]) == _digits(b["number"]["original"])
         and a["date"] == b["date"]
-        and _close((a["print_totals"] or {}).get("grand"), (b["print_totals"] or {}).get("grand"))
+        and _nearly_equal(
+            (a["print_totals"] or {}).get("grand"), (b["print_totals"] or {}).get("grand")
+        )
     )
 
 
@@ -480,7 +482,7 @@ def _number_groups(records: list[Record]) -> list[list[Record]]:
 def _related(a: Record, b: Record) -> bool:
     """Same client, same request (or unknown), and related lines.
 
-    A file name marked as a revision needs one line in common, allowing
+    A file name marked as a revision needs a line in common, allowing
     small edits; a copy marker such as "(1)" or a shared printed
     reference needs a fifth of the lines; anything else needs half the
     lines, or most of the smaller record's lines kept in the larger.
@@ -559,7 +561,7 @@ def _link_revisions(records: list[Record], kept_as: dict[str, str]) -> None:
             for other in chains[:i]:
                 a, b = chain[0], other[0]
                 if a["client"]["name"] == b["client"]["name"] and _any_refs(a) & _any_refs(b):
-                    # One request answered twice with different lines.
+                    # A request answered 2 times with different lines.
                     _relate(a, b, "same_request_other_lines")
                     for r in (a, b):
                         if "same_request_other_lines" not in r["flags"]:
@@ -588,7 +590,7 @@ def _link_revisions(records: list[Record], kept_as: dict[str, str]) -> None:
 
 
 def _order_undetermined(a: Record, b: Record) -> bool:
-    """Same date and no marker sets one apart: only the path orders them."""
+    """Same date and no marker sets them apart: only the path orders them."""
     return a["date"] == b["date"] and sorted(_markers(a)) == sorted(_markers(b))
 
 
@@ -596,7 +598,7 @@ def _relate_across_numbers(records: list[Record]) -> None:
     """Link a revision filed under a new number to the quotation it revises.
 
     A "Revision" under a new number answers an earlier request a few days
-    later. The client may order against the new number, so the two are not chained;
+    later. The client may order against the new number, so they are not chained;
     the owner decides.
     """
     for r in records:

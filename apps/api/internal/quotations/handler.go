@@ -70,7 +70,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range res.Rows {
@@ -86,7 +86,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WarnIfTruncated(r.Context(), "quotations.export", res.Total, len(res.Rows))
@@ -109,7 +109,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 			q.CreatedAt.In(tz.Jakarta()).Format("2006-01-02"),
 			q.CompanyName,
 			StatusLabel(q.Status),
-			q.TotalProduk,
+			q.ProductTotal,
 			q.TotalDiscount,
 			q.ShippingTotal,
 			q.Subtotal,
@@ -118,18 +118,18 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 			q.GrandTotal,
 		})
 	}
-	data, err := sheet.Write("Quotation", headers, rows, 4, 5, 6, 7, 9, 10)
+	workbook, err := sheet.Write("Quotation", headers, rows, 4, 5, 6, 7, 9, 10)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
-	httpx.WriteXLSX(w, "quotation-export", data)
+	httpx.WriteXLSX(w, "quotation-export", workbook)
 }
 
 func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.repo.Stats(r.Context())
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, stats)
@@ -142,7 +142,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d, err := h.repo.GetDetail(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "quotation not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Quotation tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	d.redact(deps.CurrentUserRole(r.Context()))
@@ -157,7 +157,7 @@ func (h *Handler) Revisions(w http.ResponseWriter, r *http.Request) {
 
 	revs, err := h.repo.ListRevisions(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range revs {
@@ -240,7 +240,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.Items) == 0 {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"items": "at least 1 required"}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"items": "Tambahkan minimal 1 baris produk."}))
 		return
 	}
 	if fields := validateCreateStatus(req.Status); fields != nil {
@@ -263,7 +263,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	userID := deps.CurrentUserID(r.Context())
 	id, err := h.repo.Create(r.Context(), req, userID)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, CreatedResponse{ID: id})
@@ -328,7 +328,7 @@ func renderStatusErr(w http.ResponseWriter, r *http.Request, err error) {
 		}))
 		return
 	}
-	httperr.RenderDBErrCtx(r.Context(), w, err)
+	httperr.RenderDBErr(r.Context(), w, err)
 }
 
 // Revise clones a sent quotation.
@@ -381,7 +381,7 @@ func (h *Handler) ChangeContact(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, ErrNotFound) {
-			httperr.Render(w, httperr.NotFound("quotation not found"))
+			httperr.Render(w, httperr.NotFound("Quotation tidak ditemukan. Muat ulang halaman."))
 			return
 		}
 		if errors.Is(err, ErrContactNotAllowed) {
@@ -395,7 +395,7 @@ func (h *Handler) ChangeContact(w http.ResponseWriter, r *http.Request) {
 				"Narahubung hanya dapat diganti saat quotation berstatus Draf atau Disetujui.", nil))
 			return
 		}
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -416,7 +416,7 @@ func (h *Handler) ChangeClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.repo.UpdateClient(r.Context(), id, req.ClientID, req.ContactID, deps.CurrentUserID(r.Context())); err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

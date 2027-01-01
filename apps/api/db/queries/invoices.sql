@@ -14,14 +14,14 @@ SELECT inv.id,
        inv.subtotal,
        inv.total_discount,
        inv.dpp,
-       inv.dpp_nilai_lain,
+       inv.other_tax_base,
        inv.ppn_amount,
        inv.total,
        inv.rounding,
        inv.status,
        fn_invoice_effective_status(inv.status, inv.due_date) AS effective_status,
        inv.tax_transaction_code,
-       inv.faktur_type,
+       inv.tax_invoice_type,
        inv.row_version,
        inv.created_at,
        inv.updated_at,
@@ -59,14 +59,14 @@ SELECT inv.id,
        inv.subtotal,
        inv.total_discount,
        inv.dpp,
-       inv.dpp_nilai_lain,
+       inv.other_tax_base,
        inv.ppn_amount,
        inv.total,
        inv.rounding,
        inv.status,
        fn_invoice_effective_status(inv.status, inv.due_date) AS effective_status,
        inv.tax_transaction_code,
-       inv.faktur_type,
+       inv.tax_invoice_type,
        inv.row_version,
        inv.created_at,
        inv.updated_at,
@@ -113,14 +113,14 @@ SELECT inv.id,
        CASE WHEN inv.discount_steps IS NULL THEN dp.pct END::text AS discount_pct,
        inv.discount_steps,
        inv.dpp,
-       inv.dpp_nilai_lain,
+       inv.other_tax_base,
        inv.ppn_amount,
        inv.total,
        inv.rounding,
        inv.status,
        fn_invoice_effective_status(inv.status, inv.due_date) AS effective_status,
        inv.tax_transaction_code,
-       inv.faktur_type,
+       inv.tax_invoice_type,
        inv.row_version,
        inv.created_at,
        inv.updated_at,
@@ -135,7 +135,8 @@ SELECT inv.id,
        rp.invoice_no AS replaces_invoice_no,
        rb.id AS replaced_by_invoice_id,
        fn_invoice_awaits_replacement(inv.id) AS can_replace,
-       rp.coretax_exported_at AS replaces_coretax_exported_at,
+       filed.invoice_no AS filed_predecessor_no,
+       COALESCE(filed.buyer_changed, FALSE) AS filed_predecessor_buyer_changed,
        COALESCE(fn_terms_days(inv.payment_terms) IS NULL
                 AND inv.due_date = inv.invoice_date + 30, FALSE) AS due_date_defaulted,
        -- Older invoices billed theirs, by name.
@@ -152,6 +153,20 @@ JOIN quotations q ON q.id = inv.quotation_id
 JOIN company_client cc ON cc.id = inv.company_client_id
 LEFT JOIN purchase_orders po ON po.id = inv.po_id
 LEFT JOIN invoices rp ON rp.id = inv.replaces_invoice_id
+-- The nearest predecessor in Coretax.
+LEFT JOIN LATERAL (
+  WITH RECURSIVE earlier AS (
+    SELECT inv.replaces_invoice_id AS id, 1 AS step
+    UNION ALL
+    SELECT p.replaces_invoice_id, e.step + 1 FROM earlier e JOIN invoices p ON p.id = e.id
+  )
+  SELECT p.invoice_no,
+         (p.buyer_name, p.buyer_npwp, p.buyer_address)
+           IS DISTINCT FROM (inv.buyer_name, inv.buyer_npwp, inv.buyer_address) AS buyer_changed
+  FROM earlier e JOIN invoices p ON p.id = e.id
+  WHERE p.coretax_exported_at IS NOT NULL
+  ORDER BY e.step LIMIT 1
+) filed ON TRUE
 LEFT JOIN invoices rb ON rb.replaces_invoice_id = inv.id
 -- Stored recipient by id, even deactivated.
 LEFT JOIN company_contacts ct ON ct.id = inv.contact_id
@@ -182,6 +197,10 @@ FROM invoice_status_history h
 JOIN users u ON u.id = h.changed_by
 WHERE h.invoice_id = $1
 ORDER BY h.changed_at, h.id;
+
+-- name: invoices.history_proof
+-- A move's proof, maybe blank.
+SELECT COALESCE((SELECT payment_proof_key FROM invoice_status_history WHERE id = $1), '');
 
 -- name: invoices.lock_for_replace
 -- Locks the invoice before its PO.
@@ -245,7 +264,7 @@ SELECT ii.id,
        ii.gross_unit_price::text   AS gross_unit_price,
        ii.cost_price::text         AS cost_price,
        ii.dpp::text             AS dpp,
-       ii.dpp_nilai_lain::text  AS dpp_nilai_lain,
+       ii.other_tax_base::text  AS other_tax_base,
        ii.ppn_rate::text        AS ppn_rate,
        ii.ppn_amount::text      AS ppn_amount,
        ii.ship_destination,
@@ -270,14 +289,15 @@ FROM invoices
 WHERE status <> 'cancelled';
 
 -- name: invoices.reminder_contacts
--- The stored recipient, the company by name.
+-- Stored recipient and open bill.
 SELECT inv.id, cc.email AS company_email,
        CASE WHEN inv.bill_to_company THEN inv.buyer_name ELSE ct.name END AS contact_name,
        CASE WHEN inv.bill_to_company THEN cc.email ELSE ct.email END AS contact_email,
-       ct.phone AS contact_phone
+       ct.phone AS contact_phone, rcv.due::text AS due
 FROM invoices inv
 JOIN company_client cc ON cc.id = inv.company_client_id
 LEFT JOIN company_contacts ct ON ct.id = inv.contact_id
+LEFT JOIN v_receivables rcv ON rcv.invoice_id = inv.id AND inv.status <> 'cancelled'
 WHERE inv.id = ANY($1::bigint[]);
 
 -- name: invoices.update_recipient

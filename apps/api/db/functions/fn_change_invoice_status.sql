@@ -109,7 +109,7 @@ BEGIN
   END IF;
 
   -- Own statement, sees payments waited for.
-  v_due := v_due - fn_invoice_settled(p_invoice_id);
+  v_due := v_due - fn_invoice_settled_amount(p_invoice_id);
   -- The rest reaches the default account.
   IF p_target = 'paid' AND v_due > 0 THEN
     PERFORM fn_cash_record(NULL, v_paid, 'in', 'Pembayaran Invoice', v_due,

@@ -1,7 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { ComponentProps } from "react"
+import { cn, type WithClassName } from "@/lib/class-names"
 import { ui } from "@/lib/ui"
-import { cn, type WithClassName } from "@/lib/utils"
 
 // Base UI dialog, flex centred, no motion.
 
@@ -17,7 +17,7 @@ function DialogContent({
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop
         data-slot="dialog-backdrop"
-        className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-[4px]"
+        className="fixed inset-0 z-[100] bg-black/50"
       />
       <DialogPrimitive.Viewport
         data-slot="dialog-viewport"
@@ -26,7 +26,7 @@ function DialogContent({
         <DialogPrimitive.Popup
           data-slot="dialog-content"
           className={cn(
-            "relative flex max-h-[92vh] w-[672px] max-w-[92vw] flex-col overflow-hidden rounded-xl bg-white shadow-lg outline-none",
+            "relative flex max-h-[92vh] w-[672px] max-w-[92vw] flex-col overflow-hidden rounded-lg bg-white shadow-lg outline-none",
             className,
           )}
           {...props}
@@ -56,7 +56,7 @@ function DialogTitle({ className, ...props }: WithClassName<DialogPrimitive.Titl
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-2xl font-bold leading-8 tracking-tight text-dark-900", className)}
+      className={cn("text-2xl font-semibold leading-8 text-dark-900", className)}
       {...props}
     />
   )
@@ -109,7 +109,7 @@ function DialogFooter({ className, ...props }: ComponentProps<"div">) {
     <div
       data-slot="dialog-footer"
       className={cn(
-        "mt-auto flex flex-shrink-0 flex-wrap items-center justify-end gap-4 border-t border-[rgba(203,213,225,0.15)] bg-dark-100 px-10 py-8 max-sm:px-6",
+        "mt-auto flex flex-shrink-0 flex-wrap items-center justify-end gap-4 border-t border-dark-200 bg-dark-100 px-10 py-8 max-sm:px-6",
         className,
       )}
       {...props}

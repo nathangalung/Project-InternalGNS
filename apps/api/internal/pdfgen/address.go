@@ -6,9 +6,10 @@ import (
 )
 
 var (
-	addrSpace     = regexp.MustCompile(`\s+`)
-	addrSpaceComa = regexp.MustCompile(`\s*,\s*`)
-	addrCommas    = regexp.MustCompile(`(,\s*)+,`)
+	addrSpace       = regexp.MustCompile(`\s+`)
+	addrSpacedComma = regexp.MustCompile(`\s*,\s*`)
+	addrCommas      = regexp.MustCompile(`(,\s*)+,`)
+	digitCommas     = regexp.MustCompile(`\d+(?:,\d+)+`)
 )
 
 // tiedWords stay with the next word.
@@ -19,11 +20,13 @@ var tiedWords = map[string]bool{
 
 // NormalizeAddress joins address parts with ", ".
 func NormalizeAddress(s string) string {
+	// Decimal commas are no part separators.
+	s = digitCommas.ReplaceAllStringFunc(s, func(m string) string { return strings.ReplaceAll(m, ",", "\x00") })
 	s = strings.NewReplacer("\r\n", ",", "\n", ",", "\r", ",").Replace(s)
 	s = addrSpace.ReplaceAllString(s, " ")
 	s = addrCommas.ReplaceAllString(s, ",")
 	var b strings.Builder
-	parts := addrSpaceComa.Split(s, -1)
+	parts := addrSpacedComma.Split(s, -1)
 	for _, p := range parts {
 		p = strings.TrimSpace(p)
 		if p == "" {
@@ -40,7 +43,7 @@ func NormalizeAddress(s string) string {
 		}
 		b.WriteString(p)
 	}
-	return b.String()
+	return strings.ReplaceAll(b.String(), "\x00", ",")
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }

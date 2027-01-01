@@ -7,5 +7,7 @@ export function useCountries() {
     queryKey: queryKeys.countries.list(),
     queryFn: countriesApi.list,
     staleTime: 60 * 60_000,
+    // The code shows instead.
+    throwOnError: false,
   })
 }

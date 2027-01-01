@@ -18,11 +18,11 @@ export default function StateMessage({
   const Heading = size === "page" ? "h1" : "h2"
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-3 p-8 text-center text-[#4A4455] ${
+      className={`flex flex-col items-center justify-center gap-3 p-8 text-center text-dark-600 ${
         size === "page" ? "min-h-[60vh]" : "min-h-[40vh]"
       }`}
     >
-      <Heading className="text-lg font-bold text-dark-900">{title}</Heading>
+      <Heading className="text-lg font-semibold text-dark-900">{title}</Heading>
       {children && <div className="max-w-[520px] text-sm">{children}</div>}
       {action && <div className="mt-2">{action}</div>}
     </div>

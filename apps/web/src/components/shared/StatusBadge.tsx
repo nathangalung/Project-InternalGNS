@@ -9,10 +9,10 @@ interface StatusBadgeProps {
 
 export default function StatusBadge({ bg, color, minWidth, children }: StatusBadgeProps) {
   // Status colours stay inline, runtime values.
-  const style: CSSProperties = { background: bg, color, minWidth: minWidth ?? 90 }
+  const style: CSSProperties = { background: bg, color, minWidth }
   return (
     <span
-      className="inline-flex items-center justify-center whitespace-nowrap rounded-full px-3 py-1 text-overline font-bold uppercase tracking-[0.05em]"
+      className="inline-flex items-center justify-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-caption font-medium"
       style={style}
     >
       {children}

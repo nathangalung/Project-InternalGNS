@@ -4,13 +4,13 @@ import { ui } from "@/lib/ui"
 
 // Per-variant accent colors.
 const accent: Record<ToastVariant, string> = {
-  success: "border-l-[#10B981] bg-[#ECFDF5] text-[#065F46]",
-  error: "border-l-error bg-[#FEF2F2] text-[#7F1D1D]",
-  info: "border-l-primary-700 bg-[#F3EEFB] text-[#3D1A78]",
+  success: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  error: "border-red-200 bg-red-50 text-red-900",
+  info: "border-primary-200 bg-primary-50 text-primary-900",
 }
 
 const toastCls =
-  "pointer-events-auto flex max-w-[360px] min-w-[260px] items-start gap-2.5 rounded-md border-l-4 px-3.5 py-3 font-[Inter,sans-serif] text-[13px] leading-[18px] font-medium [box-shadow:0_8px_24px_rgba(0,0,0,0.12)]"
+  "pointer-events-auto flex max-w-[360px] min-w-[260px] items-start gap-2.5 rounded-md border px-3.5 py-3 text-[13px] leading-[18px] font-medium [box-shadow:0_8px_24px_rgba(0,0,0,0.12)]"
 
 const closeBtnCls = `ml-auto flex cursor-pointer items-center rounded-sm border-none bg-transparent p-0.5 text-inherit opacity-60 focus-visible:opacity-100 ${ui.focusRing}`
 

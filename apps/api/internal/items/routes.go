@@ -25,7 +25,7 @@ func Routes(d deps.Deps) chi.Router {
 
 	r.Get("/", h.List)
 	r.Post("/", h.Create)
-	r.Get("/search-advanced", h.SearchAdvanced)
+	r.Get("/search", h.Search)
 	r.Post("/match-rows", h.MatchRows)
 	// Recommendations carry harga beli.
 	r.With(rolegate.Deny(roles.FinanceInput)).Get("/recommendations", h.Recommendations)
@@ -58,7 +58,7 @@ func imageAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetp
 		Bucket:        storage.BucketItemImages,
 		KeyPrefix:     "items",
 		OwnerNotFound: ErrNotFound,
-		NotFoundMsg:   "item not found",
+		NotFoundMsg:   "Produk tidak ditemukan. Muat ulang halaman.",
 		NoAssetMsg:    "no image attached",
 		UploadTTL:     imageUploadExpiry,
 		DownloadTTL:   imageDownloadExpiry,

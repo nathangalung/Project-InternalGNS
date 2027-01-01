@@ -102,7 +102,7 @@ func NewRouter(cfg Config, pool *pgxpool.Pool, store queries.Store, storageClien
 			QuotationSignerName: cfg.PdfQuotationSignerName,
 			BankName:            cfg.PdfBankName,
 			BankAccountNo:       cfg.PdfBankAccountNo,
-			BankAccountNm:       cfg.PdfBankAccountNm,
+			BankAccountName:     cfg.PdfBankAccountName,
 			PaymentTerms:        cfg.PdfPaymentTerms,
 		},
 		Coretax: deps.CoretaxSettings{

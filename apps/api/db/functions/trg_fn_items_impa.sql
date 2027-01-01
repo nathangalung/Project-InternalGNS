@@ -6,7 +6,7 @@ AS $function$
 DECLARE
   s record;
 BEGIN
-  -- A code is unique among active products, so a trigger never moves one
+  -- A code is unique among active products, so a trigger never moves it
   -- out of a name: a bulk load could give it to the wrong row first. The
   -- API and the import move it after checking who holds it.
   s := fn_impa_split(NEW.name, NEW.impa_code, false);

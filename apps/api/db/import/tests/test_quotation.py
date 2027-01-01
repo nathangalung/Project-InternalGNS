@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import save_workbook
+from fixture_builders import save_workbook
 from quotation import (
     _apply_print_line_set,
     _apply_print_no_offer,
@@ -21,7 +21,7 @@ from quotation import (
     split_vessel_lead,
     vessel_from_text,
 )
-from sheets import Line, PrintInfo, PrintTotals
+from sheets import Line, PrintSheet, PrintTotals
 
 
 def _line(**kw: object) -> Line:
@@ -37,7 +37,7 @@ def _line(**kw: object) -> Line:
     return Line(**base)  # type: ignore[arg-type]
 
 
-def test_normalize_line_basic() -> None:
+def test_normalize_line_keeps_price_cost_and_vendor() -> None:
     ln = normalize_line(
         _line(impa=691185, sell=5000.0, sell_amount=10000.0, cost=3000.0, vendor="Toko A"),
         has_amount=True,
@@ -72,8 +72,8 @@ def test_normalize_line_no_offer() -> None:
     assert (ln["sell"], ln["line_total"], ln["in_total"]) == (0.0, 0.0, True)
 
 
-def test_normalize_line_no_offer_in_nama_asli_only() -> None:
-    ln = normalize_line(_line(nama_asli="No Offer", sell=0.0), has_amount=True)
+def test_normalize_line_no_offer_in_original_name_only() -> None:
+    ln = normalize_line(_line(original_name="No Offer", sell=0.0), has_amount=True)
     assert ln["available"] is False
 
 
@@ -151,7 +151,7 @@ def test_normalize_line_negative_amount() -> None:
 def test_normalize_line_unit_fallback_and_qty_flags() -> None:
     ln = normalize_line(_line(unit="Widget", qty=0.0), has_amount=False)
     assert (ln["unit"], ln["unit_mapped"]) == ("OTH", False)
-    assert "unit_unmapped" in ln["flags"] and "qty_zero" in ln["flags"]
+    assert "unit_unmapped" in ln["flags"] and "qty_0" in ln["flags"]
 
 
 @pytest.mark.parametrize(
@@ -480,10 +480,10 @@ def test_tax_setup_reads_the_print_block() -> None:
         gross=1250000, discount=0, net=1250000, dpp=0, ppn=0, ppn_rate=12.0, ppn_label="PPN 12%"
     )
     assert _tax_setup(freight, 2025, flags) == (0.0, False, [])
-    assert flags == ["ppn_zero_on_print"]
+    assert flags == ["ppn_0_on_print"]
     shipping = PrintTotals(
         gross=1800000, discount=90000, net=2510000, dpp=2300833.3, ppn=276100, ppn_rate=12.0, ppn_label="PPN 12%",
-        extras=[("Shipping to OBI", 800000.0, False)],
+        total_adjustments=[("Shipping to OBI", 800000.0, False)],
     )  # fmt: skip
     assert _tax_setup(shipping, 2025, [])[2] == [("Shipping to OBI", 800000.0, True)]
 
@@ -492,10 +492,10 @@ def test_tax_setup_without_ppn_row_and_with_withheld_pph() -> None:
     flags: list[str] = []
     services = PrintTotals(
         gross=25000000, discount=0, dpp=25000000, grand=24500000,
-        extras=[("PPH 2%", -500000.0, False)],
+        total_adjustments=[("PPH 2%", -500000.0, False)],
     )  # fmt: skip
-    rate, dpp, extras = _tax_setup(services, 2025, flags)
-    assert (rate, dpp, extras, flags) == (
+    rate, dpp, total_adjustments = _tax_setup(services, 2025, flags)
+    assert (rate, dpp, total_adjustments, flags) == (
         0.0,
         False,
         [("PPH 2%", -500000.0, False)],
@@ -506,7 +506,7 @@ def test_tax_setup_without_ppn_row_and_with_withheld_pph() -> None:
         {"kind": "none", "pct": None, "amount": 0.0},
         rate,
         dpp,
-        extras,
+        total_adjustments,
     )
     assert totals["grand"] == 24500000.0
 
@@ -527,7 +527,7 @@ def _rec_line(request: str, total: float) -> dict[str, object]:
 
 def test_apply_print_line_set_excludes_lines_the_print_did_not_total() -> None:
     lines = [_rec_line("Relay A", 14000.0), _rec_line("Relay B", 14000.0), _rec_line("Seal", 160.0)]
-    pr = PrintInfo(
+    pr = PrintSheet(
         totals=PrintTotals(gross=14000.0),
         lines=[
             _line(request="Relay A", sell=7000.0, sell_amount=14000.0),
@@ -546,7 +546,7 @@ def test_apply_print_line_set_excludes_lines_the_print_did_not_total() -> None:
 
 def test_apply_print_line_set_leaves_unexplained_gaps() -> None:
     lines = [_rec_line("Relay A", 14000.0), _rec_line("Relay B", 14000.0)]
-    pr = PrintInfo(
+    pr = PrintSheet(
         totals=PrintTotals(gross=20000.0),
         lines=[_line(request="Relay A", sell=7000.0, sell_amount=14000.0)],
     )
@@ -558,7 +558,7 @@ def test_apply_print_line_set_leaves_unexplained_gaps() -> None:
 def test_apply_print_line_set_matches_repeated_text_once_each() -> None:
     first = {**_rec_line("Hawser PP 8-strand", 65000.0), "sell": 32500.0, "sell_printed": 32500.0}
     second = {**_rec_line("Hawser PP 8-strand", 90000.0), "sell": 45000.0, "sell_printed": 45000.0}
-    pr = PrintInfo(
+    pr = PrintSheet(
         totals=PrintTotals(gross=65000.0),
         lines=[_line(request="Hawser PP 8-strand", sell=32500.0, sell_amount=65000.0)],
     )
@@ -567,10 +567,10 @@ def test_apply_print_line_set_matches_repeated_text_once_each() -> None:
     assert second["flags"] == ["not_on_print"]
 
 
-def test_apply_print_line_set_keeps_a_price_list_with_a_zero_total() -> None:
+def test_apply_print_line_set_keeps_a_price_list_with_a_0_total() -> None:
     # Q-965127: option prices, so totals Rp 0.
     lines = [_rec_line("Compressor A", 1500000.0), _rec_line("Compressor B", 1400000.0)]
-    pr = PrintInfo(
+    pr = PrintSheet(
         totals=PrintTotals(gross=0.0),
         lines=[
             _line(request="Compressor A", sell=1500000.0, sell_amount=None),
@@ -583,18 +583,18 @@ def test_apply_print_line_set_keeps_a_price_list_with_a_zero_total() -> None:
     assert flags == ["print_price_list"]
 
 
-def test_apply_print_line_set_flags_a_zero_total_with_amounts() -> None:
+def test_apply_print_line_set_flags_a_0_total_with_amounts() -> None:
     lines = [_rec_line("Seal", 312000.0)]
-    pr = PrintInfo(totals=PrintTotals(gross=0.0), lines=[_line(request="Other seal", sell=0.0)])
+    pr = PrintSheet(totals=PrintTotals(gross=0.0), lines=[_line(request="Other seal", sell=0.0)])
     flags: list[str] = []
     _apply_print_line_set(lines, pr, flags)  # type: ignore[arg-type]
-    assert lines[0]["in_total"] and flags == ["print_total_zero"]
+    assert lines[0]["in_total"] and flags == ["print_total_0"]
 
 
 def test_apply_print_no_offer_uses_the_printed_offer() -> None:
     locks = normalize_line(_line(request="Mortise lock", offer=None, sell=0.0), has_amount=True)
     fan = normalize_line(_line(request="Blower", offer="Fan 220V", sell=5.0), has_amount=True)
-    pr = PrintInfo(
+    pr = PrintSheet(
         lines=[
             _line(request="Mortise lock", offer="No Offer", sell=0.0, sell_amount=0.0),
             _line(request="Blower", offer="Fan 220V", sell=5.0, sell_amount=10.0),

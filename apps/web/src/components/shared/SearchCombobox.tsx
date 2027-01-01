@@ -118,7 +118,7 @@ export default function SearchCombobox<T>({
             }}
             title="Bersihkan"
             aria-label={clearLabel}
-            className={`absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center rounded-sm p-1 text-[#94A3B8] ${ui.focusRing}`}
+            className={`absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center rounded-sm p-[5px] text-dark-500 ${ui.focusRing}`}
           >
             <svg
               aria-hidden="true"
@@ -152,4 +152,4 @@ export default function SearchCombobox<T>({
 }
 
 // Status and no-match row.
-export const messageCls = "px-5 py-3 text-center text-[13px] text-[#94A3B8]"
+export const messageCls = "px-5 py-3 text-center text-[13px] text-dark-600"

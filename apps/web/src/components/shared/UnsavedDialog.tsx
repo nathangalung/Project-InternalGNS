@@ -23,7 +23,7 @@ export default function UnsavedDialog({ blocker }: UnsavedDialogProps) {
       }
     >
       <div className={ui.modalSection}>
-        <p className="m-0 text-sm text-[#4A4455]">Perubahan yang belum disimpan akan hilang.</p>
+        <p className="m-0 text-sm text-dark-600">Perubahan yang belum disimpan akan hilang.</p>
       </div>
     </Modal>
   )

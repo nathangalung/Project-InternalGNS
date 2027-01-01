@@ -21,7 +21,7 @@ BEGIN
     RAISE EXCEPTION 'Vendor sudah mengembalikan uang dari pembayaran ini. Hapus catatan uang kembalinya dulu.'
       USING ERRCODE = 'P0013';
   END IF;
-  IF fn_invoice_held(v_row.invoice_id) < 0 THEN
+  IF fn_invoice_held_amount(v_row.invoice_id) < 0 THEN
     RAISE EXCEPTION 'Uang dari pembayaran ini sudah dikembalikan ke klien. Hapus catatan uang kembalinya dulu.'
       USING ERRCODE = 'P0013';
   END IF;

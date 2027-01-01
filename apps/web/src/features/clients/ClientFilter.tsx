@@ -114,8 +114,8 @@ export default function ClientFilter({
             placeholder="Ketik nama negara..."
             aria-label="Negara asal"
             clearLabel="Bersihkan negara"
-            inputClassName={`h-11 w-full rounded-md border border-[rgba(204,195,216,0.4)] bg-[#F7F7F8] px-9 py-2.5 text-sm text-[#191C1E] outline-none transition ${ui.fieldFocus}`}
-            panelClassName="max-h-[200px] border-[rgba(204,195,216,0.4)] py-1"
+            inputClassName={`${ui.fieldInput} px-9`}
+            panelClassName="max-h-[200px] border-dark-200 py-1"
             empty={<div className={messageCls}>Tidak ada hasil</div>}
             leading={
               <svg
@@ -124,7 +124,7 @@ export default function ClientFilter({
                 height="14"
                 viewBox="0 0 24 24"
                 fill="none"
-                stroke="#94A3B8"
+                stroke="var(--color-dark-400)"
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"

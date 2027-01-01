@@ -36,7 +36,7 @@ BEGIN
     RAISE EXCEPTION 'Isi jumlah PPh yang dipotong untuk bukti potong ini.'
       USING ERRCODE = 'P0014', COLUMN = 'pphAmount';
   END IF;
-  v_due := COALESCE(v_inv.total, 0) - fn_invoice_settled(p_invoice_id);
+  v_due := COALESCE(v_inv.total, 0) - fn_invoice_settled_amount(p_invoice_id);
   IF p_amount + COALESCE(p_pph, 0) > v_due THEN
     RAISE EXCEPTION 'Jumlah dan PPh melebihi sisa tagihan %.', fn_rupiah_text(v_due)
       USING ERRCODE = 'P0014', COLUMN = 'amount';

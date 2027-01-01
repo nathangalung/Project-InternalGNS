@@ -64,7 +64,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range res.Rows {
@@ -80,7 +80,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WarnIfTruncated(r.Context(), "purchaseorders.export", res.Total, len(res.Rows))
@@ -107,12 +107,12 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 			po.PoGrandTotal,
 		})
 	}
-	data, err := sheet.Write("Delivery Note", headers, rows, 7)
+	workbook, err := sheet.Write("Delivery Note", headers, rows, 7)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
-	httpx.WriteXLSX(w, "delivery-note-export", data)
+	httpx.WriteXLSX(w, "purchase-order-export", workbook)
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -121,7 +121,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	po, err := h.repo.GetByID(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "PO tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	po.redact(deps.CurrentUserRole(r.Context()))
@@ -134,7 +134,7 @@ func (h *Handler) GetByQuotation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	po, err := h.repo.GetByQuotation(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "PO tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	po.redact(deps.CurrentUserRole(r.Context()))
@@ -148,7 +148,7 @@ func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := h.repo.ListItems(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	// Client address only when lines disagree.
@@ -156,7 +156,7 @@ func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		address, err = h.repo.ClientAddress(r.Context(), id)
 		if err != nil && !errors.Is(err, ErrNotFound) {
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 			return
 		}
 	}
@@ -190,26 +190,26 @@ func (h *Handler) UpdateDeliveryNote(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("purchase order not found"))
+			httperr.Render(w, httperr.NotFound("PO tidak ditemukan. Muat ulang halaman."))
 		case errors.Is(err, ErrVersionMismatch):
 			httperr.Render(w, httperr.VersionConflict())
 		case errors.Is(err, ErrLocked):
 			renderLocked(w, err.Error())
 		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 		}
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, UpdatedResponse{ID: id, RowVersion: v})
 }
 
-// maxDeliveryNote matches purchase_order_items.dn_note.
-const maxDeliveryNote = 500
+// maxDeliveryNoteChars matches purchase_order_items.dn_note.
+const maxDeliveryNoteChars = 500
 
 // An empty note is kept as cleared.
 func validateDeliveryNotes(notes []DeliveryNoteLineNote) map[string]string {
 	if len(notes) == 0 {
-		return map[string]string{"notes": "Isi catatan untuk minimal satu baris."}
+		return map[string]string{"notes": "Isi catatan untuk minimal 1 baris."}
 	}
 	f := validate.Fields{}
 	seen := make(map[int64]bool, len(notes))
@@ -221,11 +221,11 @@ func validateDeliveryNotes(notes []DeliveryNoteLineNote) map[string]string {
 		case n.LineID <= 0:
 			f.Add(key+"lineId", "Baris surat jalan tidak dikenal. Muat ulang halaman.")
 		case seen[n.LineID]:
-			f.Add(key+"lineId", "Baris ini terkirim dua kali.")
+			f.Add(key+"lineId", "Baris ini terkirim 2 kali.")
 		}
 		seen[n.LineID] = true
-		if utf8.RuneCountInString(n.Note) > maxDeliveryNote {
-			f.Add(key+"note", fmt.Sprintf("Catatan paling banyak %d karakter.", maxDeliveryNote))
+		if utf8.RuneCountInString(n.Note) > maxDeliveryNoteChars {
+			f.Add(key+"note", fmt.Sprintf("Catatan paling banyak %d karakter.", maxDeliveryNoteChars))
 		}
 	}
 	return f.Result()
@@ -247,7 +247,7 @@ func (h *Handler) UpdateFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Owner first, so missing reads as 404.
-	if _, err := h.repo.GetByID(r.Context(), id); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
+	if _, err := h.repo.GetByID(r.Context(), id); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "PO tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	// The key must address this PO's upload.
@@ -265,11 +265,11 @@ func (h *Handler) UpdateFile(w http.ResponseWriter, r *http.Request) {
 	if err := h.repo.UpdateFile(r.Context(), id, req, actor); err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("purchase order not found"))
+			httperr.Render(w, httperr.NotFound("PO tidak ditemukan. Muat ulang halaman."))
 		case errors.Is(err, ErrLocked):
 			renderLocked(w, err.Error())
 		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 		}
 		return
 	}
@@ -284,7 +284,7 @@ func (h *Handler) fileUploaded(w http.ResponseWriter, r *http.Request, field, ke
 	}
 	ok, err := h.objects.ObjectExists(r.Context(), storage.BucketPODocs, key)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, fmt.Errorf("po file stat: %w", err))
+		httperr.RenderDBErr(r.Context(), w, fmt.Errorf("po file stat: %w", err))
 		return false
 	}
 	if !ok {
@@ -314,7 +314,7 @@ func (h *Handler) UpdateDetails(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"poDate": "Tanggal PO tidak valid. Pilih tanggal dari kalender."}))
 		return
 	}
-	if msg := validate.OldDay(poDate); msg != "" {
+	if msg := validate.DayFrom2000(poDate); msg != "" {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"poDate": msg}))
 		return
 	}
@@ -323,7 +323,7 @@ func (h *Handler) UpdateDetails(w http.ResponseWriter, r *http.Request) {
 	if err := h.repo.UpdateDetails(r.Context(), id, strings.TrimSpace(req.PoNumber), poDate, actor, &ifMatch); err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("purchase order not found"))
+			httperr.Render(w, httperr.NotFound("PO tidak ditemukan. Muat ulang halaman."))
 		case errors.Is(err, ErrDuplicatePoNumber):
 			httperr.Render(w, httperr.Unprocessable(map[string]string{
 				"poNumber": "No. PO ini sudah dipakai PO lain milik klien ini.",
@@ -335,7 +335,7 @@ func (h *Handler) UpdateDetails(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrLocked):
 			renderLocked(w, err.Error())
 		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 		}
 		return
 	}
@@ -368,7 +368,7 @@ func (h *Handler) ChangeClient(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("purchase order not found"))
+			httperr.Render(w, httperr.NotFound("PO tidak ditemukan. Muat ulang halaman."))
 		case errors.Is(err, ErrVersionMismatch):
 			httperr.Render(w, httperr.VersionConflict())
 		case errors.Is(err, ErrLocked):
@@ -376,7 +376,7 @@ func (h *Handler) ChangeClient(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrDuplicatePoNumber):
 			httperr.Render(w, httperr.Unprocessable(map[string]string{"clientId": MsgPONumberTaken}))
 		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 		}
 		return
 	}
@@ -418,7 +418,7 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrCancelIssued):
 			httperr.Render(w, httperr.Forbidden(msgCancelIssued))
 		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("purchase order not found"))
+			httperr.Render(w, httperr.NotFound("PO tidak ditemukan. Muat ulang halaman."))
 		// The DB prose says why.
 		case errors.Is(err, ErrInvalidTransition):
 			httperr.Render(w, httperr.Unprocessable(map[string]string{"status": err.Error()}))
@@ -426,7 +426,7 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrLocked):
 			httperr.Render(w, httperr.Conflict(err.Error()))
 		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 		}
 		return
 	}
@@ -452,14 +452,14 @@ func (h *Handler) UpdateItems(w http.ResponseWriter, r *http.Request) {
 			case errors.Is(err, errLinesChanged):
 				httperr.Render(w, httperr.Forbidden(msgLinesChanged))
 			case errors.Is(err, ErrNotFound):
-				httperr.Render(w, httperr.NotFound("purchase order not found"))
+				httperr.Render(w, httperr.NotFound("PO tidak ditemukan. Muat ulang halaman."))
 			default:
-				httperr.RenderDBErrCtx(r.Context(), w, err)
+				httperr.RenderDBErr(r.Context(), w, err)
 			}
 			return
 		}
 	}
-	// One rule with the quotation saves.
+	// Same rule as the quotation saves.
 	pct, steps, fields := validate.Discount(req.DiscountPct, req.DiscountSteps)
 	if fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
@@ -474,15 +474,15 @@ func (h *Handler) UpdateItems(w http.ResponseWriter, r *http.Request) {
 	newVersion, err := h.repo.UpdateItems(r.Context(), id, req, actor, ifMatch)
 	if err != nil {
 		switch {
-		// 409 by contract, not RFC 7232 412.
+		// Use 409 by contract, not RFC 7232 412.
 		case errors.Is(err, ErrVersionMismatch):
 			httperr.Render(w, httperr.VersionConflict())
 		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("purchase order not found"))
+			httperr.Render(w, httperr.NotFound("PO tidak ditemukan. Muat ulang halaman."))
 		case errors.Is(err, ErrLocked):
 			renderLocked(w, err.Error())
 		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 		}
 		return
 	}
@@ -496,7 +496,7 @@ func (h *Handler) Readiness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	issues, err := h.repo.Readiness(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "PO tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, ReadinessResponse{Issues: issues})
@@ -511,11 +511,11 @@ func (h *Handler) DeliveryNoteNumber(w http.ResponseWriter, r *http.Request) {
 	dn, err := h.repo.IssueDeliveryNote(r.Context(), id, deps.CurrentUserID(r.Context()))
 	switch {
 	case errors.Is(err, ErrNotFound):
-		httperr.Render(w, httperr.NotFound("purchase order not found"))
+		httperr.Render(w, httperr.NotFound("PO tidak ditemukan. Muat ulang halaman."))
 	case errors.Is(err, ErrLocked):
 		httperr.Render(w, httperr.Conflict(err.Error()))
 	case err != nil:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 	default:
 		httpx.WriteJSON(w, http.StatusOK, DeliveryNoteNumberResponse{DeliveryNoteNumber: dn})
 	}
@@ -537,11 +537,11 @@ func (h *Handler) RemoveFile(w http.ResponseWriter, r *http.Request) {
 	if err := h.repo.RemoveFile(r.Context(), id, actor); err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("purchase order not found"))
+			httperr.Render(w, httperr.NotFound("PO tidak ditemukan. Muat ulang halaman."))
 		case errors.Is(err, ErrLocked):
 			renderLocked(w, err.Error())
 		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 		}
 		return
 	}
@@ -555,7 +555,7 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.repo.History(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "PO tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, rows)

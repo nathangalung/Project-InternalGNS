@@ -1,11 +1,13 @@
 import { useId, useState } from "react"
 import FilterFooter from "@/components/shared/FilterFooter"
+import LoadError from "@/components/shared/LoadError"
 import Modal from "@/components/shared/Modal"
 import SearchCombobox, { messageCls } from "@/components/shared/SearchCombobox"
 import { useClientSearch } from "@/features/clients/hooks"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
 import { rangeError } from "@/lib/date-range"
 import { focusInvalid } from "@/lib/focus-invalid"
+import { lookupFailure } from "@/lib/lookup"
 import { INLINE_LOOKUP } from "@/lib/query-client"
 import { chip, ui } from "@/lib/ui"
 import type { ClientSearchHit } from "@/types/api"
@@ -40,7 +42,8 @@ export default function ProfitFilter({
   )
   const [query, setQuery] = useState(client?.companyName ?? "")
   const debounced = useDebouncedValue(query.trim(), 250)
-  const { data: hits } = useClientSearch(debounced, { limit: 10 }, INLINE_LOOKUP)
+  const search = useClientSearch(debounced, { limit: 10 }, INLINE_LOOKUP)
+  const failure = lookupFailure(search)
   const [tried, setTried] = useState(false)
   const unpicked = query.trim() !== "" && client === null
   const range = tried ? rangeError(f.dateFrom, f.dateTo) : null
@@ -115,7 +118,7 @@ export default function ProfitFilter({
           Klien
         </label>
         <SearchCombobox<ClientSearchHit>
-          items={hits ?? []}
+          items={search.data ?? []}
           value={client}
           onValueChange={(c) => {
             setClient(c)
@@ -131,7 +134,12 @@ export default function ProfitFilter({
           aria-invalid={(tried && unpicked) || undefined}
           aria-describedby={tried && unpicked ? `${id}-client-error` : undefined}
           inputClassName={`${ui.fieldInput} pr-9! font-sans`}
-          panelClassName="max-h-[200px] border-[rgba(204,195,216,0.4)] py-1"
+          panelClassName="max-h-[200px] border-dark-200 py-1"
+          status={
+            failure && (
+              <LoadError message="Gagal memuat klien." {...failure} className="px-5 py-3" />
+            )
+          }
           empty={<div className={messageCls}>Tidak ada hasil</div>}
         />
         {tried && unpicked && (

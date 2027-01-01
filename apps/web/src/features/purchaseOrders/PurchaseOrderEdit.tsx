@@ -4,8 +4,8 @@ import NavTrail from "@/components/shared/NavTrail"
 import StateMessage from "@/components/shared/StateMessage"
 import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useMe } from "@/features/auth/hooks"
+import { fromClientRow } from "@/features/clients/adapters"
 import { documentContact } from "@/features/clients/clientCard"
-import { fromClientRow } from "@/features/clients/helpers"
 import { useClient } from "@/features/clients/hooks"
 import ProductAdd from "@/features/items/ProductAdd"
 import { usePoCoverage } from "@/features/purchases/hooks"
@@ -14,7 +14,9 @@ import { fromApiSteps, toApiSteps } from "@/features/quotations/discount"
 import Step2Product from "@/features/quotations/Step2Product"
 import Step3Shipping from "@/features/quotations/Step3Shipping"
 import Step4Summary, { type SummaryNotice } from "@/features/quotations/Step4Summary"
+import WizardSteps from "@/features/quotations/WizardSteps"
 import { wizardGates, wizardSummary } from "@/features/quotations/wizard"
+import { wizardClasses } from "@/features/quotations/wizard-styles"
 import { useUnits } from "@/features/units/hooks"
 import { unitIndex } from "@/features/units/match"
 import { useNavTrail, useTrailState } from "@/hooks/useNavTrail"
@@ -40,7 +42,7 @@ import {
 import { costNotices } from "./costNotices"
 import { usePoItems, usePurchaseOrderByQuotation, useUpdatePoItems } from "./hooks"
 import PoNumber from "./PoNumber"
-import { isPoLockRefusal } from "./PurchaseOrderDetail/helpers"
+import { isPoLockRefusal } from "./PurchaseOrderDetail/poErrors"
 
 type PurchaseOrderEditProps = {
   // Resolved from the route's quotation id
@@ -53,9 +55,9 @@ type PurchaseOrderEditProps = {
 
 // No client step, client is fixed.
 const steps = [
-  { n: 1, label: "PRODUK" },
-  { n: 2, label: "PENGIRIMAN" },
-  { n: 3, label: "RINGKASAN" },
+  { n: 1, label: "Produk" },
+  { n: 2, label: "Pengiriman" },
+  { n: 3, label: "Ringkasan" },
 ]
 
 const arrowIcon = (
@@ -120,7 +122,6 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   const [products, setProducts] = useState<PoEditLine[]>([])
   const [prodPageSize, setProdPageSize] = useState(5)
   const [prodPage, setProdPage] = useState(1)
-  const [isRowDropdownOpen, setIsRowDropdownOpen] = useState(false)
 
   const [shippingAddress, setShippingAddress] = useState("")
   const [shippingTime, setShippingTime] = useState("")
@@ -176,7 +177,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
     clientRefNo,
   ])
   if (hydrated && base === null) setBase(typed)
-  const { blocker, release } = useUnsavedGuard(base !== null && base !== typed)
+  const { blocker, release } = useUnsavedGuard(showProductAdd || (base !== null && base !== typed))
 
   // Open the requested line once
   const started = useRef(false)
@@ -222,12 +223,12 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
 
   // Address optional until the PO gate.
   const addressRequired = poNeedsAddress(po.status, products)
-  const { isAlamatOk, isWaktuFilled, hasContent } = wizardGates({
+  const { isAddressValid, isShippingTimeFilled, hasContent } = wizardGates({
     shippingAddress,
     shippingTime,
     // A PO has no quotation terms.
-    jatuhTempo: "",
-    berlakuSampai: "",
+    paymentTerms: "",
+    validityDays: "",
     productCount: products.length,
     addressRequired,
   })
@@ -243,18 +244,18 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
     .concat(
       costNotices(products, coverage?.lines, unitByText).map((text) => ({
         text,
-        // Lands on the cost section
         go: () =>
           void navigate({
-            href: `${trailFallback[1].href}#pembelian-stok`,
+            to: "/purchases/po/$id",
+            params: { id: String(po.id) },
             state: trailState,
           }),
-        goLabel: "Ke Pembelian dan Stok",
+        goLabel: "Ke Pembelian PO Ini",
       })),
     )
   const blocked =
     !hasContent ||
-    !isAlamatOk ||
+    !isAddressValid ||
     products.length === 0 ||
     fixLines.length > 0 ||
     saveNotices.length > 0
@@ -264,7 +265,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   const currentClient = clientRow
     ? {
         ...fromClientRow(clientRow),
-        narahubung: po.contactName ?? "",
+        contactName: po.contactName ?? "",
         phone: poContact?.phone,
         email: poContact?.email,
       }
@@ -273,7 +274,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
 
   // Preview only, server stores the totals.
   const {
-    totalHargaBeli: summaryTotalHargaBeli,
+    totalCost: summaryTotalCost,
     total: summaryTotal,
     discounts,
     productGross,
@@ -322,19 +323,19 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
   return (
     <>
       <div className={ui.pageContent}>
-        <div className="flex w-full items-center justify-between gap-4 max-sm:flex-col max-sm:items-stretch">
-          <div className="flex min-w-0 flex-col gap-3">
+        <div className={wizardClasses.headerSection}>
+          <div className={wizardClasses.headerLeft}>
             <NavTrail current={`Ubah ${poLabel}`} fallback={trailFallback} />
-            <h1 className="text-2xl font-bold leading-8 tracking-tight text-dark-900 [overflow-wrap:anywhere]">
+            <h1 className={ui.detailTitle}>
               Ubah Purchase Order <PoNumber value={po.poNumber} />
             </h1>
           </div>
 
-          <div className="flex items-center gap-4 max-sm:*:flex-1">
+          <div className={wizardClasses.headerActions}>
             {step > 1 && (
               <button
                 type="button"
-                className={`${ui.btnOutline} w-[148px] max-sm:w-auto`}
+                className={`${ui.btnOutline} sm:min-w-[120px]`}
                 onClick={() => setStep(step - 1)}
               >
                 {arrowIcon} Kembali
@@ -343,7 +344,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
             {step < steps.length && (
               <button
                 type="button"
-                className={`${ui.btnPrimary} w-[148px] max-sm:w-auto`}
+                className={`${ui.btnPrimary} sm:min-w-[120px]`}
                 onClick={() => setStep(step + 1)}
                 disabled={!hydrated}
               >
@@ -353,7 +354,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
             {step === steps.length && (
               <button
                 type="button"
-                className={`${ui.btnPrimary} w-[148px] max-sm:w-auto`}
+                className={`${ui.btnPrimary} sm:min-w-[120px]`}
                 disabled={!hydrated || blocked || updateMutation.isPending}
                 onClick={() => void handleSave()}
               >
@@ -366,11 +367,12 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
         {conflict && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[#FEF3C7] p-4 text-sm text-[#92400E]"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/6 px-5 py-4 text-sm text-accent-800"
           >
             <p className="m-0 min-w-0 flex-1 basis-60">
-              PO ini sudah diubah pengguna lain, jadi perubahan di halaman ini belum tersimpan.
-              Catat dulu yang perlu, lalu muat versi terbarunya. Isian di halaman ini akan diganti.
+              PO ini sudah berubah sejak halaman ini dibuka, mungkin dari simpanan Anda tadi atau
+              oleh pengguna lain. Catat dulu yang perlu, lalu muat versi terbarunya. Isian di
+              halaman ini akan diganti.
             </p>
             <button
               type="button"
@@ -401,51 +403,12 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
           </StateMessage>
         ) : (
           <>
-            <ol className="m-0 flex w-full list-none items-start p-0">
-              {steps.map((s, i) => {
-                const isActive = i === step - 1
-                return (
-                  <li key={s.n} className="contents">
-                    <div
-                      className="flex flex-col items-center gap-2"
-                      aria-current={isActive ? "step" : undefined}
-                    >
-                      <div
-                        className={`flex h-10 w-[162px] items-center justify-center rounded-lg transition-all duration-300 ease-[ease] motion-reduce:transition-none max-sm:w-12 ${
-                          isActive
-                            ? "bg-primary-700 opacity-100 shadow-[0px_10px_15px_-3px_rgba(109,40,217,0.2),0px_4px_6px_-4px_rgba(109,40,217,0.2)]"
-                            : "bg-dark-200 opacity-50"
-                        }`}
-                      >
-                        <span
-                          className={`text-sm font-bold ${isActive ? "text-white" : "text-dark-600"}`}
-                        >
-                          {s.n}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-caption uppercase tracking-[1px] ${
-                          isActive ? "font-bold text-primary-700" : "font-normal text-dark-600"
-                        }`}
-                      >
-                        {s.label}
-                      </span>
-                    </div>
-                    {i < steps.length - 1 && (
-                      <div
-                        aria-hidden="true"
-                        className="mt-5 h-0.5 min-w-2 flex-1 bg-[rgba(203,213,225,0.3)]"
-                      />
-                    )}
-                  </li>
-                )
-              })}
-            </ol>
+            <WizardSteps steps={steps} current={step} />
 
             {step === 1 && (
               <Step2Product
                 pricing={pricing}
-                fixedLines={!pricing}
+                lineSetLocked={!pricing}
                 products={products}
                 unitByText={unitByText}
                 clientId={po.companyClientId}
@@ -456,13 +419,11 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
                 setProdPageSize={setProdPageSize}
                 prodPage={prodPage}
                 setProdPage={setProdPage}
-                isRowDropdownOpen={isRowDropdownOpen}
-                setIsRowDropdownOpen={setIsRowDropdownOpen}
                 setShowDiscountModal={setShowDiscountModal}
                 discountPct={discountPct}
                 discountSteps={discountSteps}
                 formatRp={formatRp}
-                summaryTotalHargaBeli={summaryTotalHargaBeli}
+                summaryTotalCost={summaryTotalCost}
                 summaryTotal={summaryTotal}
                 discounts={discounts}
                 summaryProfit={summaryProfit}
@@ -474,8 +435,10 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
                 shippingPpn={shippingPpn}
                 shippingCost={shippingCost}
                 setWithPPN={pricing ? setPpnEnabled : undefined}
-                onImportProducts={(newProds) => setProducts((prev) => [...prev, ...newProds])}
-                allowZeroQty
+                onImportProducts={(savedProducts) =>
+                  setProducts((prev) => [...prev, ...savedProducts])
+                }
+                allowQty0
                 autoCreate
               />
             )}
@@ -489,10 +452,9 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
                 setShippingTime={changeTime}
                 shippingCost={shippingCost}
                 setShippingCost={setShippingCost}
-                isAlamatOk={isAlamatOk}
+                isAddressValid={isAddressValid}
                 addressRequired={addressRequired}
-                isWaktuFilled={isWaktuFilled}
-                formatRp={formatRp}
+                isShippingTimeFilled={isShippingTimeFilled}
                 withPPN={ppnEnabled}
                 shippingPpn={shippingPpn}
                 setShippingPpn={pricing ? setShippingPpn : undefined}
@@ -507,8 +469,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
                 shippingTime={shippingTime}
                 shippingCost={shippingCost}
                 products={products}
-                formatRp={formatRp}
-                summaryTotalHargaBeli={summaryTotalHargaBeli}
+                summaryTotalCost={summaryTotalCost}
                 summaryTotal={summaryTotal}
                 discounts={discounts}
                 summarySubTotal={summarySubTotal}
@@ -520,7 +481,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
                 summaryGrandTotal={summaryGrandTotal}
                 linesToFix={fixLines}
                 notices={saveNotices}
-                noProductsText="Tambahkan minimal satu produk sebelum menyimpan PO."
+                noProductsText="Tambahkan minimal 1 produk sebelum menyimpan PO."
                 onGoToProducts={() => setStep(1)}
               />
             )}
@@ -544,7 +505,7 @@ export default function PurchaseOrderEdit({ po, startStep, startLine }: Purchase
         pricing={pricing}
         purchaseOnly={!pricing}
         open={showProductAdd}
-        initialData={editingProduct}
+        initialLine={editingProduct}
         clientId={po.companyClientId}
         docKind="po"
         storeLinks={canWriteCatalog(role)}

@@ -2,7 +2,7 @@ import { type Section, sectionFromPathname } from "@/lib/rbac"
 
 // Trail lives in router history state.
 
-// One page on the trail.
+// A page on the trail.
 export type Crumb = {
   // Includes search, so URL filters return
   href: string
@@ -29,8 +29,6 @@ export const MAIN_SCROLL_SELECTOR = `[data-scroll-restoration-id="${MAIN_SCROLL_
 // Page names by section.
 const SECTION_LABEL: Record<Section, string> = {
   dashboard: "Dashboard",
-  "dashboard-financial": "Dashboard Finansial",
-  "dashboard-operational": "Dashboard Operasional",
   quotation: "Daftar Quotation",
   "purchase-orders": "Daftar Purchase Order",
   invoices: "Catatan Penjualan",
@@ -43,7 +41,7 @@ const SECTION_LABEL: Record<Section, string> = {
   clients: "Daftar Klien",
   users: "Manajemen Pengguna",
   purchases: "Monitoring Pembelian",
-  "purchase-notas": "Catatan Pembelian",
+  "purchase-receipts": "Catatan Pembelian",
   "purchase-needs": "Tambah Pembelian",
   stock: "Stok Barang",
   "profit-report": "Laporan Laba",

@@ -8,14 +8,19 @@ import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { InvoiceDetail } from "@/types/api"
 import { useUpdateInvoiceRecipient } from "../hooks"
-import { COMPANY_RECIPIENT, type RecipientChoice, recipientChoice, recipientInput } from "./helpers"
+import {
+  COMPANY_RECIPIENT,
+  type RecipientChoice,
+  recipientChoice,
+  recipientInput,
+} from "./recipient"
 
 type RecipientModalProps = {
   inv: InvoiceDetail
   onClose: () => void
 }
 
-// One option row.
+// A single option row.
 function Option({
   selected,
   title,
@@ -32,12 +37,12 @@ function Option({
       type="button"
       onClick={onPick}
       aria-pressed={selected}
-      className={`flex w-full flex-col rounded-md border-[1.5px] px-4 py-3 text-left ${ui.focusRing} ${
-        selected ? "border-primary-700 bg-[#F5F0FF]" : "border-transparent bg-[#F2F4F6]"
+      className={`flex w-full flex-col rounded-md border px-4 py-3 text-left ${ui.focusRing} ${
+        selected ? "border-primary-700 bg-primary-50" : "border-dark-200 bg-white hover:bg-dark-50"
       }`}
     >
-      <span className="text-sm font-semibold text-[#191C1E]">{title}</span>
-      {detail && <span className="mt-0.5 text-xs text-dark-500">{detail}</span>}
+      <span className="text-sm font-semibold text-dark-900">{title}</span>
+      {detail && <span className="mt-0.5 wrap-anywhere text-[13px] text-dark-600">{detail}</span>}
     </button>
   )
 }
@@ -51,6 +56,8 @@ export default function RecipientModal({ inv, onClose }: RecipientModalProps) {
     isFetching,
     refetch,
   } = useClientContacts(inv.companyClientId)
+  // As opened, like the pick
+  const [rowVersion] = useState(inv.rowVersion)
   const [picked, setPicked] = useState<RecipientChoice | undefined>(recipientChoice(inv))
   const [banner, setBanner] = useState<string | null>(null)
   const update = useUpdateInvoiceRecipient()
@@ -65,7 +72,7 @@ export default function RecipientModal({ inv, onClose }: RecipientModalProps) {
       await update.mutateAsync({
         id: inv.id,
         input: recipientInput(choice),
-        rowVersion: inv.rowVersion,
+        rowVersion,
       })
       toast.success("Penerima invoice diperbarui.")
       onClose()
@@ -82,7 +89,7 @@ export default function RecipientModal({ inv, onClose }: RecipientModalProps) {
       footer={
         <>
           {banner && (
-            <span role="alert" className="flex-1 text-[12px] text-error">
+            <span role="alert" className="flex-1 text-[13px] text-error">
               {banner}
             </span>
           )}
@@ -95,13 +102,13 @@ export default function RecipientModal({ inv, onClose }: RecipientModalProps) {
             onClick={() => void submit()}
             disabled={choice === undefined || update.isPending}
           >
-            {update.isPending ? "Menyimpan…" : "Simpan"}
+            {update.isPending ? "Menyimpan..." : "Simpan"}
           </button>
         </>
       }
     >
       <div className={ui.modalSection}>
-        <p className="mb-3 text-sm leading-6 text-[#4A4455]">
+        <p className="mb-3 text-sm leading-6 text-dark-600">
           Penerima adalah kepada siapa invoice ini dikirim dan ditagih.
         </p>
         <div className="flex flex-col gap-2">
@@ -118,7 +125,7 @@ export default function RecipientModal({ inv, onClose }: RecipientModalProps) {
               retrying={isFetching}
             />
           ) : isPending ? (
-            <p className="text-sm text-[#4A4455]">Memuat narahubung…</p>
+            <p className="text-sm text-dark-600">Memuat narahubung...</p>
           ) : (
             active.map((c) => (
               <Option

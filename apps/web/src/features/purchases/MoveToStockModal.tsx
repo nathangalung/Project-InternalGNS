@@ -7,16 +7,9 @@ import { formatNumber } from "@/lib/format"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { PurchaseStatus } from "@/types/api"
-import {
-  isOpenPurchase,
-  movedText,
-  moveError,
-  qtyFromStored,
-  qtyShown,
-  qtyTyped,
-  REFRESHED_PURCHASE,
-} from "./helpers"
 import { useMoveToStock } from "./hooks"
+import { qtyFromStored, qtyShown, qtyTyped } from "./purchaseInput"
+import { isOpenPurchase, movedText, moveError } from "./purchaseStatus"
 
 // Allocated line on a purchase.
 export type MoveToStockLine = {
@@ -29,7 +22,6 @@ export type MoveToStockLine = {
 
 export type MoveToStockModalProps = {
   purchaseId: number
-  // Sent as If-Match
   rowVersion: number
   status: PurchaseStatus
   line: MoveToStockLine
@@ -44,6 +36,8 @@ export default function MoveToStockModal({
   line,
   onClose,
 }: MoveToStockModalProps) {
+  // A repeat stays refused.
+  const [opened] = useState(rowVersion)
   const [qty, setQty] = useState(() => qtyFromStored(line.qty))
   const [error, setError] = useState<string | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
@@ -56,12 +50,12 @@ export default function MoveToStockModal({
     setBanner(null)
     if (found) return focusInvalid()
     try {
-      await move.mutateAsync({ id: purchaseId, lineId: line.id, qty, rowVersion })
+      await move.mutateAsync({ id: purchaseId, lineId: line.id, qty, rowVersion: opened })
       toast.success(movedText(status))
       onClose()
     } catch (err) {
       if (isVersionConflict(err)) {
-        setBanner(REFRESHED_PURCHASE)
+        setBanner("Pembelian ini sudah berubah. Tutup jendela ini, periksa datanya, lalu ulangi.")
         return
       }
       const split = formErrors(err, ["qty"] as const, "Gagal memindahkan ke stok.")
@@ -77,7 +71,7 @@ export default function MoveToStockModal({
       footer={
         <>
           {banner && (
-            <span role="alert" className="flex-1 text-[12px] text-error">
+            <span role="alert" className="flex-1 text-[13px] text-error">
               {banner}
             </span>
           )}
@@ -103,7 +97,7 @@ export default function MoveToStockModal({
       }
     >
       <div className={ui.modalSection}>
-        <p className="m-0 text-sm text-[#4A4455]">
+        <p className="m-0 text-sm text-dark-600">
           {line.itemName}, bagian PO {formatNumber(line.qty)} {line.unitCode}.{" "}
           {isOpenPurchase(status)
             ? "Barangnya belum diterima. Jumlah ini dialihkan dari PO dan masuk stok saat barang diterima."
@@ -113,7 +107,7 @@ export default function MoveToStockModal({
       <div className={ui.modalSection}>
         <div className={ui.field}>
           <label htmlFor={`${id}-qty`} className={ui.fieldLabel}>
-            Jumlah ({line.unitCode}) <span className="text-primary-700">*</span>
+            Jumlah ({line.unitCode}) <span className="text-error">*</span>
           </label>
           <input
             id={`${id}-qty`}

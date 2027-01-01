@@ -1,7 +1,7 @@
-import type { KeyboardEvent, ReactNode } from "react"
+import type { ReactNode } from "react"
 import { ui } from "@/lib/ui"
 
-export type StatTone = "neutral" | "violet" | "blue" | "green" | "gold" | "red"
+export type StatTone = "neutral" | "blue" | "green" | "gold" | "red" | "teal" | "gray"
 
 type StatCardProps = {
   label: string
@@ -14,49 +14,20 @@ type StatCardProps = {
   active?: boolean
 }
 
-// Tinted labels at 85% for contrast.
-const tones: Record<
-  StatTone,
-  { card: string; overlay?: string; glow?: string; label: string; value: string }
-> = {
-  neutral: {
-    card: "border border-dark-200 bg-white p-6 shadow-sm",
-    label: "text-dark-500",
-    value: "text-dark-900",
-  },
-  violet: {
-    card: "p-[25px] bg-[linear-gradient(135deg,var(--color-primary-900)_0%,var(--color-primary-700)_50%,var(--color-primary-500)_100%)]",
-    label: "text-white/85",
-    value: "text-white",
-  },
-  blue: {
-    card: "p-[25px] bg-white",
-    overlay: "bg-[linear-gradient(82.48deg,rgba(63,86,255,0.5)_6.42%,#DBEAFE_93.58%)] opacity-50",
-    label: "text-[rgba(35,29,216,0.85)]",
-    value: "text-[#231DD8]",
-  },
-  green: {
-    card: "p-[25px] bg-[rgba(16,185,129,0.05)]",
-    glow: "bg-[rgba(52,211,153,0.2)]",
-    label: "text-[rgba(6,78,59,0.85)]",
-    value: "text-[#064E3B]",
-  },
-  gold: {
-    card: "p-[25px] bg-white",
-    overlay:
-      "bg-[linear-gradient(82.48deg,rgba(217,119,6,0.5)_6.42%,rgba(245,158,11,0.1)_93.58%)] opacity-50",
-    label: "text-[rgba(120,53,15,0.85)]",
-    value: "text-[#78350F]",
-  },
-  red: {
-    card: "p-[25px] bg-[rgba(220,38,38,0.05)]",
-    glow: "bg-[rgba(239,94,94,0.2)]",
-    label: "text-[rgba(127,29,29,0.85)]",
-    value: "text-[#7F1D1D]",
-  },
+// Matches the badge in the table.
+const DOT: Record<StatTone, string> = {
+  neutral: "",
+  blue: "bg-blue-600",
+  green: "bg-emerald-600",
+  gold: "bg-accent-400",
+  red: "bg-red-600",
+  teal: "bg-cyan-600",
+  gray: "bg-dark-400",
 }
 
-// Shared KPI card, tone changes surface only.
+const BASE = "flex min-w-0 flex-col rounded-lg border bg-white px-4 py-3 text-left"
+
+// A labelled figure, maybe a filter.
 export default function StatCard({
   label,
   value,
@@ -65,49 +36,36 @@ export default function StatCard({
   onClick,
   active,
 }: StatCardProps) {
-  const t = tones[tone]
-  const interactive = onClick
-    ? {
-        onClick,
-        role: "button" as const,
-        "aria-pressed": active,
-        tabIndex: 0,
-        onKeyDown: (e: KeyboardEvent) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault()
-            onClick()
-          }
-        },
-      }
-    : {}
-  return (
-    <div
-      className={`relative flex flex-col overflow-hidden rounded-xl transition ${t.card}${
-        active ? " ring-2 ring-primary-700" : ""
-      } ${
-        onClick
-          ? `cursor-pointer hover:border-primary-200 hover:shadow-md motion-safe:hover:-translate-y-0.5 ${ui.focusRing}`
-          : ""
-      }`}
-      {...interactive}
-    >
-      {t.overlay && (
-        <div className={`pointer-events-none absolute inset-0 rounded-xl ${t.overlay}`} />
-      )}
-      {t.glow && (
-        <div
-          className={`pointer-events-none absolute -bottom-10 -left-10 h-32 w-32 rounded-lg blur-[32px] ${t.glow}`}
-        />
-      )}
-      <div className={`relative text-caption font-semibold uppercase tracking-[0.05em] ${t.label}`}>
+  const body = (
+    <>
+      <span className="flex items-start gap-2 text-[13px] font-medium text-dark-600">
+        {tone !== "neutral" && (
+          <span
+            aria-hidden="true"
+            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[tone]}`}
+          />
+        )}
         {label}
-      </div>
-      <div
-        className={`relative mt-auto pt-2 text-xl font-bold [overflow-wrap:anywhere] ${t.value}`}
-      >
+      </span>
+      <span className="mt-auto pt-1 text-xl font-semibold tabular-nums text-dark-900 [overflow-wrap:anywhere]">
         {value}
-      </div>
-      {note && <div className={`relative pt-1 text-[13px] ${t.label}`}>{note}</div>}
-    </div>
+      </span>
+      {note && <span className="pt-0.5 text-[13px] text-dark-600">{note}</span>}
+    </>
+  )
+  if (!onClick) return <div className={`${BASE} border-dark-200`}>{body}</div>
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`${BASE} transition-colors ${ui.focusRing} ${
+        active
+          ? "border-primary-900 ring-1 ring-primary-900"
+          : "border-dark-200 hover:border-dark-400"
+      }`}
+    >
+      {body}
+    </button>
   )
 }

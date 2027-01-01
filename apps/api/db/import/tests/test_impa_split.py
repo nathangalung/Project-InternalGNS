@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from values import impa_code, split_impa
+from cell_values import impa_code, split_impa
 
 _API = Path(__file__).resolve().parents[3]
 _SPLIT = json.loads((_API / "db/migrations/testdata/impa_split.json").read_text())["cases"]

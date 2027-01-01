@@ -20,7 +20,7 @@ from clean_products import (
     line_impa,
     line_source,
 )
-from helpers import save_workbook
+from fixture_builders import save_workbook
 from quotation import build_workbook, normalize_line
 from sheets import Line
 
@@ -62,7 +62,7 @@ def _pair_review(cat: Catalog, a: Record, b: Record) -> Record | None:
 
 
 def _outcome(a: tuple[str, object], b: tuple[str, object]) -> str:
-    """Tier of a two-line pair: auto, review, blocked:<guard> or separate."""
+    """Tier of a 2-line pair: auto, review, blocked:<guard> or separate."""
     cat = build_products([_q("A", _ln(a[0], impa=a[1])), _q("B", _ln(b[0], impa=b[1]))])
     ia, ib = _item(cat, "A"), _item(cat, "B")
     if ia["id"] == ib["id"]:
@@ -475,7 +475,7 @@ def test_item_kind(text: str, kind: str) -> None:
         (
             ("Electrode Holders 500A IMPA 851034", 851031),
             ("Electrode Holeder 500Amp", 851026),
-            "blocked:impa_marks",  # the two lines' codes disagree
+            "blocked:impa_marks",  # the lines' codes disagree
         ),
         # 17-20 word order
         (("Red Flare Hand", None), ("Red Hand Flare", None), "auto"),
@@ -539,7 +539,9 @@ def test_item_kind(text: str, kind: str) -> None:
         (("TISSUE FACIAL", 391491), ("TISSUE FACIAL\n350 SHEET - 2 DOZ", None), "blocked:numbers"),
     ],
 )
-def test_survey_clusters(a: tuple[str, object], b: tuple[str, object], tier: str) -> None:
+def test_look_alike_pairs_merge_block_or_go_to_review(
+    a: tuple[str, object], b: tuple[str, object], tier: str
+) -> None:
     assert _outcome(a, b) == tier
 
 
@@ -565,7 +567,7 @@ def test_look_alikes_never_auto_merge(a: str, b: str) -> None:
 # IMPA
 
 
-def test_same_name_under_two_codes_stays_apart_and_is_reviewed() -> None:
+def test_same_name_under_2_codes_stays_apart_and_is_reviewed() -> None:
     cat = build_products(
         [
             _q("A", _ln("Flange Carbon Steel 1 1/4inc", impa=735504)),
@@ -580,7 +582,7 @@ def test_same_name_under_two_codes_stays_apart_and_is_reviewed() -> None:
     assert cat.stats["impa_codes_valid"] == 2
 
 
-def test_one_code_with_different_products_splits() -> None:
+def test_a_code_with_different_products_splits() -> None:
     tape = "SOUNDING TAPE FOR WATER (30 M)"
     cat = build_products(
         [
@@ -713,7 +715,7 @@ def test_products_output_shape_and_counts() -> None:
     )
 
 
-def test_one_code_never_overrides_a_guard() -> None:
+def test_a_shared_code_never_overrides_a_guard() -> None:
     bolt = "HEX HEAD BOLT/NUT STEEL UNGALV, M12 X 65MM"
     tape = "Vinyl Electrical Tape 19mm x 20m"
     rope = "Rope PP 8 Strand CIR"
@@ -734,9 +736,9 @@ def test_one_code_never_overrides_a_guard() -> None:
     assert plain["impa_code"] == "691225" and black["rejected_impa"] == ["691225"]
     assert "impa_split" in _reasons(cat, black)
     assert _item(cat, "A", 2)["id"] != _item(cat, "C")["id"]
-    ten, twelve = _item(cat, "D", 1), _item(cat, "D", 2)
-    assert ten["id"] != twelve["id"]
-    assert "impa_split" in _reasons(cat, ten) and "impa_split" in _reasons(cat, twelve)
+    size_10, size_12 = _item(cat, "D", 1), _item(cat, "D", 2)
+    assert size_10["id"] != size_12["id"]
+    assert "impa_split" in _reasons(cat, size_10) and "impa_split" in _reasons(cat, size_12)
     assert _item(cat, "E")["id"] != _item(cat, "F")["id"]
     assert _item(cat, "G")["id"] != _item(cat, "H")["id"]
 
@@ -750,14 +752,14 @@ def test_one_code_never_overrides_a_guard() -> None:
         ["Precision try square", "Precision try square with blade"],
     ],
 )
-def test_one_quotation_never_merges_its_own_different_lines(texts: list[str]) -> None:
+def test_a_quotation_never_merges_its_own_different_lines(texts: list[str]) -> None:
     cat = build_products([_q("A", *(_ln(t, impa=174265) for t in texts))])
     ids = {_item(cat, "A", n)["id"] for n in range(1, len(texts) + 1)}
     assert len(ids) == len(texts)
     assert not [r for r in cat.review if r["reason"] == "fuzzy_match"]
 
 
-def test_one_quotation_repeating_a_line_is_one_product() -> None:
+def test_a_quotation_repeating_a_line_keeps_a_single_product() -> None:
     cat = build_products([_q("A", _ln("Kain majun putih"), _ln("KAIN MAJUN PUTIH"))])
     assert _item(cat, "A", 1)["id"] == _item(cat, "A", 2)["id"]
 
@@ -939,7 +941,7 @@ def test_a_checked_code_stays_with_the_product_it_names() -> None:
         ("Nut driver set 5-12mm", 612366, True),
     ],
 )
-def test_survey_and_section_checks(text: str, code: int, kept: bool) -> None:
+def test_impa_code_must_fit_the_product_text(text: str, code: int, kept: bool) -> None:
     cat = build_products([_q("A", _ln(text, impa=code))])
     item = _item(cat, "A")
     assert (item["impa_code"] == str(code)) is kept

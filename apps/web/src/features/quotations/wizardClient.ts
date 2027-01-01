@@ -1,5 +1,5 @@
+import { fromClientRow } from "@/features/clients/adapters"
 import type { ContactChannels } from "@/features/clients/clientCard"
-import { fromClientRow } from "@/features/clients/helpers"
 import { clampPage, pageCount } from "@/lib/pagination"
 import type { ClientRow } from "@/types/api"
 import type { Client } from "./Step1Client"
@@ -33,7 +33,7 @@ export function visibleClients(
 export function withContact(client: PickClient, contact: ContactChannels | undefined): PickClient {
   return {
     ...client,
-    narahubung: contact?.name ?? "",
+    contactName: contact?.name ?? "",
     phone: contact?.phone,
     email: contact?.email,
   }

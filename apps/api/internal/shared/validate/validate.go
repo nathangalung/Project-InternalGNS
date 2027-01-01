@@ -35,7 +35,7 @@ func Phone(s string) string {
 	return ""
 }
 
-// Email checks one plain, trimmed mailbox.
+// Email checks a plain, trimmed mailbox.
 func Email(s string) string {
 	if !emailPattern.MatchString(s) {
 		return EmailMessage

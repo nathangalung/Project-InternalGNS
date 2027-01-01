@@ -3,38 +3,38 @@
 % Scalable fonts for the underlined 13pt title.
 \RequirePackage{fix-cm}
 
-% Portrait, so all three print alike.
+% Portrait, so all 3 print alike.
 \documentclass[a4paper]{article}
 
 \usepackage{fontspec}
-% No calt: it turns hyphens into minuses.
+% Glyphs the main font lacks.
+\directlua{luaotfload.add_fallback("docfallback", {"DejaVu Sans:mode=node;"})}
+% calt and tlig swap characters.
 \setmainfont{Plus Jakarta Sans}[
-  RawFeature     = -calt,
+  RawFeature     = {-calt;-tlig;fallback=docfallback},
   BoldFont       = Plus Jakarta Sans Bold,
   ItalicFont     = Plus Jakarta Sans Italic,
   BoldItalicFont = Plus Jakarta Sans Bold Italic,
 ]
 
-% One margin, header and page count inside.
+% Same margin, header and page count inside.
 \usepackage[a4paper, margin=0.75cm, includehead, includefoot, headheight=9.7pt, headsep=6pt, footskip=14pt]{geometry}
 \usepackage{graphicx}
 \usepackage{longtable}
 \usepackage{array}
 \usepackage{tabularx}
+\usepackage{varwidth}
 \usepackage{colortbl}
 \usepackage{xcolor}
-\usepackage{booktabs}
 \usepackage{ragged2e}
 \usepackage{fancyhdr}
 \usepackage{lastpage}
-\usepackage{multirow}
-\usepackage{makecell}
 \usepackage{hyperref}
 \usepackage{microtype}
 
 \hypersetup{colorlinks=true, urlcolor=blue, linkcolor=black}
 
-% Shared sizes, same in all three documents.
+% Shared sizes, same in all 3 documents.
 \newsavebox{\DocAddrBox}
 \newsavebox{\DocContactBox}
 \newsavebox{\DocLogoBox}
@@ -73,7 +73,7 @@
   \fancyhf{}
   \renewcommand{\headrulewidth}{0.4pt}
   \fancyhead[L]{\footnotesize\textbf{PT. GLOBAL NIAGA SAKTI} \quad|\quad QUOTATION}
-  \fancyhead[R]{\footnotesize [[.QuotationNo]] \quad|\quad [[.ClientRefNo]]}
+  \fancyhead[R]{\footnotesize [[.QuotationNo]]}
   \fancyfoot[C]{\footnotesize \thepage\ of \pageref{LastPage}}
 }
 \pagestyle{mainpages}
@@ -96,7 +96,7 @@
   \vspace{0pt}
   \raggedleft
   {\DocHeadSize
-  Telp. +62 21-5099 6969 (ext. 1249)\\
+  Tel. +62 21-5099 6969 (ext. 1249)\\
   WA. +62 811-980-982/+62 811-999-0991\\
   Email: sales@globalsakti.com\\
   Website: www.globalsakti.com\par
@@ -139,8 +139,9 @@
 \begin{minipage}[t]{0.44\textwidth}
   \raggedleft
   {\DocPartySize
-  \begin{tabular}[t]{@{}l@{\,}l@{\,}l@{}}
-    Your Ref No. & : & [[.ClientRefNo]] \\[1pt]
+  % Short values stay flush, long wrap.
+  \begin{tabular}[t]{@{}l@{\,}l@{\,}>{\raggedright\hyphenpenalty=10000\arraybackslash}V{5.6cm}@{}}
+    Your Ref No. & : & [[if .ClientRefNo]][[.ClientRefNo]][[else]]-[[end]] \\[1pt]
     Date         & : & [[.DateLine]] \\[1pt]
     Pages        & : & \pageref{LastPage} \\
   \end{tabular}
@@ -157,9 +158,9 @@
 \setlength{\LTright}{0pt}
 
 \newlength{\QNcol}\setlength{\QNcol}{0.6cm}
-\newlength{\QQcol}\setlength{\QQcol}{0.8cm}
+\newlength{\QQcol}\setlength{\QQcol}{1.2cm}
 \newlength{\QUcol}\setlength{\QUcol}{0.9cm}
-% Six digits.
+% Fits 6 digits.
 \newlength{\QCcol}\setlength{\QCcol}{1.0cm}
 % Unit price up to Rp999.999.999.
 \newlength{\QPcol}\setlength{\QPcol}{2.0cm}
@@ -176,8 +177,8 @@
 \multicolumn{1}{c|}{\DocCellSize\bfseries Qty} &
 \multicolumn{1}{c|}{\DocCellSize\bfseries Unit} &
 \multicolumn{1}{C{\QCcol}|}{\bfseries IMPA} &
-\multicolumn{1}{c|}{\DocCellSize\bfseries Request Item} &
-\multicolumn{1}{c|}{\DocCellSize\bfseries Offer Description} &
+\multicolumn{1}{c|}{\DocCellSize\bfseries Requested Item} &
+\multicolumn{1}{c|}{\DocCellSize\bfseries Offered Item} &
 \multicolumn{1}{c|}{\DocCellSize\bfseries Unit Price} &
 \multicolumn{1}{c|}{\DocCellSize\bfseries Amount} \\
 \hline
@@ -188,8 +189,8 @@
 \multicolumn{1}{c|}{\DocCellSize\bfseries Qty} &
 \multicolumn{1}{c|}{\DocCellSize\bfseries Unit} &
 \multicolumn{1}{C{\QCcol}|}{\bfseries IMPA} &
-\multicolumn{1}{c|}{\DocCellSize\bfseries Request Item} &
-\multicolumn{1}{c|}{\DocCellSize\bfseries Offer Description} &
+\multicolumn{1}{c|}{\DocCellSize\bfseries Requested Item} &
+\multicolumn{1}{c|}{\DocCellSize\bfseries Offered Item} &
 \multicolumn{1}{c|}{\DocCellSize\bfseries Unit Price} &
 \multicolumn{1}{c|}{\DocCellSize\bfseries Amount} \\
 \hline
@@ -214,12 +215,12 @@
 % Invoice rows, Total includes the shipping line.
 \multicolumn{6}{|r|}{\DocCellSize Total} &
   \multicolumn{2}{r|}{\DocCellSize [[.Total]]} \\
-[[range .Discounts]]\multicolumn{6}{|r|}{\DocCellSize Diskon Produk[[if .Pct]] [[.Pct]]\%[[end]]} &
+[[range .Discounts]]\multicolumn{6}{|r|}{\DocCellSize Product Discount[[if .Pct]] [[.Pct]]\%[[end]]} &
   \multicolumn{2}{r|}{\DocCellSize -[[.Amount]]} \\
-[[end]]\multicolumn{6}{|r|}{\DocCellSize Sub Total} &
+[[end]]\multicolumn{6}{|r|}{\DocCellSize Subtotal} &
   \multicolumn{2}{r|}{\DocCellSize [[.Subtotal]]} \\
 [[if .WithPPN]]\multicolumn{6}{|r|}{\DocCellSize DPP Nilai Lain} &
-  \multicolumn{2}{r|}{\DocCellSize [[.DPP]]} \\
+  \multicolumn{2}{r|}{\DocCellSize [[.OtherTaxBase]]} \\
 \multicolumn{6}{|r|}{\DocCellSize PPN 12\%} &
   \multicolumn{2}{r|}{\DocCellSize [[.PPN]]} \\
 [[end]]\hline
@@ -238,7 +239,7 @@
   \begin{tabularx}{\linewidth}[t]{@{}l@{\;}l@{\;}>{\raggedright\hyphenpenalty=10000\arraybackslash}X@{}}
     DELIVERY PLACE & : & [[if .DeliveryPlace]][[.DeliveryPlace]][[else]]-[[end]] \\[3pt]
     DELIVERY TIME  & : & [[if .DeliveryTime]][[.DeliveryTime]][[else]]-[[end]] \\[3pt]
-    PAYMENT        & : & [[if .Payment]][[.Payment]][[else]]-[[end]] \\[3pt]
+    PAYMENT TERMS  & : & [[if .Payment]][[.Payment]][[else]]-[[end]] \\[3pt]
     VALIDITY       & : & [[if .Validity]][[.Validity]][[else]]-[[end]] \\
   \end{tabularx}
 \end{minipage}%

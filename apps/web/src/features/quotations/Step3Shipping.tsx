@@ -1,11 +1,11 @@
 import { useId } from "react"
 import MoneyInput from "@/components/shared/MoneyInput"
-import { optionalCls } from "@/features/clients/ClientAdd/helpers"
+import { optionalCls } from "@/features/clients/ClientAdd/clientAddForm"
 import { ui } from "@/lib/ui"
 import { optionalAddressError } from "@/lib/validation"
 import PpnSwitch from "./PpnSwitch"
 import { daysError } from "./wizard"
-import { qe, qep } from "./wizard-styles"
+import { wizardClasses } from "./wizard-styles"
 
 type Step3ShippingProps = {
   shippingAddress: string
@@ -15,11 +15,10 @@ type Step3ShippingProps = {
   shippingCost: string
   setShippingCost: (s: string) => void
   // Empty or valid, address is optional
-  isAlamatOk: boolean
+  isAddressValid: boolean
   // A PO in progress asks for it
   addressRequired?: boolean
-  isWaktuFilled: boolean
-  formatRp: (n: number) => string
+  isShippingTimeFilled: boolean
   // Another user holds the header
   readOnly?: boolean
   // False for non-pricing roles.
@@ -31,8 +30,8 @@ type Step3ShippingProps = {
   setShippingPpn?: (on: boolean) => void
 }
 
-const fieldLabel = "mb-2 block text-[11px] font-bold uppercase tracking-[0.5px] text-[#4B5563]"
-const fieldInput = `box-border w-full rounded-md border border-transparent bg-dark-200 p-4 text-sm text-[#111827] outline-none ${ui.fieldFocus} disabled:cursor-not-allowed disabled:bg-[#F7F7F8] disabled:opacity-60`
+const inputCls = `${ui.fieldInput} ${ui.disabledField}`
+const hintCls = "mt-1 block text-[13px]"
 
 export default function Step3Shipping({
   shippingAddress,
@@ -41,9 +40,8 @@ export default function Step3Shipping({
   setShippingTime,
   shippingCost,
   setShippingCost,
-  isAlamatOk,
-  isWaktuFilled,
-  formatRp,
+  isAddressValid,
+  isShippingTimeFilled,
   addressRequired = false,
   readOnly = false,
   pricing = true,
@@ -56,17 +54,12 @@ export default function Step3Shipping({
   const timeError = daysError(shippingTime)
 
   return (
-    <div className={qe.stepContent}>
-      <div className={qe.sectionHeader}>
-        <div>
-          <h2 className={qe.sectionTitle}>Detail Pengiriman</h2>
-          <p className={qe.sectionDesc}>Isi informasi pengiriman barang ke klien.</p>
-        </div>
-      </div>
+    <div className={wizardClasses.stepContent}>
+      <h2 className={ui.sectionTitle}>Detail Pengiriman</h2>
 
-      <div className="flex flex-col gap-6">
+      <div className={`${ui.panel} flex flex-col gap-5`}>
         <div>
-          <label htmlFor={`${id}-alamat`} className={fieldLabel}>
+          <label htmlFor={`${id}-address`} className={`${ui.fieldLabel} mb-2 block`}>
             Alamat Lengkap{" "}
             {addressRequired ? (
               <span className="text-error">*</span>
@@ -75,21 +68,21 @@ export default function Step3Shipping({
             )}
           </label>
           <textarea
-            id={`${id}-alamat`}
+            id={`${id}-address`}
             aria-invalid={addressError ? true : undefined}
-            aria-describedby={`${id}-alamat-hint`}
+            aria-describedby={`${id}-address-hint`}
             placeholder="Masukkan alamat pengiriman secara detail (min. 10 karakter)..."
             value={shippingAddress}
             onChange={(e) => setShippingAddress(e.target.value)}
             disabled={readOnly}
-            className={`${fieldInput} min-h-[100px] resize-y font-sans`}
+            className={`${inputCls} min-h-[100px] resize-y font-sans`}
           />
           {addressError ? (
-            <span id={`${id}-alamat-hint`} className="mt-1 block text-xs text-error">
+            <span id={`${id}-address-hint`} className={`${hintCls} text-error`}>
               {addressError}
             </span>
           ) : (
-            <span id={`${id}-alamat-hint`} className="mt-1 block text-xs text-dark-600">
+            <span id={`${id}-address-hint`} className={`${hintCls} text-dark-600`}>
               {addressRequired
                 ? "Wajib diisi selama PO diproses"
                 : "Wajib diisi sebelum PO diproses"}
@@ -97,73 +90,67 @@ export default function Step3Shipping({
           )}
         </div>
 
-        <div className={`transition-opacity duration-200 ${isAlamatOk ? "" : "opacity-60"}`}>
-          <label htmlFor={`${id}-waktu`} className={fieldLabel}>
-            Waktu Pengiriman (Hari) <span className="text-error">*</span>
-          </label>
-          <input
-            id={`${id}-waktu`}
-            type="number"
-            min={1}
-            max={365}
-            placeholder="Masukkan jumlah hari kerja setelah PO diterima..."
-            value={shippingTime}
-            onChange={(e) => setShippingTime(e.target.value)}
-            disabled={readOnly || !isAlamatOk}
-            aria-invalid={timeError ? true : undefined}
-            aria-describedby={timeError ? `${id}-waktu-error` : undefined}
-            className={fieldInput}
-          />
-          {timeError && (
-            <span id={`${id}-waktu-error`} className="mt-1 block text-xs text-error">
-              {timeError}
-            </span>
-          )}
-        </div>
-
-        {pricing && (
-          <div className={`transition-opacity duration-200 ${isWaktuFilled ? "" : "opacity-60"}`}>
-            <label htmlFor={`${id}-biaya`} className={fieldLabel}>
-              Biaya Pengiriman <span className="text-error">*</span>
+        <div className={ui.row2}>
+          <div className={`transition-opacity duration-200 ${isAddressValid ? "" : "opacity-60"}`}>
+            <label htmlFor={`${id}-days`} className={`${ui.fieldLabel} mb-2 block`}>
+              Waktu Pengiriman (Hari) <span className="text-error">*</span>
             </label>
-            <MoneyInput
-              id={`${id}-biaya`}
-              placeholder="Contoh: 3.570.000"
-              value={shippingCost}
-              onValueChange={setShippingCost}
-              disabled={readOnly || !isWaktuFilled}
-              className={fieldInput}
+            <input
+              id={`${id}-days`}
+              type="number"
+              min={1}
+              max={365}
+              placeholder="Masukkan jumlah hari setelah PO diterima"
+              value={shippingTime}
+              onChange={(e) => setShippingTime(e.target.value)}
+              disabled={readOnly || !isAddressValid}
+              aria-invalid={timeError ? true : undefined}
+              aria-describedby={timeError ? `${id}-days-error` : undefined}
+              className={inputCls}
             />
-            {withPPN && setShippingPpn && (
-              <div className="mt-3 flex items-center gap-3">
-                <PpnSwitch
-                  on={shippingPpn}
-                  onChange={setShippingPpn}
-                  disabled={readOnly}
-                  label="Ongkir Kena PPN"
-                  id={`${id}-ongkir-ppn`}
-                />
-                <label
-                  htmlFor={`${id}-ongkir-ppn`}
-                  className="cursor-pointer text-xs font-semibold text-[#4B5563]"
-                >
-                  Ongkir Kena PPN
-                </label>
-              </div>
+            {timeError && (
+              <span id={`${id}-days-error`} className={`${hintCls} text-error`}>
+                {timeError}
+              </span>
             )}
           </div>
-        )}
-      </div>
 
-      {pricing && (
-        <div className={qep.summaryCard}>
-          <h3 className={qep.summaryTitle}>Ringkasan Pengiriman</h3>
-          <div className={qep.summaryRow}>
-            <span className={qep.summaryLabel}>TOTAL PENGIRIMAN</span>
-            <span className={qep.summaryValueGrand}>{formatRp(Number(shippingCost) || 0)}</span>
-          </div>
+          {pricing && (
+            <div
+              className={`transition-opacity duration-200 ${isShippingTimeFilled ? "" : "opacity-60"}`}
+            >
+              <label htmlFor={`${id}-cost`} className={`${ui.fieldLabel} mb-2 block`}>
+                Biaya Pengiriman <span className="text-error">*</span>
+              </label>
+              <MoneyInput
+                id={`${id}-cost`}
+                placeholder="Contoh: 3.570.000"
+                value={shippingCost}
+                onValueChange={setShippingCost}
+                disabled={readOnly || !isShippingTimeFilled}
+                className={inputCls}
+              />
+              {withPPN && setShippingPpn && (
+                <div className="mt-3 flex items-center gap-3">
+                  <PpnSwitch
+                    on={shippingPpn}
+                    onChange={setShippingPpn}
+                    disabled={readOnly}
+                    label="Ongkir Kena PPN"
+                    id={`${id}-shipping-ppn`}
+                  />
+                  <label
+                    htmlFor={`${id}-shipping-ppn`}
+                    className="cursor-pointer text-sm font-medium text-dark-900"
+                  >
+                    Ongkir Kena PPN
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   )
 }

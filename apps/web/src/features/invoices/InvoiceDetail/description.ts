@@ -2,9 +2,9 @@ import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { type FormErrors, formErrors } from "@/lib/form-errors"
 import { formatNumber } from "@/lib/format"
 import type { InvoiceBackendStatus, InvoiceItemRow, InvoiceLineDescriptionInput } from "@/types/api"
-import { datesLocked } from "./helpers"
+import { datesLocked } from "./dates"
 
-// One row of the Unduh Invoice dialog.
+// A row of the Unduh Invoice dialog.
 export type DescriptionRow = {
   lineId: number
   // As printed, IMPA code first.
@@ -16,7 +16,7 @@ export type DescriptionRow = {
 }
 
 export const DESCRIPTION_CONFLICT_MESSAGE =
-  "Invoice ini baru saja diubah di tempat lain. Periksa deskripsinya lalu simpan lagi."
+  "Invoice ini baru saja berubah. Tutup lalu buka lagi untuk melihat yang terbaru."
 
 const SAVE_FAILED = "Gagal menyimpan deskripsi invoice."
 

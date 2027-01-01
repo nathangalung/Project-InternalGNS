@@ -19,7 +19,7 @@ function VendorDetailRoute() {
   const { data, isLoading, error, refetch } = useVendor(numericId)
 
   if (!data) {
-    if (isLoading) return <LoadingState label="Memuat data vendor…" />
+    if (isLoading) return <LoadingState label="Memuat data vendor..." />
     // A bad id is missing, rest retries.
     if (error && !isMissing(error)) {
       return <RouteErrorFallback error={error} reset={() => void refetch()} />

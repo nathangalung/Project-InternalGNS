@@ -7,8 +7,8 @@ import (
 	"unicode"
 )
 
-// oneLine folds breaks and spaces.
-func oneLine(s string) string {
+// singleLine folds breaks and spaces.
+func singleLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
@@ -34,7 +34,7 @@ var reSeries = regexp.MustCompile(`(?i)\bSERI(ES)?\b`)
 func textLines(text string) []string {
 	var lines []string
 	for l := range strings.Lines(text) {
-		if l = oneLine(l); l != "" {
+		if l = singleLine(l); l != "" {
 			lines = append(lines, l)
 		}
 	}
@@ -92,6 +92,6 @@ func wordsIn(line string, rest []string) bool {
 
 // inSeries: 6200 covers 6205.
 func inSeries(series, part string) bool {
-	return longNumber(series) && len(series) >= partDigits && len(series) == len(part) && series != part &&
+	return longNumber(series) && len(series) >= partNumberMinDigits && len(series) == len(part) && series != part &&
 		strings.HasSuffix(series, "00") && strings.HasPrefix(part, series[:len(series)-2])
 }

@@ -18,16 +18,12 @@ import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import { poRowFromBackend } from "./adapters"
 import * as purchaseOrdersApi from "./api"
-import { useDeliveryNoteDownload, usePoUpload, usePurchaseOrders } from "./hooks"
+import { type PoDetails, useDeliveryNoteDownload, usePoUpload, usePurchaseOrders } from "./hooks"
 import { PO_FILTERS, poListSchema } from "./list-search"
 import PoNumber from "./PoNumber"
-import {
-  canDownloadDeliveryNote,
-  isPoFileLocked,
-  PO_LABEL,
-  PO_STATUS_CONFIG,
-  poRef,
-} from "./PurchaseOrderDetail/helpers"
+import { canDownloadDeliveryNote } from "./PurchaseOrderDetail/deliveryNote"
+import { isPoFileLocked, poRef } from "./PurchaseOrderDetail/poEditRules"
+import { PO_LABEL, PO_STATUS_BADGE } from "./PurchaseOrderDetail/poStatus"
 import PurchaseOrderFilter from "./PurchaseOrderFilter"
 import type { PoRow } from "./types"
 import UploadPoModal from "./UploadPoModal"
@@ -50,7 +46,7 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
   const { clearSearch, patchFilters } = list
   // Drop total filters the role cannot see.
   const hasTotalRange =
-    showTotal && (activeFilters.minHarga !== "" || activeFilters.maxHarga !== "")
+    showTotal && (activeFilters.minTotal !== "" || activeFilters.maxTotal !== "")
 
   const queryParams = useMemo(() => {
     const out: Parameters<typeof usePurchaseOrders>[0] = {
@@ -67,8 +63,8 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
     if (range.start) out.dateFrom = range.start
     if (range.end) out.dateTo = range.end
     if (showTotal) {
-      if (activeFilters.minHarga) out.minTotal = activeFilters.minHarga
-      if (activeFilters.maxHarga) out.maxTotal = activeFilters.maxHarga
+      if (activeFilters.minTotal) out.minTotal = activeFilters.minTotal
+      if (activeFilters.maxTotal) out.maxTotal = activeFilters.maxTotal
     }
     return out
   }, [debouncedSearch, activeFilters, itemsPerPage, startIndex, showTotal])
@@ -84,10 +80,7 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
   usePageWithin(list, rawList?.total)
   const totalPages = list.totalPagesOf(totalItems)
 
-  async function handleUploadSubmit(
-    file: File | null,
-    details: { poNumber: string; poDate: string },
-  ) {
+  async function handleUploadSubmit(file: File | null, details: PoDetails) {
     const result = await upload.save(file, details)
     if (result.saved) setUploadPoId(null)
     return result.errors
@@ -124,18 +117,18 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
           patchFilters((p) => ({ ...p, statuses: p.statuses.filter((x) => x !== s) })),
       })
     }
-    if (activeFilters.preset !== "semua") {
+    if (activeFilters.preset !== "all") {
       out.push({
         key: "date",
         label: `Tanggal: ${dateRangeText(activeFilters.startDate, activeFilters.endDate)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, preset: "semua" })),
+        onRemove: () => patchFilters((p) => ({ ...p, preset: "all" })),
       })
     }
     if (hasTotalRange) {
       out.push({
         key: "total",
-        label: `Total: ${totalRangeText(activeFilters.minHarga, activeFilters.maxHarga)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, minHarga: "", maxHarga: "" })),
+        label: `Total: ${totalRangeText(activeFilters.minTotal, activeFilters.maxTotal)}`,
+        onRemove: () => patchFilters((p) => ({ ...p, minTotal: "", maxTotal: "" })),
       })
     }
     return out
@@ -155,7 +148,7 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
             {showTotal && (
               <button
                 type="button"
-                className={`${ui.btnOutline} min-w-[160px] whitespace-nowrap`}
+                className={`${ui.btnOutline} whitespace-nowrap`}
                 onClick={() => void handleExport()}
               >
                 <svg
@@ -183,7 +176,7 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
           <SearchInput
             value={list.search}
             onChange={list.setSearch}
-            placeholder="Cari purchase order, klien, atau nomor..."
+            placeholder="Cari nomor PO atau klien..."
           />
           <FilterButton onClick={() => setShowFilter(true)} />
         </div>
@@ -194,13 +187,13 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
           <table className="w-full border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.thCenter} w-[140px]`}>Nomor Quotation</th>
-                <th className={`${ui.thCenter} w-[130px]`}>Nomor PO</th>
-                <th className={`${ui.thCenter} w-[200px]`}>Nama Klien</th>
-                <th className={`${ui.thCenter} w-[160px]`}>Tanggal PO</th>
-                {showTotal && <th className={`${ui.thCenter} w-[150px]`}>Total PO</th>}
-                <th className={`${ui.thCenter} w-[150px]`}>Status</th>
-                <th className={`${ui.thCenter} w-[110px]`}>Aksi</th>
+                <th className={`${ui.th} w-[130px]`}>Nomor PO</th>
+                <th className={`${ui.th} w-[140px]`}>Nomor Quotation</th>
+                <th className={`${ui.th} w-[200px]`}>Nama Klien</th>
+                <th className={`${ui.th} w-[160px]`}>Tanggal PO</th>
+                {showTotal && <th className={`${ui.th} w-[150px]`}>Total PO</th>}
+                <th className={`${ui.th} w-[150px]`}>Status</th>
+                <th className={`${ui.th} w-[110px]`}>Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -215,7 +208,7 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
               )}
               {!isLoading &&
                 currentRows.map((row) => {
-                  const status = PO_STATUS_CONFIG[row.status]
+                  const status = PO_STATUS_BADGE[row.status]
                   const dnReady = canDownloadDeliveryNote(row)
                   // A delivered PO keeps its file
                   const uploadLabel = isPoFileLocked(row.status)
@@ -223,36 +216,38 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
                     : "Unggah berkas PO"
                   return (
                     <tr key={row.quotationId} className={ui.tr}>
-                      <td className={`${ui.tdCenter} whitespace-nowrap font-bold`}>
-                        <EntityLink kind="quotation" id={row.quotationId}>
-                          {row.quotationNo}
-                        </EntityLink>
-                      </td>
-                      <td className={`${ui.tdCenter} font-bold`}>
+                      <td className={`${ui.td} font-semibold`}>
                         <EntityLink
                           kind="purchaseOrder"
                           quotationId={row.quotationId}
                           className="inline-block max-w-56 [overflow-wrap:anywhere]"
                         >
-                          <PoNumber value={row.poNumber} />
+                          {row.poNumber ?? <PoNumber />}
                         </EntityLink>
                       </td>
-                      <td className={`${ui.tdCenter} font-medium text-[#191C1E]`}>
+                      <td className={`${ui.td} whitespace-nowrap`}>
+                        <EntityLink kind="quotation" id={row.quotationId}>
+                          {row.quotationNo}
+                        </EntityLink>
+                      </td>
+                      <td className={`${ui.td} min-w-44 font-medium text-dark-900`}>
                         <EntityLink kind="client" id={row.companyClientId} tone="name">
                           {row.client}
                         </EntityLink>
                       </td>
-                      <td className={ui.tdCenter}>{formatDate(row.date)}</td>
+                      <td className={`${ui.td} whitespace-nowrap`}>{formatDate(row.date)}</td>
                       {showTotal && (
-                        <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>{row.total}</td>
+                        <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
+                          {row.total}
+                        </td>
                       )}
-                      <td className={ui.tdCenter}>
+                      <td className={ui.td}>
                         <StatusBadge bg={status.bg} color={status.color}>
                           {PO_LABEL[row.status]}
                         </StatusBadge>
                       </td>
-                      <td className="px-2 py-3 text-center align-middle text-sm text-[#4A4455]">
-                        <div className="inline-flex items-center justify-center gap-0.5">
+                      <td className={`${ui.td} px-2`}>
+                        <div className="flex items-center gap-0.5">
                           <button
                             type="button"
                             title="Lihat detail"

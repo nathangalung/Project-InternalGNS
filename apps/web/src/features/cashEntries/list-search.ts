@@ -1,14 +1,34 @@
 import {
   compact,
   isoDay,
+  knownValue,
   type ListSchema,
   listSearchValidator,
-  oneOf,
   positiveInt,
   trimmed,
 } from "@/lib/list-search"
 import type { CashDirection } from "@/types/api"
-import { CASH_FILTERS, type CashFilterValues } from "./helpers"
+import type { CashEntryParams } from "./api"
+
+export type DirectionFilter = CashDirection | "all"
+
+// List filters.
+export type CashFilterValues = {
+  direction: DirectionFilter
+  category: string
+  accountId: number | null
+  dateFrom: string
+  dateTo: string
+}
+
+// Filters with nothing applied.
+export const CASH_FILTERS: CashFilterValues = {
+  direction: "all",
+  category: "",
+  accountId: null,
+  dateFrom: "",
+  dateTo: "",
+}
 
 // Filters as URL params.
 export type CashFilterSearch = {
@@ -25,7 +45,7 @@ const DIRECTIONS: readonly CashDirection[] = ["in", "out"]
 export const cashListSchema: ListSchema<CashFilterValues, never, CashFilterSearch> = {
   filters: CASH_FILTERS,
   readFilters: (raw) => ({
-    direction: oneOf(raw.direction, DIRECTIONS) ?? "all",
+    direction: knownValue(raw.direction, DIRECTIONS) ?? "all",
     category: trimmed(raw.category) ?? "",
     accountId: positiveInt(raw.account, Number.MAX_SAFE_INTEGER) ?? null,
     dateFrom: isoDay(raw.from) ?? "",
@@ -42,3 +62,20 @@ export const cashListSchema: ListSchema<CashFilterValues, never, CashFilterSearc
 }
 
 export const validateCashSearch = listSearchValidator(cashListSchema)
+
+// List query from screen state.
+export function cashParams(
+  search: string,
+  f: CashFilterValues,
+  page?: { limit: number; offset: number },
+): CashEntryParams {
+  return {
+    q: search || undefined,
+    direction: f.direction === "all" ? undefined : f.direction,
+    category: f.category || undefined,
+    accountId: f.accountId ?? undefined,
+    dateFrom: f.dateFrom || undefined,
+    dateTo: f.dateTo || undefined,
+    ...page,
+  }
+}

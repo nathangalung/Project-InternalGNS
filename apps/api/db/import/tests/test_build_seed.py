@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import build_seed
-from helpers import inputs, line, staged
+from fixture_builders import inputs, line, staged
 from seed_model import build
 
 

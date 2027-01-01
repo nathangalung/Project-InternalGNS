@@ -20,7 +20,7 @@ type Summary struct {
 	InvoiceStatuses   []StatusCount `db:"-" json:"invoiceStatuses"`
 }
 
-// Zero finance-only figures.
+// Finance-only figures become 0.
 func (s *Summary) StripFinancial() {
 	s.TotalRevenue = "0"
 	s.TotalExpenses = "0"
@@ -33,14 +33,14 @@ func (s *Summary) StripFinancial() {
 	s.InvoiceStatuses = []StatusCount{}
 }
 
-// StatusCount is one status tile.
+// StatusCount is a status tile.
 type StatusCount struct {
 	Status string `json:"status"`
 	Label  string `json:"label"`
 	Count  int64  `json:"count"`
 }
 
-// TimeseriesPoint is one bucket.
+// TimeseriesPoint is a bucket.
 type TimeseriesPoint struct {
 	Month string `db:"month" json:"month"`
 	Value string `db:"value" json:"value"`

@@ -11,12 +11,12 @@ type ActiveFiltersProps = {
 export default function ActiveFilters({ chips, onClearAll }: ActiveFiltersProps) {
   if (chips.length === 0) return null
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
-      <span className="text-[13px] font-medium text-[#6B7280]">Filter aktif:</span>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-[13px] font-medium text-dark-500">Filter:</span>
       {chips.map((c) => (
         <span
           key={c.key}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[rgba(99,14,212,0.2)] bg-[rgba(99,14,212,0.07)] px-2.5 py-1 text-[12px] font-medium text-primary-700"
+          className="inline-flex items-center gap-1.5 rounded-md border border-primary-200 bg-primary-50 px-2.5 py-1 text-[13px] font-medium text-primary-700"
         >
           {c.label}
           {c.onRemove && (
@@ -35,7 +35,7 @@ export default function ActiveFilters({ chips, onClearAll }: ActiveFiltersProps)
         <button
           type="button"
           onClick={onClearAll}
-          className={`rounded-sm p-0 text-[12px] text-[#6B7280] underline underline-offset-2 ${ui.focusRing}`}
+          className={`rounded-sm p-0 text-[13px] text-dark-500 underline underline-offset-2 ${ui.focusRing}`}
         >
           Hapus semua
         </button>

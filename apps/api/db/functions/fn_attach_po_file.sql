@@ -1,5 +1,5 @@
 -- Canonical current body of fn_attach_po_file (deployed by migration 00103).
-CREATE OR REPLACE FUNCTION public.fn_attach_po_file(p_po_id bigint, p_file_name text, p_file_size bigint, p_file_url text, p_user_id bigint)
+CREATE OR REPLACE FUNCTION public.fn_attach_po_file(p_po_id bigint, p_file_name text, p_file_size bigint, p_file_object_key text, p_user_id bigint)
  RETURNS void
  LANGUAGE plpgsql
 AS $function$
@@ -22,7 +22,7 @@ BEGIN
   UPDATE purchase_orders
   SET file_name   = p_file_name,
       file_size   = p_file_size,
-      file_url    = p_file_url,
+      file_object_key    = p_file_object_key,
       uploaded_at = NOW(),
       updated_by  = p_user_id,
       status      = CASE WHEN v_old = 'PENDING' THEN 'UPLOADED' ELSE status END

@@ -1,4 +1,4 @@
--- Canonical current body of fn_purchase_save (deployed by migration 00153).
+-- Canonical current body of fn_purchase_save (deployed by migration 00158).
 CREATE OR REPLACE FUNCTION public.fn_purchase_save(p_id bigint, p_if_match integer, p_user_id bigint, p_vendor_id bigint, p_date date, p_receipt_no text, p_shipping_cost numeric, p_notes text, p_lines jsonb, p_expected_date date, p_ppn_amount numeric DEFAULT 0)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -24,7 +24,7 @@ DECLARE
   r         RECORD;
 BEGIN
   IF v_id IS NOT NULL THEN
-    SELECT status, row_version, vendor_id, ppn_amount, faktur_no INTO v_status, v_version, v_vendor, v_ppn, v_faktur
+    SELECT status, row_version, vendor_id, ppn_amount, tax_invoice_no INTO v_status, v_version, v_vendor, v_ppn, v_faktur
     FROM purchases WHERE id = v_id FOR UPDATE;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Pembelian tidak ditemukan. Muat ulang halaman.'
@@ -81,11 +81,11 @@ BEGIN
       USING ERRCODE = 'P0014', COLUMN = 'ppnAmount';
   END IF;
   IF v_n = 0 THEN
-    RAISE EXCEPTION 'Isi minimal satu baris pembelian.'
+    RAISE EXCEPTION 'Isi minimal 1 baris pembelian.'
       USING ERRCODE = 'P0014', COLUMN = 'lines';
   END IF;
   IF v_n > 200 THEN
-    RAISE EXCEPTION 'Satu pembelian paling banyak 200 baris.'
+    RAISE EXCEPTION 'Setiap pembelian paling banyak 200 baris.'
       USING ERRCODE = 'P0014', COLUMN = 'lines';
   END IF;
 
@@ -94,6 +94,18 @@ BEGIN
   WHERE id IN (SELECT pi.po_id FROM purchase_order_items pi
                WHERE pi.id IN (SELECT NULLIF(e->>'poItemId', '')::BIGINT FROM jsonb_array_elements(p_lines) e))
   ORDER BY id FOR SHARE;
+
+  -- Stock follows its unit's product.
+  FOR v_i IN 0 .. v_n - 1 LOOP
+    v_line := p_lines->v_i;
+    v_item := NULLIF(v_line->>'itemId', '')::BIGINT;
+    v_unit := NULLIF(v_line->>'unitId', '')::SMALLINT;
+    IF NULLIF(v_line->>'poItemId', '') IS NULL AND EXISTS (
+      SELECT 1 FROM items i, units u WHERE i.id = v_item AND i.is_active AND u.id = v_unit AND u.is_active
+    ) THEN
+      p_lines := jsonb_set(p_lines, ARRAY[v_i::TEXT, 'itemId'], to_jsonb(fn_item_for_unit(v_item, v_unit, p_user_id)));
+    END IF;
+  END LOOP;
 
   IF v_id IS NULL THEN
     INSERT INTO purchases (purchase_no, vendor_id, purchase_date, receipt_no, shipping_cost, ppn_amount, notes, expected_date, created_by, updated_by)
@@ -131,7 +143,10 @@ BEGIN
       RAISE EXCEPTION 'Satuan tidak ditemukan. Pilih satuan lain.'
         USING ERRCODE = 'P0014', COLUMN = format('lines[%s].unitId', v_i);
     END IF;
-    PERFORM fn_refuse_retired_unit(v_unit, NULL, format('lines[%s].unitId', v_i));
+    -- A PO line keeps its unit.
+    IF v_po_item IS NULL THEN
+      PERFORM fn_refuse_retired_unit(v_unit, NULL, format('lines[%s].unitId', v_i));
+    END IF;
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'Jumlah harus lebih dari 0.'
         USING ERRCODE = 'P0014', COLUMN = format('lines[%s].qty', v_i);

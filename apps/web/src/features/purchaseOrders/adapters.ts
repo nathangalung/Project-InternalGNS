@@ -1,7 +1,7 @@
-import { costMissing, storedCost } from "@/features/items/helpers"
-import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
+import { costMissing, storedCost } from "@/features/items/itemKinds"
+import type { ProductAddForm } from "@/features/items/ProductAdd/productAddForm"
 import { type LineProblem, qtyIssue } from "@/features/quotations/lines"
-import { lineUnitProfit } from "@/features/quotations/QuotationDetail/helpers"
+import { lineUnitProfit } from "@/features/quotations/QuotationDetail/lineProfit"
 import type { ProductRow, ShippingRow } from "@/features/quotations/types"
 import { nextLineId, type ProductItem, productFields } from "@/features/quotations/wizard"
 import { resolveUnit, type UnitIndex } from "@/features/units/match"
@@ -12,7 +12,7 @@ import type {
   PurchaseOrderItemRow,
   PurchaseOrderRow,
 } from "@/types/api"
-import { PO_LABEL } from "./PurchaseOrderDetail/helpers"
+import { PO_LABEL } from "./PurchaseOrderDetail/poStatus"
 import type { PoRow } from "./types"
 
 // Product row with catalogue ids.
@@ -38,14 +38,14 @@ export function poItemsToProducts(
         vendor: it.vendorName,
         productUrl: it.productUrl,
         vendorStoreUrl: it.vendorStoreUrl,
-        kode: it.itemCode ?? "",
-        nama: it.itemName,
-        requestedKode: it.requestedImpa ?? "",
-        requestedNama: it.requestedName ?? "",
+        impaCode: it.itemCode ?? "",
+        name: it.itemName,
+        requestedImpa: it.requestedImpa ?? "",
+        requestedName: it.requestedName ?? "",
         qty,
-        satuan: it.unitCode ?? "",
-        hargaSatuan: sell,
-        profitSatuan: lineUnitProfit(
+        unit: it.unitCode ?? "",
+        unitPrice: sell,
+        unitProfit: lineUnitProfit(
           sell,
           cost,
           discountPct,
@@ -58,13 +58,13 @@ export function poItemsToProducts(
 // Map snapshot shipping line.
 export function poItemsToShipping(items: PurchaseOrderItemRow[] | undefined): ShippingRow {
   const ship = items?.find((it) => it.itemType === "shipping")
-  if (!ship) return { nama: "Pengiriman", deadline: "", hargaSatuan: 0, alamat: "" }
+  if (!ship) return { name: "Pengiriman", deadline: "", unitPrice: 0, address: "" }
   return {
-    nama: ship.itemName,
+    name: ship.itemName,
     deadline: "",
-    hargaSatuan: toNum(ship.sellingPrice),
-    alamat: ship.shipDestination ?? "",
-    hari: ship.shippingDays,
+    unitPrice: toNum(ship.sellingPrice),
+    address: ship.shipDestination ?? "",
+    days: ship.shippingDays,
   }
 }
 
@@ -136,18 +136,18 @@ export function poLinesToEdit(
         itemId: it.offeredItemId,
         vendorId: it.vendorId,
         vendorProductId: it.vendorProductId,
-        nama: it.itemName,
-        kodeImpa: it.itemCode ?? "",
+        name: it.itemName,
+        impaCode: it.itemCode ?? "",
         // Client request, raw from the quotation
-        requestedNama: it.requestedName ?? "",
-        requestedKodeImpa: it.requestedImpa ?? "",
+        requestedName: it.requestedName ?? "",
+        requestedImpa: it.requestedImpa ?? "",
         vendor: it.vendorName ?? "",
-        jumlah: toNum(it.qty),
-        satuan: it.unitCode ?? unitCode(it.unitId),
+        qty: toNum(it.qty),
+        unit: it.unitCode ?? unitCode(it.unitId),
         // Unknown cost stays blank, never sent
-        hargaBeli: storedCost(it.costPrice, it.offeredKind),
+        costPrice: storedCost(it.costPrice, it.offeredKind),
         kind: it.offeredKind,
-        hargaJual: sell,
+        sellingPrice: sell,
         source: {
           quotationItemId: it.quotationItemId,
           offeredItemId: it.offeredItemId,
@@ -169,10 +169,10 @@ export function poLinesToEdit(
 export function upsertPoLine(
   lines: PoEditLine[],
   editing: PoEditLine | null,
-  data: ProductAddFormData,
+  data: ProductAddForm,
 ): PoEditLine[] {
   // The request never borrows the offer
-  const fields = { ...productFields(data), requestedNama: data.requestedNama.trim() }
+  const fields = { ...productFields(data), requestedName: data.requestedName.trim() }
   if (editing) {
     return lines.map((p) => (p.id === editing.id ? { ...p, ...fields, touched: true } : p))
   }
@@ -181,8 +181,8 @@ export function upsertPoLine(
 
 // Unit id the save sends.
 export function unitIdOf(line: PoEditLine, unitByText: UnitIndex): number | undefined {
-  if (line.satuan.trim() === "") return line.source?.unitId
-  return resolveUnit(unitByText, line.satuan)?.id
+  if (line.unit.trim() === "") return line.source?.unitId
+  return resolveUnit(unitByText, line.unit)?.id
 }
 
 // Untouched lines go back exactly as stored.
@@ -197,14 +197,14 @@ export function lineToInput(line: PoEditLine, unitByText: UnitIndex): PoItemInpu
     // The request stays, whatever is offered
     quotationItemId: s?.quotationItemId,
     offeredItemId: line.itemId,
-    itemName: line.nama || line.requestedNama,
-    itemCode: line.kodeImpa || undefined,
-    requestedName: line.requestedNama,
-    requestedImpa: line.requestedKodeImpa || undefined,
-    qty: String(line.jumlah),
+    itemName: line.name || line.requestedName,
+    itemCode: line.impaCode || undefined,
+    requestedName: line.requestedName,
+    requestedImpa: line.requestedImpa || undefined,
+    qty: String(line.qty),
     unitId: unitIdOf(line, unitByText),
-    sellingPrice: sellingHidden ? undefined : String(line.hargaJual),
-    costPrice: line.hargaBeli === null ? undefined : String(line.hargaBeli),
+    sellingPrice: sellingHidden ? undefined : String(line.sellingPrice),
+    costPrice: line.costPrice === null ? undefined : String(line.costPrice),
     isAvailable: s?.isAvailable,
     shipDestination: s?.shipDestination,
     vendorProductId: line.vendorProductId,
@@ -217,11 +217,11 @@ export function lineToInput(line: PoEditLine, unitByText: UnitIndex): PoItemInpu
 function unitRefused(line: PoEditLine, unitByText: UnitIndex): boolean {
   const s = line.source
   if (s && !line.touched) return false
-  if (s && s.unitId === undefined && line.satuan.trim() === "") return false
+  if (s && s.unitId === undefined && line.unit.trim() === "") return false
   const id = unitIdOf(line, unitByText)
   if (id === undefined) return true
   if (id === s?.unitId) return false
-  return resolveUnit(unitByText, line.satuan)?.isActive === false
+  return resolveUnit(unitByText, line.unit)?.isActive === false
 }
 
 // Mirrors fn_update_po_items line checks.
@@ -233,16 +233,16 @@ export function poLinesToFix(
   sourced = false,
 ): LineProblem[] {
   return lines.flatMap((l, i) => {
-    const name = (l.nama || l.requestedNama).trim()
+    const name = (l.name || l.requestedName).trim()
     const problems: string[] = []
     if (name === "") problems.push("nama produk")
-    if (qtyIssue(l.jumlah, true)) problems.push("jumlah")
+    if (qtyIssue(l.qty, true)) problems.push("jumlah")
     if (unitRefused(l, unitByText)) problems.push("satuan")
-    if (pricing && !(l.hargaJual > 0)) problems.push("harga jual")
+    if (pricing && !(l.sellingPrice > 0)) problems.push("harga jual")
     if (sourced && l.vendorProductId === undefined && l.vendorId === undefined) {
       problems.push("vendor")
     }
-    if (sourced && costMissing(l.hargaBeli, l.kind)) problems.push("harga beli")
+    if (sourced && costMissing(l.costPrice, l.kind)) problems.push("harga beli")
     if (problems.length === 0) return []
     return [{ id: l.id, position: i + 1, name: name || "Tanpa nama", problems }]
   })
@@ -265,8 +265,8 @@ export function poSaveNotices(
   pricing: boolean,
 ): PoSaveNotice[] {
   const out: PoSaveNotice[] = []
-  if (status === "DELIVERED" && lines.length > 0 && !lines.some((l) => l.jumlah > 0)) {
-    out.push({ text: "Jumlah semua produk masih 0. Isi jumlah minimal satu produk.", step: 1 })
+  if (status === "DELIVERED" && lines.length > 0 && !lines.some((l) => l.qty > 0)) {
+    out.push({ text: "Jumlah semua produk masih 0. Isi jumlah minimal 1 produk.", step: 1 })
   }
   if (poNeedsAddress(status, lines) && shippingAddress.trim() === "") {
     out.push(
@@ -305,7 +305,7 @@ export function poHistoryEntry(ev: PoStatusEvent): { date: string; action: strin
   if (ev.fromStatus === ev.toStatus) {
     action = note || to
   } else if (ev.fromStatus) {
-    const move = `${PO_LABEL[ev.fromStatus]} → ${to}`
+    const move = `${PO_LABEL[ev.fromStatus]} menjadi ${to}`
     action = note ? `${move}: ${note}` : move
   } else {
     action = note && note !== CREATED_NOTE ? `${to}: ${note}` : `Dibuat sebagai ${to}`

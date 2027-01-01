@@ -24,7 +24,7 @@ type StatusBarProps = {
 }
 
 // Outline shape, red tone.
-const cancelBtn = `inline-flex items-center justify-center gap-2 rounded-md border border-[#B91C1C]/30 bg-white px-6 py-2 text-sm font-bold text-[#B91C1C] transition hover:bg-[#FEF2F2] ${ui.focusRing}`
+const cancelBtn = `inline-flex items-center justify-center gap-2 rounded-md border border-error/30 bg-white min-h-10 px-4 py-2 text-sm font-semibold text-error transition hover:bg-red-50 ${ui.focusRing}`
 
 // Dialog opens after menu returns focus.
 export default function StatusBar({
@@ -53,8 +53,8 @@ export default function StatusBar({
   return (
     <div className={ui.statusBar}>
       <div>
-        <div className="text-sm font-bold text-dark-900">Status Quotation</div>
-        <div className="mt-0.5 text-caption font-normal text-[#4A4455]">{hint}</div>
+        <div className="text-sm font-semibold text-dark-900">Status Quotation</div>
+        <div className="mt-0.5 text-[13px] text-dark-600">{hint}</div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
         <DropdownMenu onOpenChangeComplete={onOpenChangeComplete}>
@@ -91,7 +91,7 @@ export default function StatusBar({
                     picked.current = t
                   }}
                 >
-                  <span className="text-caption font-normal text-[#4A4455]">{t.label}</span>
+                  <span className="text-sm text-dark-700">{t.label}</span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>

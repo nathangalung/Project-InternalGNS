@@ -1,4 +1,4 @@
-import { getCompanyInitials } from "@/features/clients/helpers"
+import { getCompanyInitials } from "@/features/clients/adapters"
 import { logoBackground } from "@/lib/avatar"
 import { formatDateTime } from "@/lib/format"
 import type { LineAuthor } from "./types"
@@ -16,12 +16,12 @@ function Mark({ verb, by, compact }: { verb: string; by: LineAuthor; compact: bo
     <span className="inline-flex items-center gap-1.5" title={text}>
       <span
         aria-hidden="true"
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white"
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-caption font-semibold text-white"
         style={{ background: logoBackground(by.name) }}
       >
         {getCompanyInitials(by.name)}
       </span>
-      <span className={compact ? "sr-only" : "text-xs text-dark-600"}>{text}</span>
+      <span className={compact ? "sr-only" : "text-[13px] text-dark-600"}>{text}</span>
     </span>
   )
 }

@@ -87,9 +87,9 @@ export default function ClientChangeModal({
       }
     >
       <div className={ui.modalSection}>
-        <p className="m-0 text-sm leading-6 text-[#4A4455]">{note}</p>
+        <p className="m-0 text-sm leading-6 text-dark-600">{note}</p>
         {error && (
-          <p role="alert" className="m-0 text-sm text-[#B91C1C]">
+          <p role="alert" className="m-0 text-sm text-error">
             {error}
           </p>
         )}
@@ -110,7 +110,7 @@ export default function ClientChangeModal({
           }}
         />
         {!contactsPending && contacts.length === 0 && (
-          <p className="m-0 text-[13px] text-[#B45309]">
+          <p className="m-0 text-[13px] text-accent-800">
             Klien ini belum punya narahubung aktif. Klien tetap dapat dipilih, lalu tambahkan
             narahubungnya di{" "}
             <EntityLink kind="client" id={Number(selectedClient) || undefined}>

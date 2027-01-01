@@ -1,13 +1,13 @@
 """Historical seed model: owner rules over the staged inputs.
 
 Reads out/staged.json, out/products.json, impa_enrichment.json (when
-present), pos.json and invoices.json, and turns them into the rows the
+present), purchase_orders.json and invoices.json, and turns them into the rows the
 seed loads: clients, contacts, vendors, products, vendor links,
 quotations with their lines and status history, purchase orders and
 invoices. Everything here is pure Python, so the rules are unit-tested
 without a database; seed_sql.py writes the result as SQL.
 
-The rules are the owner decisions in docs/data_reimport_plan.md.
+The rules are the owner decisions in docs/historical_data_import.md.
 """
 
 from __future__ import annotations
@@ -22,17 +22,17 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
+from cell_values import split_impa
 from clean_products import clean_text_block, comparison_key, is_credit, item_kind
 from paths import (
     ENRICHMENT_FILE,
     INVOICES_FILE,
-    POS_FILE,
     PRODUCTS_FILE,
+    PURCHASE_ORDERS_FILE,
     STAGED_FILE,
     VENDOR_OVERRIDES_FILE,
 )
 from unit_map import canonical_unit
-from values import split_impa
 from vendors import Decisions, channel_details, display_name, load_decisions, split_cell
 
 # Invoices dated before this are Dibayar.
@@ -41,8 +41,8 @@ WIB = timezone(timedelta(hours=7))
 DAY_START = time(9, 0)
 
 CENT = Decimal("0.01")
-ZERO = Decimal(0)
-HUNDRED = Decimal(100)
+DEC_0 = Decimal(0)
+DEC_100 = Decimal(100)
 # profit_pct is NUMERIC(19,4) since 00119.
 PROFIT_PCT_MAX = Decimal("999999999999999.9999")
 # quotation_items.ship_destination is VARCHAR(255).
@@ -64,12 +64,12 @@ class SeedError(Exception):
 
 def dec(value: object) -> Decimal:
     if value is None:
-        return ZERO
+        return DEC_0
     return Decimal(str(value))
 
 
 def sen(value: Decimal) -> Decimal:
-    """Round half away from zero, as Postgres ROUND."""
+    """Round half away from 0, as Postgres ROUND."""
     return value.quantize(CENT, ROUND_HALF_UP)
 
 
@@ -142,7 +142,7 @@ def vessel_words(name: str | None) -> set[str]:
 
 
 def same_vessel(a: str | None, b: str | None) -> bool:
-    """Two printings of one vessel: one's words all sit in the other's."""
+    """Printings of the same vessel: the words of either all sit in the other."""
     wa, wb = vessel_words(a), vessel_words(b)
     return bool(wa and wb) and (wa <= wb or wb <= wa)
 
@@ -192,7 +192,7 @@ def clean_email(raw: str | None) -> str | None:
 
 
 def split_people(name: str) -> list[str]:
-    """An ATTN naming two people ('Bp. A / Ibu B') as one name each."""
+    """An ATTN naming 2 people ('Bp. A / Ibu B') as a name each."""
     return [p.strip() for p in re.split(r"\s*/\s*|\s+&\s+", name) if p.strip()]
 
 
@@ -333,7 +333,7 @@ class VendorLink:
     product: Product
     first_date: date
     last_date: date
-    cost: Decimal = ZERO
+    cost: Decimal = DEC_0
     # (date, quotation order, line) per priced line.
     priced: list[tuple[date, tuple[int, int], int, Decimal]] = field(default_factory=list)
 
@@ -368,7 +368,7 @@ class QLine:
 
 @dataclass
 class Totals:
-    total_produk: Decimal
+    product_total: Decimal
     total: Decimal
     total_discount: Decimal
     dpp: Decimal
@@ -461,7 +461,7 @@ class InvLine:
     unit_price: Decimal
     gross_unit_price: Decimal
     dpp: Decimal
-    dpp_nilai_lain: Decimal
+    other_tax_base: Decimal
     ppn_rate: Decimal
     ppn: Decimal
     po_line: POLine
@@ -476,7 +476,7 @@ class Invoice:
     subtotal: Decimal
     total_discount: Decimal
     dpp: Decimal
-    dpp_nilai_lain: Decimal
+    other_tax_base: Decimal
     ppn: Decimal
     total: Decimal
     lines: list[InvLine]
@@ -499,7 +499,7 @@ class Model:
     products: list[Product]
     links: list[VendorLink]
     quotations: list[Quotation]
-    pos: list[PurchaseOrder]
+    purchase_orders: list[PurchaseOrder]
     invoices: list[Invoice]
     skipped: list[tuple[str, str]]
     flagged: list[tuple[str, str]]
@@ -518,22 +518,22 @@ def line_ppn(subtotal: Decimal) -> Decimal:
 
 def quotation_totals(lines: Iterable[QLine], pct: Decimal) -> Totals:
     """fn_recompute_quotation_totals: per-line DPP and PPN, summed."""
-    total_produk = total = disc = dpp = ppn = ZERO
+    product_total = total = disc = dpp = ppn = DEC_0
     for ln in sorted(lines, key=lambda x: x.line_number):
         gross = ln.qty * ln.sell
         if ln.item_type == "product":
-            net = sen(gross * (1 - pct / HUNDRED))
+            net = sen(gross * (1 - pct / DEC_100))
             total = sen(total + gross)
-            total_produk = sen(total_produk + gross)
+            product_total = sen(product_total + gross)
             disc = sen(disc + sen(gross) - net)
         elif ln.sell > 0:
             net = ln.sell
             total = sen(total + net)
         else:
-            net = ZERO
+            net = DEC_0
         dpp += line_dpp(net)
         ppn += line_ppn(net)
-    return Totals(total_produk, total, disc, dpp, ppn, total - disc + ppn)
+    return Totals(product_total, total, disc, dpp, ppn, total - disc + ppn)
 
 
 def monotonic(events: list[tuple[date, str | None, str, str | None]]) -> list[History]:
@@ -571,11 +571,11 @@ def quotation_status(
 
 def split_discount(amounts: list[Decimal], discount: Decimal) -> list[Decimal]:
     """Net amounts after a discount spread pro rata; they sum exactly."""
-    base = sum(amounts, ZERO)
+    base = sum(amounts, DEC_0)
     if not amounts or discount == 0 or base == 0:
         return list(amounts)
     nets = [sen(a - a * discount / base) for a in amounts]
-    nets[-1] += base - discount - sum(nets, ZERO)
+    nets[-1] += base - discount - sum(nets, DEC_0)
     return nets
 
 
@@ -583,8 +583,8 @@ def split_total(bases: list[Decimal], total: Decimal, rate: Decimal) -> list[Dec
     """Per-line tax at `rate`, the last line taking the rounding rest."""
     if not bases:
         return []
-    parts = [sen(b * rate / HUNDRED) for b in bases]
-    parts[-1] += total - sum(parts, ZERO)
+    parts = [sen(b * rate / DEC_100) for b in bases]
+    parts[-1] += total - sum(parts, DEC_0)
     return parts
 
 
@@ -598,7 +598,7 @@ class Inputs:
     staged: list[Doc]
     products: list[Doc]
     enrichment: dict[str, Doc]
-    pos: list[Doc]
+    purchase_orders: list[Doc]
     invoices: list[Doc]
     vendor_decisions: Decisions = field(default_factory=Decisions)
 
@@ -607,7 +607,7 @@ def load_inputs(
     staged: Path = STAGED_FILE,
     products: Path = PRODUCTS_FILE,
     enrichment: Path = ENRICHMENT_FILE,
-    pos: Path = POS_FILE,
+    purchase_orders: Path = PURCHASE_ORDERS_FILE,
     invoices: Path = INVOICES_FILE,
     vendor_overrides: Path = VENDOR_OVERRIDES_FILE,
 ) -> Inputs:
@@ -619,7 +619,7 @@ def load_inputs(
         staged=load_json(staged)["quotations"],
         products=load_json(products)["products"],
         enrichment=codes,
-        pos=load_json(pos)["pos"],
+        purchase_orders=load_json(purchase_orders)["purchase_orders"],
         invoices=load_json(invoices)["invoices"],
         vendor_decisions=load_decisions(vendor_overrides),
     )
@@ -678,7 +678,7 @@ class Builder:
                 self.by_file["Quotation/" + f].append(rec)
         self.quotations: list[Quotation] = []
         self.instance: dict[str, Quotation] = {}
-        self.pos: list[PurchaseOrder] = []
+        self.purchase_orders: list[PurchaseOrder] = []
         self.invoices: list[Invoice] = []
 
     def flag(self, label: str, reason: str) -> None:
@@ -691,7 +691,7 @@ class Builder:
         return self.clients[name]
 
     def fill_dates(self) -> None:
-        """Each record's date; a missing one takes the nearest earlier number's.
+        """Each record's date; a missing date takes the nearest earlier number's.
 
         A date whose year differs from both its folder and its printed
         number, which agree, is a year typo and takes their year.
@@ -735,9 +735,9 @@ class Builder:
         taken = {p["impa_code"].upper(): p["id"] for p in self.inp.products if p["impa_code"]}
         for p in sorted(self.inp.products, key=lambda x: x["id"]):
             impa, source = p["impa_code"], "products"
-            extra = self.inp.enrichment.get(p["id"])
-            if extra and not impa:
-                code = str(extra["impa_code"])
+            enrichment = self.inp.enrichment.get(p["id"])
+            if enrichment and not impa:
+                code = str(enrichment["impa_code"])
                 owner = taken.get(code.upper())
                 if owner and owner != p["id"]:
                     self.flag(p["id"], f"enrichment IMPA {code} skipped: already on {owner}")
@@ -763,7 +763,7 @@ class Builder:
             for s in p["source_lines"]:
                 key = (s["quotation"], s["line_no"])
                 if key in self.product_of:
-                    raise SeedError(f"line {key} belongs to two products")
+                    raise SeedError(f"line {key} belongs to 2 products")
                 self.product_of[key] = prod
         for pid in sorted(set(self.inp.enrichment) - set(self.products)):
             self.flag(pid, "impa_enrichment.json names a product the catalogue no longer has")
@@ -799,8 +799,8 @@ class Builder:
     def contact(self, client: Client, raw: Doc | None, day: date) -> Contact | None:
         """The ATTN's contact; a second person named with it is a contact too.
 
-        Two people take the addresses in the order printed; an address
-        typed in the phone field counts as one.
+        Both people take the addresses in the order printed; an address
+        typed in the phone field counts as an address.
         """
         name = text_or_none((raw or {}).get("name"))
         if not raw or not name:
@@ -825,10 +825,10 @@ class Builder:
         return found[0] if found else None
 
     def merge_contacts(self) -> None:
-        """One contact per person within a client.
+        """A single contact per person within a client.
 
-        Two share a person when they share an address, or when one's name
-        words all sit in exactly one other's ('Bp. Adi Putra' in 'Bp. Adi
+        Contacts are the same person when they share an address, or a name's
+        words all sit in exactly 1 other name ('Bp. Adi Putra' in 'Bp. Adi
         Putra Wijaya'). The fuller name stays.
         """
         by_client: dict[str, list[Contact]] = defaultdict(list)
@@ -874,7 +874,7 @@ class Builder:
             prod = self.product_of[(rec["id"], ln["line_no"])]
             prod.used = True
             available = bool(ln["available"])
-            sell = sen(dec(ln["sell"])) if available and ln["sell"] is not None else ZERO
+            sell = sen(dec(ln["sell"])) if available and ln["sell"] is not None else DEC_0
             cost = sen(dec(ln["cost"])) if available and ln["cost"] is not None else None
             if cost is not None and cost > 0 and (sell - cost) / cost > PROFIT_PCT_MAX:
                 self.flag(
@@ -920,7 +920,7 @@ class Builder:
     def qty(self, ln: Doc, label: str) -> Decimal:
         """The line quantity, above 0 as quotation_items requires.
 
-        A missing one follows the printed amount; one that stays 0 is
+        A missing quantity follows the printed amount; a quantity that stays 0 is
         stored as 1.
         """
         qty = sen(dec(ln["qty"]))
@@ -951,7 +951,7 @@ class Builder:
             vessel=text_or_none(rec["vessel"]),
             payment_terms=text_or_none(terms.get("payment")),
             validity_days=terms.get("validity_days"),
-            discount_pct=ZERO,
+            discount_pct=DEC_0,
             staged=rec,
             year=day.year,
         )
@@ -993,29 +993,29 @@ class Builder:
             a["number"] for a in rec.get("aliases") or [] if "number" in a.get("differs", [])
         ]
         seen = {q.legacy}
-        extra = []
+        other_numbers = []
         for other in map(legacy_number, others):
             if other and other not in seen:
                 seen.add(other)
-                extra.append(other)
-        if extra:
-            q.notes.append("Juga tercatat dengan No. " + ", ".join(extra))
+                other_numbers.append(other)
+        if other_numbers:
+            q.notes.append("Juga tercatat dengan No. " + ", ".join(other_numbers))
 
     def apply_discount(self, q: Quotation, rec: Doc) -> None:
         disc = rec["discount"]
         if disc["kind"] == "pct":
             q.discount_pct = dec(disc["pct"])
         elif disc["kind"] == "amount":
-            gross = sum((ln.qty * ln.sell for ln in q.lines), ZERO)
+            gross = sum((ln.qty * ln.sell for ln in q.lines), DEC_0)
             amount = dec(disc["amount"])
-            q.discount_pct = sen(amount * HUNDRED / gross) if gross else ZERO
+            q.discount_pct = sen(amount * DEC_100 / gross) if gross else DEC_0
             q.notes.append(f"Diskon tercetak {rupiah(amount)} disimpan sebagai {q.discount_pct}%")
             q.causes.append("fixed-amount discount stored as a percentage")
 
     def apply_shipping(self, q: Quotation, rec: Doc) -> None:
-        extras = rec["extras"] or []
-        if len(extras) > 1:
-            raise SeedError(f"{q.original}: more than one extra charge")
+        total_adjustments = rec["total_adjustments"] or []
+        if len(total_adjustments) > 1:
+            raise SeedError(f"{q.original}: more than 1 extra charge")
         terms = rec["terms"] or {}
         days = shipping_days(terms.get("delivery_time"))
         delivery = text_or_none(terms.get("delivery_time"))
@@ -1026,8 +1026,8 @@ class Builder:
             self.flag(q.original, f"delivery place cut to {SHIP_DESTINATION_MAX} characters")
             q.notes.append(f"Delivery place tercetak: {destination}")
             destination = destination[:SHIP_DESTINATION_MAX].rstrip()
-        cost, label = ZERO, None
-        for ex in extras:
+        cost, label = DEC_0, None
+        for ex in total_adjustments:
             amount = dec(ex["amount"])
             if amount > 0:
                 cost, label = amount, text_or_none(ex["label"])
@@ -1059,7 +1059,7 @@ class Builder:
                 )
             )
 
-    def synthetic(self, po: Doc, client: Client) -> Quotation:
+    def quotation_from_po(self, po: Doc, client: Client) -> Quotation:
         syn = po["synthetic_quotation"]
         day = date.fromisoformat(syn["date"])
         original = syn.get("original_number") or ""
@@ -1075,7 +1075,7 @@ class Builder:
             vessel=text_or_none(po.get("user_end")),
             payment_terms=text_or_none(po.get("payment_terms")),
             validity_days=None,
-            discount_pct=ZERO,
+            discount_pct=DEC_0,
             year=day.year,
             origin="synthetic",
             legacy=legacy_number(original),
@@ -1107,21 +1107,21 @@ class Builder:
                 )
             )
         q.notes.append("Harga beli dan vendor tidak tercatat di berkas")
-        goods = sum((ln.qty * ln.sell for ln in q.lines), ZERO)
+        goods = sum((ln.qty * ln.sell for ln in q.lines), DEC_0)
         discount = dec(po["discount"])
         if goods and discount:
-            q.discount_pct = sen(discount * HUNDRED / goods)
-            if sen(goods * q.discount_pct / HUNDRED) != discount:
+            q.discount_pct = sen(discount * DEC_100 / goods)
+            if sen(goods * q.discount_pct / DEC_100) != discount:
                 q.notes.append(
                     f"Diskon tercetak di PO {rupiah(discount)} disimpan sebagai {q.discount_pct}%"
                 )
         return q
 
     def po_product(self, pl: Doc, day: date, label: str) -> Product:
-        """The catalogue product a PO line names, or a new one for it.
+        """The catalogue product a PO line names, or a new product for it.
 
         A line no quotation priced still needs a product, as every offered
-        line of an accepted quotation has one; the catalogue's is used when
+        line of an accepted quotation has a product; the catalogue's is used when
         its name matches.
         """
         text = clean_text_block(pl["description"])
@@ -1142,13 +1142,13 @@ class Builder:
     def build_quotations(self) -> dict[str, list[tuple[Quotation, Doc | None]]]:
         """Quotation instances; returns the POs by their quotation key."""
         po_targets: dict[str, list[Doc]] = defaultdict(list)
-        for po in self.inp.pos:
+        for po in self.inp.purchase_orders:
             if po["synthetic_quotation"]:
                 continue
             qd = po["quotation"]
             if not qd:
-                raise SeedError(f"{po['id']}: neither a quotation nor a synthetic one")
-            rec = self.resolve(qd["file"], qd["printed_number"], po["id"])
+                raise SeedError(f"{po['id']}: neither a quotation nor a synthetic quotation")
+            rec = self.quoted_record(qd["file"], qd["printed_number"], po["id"])
             po_targets[rec["id"]].append(po)
 
         chains: dict[str, list[Doc]] = defaultdict(list)
@@ -1210,15 +1210,15 @@ class Builder:
                     q.parent = kept[i - 1]
                     kept[i - 1].successor = q
 
-        for po in self.inp.pos:
+        for po in self.inp.purchase_orders:
             if po["synthetic_quotation"]:
-                q = self.synthetic(po, self.client(po["client"]))
+                q = self.quotation_from_po(po, self.client(po["client"]))
                 q.status = "accepted"
                 self.quotations.append(q)
                 by_po[q.key] = [(q, po)]
         return by_po
 
-    def resolve(self, path: str, printed: str, label: str) -> Doc:
+    def quoted_record(self, path: str, printed: str, label: str) -> Doc:
         """The staged record a PO's quotation file names."""
         recs = self.by_file.get(path, [])
         hits = [r for r in recs if printed in (r["number"]["original"], r["number"].get("print"))]
@@ -1227,7 +1227,7 @@ class Builder:
         return hits[0]
 
     def apply_split(self, q: Quotation, po: Doc) -> None:
-        """One client's share of a quotation two clients ordered."""
+        """A client's share of a quotation 2 clients ordered."""
         share = {pl["quote_row"]: pl for pl in po["quotation"]["lines"] if "quote_row" in pl}
         lines = {ln["no"]: ln for ln in po["lines"]}
         for ln in q.lines:
@@ -1235,7 +1235,7 @@ class Builder:
             if pl:
                 ln.qty = sen(dec(lines[pl["po_line"]]["qty"]))
         q.notes.append(f"Dipecah per klien: bagian {q.client.name} ({po['link'].get('share', '')})")
-        q.causes.append("quotation split between two clients by their PO shares")
+        q.causes.append("quotation split between 2 clients by their PO shares")
 
     # Numbering
     def number_quotations(self) -> None:
@@ -1259,14 +1259,14 @@ class Builder:
                 ln.id = line_id
 
     # Purchase orders
-    def build_pos(self, by_po: dict[str, list[tuple[Quotation, Doc | None]]]) -> None:
+    def build_purchase_orders(self, by_po: dict[str, list[tuple[Quotation, Doc | None]]]) -> None:
         for instances in by_po.values():
             for q, po in instances:
                 if po is not None:
-                    self.pos.append(self.purchase_order(po, q))
-        self.pos.sort(key=lambda p: (p.po_date, natural_key(p.number or p.key), p.key))
+                    self.purchase_orders.append(self.purchase_order(po, q))
+        self.purchase_orders.sort(key=lambda p: (p.po_date, natural_key(p.number or p.key), p.key))
         line_id = 0
-        for pid, po in enumerate(self.pos, 1):
+        for pid, po in enumerate(self.purchase_orders, 1):
             po.id = pid
             for ln in po.lines:
                 line_id += 1
@@ -1294,7 +1294,7 @@ class Builder:
             else:
                 m = mapping.get(pl["no"]) or {}
                 if m.get("quote_file"):
-                    rec = self.resolve(m["quote_file"], others[m["quote_file"]], po["id"])
+                    rec = self.quoted_record(m["quote_file"], others[m["quote_file"]], po["id"])
                     other = self.instance[rec["id"]]
                     qline = next(x for x in other.lines if x.source_row == m["quote_row"])
                     same = False
@@ -1315,10 +1315,10 @@ class Builder:
         for i, ln in enumerate(lines, 1):
             ln.line_number = i
 
-        goods = sum((ln.qty * ln.sell for ln in lines if ln.item_type == "product"), ZERO)
+        goods = sum((ln.qty * ln.sell for ln in lines if ln.item_type == "product"), DEC_0)
         discount = dec(po["discount"])
-        pct = sen(discount * HUNDRED / goods) if goods else ZERO
-        if goods and sen(goods * pct / HUNDRED) != discount:
+        pct = sen(discount * DEC_100 / goods) if goods else DEC_0
+        if goods and sen(goods * pct / DEC_100) != discount:
             self.flag(
                 po["id"],
                 f"PO discount {discount} is not a whole percentage; stored {pct}%",
@@ -1352,7 +1352,7 @@ class Builder:
         if link["kind"] == "merge":
             for other in link["others"]:
                 rec = next(
-                    self.resolve(f, n, po["id"])
+                    self.quoted_record(f, n, po["id"])
                     for f, n in others.items()
                     if n.startswith(other["quotation"] + "/")
                 )
@@ -1363,7 +1363,7 @@ class Builder:
         return order
 
     def po_shipping(self, po: Doc, q: Quotation, lines: list[POLine]) -> None:
-        """The PO's delivery place on its shipping line, one at Rp 0 if none was charged.
+        """The PO's delivery place on its shipping line, a line at Rp 0 if none was charged.
 
         The place is what the client PO prints, else the quotation's.
         """
@@ -1387,7 +1387,7 @@ class Builder:
                 quotation_item_id=qship.id if qship else None,
                 qty=Decimal(1),
                 unit="UNIT",
-                sell=ZERO,
+                sell=DEC_0,
                 cost=None,
             )
             lines.append(ship)
@@ -1429,7 +1429,7 @@ class Builder:
 
     # Invoices
     def build_invoices(self) -> None:
-        by_key = {po.key: po for po in self.pos}
+        by_key = {po.key: po for po in self.purchase_orders}
         for doc in self.inp.invoices:
             po = by_key.get(doc["po_id"])
             if po is None:
@@ -1442,12 +1442,12 @@ class Builder:
                 po.dn_date = date.fromisoformat(doc["invoice_date"])
                 self.flag(doc["invoice_number"], "no delivery order printed; DN dated the invoice")
             po.dn_original = text_or_none(doc["do_number"])
-            for extra in doc["extra_dos"]:
-                po.notes.append(f"DO susulan: {extra['number']} ({extra['date']})")
+            for other in doc["other_delivery_orders"]:
+                po.notes.append(f"DO susulan: {other['number']} ({other['date']})")
         if len({inv.po.key for inv in self.invoices}) != len(self.invoices):
-            raise SeedError("a PO has two invoices")
+            raise SeedError("a PO has 2 invoices")
         delivered = sorted(
-            (po for po in self.pos if po.dn_date != date.min),
+            (po for po in self.purchase_orders if po.dn_date != date.min),
             key=lambda p: (p.dn_date, natural_key(p.dn_original), p.source),
         )
         numbers = yearly_numbers("DN", (po.dn_date for po in delivered))
@@ -1463,7 +1463,7 @@ class Builder:
                 ln.id = line_id
 
     def match_lines(self, doc: Doc, po: PurchaseOrder) -> list[POLine]:
-        """Each printed invoice line's PO line, in order; zero PO lines may be skipped."""
+        """Each printed invoice line's PO line, in order; PO lines at 0 may be skipped."""
         out: list[POLine] = []
         pending = list(po.lines)
         for il in doc["lines"]:
@@ -1486,7 +1486,7 @@ class Builder:
         untaxed = dec(doc["untaxed"])
         amounts = [sen(dec(il["amount"])) for il in doc["lines"]]
         free = [pl.item_type == "shipping" for pl in po_lines]
-        if untaxed and sum((a for a, f in zip(amounts, free, strict=True) if f), ZERO) != untaxed:
+        if untaxed and sum((a for a, f in zip(amounts, free, strict=True) if f), DEC_0) != untaxed:
             raise SeedError(f"{label}: untaxed {untaxed} is not the shipping lines")
         discount, ppn = dec(doc["discount"]), dec(doc["ppn"])
         goods = [a for a, f in zip(amounts, free, strict=True) if not f]
@@ -1494,11 +1494,11 @@ class Builder:
         nets = [a if f else next(nets_goods) for a, f in zip(amounts, free, strict=True)]
         taxed = [not f and ppn > 0 for f in free]
         dpp = dec(doc["dpp"])
-        if sum((n for n, t in zip(nets, taxed, strict=True) if t), ZERO) != (dpp if ppn else 0):
+        if sum((n for n, t in zip(nets, taxed, strict=True) if t), DEC_0) != (dpp if ppn else 0):
             self.flag(label, "printed DPP is not the taxed lines after discount")
         rate = dec(doc["ppn_rate"])
         ppns = iter(split_total([n for n, t in zip(nets, taxed, strict=True) if t], ppn, rate))
-        goods_total = sum(goods, ZERO)
+        goods_total = sum(goods, DEC_0)
         lines: list[InvLine] = []
         for i, (il, pl) in enumerate(zip(doc["lines"], po_lines, strict=True)):
             gross = sen(dec(il["unit_price"]))
@@ -1523,13 +1523,13 @@ class Builder:
                     unit_price=net_price,
                     gross_unit_price=gross,
                     dpp=nets[i],
-                    dpp_nilai_lain=line_dpp(nets[i]) if taxed[i] else ZERO,
-                    ppn_rate=APP_PPN_RATE if taxed[i] else ZERO,
-                    ppn=next(ppns) if taxed[i] else ZERO,
+                    other_tax_base=line_dpp(nets[i]) if taxed[i] else DEC_0,
+                    ppn_rate=APP_PPN_RATE if taxed[i] else DEC_0,
+                    ppn=next(ppns) if taxed[i] else DEC_0,
                     po_line=pl,
                 )
             )
-        subtotal = sum(nets, ZERO)
+        subtotal = sum(nets, DEC_0)
         total = dec(doc["total"])
         if subtotal + ppn != total:
             self.flag(label, f"printed total {total} != lines after discount + PPN")
@@ -1546,7 +1546,7 @@ class Builder:
             subtotal=subtotal,
             total_discount=discount,
             dpp=dpp,
-            dpp_nilai_lain=sum((ln.dpp_nilai_lain for ln in lines), ZERO),
+            other_tax_base=sum((ln.other_tax_base for ln in lines), DEC_0),
             ppn=ppn,
             total=total,
             lines=lines,
@@ -1559,7 +1559,7 @@ class Builder:
     def client_details(self) -> None:
         """Each client's address and NPWP as its latest invoice prints them.
 
-        Only an invoice billed to the client itself counts; one billed to
+        Only an invoice billed to the client itself counts; an invoice billed to
         another company keeps that buyer and says nothing of the client.
         """
         seen: dict[str, set[str]] = defaultdict(set)
@@ -1582,7 +1582,7 @@ class Builder:
 
     # History
     def histories(self) -> None:
-        po_of = {po.quotation.key: po for po in self.pos}
+        po_of = {po.quotation.key: po for po in self.purchase_orders}
         for q in self.quotations:
             first = f"Revisi dari {q.parent.number}" if q.parent else "Quotation dibuat"
             ev: list[tuple[date, str | None, str, str | None]] = [(q.date, None, "draft", first)]
@@ -1597,7 +1597,7 @@ class Builder:
             elif q.status == "accepted":
                 ev.append((po_of[q.key].po_date, "sent", "accepted", None))
             q.history = monotonic(ev)
-        for po in self.pos:
+        for po in self.purchase_orders:
             po.history = monotonic(
                 [
                     (po.po_date, None, "PENDING", "PO dibuat"),
@@ -1613,10 +1613,13 @@ class Builder:
                 # Paid on due date, never before sending.
                 inv.paid_at = max(at(inv.due_date or inv.invoice_date), sent + timedelta(minutes=1))
                 inv.history.append(History("sent", "paid", inv.paid_at, None))
+            elif inv.due_date is None:
+                # The app's own default.
+                inv.due_date = inv.invoice_date + timedelta(days=30)
             inv.status = inv.history[-1].to_status
 
     # Masters, last
-    def finish_masters(self) -> None:
+    def number_masters(self) -> None:
         self.merge_contacts()
         for q in self.quotations:
             q.client.first_date = min(q.client.first_date, q.date)
@@ -1662,7 +1665,7 @@ class Builder:
             if lk.priced:
                 lk.cost = max(lk.priced)[3]
 
-    def finish_totals(self) -> None:
+    def set_totals(self) -> None:
         for q in self.quotations:
             q.totals = quotation_totals(q.lines, q.discount_pct)
             rec = q.staged or {}
@@ -1688,12 +1691,12 @@ class Builder:
         self.build_products()
         by_po = self.build_quotations()
         self.number_quotations()
-        self.build_pos(by_po)
+        self.build_purchase_orders(by_po)
         self.build_invoices()
         self.client_details()
         self.histories()
-        self.finish_masters()
-        self.finish_totals()
+        self.number_masters()
+        self.set_totals()
         contacts = sorted(self.contacts.values(), key=lambda c: c.id)
         return Model(
             clients=sorted((c for c in self.clients.values() if c.id), key=lambda c: c.id),
@@ -1702,7 +1705,7 @@ class Builder:
             products=sorted(self.products.values(), key=lambda p: p.id),
             links=sorted(self.links.values(), key=lambda lk: lk.id),
             quotations=self.quotations,
-            pos=self.pos,
+            purchase_orders=self.purchase_orders,
             invoices=self.invoices,
             skipped=self.skipped,
             flagged=self.flagged,
@@ -1710,5 +1713,5 @@ class Builder:
 
 
 def build(inputs: Inputs | None = None) -> Model:
-    """The seed model from the inputs on disk, or the given ones."""
+    """The seed model from the inputs on disk, or the given inputs."""
     return Builder(inputs or load_inputs()).build()

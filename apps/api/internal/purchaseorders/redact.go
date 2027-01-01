@@ -15,7 +15,7 @@ func (po *PurchaseOrder) redact(role string) {
 	if !roles.SeesSelling(role) {
 		po.DiscountPct, po.QuotationTotal, po.QuotationSubtotal = "", nil, nil
 		po.DiscountSteps = nil
-		po.PoSubtotal, po.PoTotalProduk, po.PoDppNilaiLain = "", "", ""
+		po.PoSubtotal, po.PoProductTotal, po.PoOtherTaxBase = "", "", ""
 		po.PoPpnAmount, po.PoGrandTotal, po.PoTotalDiscount = "", "", ""
 	}
 	if !roles.SeesProfit(role) {

@@ -1,4 +1,4 @@
--- Canonical current body of fn_create_purchase_order (deployed by migration 00140).
+-- Canonical current body of fn_create_purchase_order (deployed by migration 00162).
 CREATE OR REPLACE FUNCTION public.fn_create_purchase_order(p_quotation_id bigint, p_user_id bigint)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -46,7 +46,7 @@ BEGIN
     is_available, requested_name, requested_impa, created_by, updated_by
   )
   SELECT
-    v_po_id, qi.id, qi.line_number, qi.item_type,
+    v_po_id, qi.id, ROW_NUMBER() OVER (ORDER BY qi.line_number), qi.item_type,
     qi.offered_item_id, vp.id, qi.qty, qi.unit_id, qi.selling_price, qi.cost_price,
     -- What the client accepted, frozen at send.
     COALESCE(NULLIF(qi.offered_name, ''), NULLIF(oi.name, ''), qi.requested_name, ''),

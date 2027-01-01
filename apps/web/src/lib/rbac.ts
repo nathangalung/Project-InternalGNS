@@ -3,8 +3,6 @@ import type { Role } from "@/types/api"
 // Role-gated top-level sections.
 export type Section =
   | "dashboard"
-  | "dashboard-financial"
-  | "dashboard-operational"
   | "quotation"
   | "purchase-orders"
   | "invoices"
@@ -17,49 +15,40 @@ export type Section =
   | "vendors"
   | "products"
   | "purchases"
-  | "purchase-notas"
+  | "purchase-receipts"
   | "purchase-needs"
   | "stock"
   | "profit-report"
 
-const COMMON: Section[] = ["dashboard", "clients", "vendors", "products"]
+const ALL_ROLE_SECTIONS: Section[] = ["dashboard", "clients", "vendors", "products"]
 
 // Purchasing pages, finance never buys.
-const PURCHASING: Section[] = ["purchases", "purchase-notas", "purchase-needs", "stock"]
+const PURCHASING_SECTIONS: Section[] = ["purchases", "purchase-receipts", "purchase-needs", "stock"]
 
 // Bills and tax, finance head only.
-const MONEY: Section[] = ["receivables", "payables", "tax-recap"]
+const BILL_AND_TAX_SECTIONS: Section[] = ["receivables", "payables", "tax-recap"]
 
 // Mirrors the API mount gates.
-const EXTRA: Record<Role, Section[]> = {
+const ROLE_SECTIONS: Record<Role, Section[]> = {
   superadmin: [
-    "dashboard-financial",
-    "dashboard-operational",
     "quotation",
     "purchase-orders",
     "invoices",
     "cash-entries",
-    ...MONEY,
+    ...BILL_AND_TAX_SECTIONS,
     "users",
-    ...PURCHASING,
+    ...PURCHASING_SECTIONS,
     "profit-report",
   ],
-  operational: [
-    "dashboard-operational",
-    "quotation",
-    "purchase-orders",
-    ...PURCHASING,
-    "profit-report",
-  ],
-  operational_input: ["dashboard-operational", "quotation", "purchase-orders", ...PURCHASING],
+  operational: ["quotation", "purchase-orders", ...PURCHASING_SECTIONS, "profit-report"],
+  operational_input: ["quotation", "purchase-orders", ...PURCHASING_SECTIONS],
   finance: [
-    "dashboard-financial",
     "invoices",
     "cash-entries",
-    ...MONEY,
+    ...BILL_AND_TAX_SECTIONS,
     "quotation",
     "purchase-orders",
-    "purchase-notas",
+    "purchase-receipts",
     "stock",
     "profit-report",
   ],
@@ -68,31 +57,36 @@ const EXTRA: Record<Role, Section[]> = {
 
 // Unknown roles see common sections.
 export function roleCanAccess(role: Role | undefined, section: Section): boolean {
-  if (COMMON.includes(section)) return true
+  if (ALL_ROLE_SECTIONS.includes(section)) return true
   if (!role) return false
-  return EXTRA[role]?.includes(section) ?? false
+  return ROLE_SECTIONS[role]?.includes(section) ?? false
 }
 
 // Unknown role fails closed.
 
-const OPS_WRITE: readonly Role[] = ["superadmin", "operational", "operational_input"]
+const CATALOG_WRITERS: readonly Role[] = ["superadmin", "operational", "operational_input"]
 
 // Catalog, vendor, PO, purchase writes.
 export function canWriteCatalog(role: Role | undefined): boolean {
-  return role !== undefined && OPS_WRITE.includes(role)
+  return role !== undefined && CATALOG_WRITERS.includes(role)
 }
 
-const SELLING: readonly Role[] = ["superadmin", "operational", "finance", "finance_input"]
-const COST: readonly Role[] = ["superadmin", "operational", "operational_input", "finance"]
+const SELLING_PRICE_VIEWERS: readonly Role[] = [
+  "superadmin",
+  "operational",
+  "finance",
+  "finance_input",
+]
+const COST_VIEWERS: readonly Role[] = ["superadmin", "operational", "operational_input", "finance"]
 
 // Harga jual and its figures.
 export function seesSelling(role: Role | undefined): boolean {
-  return role !== undefined && SELLING.includes(role)
+  return role !== undefined && SELLING_PRICE_VIEWERS.includes(role)
 }
 
 // Harga beli.
 export function seesCost(role: Role | undefined): boolean {
-  return role !== undefined && COST.includes(role)
+  return role !== undefined && COST_VIEWERS.includes(role)
 }
 
 // Sets harga jual and discount.
@@ -115,10 +109,20 @@ export function canViewFinancial(role: Role | undefined): boolean {
   return role === "superadmin" || role === "finance"
 }
 
+// Quotation and PO dashboard figures.
+export function canViewSales(role: Role | undefined): boolean {
+  return canWriteCatalog(role)
+}
+
 // Finance input only reads clients.
-const CLIENT_WRITE: readonly Role[] = ["superadmin", "operational", "operational_input", "finance"]
+const CLIENT_EDITORS: readonly Role[] = [
+  "superadmin",
+  "operational",
+  "operational_input",
+  "finance",
+]
 export function editsClients(role: Role | undefined): boolean {
-  return role !== undefined && CLIENT_WRITE.includes(role)
+  return role !== undefined && CLIENT_EDITORS.includes(role)
 }
 
 // Operational input edits only purchase data.
@@ -150,10 +154,6 @@ export function needsPaymentProof(role: Role | undefined): boolean {
 export function sectionFromPathname(pathname: string): Section {
   const [first = "", second = ""] = pathname.split("/").filter(Boolean)
   switch (first) {
-    case "dashboard-financial":
-      return "dashboard-financial"
-    case "dashboard-operational":
-      return "dashboard-operational"
     case "quotations":
       return "quotation"
     case "purchase-orders":
@@ -178,7 +178,7 @@ export function sectionFromPathname(pathname: string): Section {
       return "products"
     case "purchases":
       if (second === "add") return "purchase-needs"
-      return second === "" || second === "po" ? "purchases" : "purchase-notas"
+      return second === "" || second === "po" ? "purchases" : "purchase-receipts"
     case "purchase-needs":
       return "purchase-needs"
     case "stock":

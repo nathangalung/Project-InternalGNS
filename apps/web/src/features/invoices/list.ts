@@ -2,17 +2,17 @@ import { resolveRange } from "@/lib/date-range"
 import { formatDate, formatRupiah } from "@/lib/format"
 import type { InvoiceBackendRow, InvoiceBackendStatus } from "@/types/api"
 import type { ListParams } from "./api"
-import { invoiceDisplayStatus } from "./InvoiceDetail/helpers"
+import { invoiceDisplayStatus } from "./InvoiceDetail/statusActions"
 import type { InvoiceFilterValues } from "./InvoiceFilter"
 import type { InvoiceDisplayStatus, InvoiceRow } from "./types"
 
 // Filter status to effective status.
 const STATUS_TO_EFFECTIVE: Record<InvoiceDisplayStatus, InvoiceBackendStatus> = {
-  DRAF: "draft",
-  DIKIRIM: "sent",
-  DIBAYAR: "paid",
-  TERLAMBAT: "overdue",
-  DIBATALKAN: "cancelled",
+  DRAFT: "draft",
+  SENT: "sent",
+  PAID: "paid",
+  OVERDUE: "overdue",
+  CANCELLED: "cancelled",
 }
 
 // Default leaves cancelled invoices out.
@@ -47,9 +47,9 @@ export function invoiceListParams(
   const due = resolveRange(filters.duePreset, filters.dueStart, filters.dueEnd)
   if (due.start) out.dueFrom = due.start
   if (due.end) out.dueTo = due.end
-  const min = rupiahToDigits(filters.minHarga)
+  const min = rupiahToDigits(filters.minTotal)
   if (min && min !== "0") out.minTotal = min
-  const max = rupiahToDigits(filters.maxHarga)
+  const max = rupiahToDigits(filters.maxTotal)
   if (max && max !== "0") out.maxTotal = max
   // The queue lists cancelled invoices only.
   if (filters.awaiting) {
@@ -75,7 +75,7 @@ export function rowFromBackend(inv: InvoiceBackendRow): InvoiceRow {
     invoiceNo: inv.invoiceNo,
     client: inv.companyName,
     createdAt: inv.invoiceDate,
-    dueDate: inv.dueDate ?? inv.invoiceDate,
+    dueDate: inv.dueDate,
     total: formatRupiah(totalNumber),
     totalNumber,
     status: invoiceDisplayStatus(inv),
@@ -86,20 +86,20 @@ export function rowFromBackend(inv: InvoiceBackendRow): InvoiceRow {
 
 // Cancelled rows name themselves.
 export function detailSearch(row: InvoiceRow): { invoiceId?: number } {
-  return row.status === "DIBATALKAN" ? { invoiceId: row.id } : {}
+  return row.status === "CANCELLED" ? { invoiceId: row.id } : {}
 }
 
 // Only a live taxed invoice files
 export function canExportCoretax(row: InvoiceRow): boolean {
-  return row.status !== "DIBATALKAN" && row.ppnEnabled
+  return row.status !== "CANCELLED" && row.ppnEnabled
 }
 
-// Asks before one exported invoice again.
-export function reexportOneText(invoiceNo: string, exportedAt: string): string {
+// Asks before exporting an invoice again.
+export function reexportInvoiceText(invoiceNo: string, exportedAt: string): string {
   return `Invoice ${invoiceNo} sudah diekspor ke Coretax pada ${formatDate(exportedAt)}. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan unduh?`
 }
 
 // Asks before a workbook with exported invoices.
 export function reexportBulkText(count: number): string {
-  return `${count} invoice dalam ekspor ini sudah pernah diekspor ke Coretax. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan ekspor?`
+  return `Ekspor ini memuat ${count} invoice yang sudah pernah diekspor ke Coretax. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan ekspor?`
 }

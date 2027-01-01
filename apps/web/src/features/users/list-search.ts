@@ -2,12 +2,12 @@ import type { StatusFilterValue } from "@/lib/filter-options"
 import {
   activeStatus,
   compact,
+  knownValue,
   type ListSchema,
   listSearchValidator,
-  oneOf,
 } from "@/lib/list-search"
 import type { Role } from "@/types/api"
-import { ROLE_LABEL } from "./helpers"
+import { ROLE_LABEL } from "./roles"
 import type { RoleFilter, StatusFilter } from "./UserFilter"
 
 export type UserSortKey = "name" | "createdAt"
@@ -31,7 +31,7 @@ export const userListSchema: ListSchema<UserFilters, UserSortKey, UserFilterSear
   sortKeys: ["name", "createdAt"],
   sort: { key: "createdAt", dir: "desc" },
   readFilters: (raw) => ({
-    role: oneOf(raw.role, ROLES) ?? "all",
+    role: knownValue(raw.role, ROLES) ?? "all",
     status: activeStatus(raw.status),
   }),
   writeFilters: (f) =>

@@ -1,4 +1,4 @@
--- Canonical current body of fn_po_billed_lines (deployed by migration 00142).
+-- Canonical current body of fn_po_billed_lines (deployed by migration 00156).
 CREATE OR REPLACE FUNCTION public.fn_po_billed_lines(p_po_id bigint)
  RETURNS TABLE(line_id bigint, goods_or_service text)
  LANGUAGE sql
@@ -7,7 +7,7 @@ AS $function$
   WITH l AS (
     SELECT pi.id, pi.subtotal,
            CASE WHEN pi.item_type = 'shipping' THEN 'delivery'
-                ELSE COALESCE(it.kind, 'goods') END AS kind
+                ELSE COALESCE(pi.billed_kind, it.kind, 'goods') END AS kind
     FROM purchase_order_items pi
     LEFT JOIN items it ON it.id = pi.offered_item_id
     WHERE pi.po_id = p_po_id

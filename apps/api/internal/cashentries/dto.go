@@ -11,7 +11,7 @@ const (
 	DirectionOut Direction = "out"
 )
 
-// Entry is one movement.
+// Entry is a movement.
 type Entry struct {
 	ID int64 `db:"id" json:"id"`
 	// Day of the movement, YYYY-MM-DD
@@ -40,7 +40,7 @@ type Entry struct {
 	CreatedByName string `db:"created_by_name" json:"createdByName"`
 }
 
-// EntryInput creates or replaces one.
+// EntryInput creates or replaces entries.
 type EntryInput struct {
 	// Absent keeps it, or the first account
 	AccountID   *int64    `json:"accountId,omitempty"`
@@ -88,7 +88,7 @@ const (
 	ActionDelete HistoryAction = "delete"
 )
 
-// EntryValues are an entry's fields at one moment.
+// EntryValues are an entry's fields at a single moment.
 type EntryValues struct {
 	EntryDate   string    `json:"entryDate"`
 	Direction   Direction `json:"direction"`
@@ -101,7 +101,7 @@ type EntryValues struct {
 	PphDocNo    string `json:"pphDocNo,omitempty"`
 }
 
-// HistoryEntry is one create, edit or delete.
+// HistoryEntry is a create, edit or delete.
 type HistoryEntry struct {
 	ID      int64         `db:"id"       json:"id"`
 	EntryID int64         `db:"entry_id" json:"entryId"`

@@ -3,16 +3,16 @@ import type { QuotationStatusLabel } from "./status"
 
 export type Status = QuotationStatusLabel
 
-export type ClientInfo = {
-  narahubung?: string
+export type ClientCard = {
+  contactName?: string
   // Country code, shown by name
   country?: string
   phone?: string
   email?: string
-  nomorTKU?: string
+  tkuId?: string
   referenceNumber?: string
   npwp?: string
-  lokasi?: string
+  address?: string
 }
 
 // Who touched a line, when.
@@ -23,14 +23,16 @@ export type ProductRow = {
   itemId?: number
   // Stable line key
   lineId?: number
-  kode: string
-  nama: string
-  requestedKode?: string
-  requestedNama?: string
+  impaCode: string
+  name: string
+  requestedImpa?: string
+  requestedName?: string
   qty: number
-  satuan: string
-  hargaSatuan: number
-  profitSatuan: number
+  unit: string
+  unitPrice: number
+  unitProfit: number
+  // Shown before saving only
+  costPrice?: number
   vendor?: string
   vendorId?: number
   // Link Produk, where the vendor sells it
@@ -48,11 +50,11 @@ export type ProductRow = {
 }
 
 export type ShippingRow = {
-  nama: string
+  name: string
   deadline: string
-  hargaSatuan: number
-  alamat?: string
-  hari?: number
+  unitPrice: number
+  address?: string
+  days?: number
 }
 
 type HistoryEntry = {
@@ -60,19 +62,19 @@ type HistoryEntry = {
   action: string
 }
 
-export type QuotationData = {
+export type QuotationView = {
   id: string
   // False for roles seeing no harga jual.
   seesSelling: boolean
   version: number
   client: string
   clientId?: number
-  clientInfo?: ClientInfo
+  clientCard?: ClientCard
   createdAt: string
   status: Status
-  totalBayar: number
+  grandTotal: number
   subtotal: number
-  dppNilaiLain: number
+  otherTaxBase: number
   ppnAmount: number
   // Taxed at 12%, or sold without PPN
   ppnEnabled: boolean
@@ -80,7 +82,7 @@ export type QuotationData = {
   shippingPpn: boolean
   totalDiscount: number
   discountPct?: number
-  // One row per filed discount
+  // A row per filed discount
   discounts: DiscountLine[]
   products: ProductRow[]
   shipping: ShippingRow

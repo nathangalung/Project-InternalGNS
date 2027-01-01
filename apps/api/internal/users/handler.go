@@ -2,6 +2,7 @@ package users
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -47,13 +48,13 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, res.Total, res.Rows)
 }
 
-// Get one user by id.
+// Get a user by id.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.PathID(w, r, "id", "invalid id")
 	if !ok {
@@ -61,8 +62,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Admin read keeps inactive accounts reactivatable.
-	u, err := h.repo.GetByIDAdmin(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "user not found") {
+	u, err := h.repo.GetByIDAnyStatus(r.Context(), id)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Pengguna tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, u)
@@ -87,13 +88,13 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, u)
 }
 
-// Update edits one user.
+// Update edits a user.
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.PathID(w, r, "id", "invalid id")
 	if !ok {
@@ -106,7 +107,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stored := func() (string, error) {
-		u, err := h.repo.GetByIDAdmin(r.Context(), id)
+		u, err := h.repo.GetByIDAnyStatus(r.Context(), id)
 		return u.Email, err
 	}
 	if err := validateUpdate(req, stored); err != nil {
@@ -117,7 +118,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	actor := deps.CurrentUserID(r.Context())
 	u, err := h.repo.Update(r.Context(), id, req, actor)
 	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("user not found"))
+		httperr.Render(w, httperr.NotFound("Pengguna tidak ditemukan. Muat ulang halaman."))
 		return
 	}
 	if errors.Is(err, ErrEmailTaken) {
@@ -129,9 +130,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
+	slog.InfoContext(r.Context(), "user updated", "user_id", actor, "target_id", id, "role", u.Role, "is_active", u.IsActive)
 	// Own role change or deactivation ended sessions.
 	if actor == id && (string(u.Role) != deps.CurrentUserRole(r.Context()) || !u.IsActive) {
 		h.cookies.Clear(w, r)
@@ -156,7 +158,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	actor := deps.CurrentUserID(r.Context())
-	if err := h.repo.UpdatePassword(r.Context(), id, req.Password, actor); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "user not found") {
+	if err := h.repo.UpdatePassword(r.Context(), id, req.Password, actor); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Pengguna tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	// A reset ends the caller's sessions too.

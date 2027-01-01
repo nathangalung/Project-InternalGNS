@@ -26,7 +26,7 @@ export default function LoadError({
         onMouseDown={(e) => e.preventDefault()}
         onClick={onRetry}
         disabled={retrying}
-        className={`rounded-sm font-bold text-primary-700 underline-offset-2 hover:underline disabled:cursor-wait disabled:opacity-60 ${ui.focusRing}`}
+        className={`rounded-sm font-semibold text-primary-700 underline-offset-2 hover:underline disabled:cursor-wait disabled:opacity-60 ${ui.focusRing}`}
       >
         {retrying ? "Memuat..." : "Coba Lagi"}
       </button>

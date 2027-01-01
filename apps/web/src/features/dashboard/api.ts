@@ -20,7 +20,7 @@ export async function summary(from?: string, to?: string): Promise<DashboardSumm
   return apiRequest<DashboardSummary>({ path: `/dashboard/summary${qs ? `?${qs}` : ""}` })
 }
 
-// Summary XLSX, optionally scoped to one year.
+// Summary XLSX, optionally for a year.
 export function exportXlsx(year?: number): Promise<void> {
   const qs = year ? `?year=${year}` : ""
   const name = year ? `dashboard-export-${year}.xlsx` : "dashboard-export.xlsx"

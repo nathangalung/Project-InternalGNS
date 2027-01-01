@@ -33,6 +33,9 @@ var ErrNotFound = errors.New("not found")
 // ErrIMPATaken marks a code another item holds.
 var ErrIMPATaken = errors.New("items: impa code taken")
 
+// ErrNameTwin marks a repeated product.
+var ErrNameTwin = errors.New("items: name and unit taken")
+
 // Vendor link failures.
 var (
 	ErrVendorNotFound = errors.New("items: vendor not found")
@@ -75,13 +78,13 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		return out, err
 	}
 
-	dataSQL, dataArgs := c.Data(
+	listSQL, listArgs := c.Select(
 		r.store.Get("items.list_base"),
 		listq.OrderBy(sortable, f.SortBy, f.SortDir, tiebreak),
 		listq.Page(f.Limit, f.Offset),
 	)
 
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return out, err
 	}
@@ -93,7 +96,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 }
 
 func (r *Repo) GetByID(ctx context.Context, id int64) (Item, error) {
-	return db.One[Item](ctx, r.db, ErrNotFound, r.store.Get("items.get_by_id"), id)
+	return db.Single[Item](ctx, r.db, ErrNotFound, r.store.Get("items.get_by_id"), id)
 }
 
 func (r *Repo) Create(ctx context.Context, req CreateItemRequest, userID int64) (Item, error) {
@@ -134,13 +137,47 @@ func (r *Repo) IMPAHolder(ctx context.Context, code string, self int64) (IMPAHol
 	return h, err
 }
 
-// HasNameTwin finds the same name and unit.
-func (r *Repo) HasNameTwin(ctx context.Context, name string, code *string, unitID *int16, self int64) (bool, error) {
-	var found bool
-	if err := r.db.QueryRow(ctx, r.store.Get("items.name_twin"), name, code, unitID, self).Scan(&found); err != nil {
-		return false, fmt.Errorf("name twin: %w", err)
+// productName is what a twin repeats.
+type productName struct {
+	self   int64
+	name   string
+	code   *string
+	unitID *int16
+	active bool
+}
+
+// SaveUnique refuses an active twin, then saves.
+func (r *Repo) SaveUnique(ctx context.Context, p productName, save func(*Repo) (Item, error)) (Item, error) {
+	b, ok := r.db.(db.TxBeginner)
+	if !ok {
+		return Item{}, ErrNoTx
 	}
-	return found, nil
+	var item Item
+	err := db.WithTx(ctx, b, func(tx pgx.Tx) error {
+		repo := r.WithExec(tx)
+		if err := repo.lockNames(ctx); err != nil {
+			return err
+		}
+		var twin bool
+		if err := tx.QueryRow(ctx, r.store.Get("items.name_twin"), p.name, p.code, p.unitID, p.self).Scan(&twin); err != nil {
+			return fmt.Errorf("name twin: %w", err)
+		}
+		if twin && p.active {
+			return ErrNameTwin
+		}
+		var err error
+		item, err = save(repo)
+		return err
+	})
+	return item, err
+}
+
+// lockNames queues the product makers.
+func (r *Repo) lockNames(ctx context.Context) error {
+	if _, err := r.db.Exec(ctx, r.store.Get("items.name_lock")); err != nil {
+		return fmt.Errorf("lock product names: %w", err)
+	}
+	return nil
 }
 
 // Rename changes the name only.
@@ -208,7 +245,7 @@ func (r *Repo) Recommend(ctx context.Context, clientID *int64, itemIDs []int64, 
 // Upsert vendor_products row.
 func (r *Repo) AddVendor(ctx context.Context, itemID int64, req AddVendorToItemRequest, userID int64) (VendorForItem, error) {
 	cost := "0"
-	// Unsent price keeps stored, blank stores zero.
+	// Unsent price keeps stored, blank stores 0.
 	priced := req.CostPrice != nil
 	if priced && strings.TrimSpace(*req.CostPrice) != "" {
 		cost = strings.TrimSpace(*req.CostPrice)
@@ -246,8 +283,8 @@ func (r *Repo) SearchCatalog(ctx context.Context, q string, minScore float32, li
 	return db.All[SearchResult](ctx, r.db, r.store.Get("items.search_catalog"), q, minScore, limit, isActive)
 }
 
-// ItemMeta is an item's catalog identity.
-type ItemMeta struct {
+// CatalogEntry is an item's catalog identity.
+type CatalogEntry struct {
 	Active         bool
 	Name           string
 	IMPACode       *string
@@ -255,20 +292,20 @@ type ItemMeta struct {
 	ImageObjectKey *string
 }
 
-// ItemMetaByIDs maps ids to identity.
-func (r *Repo) ItemMetaByIDs(ctx context.Context, ids []int64) (map[int64]ItemMeta, error) {
-	out := map[int64]ItemMeta{}
+// CatalogEntriesByIDs maps ids to identity.
+func (r *Repo) CatalogEntriesByIDs(ctx context.Context, ids []int64) (map[int64]CatalogEntry, error) {
+	out := map[int64]CatalogEntry{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := r.db.Query(ctx, r.store.Get("items.active_flags_by_ids"), ids)
+	rows, err := r.db.Query(ctx, r.store.Get("items.catalog_entries_by_ids"), ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var m ItemMeta
+		var m CatalogEntry
 		if err := rows.Scan(&id, &m.Active, &m.Name, &m.IMPACode, &m.DefaultUnitID, &m.ImageObjectKey); err != nil {
 			return nil, err
 		}
@@ -304,9 +341,9 @@ func (r *Repo) ListVendorsForItem(ctx context.Context, itemID int64) ([]VendorFo
 	return db.All[VendorForItem](ctx, r.db, r.store.Get("items.list_vendors_for_item"), itemID)
 }
 
-// SuggestSellingPrices powers price-history view.
-func (r *Repo) SuggestSellingPrices(ctx context.Context, itemID int64, limit int) ([]PriceHistory, error) {
-	return db.All[PriceHistory](ctx, r.db, r.store.Get("items.suggest_selling_prices"), itemID, limit)
+// PriceHistory powers price-history view.
+func (r *Repo) PriceHistory(ctx context.Context, itemID int64, limit int) ([]PriceHistory, error) {
+	return db.All[PriceHistory](ctx, r.db, r.store.Get("items.price_history"), itemID, limit)
 }
 
 // SearchVendorOffers queries VENDOR_OFFER tier.

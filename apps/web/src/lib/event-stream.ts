@@ -32,7 +32,7 @@ export function parseFrames(buffer: string): { events: StreamEvent[]; rest: stri
   return { events, rest }
 }
 
-// Read one stream to its end.
+// Read a stream to its end.
 export async function readEvents(
   body: ReadableStream<Uint8Array> | null,
   onEvent: (e: StreamEvent) => void,

@@ -36,7 +36,7 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 	}
 	s, err := h.repo.Summary(r.Context(), from, to)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	if !canViewFinancial(deps.CurrentUserRole(r.Context())) {
@@ -77,7 +77,7 @@ func (h *Handler) Timeseries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, points)

@@ -1,7 +1,8 @@
 import { useId, useState } from "react"
 import Modal from "@/components/shared/Modal"
+import StatusSwitch from "@/components/shared/StatusSwitch"
 import { useCreateVendor } from "@/features/vendors/hooks"
-import { ApiError } from "@/lib/api-client"
+import { errorMessage } from "@/lib/errors"
 import { storeUrlError, vendorReachError } from "@/lib/store-link"
 import { ui } from "@/lib/ui"
 import {
@@ -12,11 +13,11 @@ import {
 } from "@/lib/validation"
 import type { VendorRow } from "@/types/api"
 
-const fieldErrorCls = "mt-1 block text-xs text-error"
+const fieldErrorCls = "mt-1 block text-[13px] text-error"
 
-const optionalCls = "text-overline font-normal uppercase italic text-dark-600"
+const optionalCls = "text-[13px] font-normal text-dark-600"
 
-const inputCls = `${ui.fieldInput} placeholder:text-dark-500 ${ui.disabledField}`
+const inputCls = `${ui.fieldInput} ${ui.disabledField}`
 
 type VendorAddModalProps = {
   open: boolean
@@ -96,11 +97,7 @@ export default function VendorAddModal({
       reset()
       onOpenChange(false)
     } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message || "Gagal menyimpan vendor."
-          : "Gagal menyimpan vendor."
-      setSubmitError(msg)
+      setSubmitError(errorMessage(err, "Gagal menyimpan vendor."))
     }
   }
 
@@ -118,7 +115,11 @@ export default function VendorAddModal({
         onClose={handleCancel}
         footer={
           <>
-            {submitError && <span className="flex-1 text-xs text-error">{submitError}</span>}
+            {submitError && (
+              <span role="alert" className="flex-1 text-[13px] text-error">
+                {submitError}
+              </span>
+            )}
             <button
               type="button"
               className={ui.modalCancel}
@@ -141,7 +142,7 @@ export default function VendorAddModal({
         <div className={ui.modalSection}>
           <div className={ui.field}>
             <label htmlFor={`${fid}-name`} className={ui.fieldLabel}>
-              Nama Vendor <span className="text-primary-700">*</span>
+              Nama Vendor <span className="text-error">*</span>
             </label>
             <input
               className={inputCls}
@@ -174,9 +175,9 @@ export default function VendorAddModal({
           <p
             id={`${fid}-reach`}
             aria-live="polite"
-            className={`m-0 text-xs ${reachError ? "text-error" : "text-dark-600"}`}
+            className={`m-0 text-[13px] ${reachError ? "text-error" : "text-dark-600"}`}
           >
-            {reachError ?? "Isi minimal satu: Nomor Telepon, Email, Link Toko atau Alamat."}
+            {reachError ?? "Isi minimal 1: Nomor Telepon, Email, Link Toko atau Alamat."}
           </p>
           <div className={ui.row2}>
             <div className={ui.field}>
@@ -271,35 +272,12 @@ export default function VendorAddModal({
         </div>
 
         <div className={ui.modalSection}>
-          <div className="flex items-center justify-between gap-3 rounded-md border border-[rgba(204,195,216,0.1)] bg-[#F2F4F6] px-3.5 py-2.5">
-            <div className="flex-1">
-              <div
-                id={`${fid}-status`}
-                className="text-[13px] font-bold leading-[18px] text-[#191C1E]"
-              >
-                Status Aktif
-              </div>
-              <div className="mt-0.5 text-xs font-normal leading-4 text-[#4A4455]">
-                Vendor dapat langsung digunakan dalam transaksi procurement.
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsActive((a) => !a)}
-              role="switch"
-              aria-checked={isActive}
-              aria-labelledby={`${fid}-status`}
-              className={`relative h-[22px] w-10 shrink-0 cursor-pointer rounded-full transition-[background] duration-200 ease-[ease] motion-reduce:transition-none ${ui.focusRing} ${
-                isActive ? "bg-primary-700" : "bg-dark-300"
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.15)] transition-[left] duration-200 ease-[ease] motion-reduce:transition-none ${
-                  isActive ? "left-5" : "left-0.5"
-                }`}
-              />
-            </button>
-          </div>
+          <StatusSwitch
+            label="Status Aktif"
+            hint="Vendor langsung bisa dipilih di quotation dan pembelian."
+            on={isActive}
+            onChange={setIsActive}
+          />
         </div>
       </Modal>
     </div>

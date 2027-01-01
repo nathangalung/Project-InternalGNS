@@ -15,14 +15,14 @@ const (
 	StatusCancelled Status = "cancelled"
 )
 
-// StatusInfo pairs status and label.
-type StatusInfo struct {
+// LabeledStatus pairs status and label.
+type LabeledStatus struct {
 	Status Status `json:"status"`
 	Label  string `json:"label"`
 }
 
 // Statuses is the display order.
-var Statuses = []StatusInfo{
+var Statuses = []LabeledStatus{
 	{StatusDraft, "Draf"},
 	{StatusSent, "Dikirim"},
 	{StatusRevision, "Revisi"},
@@ -31,7 +31,7 @@ var Statuses = []StatusInfo{
 	{StatusCancelled, "Dibatalkan"},
 }
 
-// Transition is one manual move.
+// Transition is a manual move.
 type Transition struct {
 	To           Status `json:"to"`
 	Label        string `json:"label"`

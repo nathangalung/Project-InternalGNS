@@ -38,7 +38,7 @@ export default function RowsPerPageMenu({
           <svg aria-hidden="true" width="10" height="6" viewBox="0 0 10 6" fill="none">
             <path
               d="M1 1L5 5L9 1"
-              stroke="#4A4455"
+              stroke="var(--color-dark-600)"
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -56,8 +56,8 @@ export default function RowsPerPageMenu({
               className={rowClassName}
             >
               <span
-                className={`text-[12px] leading-6 ${
-                  n === value ? "font-semibold text-primary-700" : "font-normal text-[#4A4455]"
+                className={`text-[13px] leading-6 ${
+                  n === value ? "font-semibold text-primary-700" : "font-normal text-dark-600"
                 }`}
               >
                 {n} Baris

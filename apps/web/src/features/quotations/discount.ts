@@ -6,20 +6,19 @@ import {
   sumRupiah,
 } from "@/lib/format"
 import type { DiscountStep } from "@/types/api"
-import { discountLabel } from "./QuotationDetail/helpers"
 
 // API caps the list here.
 export const MAX_DISCOUNT_STEPS = 10
 
 // Same words as API refusals.
 export const STEP_PCT_INVALID =
-  "Diskon persen harus lebih dari 0 sampai 100 dengan paling banyak dua desimal."
+  "Diskon persen harus lebih dari 0 sampai 100 dengan paling banyak 2 desimal."
 export const STEP_NOMINAL_INVALID =
-  "Diskon nominal harus lebih dari 0 dengan paling banyak dua desimal."
+  "Diskon nominal harus lebih dari 0 dengan paling banyak 2 desimal."
 export const STEPS_OVER =
   "Total diskon melebihi total harga produk. Kurangi diskon atau ubah baris produk."
 
-// One summary row.
+// A summary row.
 export type DiscountLine = { label: string; amount: number }
 
 // Shipping is never discounted.
@@ -36,7 +35,7 @@ export function stepValueError(kind: StepValue["kind"], text: string): string | 
   return ok ? null : STEP_NOMINAL_INVALID
 }
 
-// One pct step: percent mode.
+// A lone pct step: percent mode.
 export function normalizeSteps(steps: StepValue[]): {
   discountPct: number
   discountSteps: StepValue[] | null
@@ -91,4 +90,9 @@ export function discountButtonLabel(pct: number, steps: StepValue[] | null): str
   if (steps && steps.length > 1) return `Diskon (${steps.length} Tahap)`
   if (pct > 0) return `Diskon (${formatPercent(pct)})`
   return "Tambah Diskon"
+}
+
+// Shipping is never discounted.
+export function discountLabel(pct?: number): string {
+  return pct ? `Diskon Produk ${formatPercent(pct)}` : "Diskon Produk"
 }

@@ -259,14 +259,14 @@ func report(rows []row) (string, int) {
 	for _, r := range rows {
 		gap, need := "", ""
 		if r.status == statusBelow {
-			gap = fmt.Sprintf("%.1f", r.min-floor1(r.percent))
+			gap = fmt.Sprintf("%.1f", r.min-truncateTenth(r.percent))
 			need = strconv.Itoa(int(math.Ceil(r.min*float64(r.statements)/100)) - r.covered)
 		}
 		if r.status != statusOK {
 			failed++
 		}
 		fmt.Fprintf(&b, "%-28s %6.1f%% %6.1f%% %6s %6s  %s\n",
-			r.pkg, floor1(r.percent), r.min, gap, need, r.status)
+			r.pkg, truncateTenth(r.percent), r.min, gap, need, r.status)
 	}
 	if failed > 0 {
 		b.WriteString("gap: points below the minimum; stmts: statements still to cover\n")
@@ -274,7 +274,7 @@ func report(rows []row) (string, int) {
 	return b.String(), failed
 }
 
-// floor1 truncates to one decimal.
-func floor1(v float64) float64 {
+// truncateTenth truncates to 1 decimal.
+func truncateTenth(v float64) float64 {
 	return float64(int(v*10)) / 10
 }

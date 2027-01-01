@@ -38,7 +38,7 @@ func parseFilter(r *http.Request) ReportFilter {
 	return f
 }
 
-// PO handles one PO's profit.
+// PO handles a PO's profit.
 func (h *Handler) PO(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.PathID(w, r, "poId", "invalid id")
 	if !ok {
@@ -57,7 +57,7 @@ func (h *Handler) Report(w http.ResponseWriter, r *http.Request) {
 	f.Limit, f.Offset = paginate.Parse(r)
 	rows, total, err := h.repo.Report(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, total, rows)
@@ -67,7 +67,7 @@ func (h *Handler) Report(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 	s, err := h.repo.Summary(r.Context(), parseFilter(r))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
@@ -78,14 +78,14 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	f := parseFilter(r)
 	f.Limit, f.Offset = listq.Unbounded, 0
 	rows, total, err := h.repo.Report(r.Context(), f)
-	var data []byte
+	var workbook []byte
 	if err == nil {
 		httpx.WarnIfTruncated(r.Context(), "profit.export", total, len(rows))
-		data, err = reportSheet(rows)
+		workbook, err = reportSheet(rows)
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
-	httpx.WriteXLSX(w, "laporan-laba", data)
+	httpx.WriteXLSX(w, "profit-report-export", workbook)
 }

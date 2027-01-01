@@ -4,19 +4,20 @@ import Modal from "@/components/shared/Modal"
 import MoneyInput from "@/components/shared/MoneyInput"
 import { todayInJakarta } from "@/lib/date-range"
 import { isVersionConflict } from "@/lib/errors"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { formErrors } from "@/lib/form-errors"
-import { formatDate, formatRupiah } from "@/lib/format"
+import { formatRupiah } from "@/lib/format"
 import { toast } from "@/lib/toast"
 import { linkAction, ui } from "@/lib/ui"
 import type { BankAccountRow } from "@/types/api"
-import Field, { errorProps } from "./Field"
 import {
   type AccountErrors,
   type AccountForm,
   accountErrors,
   accountForm,
   accountInput,
-} from "./helpers"
+} from "./accountForm"
+import Field, { errorProps } from "./Field"
 import { useAccounts, useSaveAccount } from "./hooks"
 import SaveFooter from "./SaveFooter"
 
@@ -28,9 +29,9 @@ export default function Accounts() {
   const [editing, setEditing] = useState<BankAccountRow | "new" | null>(null)
   return (
     <section className="flex flex-col gap-3" aria-label="Rekening">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-baseline gap-4">
         <h2 className={ui.sectionTitle}>Saldo Rekening</h2>
-        <button type="button" className={ui.btnOutline} onClick={() => setEditing("new")}>
+        <button type="button" className={linkAction} onClick={() => setEditing("new")}>
           Tambah Rekening
         </button>
       </div>
@@ -41,12 +42,13 @@ export default function Accounts() {
           retrying={isFetching}
         />
       )}
-      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4 p-0">
+      <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
         {(data ?? []).map((a) => (
-          <li key={a.id} className={`${ui.panel} flex flex-col gap-1 p-5!`}>
-            <div className="flex items-start justify-between gap-3">
-              <span className="min-w-0 text-sm font-semibold text-dark-900 [overflow-wrap:anywhere]">
+          <li key={a.id} className="rounded-lg border border-dark-200 bg-white px-4 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 text-[13px] font-medium text-dark-600 [overflow-wrap:anywhere]">
                 {a.name}
+                {a.accountNo && `, ${a.accountNo}`}
                 {!a.isActive && " (Nonaktif)"}
               </span>
               <button
@@ -58,17 +60,15 @@ export default function Accounts() {
                 Ubah
               </button>
             </div>
-            {a.accountNo && <span className="text-[12px] text-dark-500">{a.accountNo}</span>}
-            <span className="text-xl font-bold text-dark-900">{formatRupiah(a.balance)}</span>
-            <span className="text-[12px] text-dark-500">
-              Saldo awal {formatRupiah(a.openingBalance)} per {formatDate(a.openingDate)}
+            <span className="text-xl font-semibold tabular-nums text-dark-900 [overflow-wrap:anywhere]">
+              {formatRupiah(a.balance)}
             </span>
           </li>
         ))}
       </ul>
       {editing && (
         <AccountModal
-          row={editing === "new" ? undefined : (data?.find((a) => a.id === editing.id) ?? editing)}
+          row={editing === "new" ? undefined : editing}
           onClose={() => setEditing(null)}
         />
       )}
@@ -92,7 +92,7 @@ function AccountModal({ row, onClose }: { row?: BankAccountRow; onClose: () => v
     const found = accountErrors(form)
     setErrors(found)
     setBanner(null)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) return focusInvalid()
     try {
       await save.mutateAsync({
         id: row?.id,
@@ -103,11 +103,12 @@ function AccountModal({ row, onClose }: { row?: BankAccountRow; onClose: () => v
       onClose()
     } catch (err) {
       if (isVersionConflict(err)) {
-        return setBanner("Rekening ini baru saja diubah orang lain. Tutup lalu buka lagi.")
+        return setBanner("Rekening ini baru saja berubah. Tutup lalu buka lagi.")
       }
       const split = formErrors(err, FIELDS, "Gagal menyimpan rekening.")
       setErrors(split.fields)
       setBanner(split.banner)
+      if (Object.keys(split.fields).length > 0) focusInvalid()
     }
   }
 

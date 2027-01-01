@@ -106,7 +106,7 @@ BEGIN
     UPDATE vendor_products vp
        SET cost_price = t.unit_price, last_quoted_at = v_p.purchase_date, updated_by = p_user_id
       FROM (SELECT DISTINCT ON (item_id) item_id, unit_price
-            FROM purchase_lines WHERE purchase_id = p_id AND fn_price_in_unit(item_id, unit_id)
+            FROM purchase_lines WHERE purchase_id = p_id AND fn_item_sold_in_unit(item_id, unit_id)
             ORDER BY item_id, id) t
      WHERE vp.vendor_id = v_p.vendor_id AND vp.item_id = t.item_id AND vp.cost_price = 0;
   ELSIF p_to = 'cancelled' THEN

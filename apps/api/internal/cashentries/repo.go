@@ -38,13 +38,18 @@ func conditions(f ListFilter) *listq.Conditions {
 	c := listq.New()
 	if f.Q != "" {
 		p := c.Arg(listq.Contains(f.Q))
-		c.And("(c.description ILIKE " + p + " OR c.category ILIKE " + p + ")")
+		// Typed notes omit the document.
+		c.And("(c.description ILIKE " + p + " OR c.category ILIKE " + p +
+			" OR EXISTS (SELECT 1 FROM invoices qi WHERE qi.id = c.invoice_id" +
+			" AND (qi.invoice_no ILIKE " + p + " OR qi.legacy_no ILIKE " + p + " OR qi.buyer_name ILIKE " + p + "))" +
+			" OR EXISTS (SELECT 1 FROM purchases qp JOIN vendors qv ON qv.id = qp.vendor_id WHERE qp.id = c.purchase_id" +
+			" AND (qp.purchase_no ILIKE " + p + " OR qp.receipt_no ILIKE " + p + " OR qv.name ILIKE " + p + ")))")
 	}
 	if f.Direction != "" {
 		c.And("c.direction = " + c.Arg(string(f.Direction)))
 	}
 	if f.Category != "" {
-		c.And("c.category = " + c.Arg(f.Category))
+		c.And("lower(c.category) = lower(" + c.Arg(f.Category) + ")")
 	}
 	if f.AccountID != nil {
 		c.And("c.account_id = " + c.Arg(*f.AccountID))
@@ -69,8 +74,8 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&out.Total); err != nil {
 		return out, fmt.Errorf("count cash entries: %w", err)
 	}
-	dataSQL, dataArgs := c.Data(r.store.Get("cash_entries.list_base"), order, listq.Page(f.Limit, f.Offset))
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	listSQL, listArgs := c.Select(r.store.Get("cash_entries.list_base"), order, listq.Page(f.Limit, f.Offset))
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return out, fmt.Errorf("list cash entries: %w", err)
 	}
@@ -88,7 +93,7 @@ func (r *Repo) Summary(ctx context.Context, f ListFilter) (Summary, error) {
 	return pgx.CollectOneRow(rows, pgx.RowToStructByName[Summary])
 }
 
-// Get reads one entry.
+// Get reads an entry.
 func (r *Repo) Get(ctx context.Context, id int64) (Entry, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("cash_entries.get"), id)
 	if err != nil {
@@ -143,7 +148,7 @@ func (r *Repo) missingOrStale(ctx context.Context, id int64) error {
 	return ErrVersionMismatch
 }
 
-// Delete removes one entry, keeping its history.
+// Delete removes an entry, keeping its history.
 func (r *Repo) Delete(ctx context.Context, id, userID int64) error {
 	if _, err := r.db.Exec(ctx, r.store.Get("cash_entries.delete"), id, userID); err != nil {
 		return fmt.Errorf("delete cash entry: %w", err)
@@ -151,7 +156,7 @@ func (r *Repo) Delete(ctx context.Context, id, userID int64) error {
 	return nil
 }
 
-// History lists one entry's changes, oldest first.
+// History lists an entry's changes, oldest first.
 func (r *Repo) History(ctx context.Context, id int64) ([]HistoryEntry, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("cash_entries.history"), id)
 	if err != nil {
