@@ -87,7 +87,7 @@ export async function deliveredInvoice(token: string, client: SeedClient): Promi
     call("/items", {
       method: "POST",
       token,
-      body: JSON.stringify({ name: "Tali Tambat E2E", defaultUnitId: units[0].id }),
+      body: JSON.stringify({ name: `Tali Tambat E2E ${uniqueTag()}`, defaultUnitId: units[0].id }),
     }),
     "create item",
   )

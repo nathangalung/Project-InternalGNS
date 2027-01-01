@@ -71,7 +71,7 @@ func TestHandler_IMPATaken_HolderItselfSaves(t *testing.T) {
 func TestHandler_IMPATaken_HolderReadFails(t *testing.T) {
 	code := uniqueIMPA(t)
 	createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: new(code)})
-	srv := mountedSrv(t, &testutil.CountingExec{Inner: testutil.Pool(t), FailAfter: 1})
+	srv := mountedSrv(t, &testutil.CountingExec{Inner: testutil.Pool(t), FailAfter: 2})
 	res := doJSON(t, srv, http.MethodPost, "/items/", items.CreateItemRequest{Name: uniqueItemName("BARU"), IMPACode: new(code)})
 	defer res.Body.Close()
 	p := decodeIMPATaken(t, res)

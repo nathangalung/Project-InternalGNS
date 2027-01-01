@@ -31,6 +31,9 @@ const msgIMPATaken = "Kode IMPA ini sudah dipakai produk aktif lain."
 // msgNameRequired asks for the product name.
 const msgNameRequired = "Nama produk wajib diisi."
 
+// msgNameTwin sits on name.
+const msgNameTwin = "Produk dengan nama dan satuan ini sudah ada. Pakai produk itu, atau tulis bedanya di nama, misalnya ukuran atau isi per satuan."
+
 func NewHandler(repo *Repo) *Handler {
 	return &Handler{repo: repo}
 }
@@ -71,6 +74,18 @@ func (h *Handler) moveMarkedCode(ctx context.Context, name string, code **string
 		return err
 	}
 	return nil
+}
+
+// refuseTwin answers a repeated product.
+func (h *Handler) refuseTwin(w http.ResponseWriter, r *http.Request, name string, code *string, unitID *int16, self int64) bool {
+	twin, err := h.repo.HasNameTwin(r.Context(), name, code, unitID, self)
+	switch {
+	case err != nil:
+		httperr.RenderDBErrCtx(r.Context(), w, err)
+	case twin:
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameTwin}))
+	}
+	return err != nil || twin
 }
 
 // deref reads an optional text.
@@ -154,6 +169,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if (req.IsActive == nil || *req.IsActive) && h.refuseTwin(w, r, req.Name, req.IMPACode, req.DefaultUnitID, 0) {
+		return
+	}
+
 	userID := deps.CurrentUserID(r.Context())
 	item, err := h.repo.Create(r.Context(), req, userID)
 	if err != nil {
@@ -191,6 +210,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.IsActive && h.refuseTwin(w, r, req.Name, req.IMPACode, req.DefaultUnitID, id) {
+		return
+	}
+
 	userID := deps.CurrentUserID(r.Context())
 	item, err := h.repo.Update(r.Context(), id, req, userID)
 	if errors.Is(err, ErrNotFound) {
@@ -219,7 +242,13 @@ func (h *Handler) Rename(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"name": msgNameRequired}))
 		return
 	}
-	item, err := h.repo.Rename(r.Context(), id, name, deps.CurrentUserID(r.Context()))
+	item, err := h.repo.GetByID(r.Context(), id)
+	if err == nil && item.IsActive && h.refuseTwin(w, r, name, item.IMPACode, item.DefaultUnitID, id) {
+		return
+	}
+	if err == nil {
+		item, err = h.repo.Rename(r.Context(), id, name, deps.CurrentUserID(r.Context()))
+	}
 	switch {
 	case errors.Is(err, ErrNotFound):
 		httperr.Render(w, httperr.NotFound("item not found"))
