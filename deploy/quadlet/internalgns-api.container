@@ -1,8 +1,9 @@
 # Image set by deploy.sh.
 [Unit]
 Description=InternalGNS API
-Requires=gns-postgres.service gns-minio.service
-After=gns-postgres.service gns-minio.service
+# Requires would cancel retries.
+Wants=internalgns-postgres.service internalgns-minio.service
+After=internalgns-postgres.service internalgns-minio.service
 
 [Container]
 ContainerName=internalgns-api
@@ -30,6 +31,7 @@ StopTimeout=80
 
 [Service]
 Restart=always
+RestartSec=5
 TimeoutStartSec=300
 TimeoutStopSec=100
 

@@ -1,4 +1,4 @@
-# Shared backup script helpers.
+# Shared backup and restore functions.
 # shellcheck shell=bash
 
 # Keep the backup lock private.
@@ -11,13 +11,13 @@ die() {
   exit 1
 }
 
-# Require one running container.
+# Require a running container.
 container_for() {
   [ "$(podman inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ] || die "container $1 is not running"
   printf '%s\n' "$1"
 }
 
-# Read one container variable.
+# Read a container variable.
 minio_env() {
   podman exec "$1" printenv "$2" || die "$2 is not set in container $1"
 }

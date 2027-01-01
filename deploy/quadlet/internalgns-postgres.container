@@ -2,7 +2,7 @@
 Description=InternalGNS Postgres
 
 [Container]
-ContainerName=gns-postgres
+ContainerName=internalgns-postgres
 Image=docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
 EnvironmentFile=/etc/internalgns/postgres.env
 Environment="POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C.UTF-8" TZ=Asia/Jakarta PGTZ=Asia/Jakarta
@@ -22,6 +22,7 @@ StopTimeout=60
 
 [Service]
 Restart=always
+RestartSec=5
 TimeoutStartSec=300
 TimeoutStopSec=90
 

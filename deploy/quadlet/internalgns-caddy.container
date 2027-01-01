@@ -21,7 +21,9 @@ PodmanArgs=--cpus=0.5 --memory=256m
 
 [Service]
 Restart=always
-ExecReload=/usr/bin/podman exec internalgns-caddy caddy reload --config /etc/caddy/Caddyfile
+RestartSec=5
+# The mount keeps old inodes.
+ExecReload=/bin/sh -c '/usr/bin/podman exec -i internalgns-caddy caddy reload --config - --adapter caddyfile </etc/internalgns/Caddyfile'
 
 [Install]
 WantedBy=multi-user.target

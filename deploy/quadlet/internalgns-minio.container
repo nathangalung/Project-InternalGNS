@@ -2,7 +2,7 @@
 Description=InternalGNS MinIO (Silo)
 
 [Container]
-ContainerName=gns-minio
+ContainerName=internalgns-minio
 # Silo, the maintained MinIO fork.
 Image=docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
 EnvironmentFile=/etc/internalgns/minio.env
@@ -21,6 +21,7 @@ Notify=healthy
 
 [Service]
 Restart=always
+RestartSec=5
 TimeoutStartSec=300
 
 [Install]

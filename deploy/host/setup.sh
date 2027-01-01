@@ -86,17 +86,17 @@ sed -i 's/^upgrade_type.*/upgrade_type = security/; s/^apply_updates.*/apply_upd
 systemctl enable --now dnf-automatic.timer
 
 # Stack files, env never overwritten.
-install -d -m 755 /etc/containers/systemd /opt/internalgns-ops
+install -d -m 755 /etc/containers/systemd /opt/internalgns-backup
 install -d -m 700 /etc/internalgns /var/backups/internalgns
 install -m 644 "$src"/deploy/quadlet/* /etc/containers/systemd/
 install -m 644 "$src/deploy/caddy/Caddyfile" /etc/internalgns/Caddyfile
 for f in postgres minio api caddy backup; do
   [ -e "/etc/internalgns/$f.env" ] || install -m 600 "$src/deploy/env/$f.env.example" "/etc/internalgns/$f.env"
 done
-install -m 755 "$src/scripts/backup.sh" "$src/scripts/restore.sh" /opt/internalgns-ops/
-install -m 644 "$src/scripts/backup-lib.sh" /opt/internalgns-ops/
+install -m 755 "$src/scripts/backup.sh" "$src/scripts/restore.sh" /opt/internalgns-backup/
+install -m 644 "$src/scripts/backup-lib.sh" /opt/internalgns-backup/
 install -m 644 "$src"/deploy/systemd/* /etc/systemd/system/
-restorecon -R /etc/containers/systemd /etc/internalgns /opt/internalgns-ops /var/backups/internalgns \
+restorecon -R /etc/containers/systemd /etc/internalgns /opt/internalgns-backup /var/backups/internalgns \
   /etc/systemd/system/internalgns-backup.* /etc/ssh/sshd_config.d
 systemctl daemon-reload
 systemctl enable --now internalgns-backup.timer

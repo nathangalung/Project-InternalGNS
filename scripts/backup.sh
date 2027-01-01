@@ -5,8 +5,8 @@ set -euo pipefail
 umask 077
 
 BACKUP_ROOT=${BACKUP_ROOT:-/var/backups/internalgns}
-PG_CONTAINER=${PG_CONTAINER:-gns-postgres}
-MINIO_CONTAINER=${MINIO_CONTAINER:-gns-minio}
+PG_CONTAINER=${PG_CONTAINER:-internalgns-postgres}
+MINIO_CONTAINER=${MINIO_CONTAINER:-internalgns-minio}
 KEEP_DAILY=${KEEP_DAILY:-7}
 KEEP_WEEKLY=${KEEP_WEEKLY:-4}
 DISK_MAX_PCT=${DISK_MAX_PCT:-85}

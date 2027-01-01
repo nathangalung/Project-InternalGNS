@@ -17,7 +17,7 @@ permissions:
   id-token: write
   attestations: write
 
-# One group per release tag.
+# A group per release tag.
 concurrency:
   group: >-
     release-${{ github.event.workflow_run.event == 'push'
@@ -101,7 +101,7 @@ jobs:
           ref: ${{ needs.resolve.outputs.sha }}
 
       - name: resolve image
-        id: tag
+        id: image
         env:
           OWNER: ${{ github.repository_owner }}
           SERVICE: ${{ matrix.service }}
@@ -125,8 +125,8 @@ jobs:
       # Fresh runner, fresh OS patches.
       - name: build
         env:
-          IMAGE: ${{ steps.tag.outputs.image }}
-          SHA: ${{ steps.tag.outputs.sha }}
+          IMAGE: ${{ steps.image.outputs.image }}
+          SHA: ${{ steps.image.outputs.sha }}
           CONTEXT: ${{ matrix.context }}
           VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: |
@@ -158,13 +158,13 @@ jobs:
           format: cyclonedx
           output: sbom.json
 
-      # Both tags, one digest.
+      # Both tags, same digest.
       - name: push
         id: push
         env:
-          IMAGE: ${{ steps.tag.outputs.image }}
+          IMAGE: ${{ steps.image.outputs.image }}
           TAG: ${{ needs.resolve.outputs.tag }}
-          SHORT: ${{ steps.tag.outputs.short }}
+          SHORT: ${{ steps.image.outputs.short }}
           ACTOR: ${{ github.actor }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -185,14 +185,14 @@ jobs:
       - name: attest provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-name: ${{ steps.tag.outputs.image }}
+          subject-name: ${{ steps.image.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
       - name: attest sbom
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-name: ${{ steps.tag.outputs.image }}
+          subject-name: ${{ steps.image.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
           sbom-path: sbom.json
           push-to-registry: true
