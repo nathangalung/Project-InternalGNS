@@ -40,7 +40,7 @@ function Harness({ onClose = () => {}, onPick = () => {}, loading = false }: Har
         clearLabel="Bersihkan kota"
         inputClassName="kota-input"
         empty={<div className={messageCls}>Tidak ada hasil</div>}
-        status={loading ? <div>Mencari kota…</div> : null}
+        status={loading ? <div>Mencari kota...</div> : null}
       />
     </Modal>
   )
@@ -125,7 +125,7 @@ describe("SearchCombobox", () => {
     await unmount()
     await mount(<Harness loading />)
     await type(input(), "ja")
-    expect(document.querySelector('[role="status"]')?.textContent).toContain("Mencari kota…")
+    expect(document.querySelector('[role="status"]')?.textContent).toContain("Mencari kota...")
     expect(document.body.textContent).not.toContain("Tidak ada hasil")
   })
 

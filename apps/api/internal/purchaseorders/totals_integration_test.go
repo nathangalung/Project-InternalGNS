@@ -46,13 +46,13 @@ func TestRepo_PoTotals_MatchCreatedInvoice(t *testing.T) {
 
 	var dpp, dnl, ppn, total, discount string
 	require.NoError(t, tx.QueryRow(ctx, `
-		SELECT dpp::text, dpp_nilai_lain::text, ppn_amount::text,
+		SELECT dpp::text, other_tax_base::text, ppn_amount::text,
 		       total::text, total_discount::text
 		FROM invoices WHERE quotation_id = $1`, qID).
 		Scan(&dpp, &dnl, &ppn, &total, &discount))
 
 	assert.Equal(t, dpp, po.PoSubtotal, "po subtotal is the invoice DPP")
-	assert.Equal(t, dnl, po.PoDppNilaiLain)
+	assert.Equal(t, dnl, po.PoOtherTaxBase)
 	assert.Equal(t, ppn, po.PoPpnAmount)
 	assert.Equal(t, total, po.PoGrandTotal)
 	assert.Equal(t, discount, po.PoTotalDiscount)
@@ -75,7 +75,7 @@ func TestRepo_PoTotalProfit_IsNetOfDiscount(t *testing.T) {
 
 	po, err := repo.GetByID(ctx, poID)
 	require.NoError(t, err)
-	// 180000 sold minus 120000 cost.
+	// Sold 180000 minus 120000 cost.
 	assert.Equal(t, "60000.00", po.PoTotalProfit)
-	assert.Equal(t, "200000.00", po.PoTotalProduk)
+	assert.Equal(t, "200000.00", po.PoProductTotal)
 }

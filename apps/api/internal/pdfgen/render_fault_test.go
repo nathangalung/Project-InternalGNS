@@ -20,12 +20,12 @@ func TestRenderConcurrency(t *testing.T) {
 		want  int
 	}{
 		{"override", "3", 16, 3},
-		{"zero override ignored", "0", 16, 8},
+		{"override 0 ignored", "0", 16, 8},
 		{"garbage override ignored", "many", 6, 3},
-		{"one core floors at two", "", 1, 2},
-		{"four cores use two", "", 4, 2},
-		{"ten cores use five", "", 10, 5},
-		{"many cores cap at eight", "", 32, 8},
+		{"a single core floors at 2", "", 1, 2},
+		{"host with 4 cores uses 2", "", 4, 2},
+		{"host with 10 cores uses 5", "", 10, 5},
+		{"many cores cap at 8", "", 32, 8},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -131,7 +131,7 @@ func (s *scenarioState) statusEquals(want int) error {
 	return nil
 }
 
-// problemField checks one field message.
+// problemField checks a field message.
 func (s *scenarioState) problemField(key, want string) error {
 	var p struct {
 		Fields map[string]string `json:"fields"`
@@ -234,11 +234,11 @@ func (s *scenarioState) rowCreatedWithEmptyPrice() error {
 	return nil
 }
 
-// IMPA and vendor steps (MD-01 to MD-11).
+// IMPA and vendor steps.
 func (s *scenarioState) seedItemWithIMPA() error {
 	s.impa = testutil.UniqueIMPA(s.t)
 	s.name = s.uniqueName("ATDD IMPA ITEM")
-	// Typed loosely, stored as six digits.
+	// Typed loosely, stored as 6 digits.
 	typed := " impa " + s.impa + " "
 	body := items.CreateItemRequest{Name: s.name, IMPACode: &typed}
 	if err := s.sendRequest(http.MethodPost, "/items/", body); err != nil {
@@ -312,7 +312,7 @@ func (s *scenarioState) singleImportedRow() (items.MatchRowResult, error) {
 		return items.MatchRowResult{}, err
 	}
 	if len(out.Rows) != 1 || out.Rows[0].Matched == nil {
-		return items.MatchRowResult{}, fmt.Errorf("want one matched row body=%s", s.body)
+		return items.MatchRowResult{}, fmt.Errorf("want 1 matched row body=%s", s.body)
 	}
 	return out.Rows[0], nil
 }
@@ -362,7 +362,7 @@ func (s *scenarioState) linkInactiveVendor() error {
 	return s.linkVendor(vendorID)
 }
 
-// Input validation steps (MD-10 to MD-19).
+// Input validation steps.
 func (s *scenarioState) createItemNamed(name string) error {
 	name = strings.ReplaceAll(name, `\t`, "\t")
 	if err := s.sendRequest(http.MethodPost, "/items/", items.CreateItemRequest{Name: name}); err != nil {
@@ -454,7 +454,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the user lists items searching for the literal name$`, state.listByLiteralName)
 		sc.Step(`^the list holds only the item with the wildcard$`, state.listHoldsOnlySeeded)
 		sc.Step(`^the user sends GET "([^"]+)"$`, state.sendGet)
-		registerRuleSteps(sc, state)
+		registerSearchSteps(sc, state)
 		registerIMPASteps(sc, state)
 		registerMatchSteps(sc, state)
 		registerPriceLimitSteps(sc, state)

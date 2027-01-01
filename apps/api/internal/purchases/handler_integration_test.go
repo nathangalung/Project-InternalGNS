@@ -55,12 +55,12 @@ func server(t *testing.T, tx pgx.Tx) *httptest.Server {
 	t.Helper()
 	exec := &spExec{}
 	// A long answer arrives before its rollback.
-	var one sync.Mutex
+	var txLock sync.Mutex
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			one.Lock()
-			defer one.Unlock()
+			txLock.Lock()
+			defer txLock.Unlock()
 			sp, err := tx.Begin(req.Context())
 			require.NoError(t, err)
 			exec.cur = sp
@@ -83,7 +83,7 @@ func server(t *testing.T, tx pgx.Tx) *httptest.Server {
 // call sends and decodes JSON.
 func receiveByHTTP(t *testing.T, ctx context.Context, srv *httptest.Server, q db.Executor, p *purchases.Purchase) {
 	t.Helper()
-	v, err := attachNota(ctx, q, p.ID)
+	v, err := attachReceipt(ctx, q, p.ID)
 	require.NoError(t, err)
 	code, prob := call(t, srv, http.MethodPatch, path(p.ID, "/status"), purchases.StatusInput{To: purchases.StatusReceived}, &v, p)
 	require.Equal(t, http.StatusOK, code, prob.Detail)
@@ -115,7 +115,7 @@ func TestHandler_CreateGetAndEdit(t *testing.T) {
 	srv := server(t, tx)
 	f := newPO(t, ctx, tx, testutil.POLine{Name: "Pipa Uji", Qty: "5", Price: "3000", Cost: "2000"})
 	receipt := "  NOTA-77  "
-	in := nota(testutil.SeedVendorID, "2026-12-15", "", line(f.items[0], "5", "2000", f.lines[0]), line(f.items[0], "2", "1000", 0))
+	in := purchaseInput(testutil.SeedVendorID, "2026-12-15", "", line(f.items[0], "5", "2000", f.lines[0]), line(f.items[0], "2", "1000", 0))
 	in.ReceiptNo = &receipt
 
 	var p purchases.Purchase
@@ -157,7 +157,7 @@ func TestHandler_CreateGetAndEdit(t *testing.T) {
 	code, prob = call(t, srv, http.MethodPatch, path(p.ID, "/status"), purchases.StatusInput{To: purchases.StatusReceived}, &edited.RowVersion, nil)
 	assert.Equal(t, http.StatusUnprocessableEntity, code)
 	assert.Equal(t, "Unggah berkas nota dulu sebelum barang diterima.", prob.Fields["receipt"])
-	version, err := attachNota(ctx, tx, p.ID)
+	version, err := attachReceipt(ctx, tx, p.ID)
 	require.NoError(t, err)
 
 	// Receive, then edits are refused.
@@ -236,15 +236,15 @@ func TestHandler_FieldErrors(t *testing.T) {
 	}{
 		{"no vendor", purchases.Input{PurchaseDate: "2026-12-01", Lines: []purchases.LineInput{line(1, "1", "1", 0)}}, "vendorId"},
 		{"bad date", purchases.Input{VendorID: 1, PurchaseDate: "1/12/2026", Lines: []purchases.LineInput{line(1, "1", "1", 0)}}, "purchaseDate"},
-		{"long nota", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", ReceiptNo: long(101), Lines: []purchases.LineInput{line(1, "1", "1", 0)}}, "receiptNo"},
+		{"long receipt number", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", ReceiptNo: long(101), Lines: []purchases.LineInput{line(1, "1", "1", 0)}}, "receiptNo"},
 		{"long notes", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Notes: long(1001), Lines: []purchases.LineInput{line(1, "1", "1", 0)}}, "notes"},
-		{"bad ongkir", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", ShippingCost: "-5", Lines: []purchases.LineInput{line(1, "1", "1", 0)}}, "shippingCost"},
+		{"bad shipping", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", ShippingCost: "-5", Lines: []purchases.LineInput{line(1, "1", "1", 0)}}, "shippingCost"},
 		{"no lines", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01"}, "lines"},
 		{"too many lines", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Lines: lines}, "lines"},
 		{"no item", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Lines: []purchases.LineInput{line(0, "1", "1", 0)}}, "lines[0].itemId"},
 		{"no unit", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Lines: []purchases.LineInput{{ItemID: 1, Qty: "1", UnitPrice: "1"}}}, "lines[0].unitId"},
-		{"zero qty", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Lines: []purchases.LineInput{line(1, "0", "1", 0)}}, "lines[0].qty"},
-		{"three decimals", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Lines: []purchases.LineInput{line(1, "1.005", "1", 0)}}, "lines[0].qty"},
+		{"qty 0", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Lines: []purchases.LineInput{line(1, "0", "1", 0)}}, "lines[0].qty"},
+		{"more than 2 decimals", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Lines: []purchases.LineInput{line(1, "1.005", "1", 0)}}, "lines[0].qty"},
 		{"bad price", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Lines: []purchases.LineInput{line(1, "1", "abc", 0)}}, "lines[0].unitPrice"},
 		{"bad PO line", purchases.Input{VendorID: 1, PurchaseDate: "2026-12-01", Lines: []purchases.LineInput{{ItemID: 1, UnitID: 1, Qty: "1", UnitPrice: "1", PoItemID: &neg}}}, "lines[0].poItemId"},
 	} {
@@ -255,12 +255,12 @@ func TestHandler_FieldErrors(t *testing.T) {
 		})
 	}
 	// Go answers blanks, limits pass.
-	zero := int64(0)
+	poItem0 := int64(0)
 	atLimit := purchases.Input{
 		VendorID: 1, PurchaseDate: "2026-12-01", ReceiptNo: long(100), Notes: long(1000),
 		Lines: make([]purchases.LineInput, 200),
 	}
-	atLimit.Lines[0] = purchases.LineInput{Qty: "1", UnitPrice: "1", PoItemID: &zero}
+	atLimit.Lines[0] = purchases.LineInput{Qty: "1", UnitPrice: "1", PoItemID: &poItem0}
 	code, p := call(t, srv, http.MethodPost, "/purchases", atLimit, nil, nil)
 	assert.Equal(t, http.StatusUnprocessableEntity, code)
 	for field, want := range map[string]string{
@@ -283,7 +283,7 @@ func TestHandler_FieldErrors(t *testing.T) {
 	assert.NotEmpty(t, p.Fields["qty"])
 }
 
-// saveRefusal is one SQL refusal.
+// saveRefusal is an SQL refusal.
 type saveRefusal struct {
 	name   string
 	in     func(f fixture, other int64) purchases.Input
@@ -312,13 +312,15 @@ func TestSave_Refusals(t *testing.T) {
 	require.NoError(t, tx.QueryRow(ctx, `SELECT id FROM units WHERE is_active AND id <> $1 ORDER BY id LIMIT 1`,
 		testutil.FixtureUnitID).Scan(&otherUnit))
 	dup := "INV-DUP"
-	first := nota(testutil.SeedVendorID, "2026-12-01", "0", line(other, "1", "1", 0))
+	first := purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", line(other, "1", "1", 0))
 	first.ReceiptNo = &dup
 	code, p := call(t, srv, http.MethodPost, "/purchases", first, nil, nil)
 	require.Equal(t, http.StatusCreated, code, p.Detail)
 
 	at := func(l purchases.LineInput) func(fixture, int64) purchases.Input {
-		return func(fixture, int64) purchases.Input { return nota(testutil.SeedVendorID, "2026-12-01", "0", l) }
+		return func(fixture, int64) purchases.Input {
+			return purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", l)
+		}
 	}
 	cancelled := newPO(t, ctx, tx, testutil.POLine{Name: "Batal Uji", Qty: "1", Price: "1", Cost: "1"})
 	_, err = tx.Exec(ctx, `UPDATE purchase_orders SET status = 'CANCELLED' WHERE id = $1`, cancelled.po)
@@ -331,23 +333,23 @@ func TestSave_Refusals(t *testing.T) {
 		testutil.POLine{Name: "Ongkir Uji", Kind: "delivery", Qty: "1", Price: "500", Cost: "100"})
 
 	for _, c := range []saveRefusal{
-		{"nota repeats", func(fixture, int64) purchases.Input {
-			in := nota(testutil.SeedVendorID, "2026-12-02", "0", line(other, "1", "1", 0))
+		{"receipt number repeats", func(fixture, int64) purchases.Input {
+			in := purchaseInput(testutil.SeedVendorID, "2026-12-02", "0", line(other, "1", "1", 0))
 			lower := "inv-dup"
 			in.ReceiptNo = &lower
 			return in
 		}, "receiptNo", ""},
 		{"inactive vendor", func(fixture, int64) purchases.Input {
-			return nota(inactive, "2026-12-01", "0", line(other, "1", "1", 0))
+			return purchaseInput(inactive, "2026-12-01", "0", line(other, "1", "1", 0))
 		}, "vendorId", ""},
 		{"future date", func(fixture, int64) purchases.Input {
-			return nota(testutil.SeedVendorID, "2999-01-01", "0", line(other, "1", "1", 0))
+			return purchaseInput(testutil.SeedVendorID, "2999-01-01", "0", line(other, "1", "1", 0))
 		}, "purchaseDate", ""},
 		{"year typo", func(fixture, int64) purchases.Input {
-			return nota(testutil.SeedVendorID, "0002-12-28", "0", line(other, "1", "1", 0))
+			return purchaseInput(testutil.SeedVendorID, "0002-12-28", "0", line(other, "1", "1", 0))
 		}, "purchaseDate", "Tanggal pembelian terlalu lama. Cek tahunnya."},
-		{"ongkir on free goods", func(fixture, int64) purchases.Input {
-			return nota(testutil.SeedVendorID, "2026-12-01", "100", line(other, "1", "0", 0))
+		{"shipping on free goods", func(fixture, int64) purchases.Input {
+			return purchaseInput(testutil.SeedVendorID, "2026-12-01", "100", line(other, "1", "0", 0))
 		}, "shippingCost", ""},
 		{"inactive item", at(line(gone, "1", "1", 0)), "lines[0].itemId", ""},
 		{"unknown unit", at(purchases.LineInput{ItemID: other, UnitID: 32000, Qty: "1", UnitPrice: "1"}), "lines[0].unitId", ""},
@@ -373,16 +375,23 @@ func TestSave_Refusals(t *testing.T) {
 		})
 	}
 
+	// A PO line keeps its retired unit.
+	_, err = tx.Exec(ctx, `UPDATE purchase_order_items SET unit_id = $2 WHERE id = $1`, f.lines[0], retired)
+	require.NoError(t, err)
+	code, p = call(t, srv, http.MethodPost, "/purchases", purchaseInput(testutil.SeedVendorID, "2026-12-01", "0",
+		purchases.LineInput{ItemID: f.items[0], UnitID: retired, Qty: "1", UnitPrice: "1", PoItemID: &f.lines[0]}), nil, nil)
+	assert.Equal(t, http.StatusCreated, code, p.Detail)
+
 	// The function checks input too.
 	for _, c := range []struct {
 		field string
 		in    purchases.Input
 	}{
 		{"lines", purchases.Input{VendorID: testutil.SeedVendorID, PurchaseDate: "2026-12-01", ShippingCost: "0"}},
-		{"lines", nota(testutil.SeedVendorID, "2026-12-01", "0", make([]purchases.LineInput, 201)...)},
-		{"shippingCost", nota(testutil.SeedVendorID, "2026-12-01", "-1", line(other, "1", "1", 0))},
-		{"lines[0].qty", nota(testutil.SeedVendorID, "2026-12-01", "0", line(other, "0", "1", 0))},
-		{"lines[0].unitPrice", nota(testutil.SeedVendorID, "2026-12-01", "0", line(other, "1", "-1", 0))},
+		{"lines", purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", make([]purchases.LineInput, 201)...)},
+		{"shippingCost", purchaseInput(testutil.SeedVendorID, "2026-12-01", "-1", line(other, "1", "1", 0))},
+		{"lines[0].qty", purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", line(other, "0", "1", 0))},
+		{"lines[0].unitPrice", purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", line(other, "1", "-1", 0))},
 	} {
 		err := inSavepoint(ctx, tx, func(q pgx.Tx) error {
 			_, err := repoOf(t, q).Save(ctx, 0, 0, c.in, seedUser)

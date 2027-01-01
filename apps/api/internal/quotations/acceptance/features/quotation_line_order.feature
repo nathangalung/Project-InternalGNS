@@ -1,4 +1,4 @@
-Feature: Line order and Note Internal
+Feature: Line order and internal note
   A forgotten item goes where the client's list has it, and a line moves
   to any number. The other lines shift, each keeps its own offer, and the
   shipping line stays last.
@@ -45,7 +45,7 @@ Feature: Line order and Note Internal
     Then the response status is 204
     And the lines read "B, A"
 
-  Scenario: Note Internal has a limit
-    When the user creates a quotation with a Note Internal of 501 characters
+  Scenario: The internal note has a limit
+    When the user creates a quotation with an internal note of 501 characters
     Then the response status is 422
     And the field "items[0].internalNote" is refused with "Note Internal paling banyak 500 karakter."

@@ -111,8 +111,8 @@ func (s *scenarioState) failedAttempts(want int) error {
 	return nil
 }
 
-// logInTimesFromOneAddress spends the account budget.
-func (s *scenarioState) logInTimesFromOneAddress(n int) error {
+// logInTimesFromSameAddress spends the account budget.
+func (s *scenarioState) logInTimesFromSameAddress(n int) error {
 	s.office = nextIP()
 	for i := range n {
 		if err := s.loginAs(s.account.Email, s.password, s.office); err != nil {
@@ -186,7 +186,7 @@ func registerDeviceSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the account logs in with its email in upper case wrapped in spaces$`, s.logInShouted)
 	sc.Step(`^the account has failed to log in (\d+) times spelling its email in upper case$`, s.failShouted)
 	sc.Step(`^the account has (\d+) failed login attempts$`, s.failedAttempts)
-	sc.Step(`^the account logs in (\d+) times from one address$`, s.logInTimesFromOneAddress)
+	sc.Step(`^the account logs in (\d+) times from the same address$`, s.logInTimesFromSameAddress)
 	sc.Step(`^the account logs in again from that address with its email in upper case$`, s.logInShoutedFromOffice)
 	sc.Step(`^the account logs in from another address$`, func() error {
 		return s.loginAs(s.account.Email, s.password, "")

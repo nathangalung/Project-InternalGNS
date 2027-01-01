@@ -4,7 +4,7 @@ import {
   historyAction,
   historyDate,
   toItemInput,
-  toQuotationData,
+  toQuotationView,
   toTableRow,
   toWizardProduct,
 } from "./adapters"
@@ -40,11 +40,11 @@ function detail(items: QuotationItemRow[]): QuotationDetail {
     companyClientName: "PT Laut",
     status: "draft",
     discountPct: "0",
-    totalProduk: "200",
+    productTotal: "200",
     total: "200",
     totalDiscount: "0",
     subtotal: "200",
-    dppNilaiLain: "183",
+    otherTaxBase: "183",
     ppnAmount: "22",
     grandTotal: "222",
     ppnEnabled: true,
@@ -64,13 +64,13 @@ function event(over: Partial<QuotationStatusEvent>): QuotationStatusEvent {
   return { id: 1, toStatus: "draft", changedBy: 1, changedAt: "2026-09-01T00:00:00Z", ...over }
 }
 
-describe("toQuotationData link ids", () => {
+describe("toQuotationView link ids", () => {
   it("carries the client id", () => {
-    expect(toQuotationData(detail([]), () => "").clientId).toBe(42)
+    expect(toQuotationView(detail([]), () => "").clientId).toBe(42)
   })
 
-  it("prefers the offered item over the requested one", () => {
-    const rows = toQuotationData(
+  it("prefers the offered item over the requested item", () => {
+    const rows = toQuotationView(
       detail([
         item({ id: 11, offeredItemId: 5, requestedItemId: 9 }),
         item({ id: 12, requestedItemId: 9 }),
@@ -83,7 +83,7 @@ describe("toQuotationData link ids", () => {
   })
 
   it("carries the vendor, its store and the product link", () => {
-    const [row] = toQuotationData(
+    const [row] = toQuotationView(
       detail([
         item({
           id: 1,
@@ -104,7 +104,7 @@ describe("toQuotationData link ids", () => {
   })
 
   it("leaves shipping out of the product rows", () => {
-    const rows = toQuotationData(
+    const rows = toQuotationView(
       detail([item({ id: 1 }), item({ id: 2, itemType: "shipping", offeredItemId: 3 })]),
       () => "",
     ).products
@@ -119,12 +119,14 @@ describe("historyAction wording", () => {
 
   it("shows the transition and its note", () => {
     expect(historyAction(event({ fromStatus: "sent", toStatus: "revision", note: "harga" }))).toBe(
-      "Dikirim → Revisi: harga",
+      "Dikirim menjadi Revisi: harga",
     )
   })
 
   it("omits an empty note", () => {
-    expect(historyAction(event({ fromStatus: "draft", toStatus: "sent" }))).toBe("Draf → Dikirim")
+    expect(historyAction(event({ fromStatus: "draft", toStatus: "sent" }))).toBe(
+      "Draf menjadi Dikirim",
+    )
   })
 
   it("shows a client change by its note alone", () => {
@@ -137,9 +139,9 @@ describe("historyAction wording", () => {
   })
 })
 
-describe("toQuotationData offered item", () => {
+describe("toQuotationView offered item", () => {
   it("shows the offered name and IMPA, keeping the request", () => {
-    const [row] = toQuotationData(
+    const [row] = toQuotationView(
       detail([
         item({
           requestedName: "Tali 12mm",
@@ -151,23 +153,23 @@ describe("toQuotationData offered item", () => {
       ]),
       () => "",
     ).products
-    expect(row.nama).toBe("Rope Nylon 12mm")
-    expect(row.kode).toBe("211001")
-    expect(row.requestedNama).toBe("Tali 12mm")
-    expect(row.requestedKode).toBe("111")
+    expect(row.name).toBe("Rope Nylon 12mm")
+    expect(row.impaCode).toBe("211001")
+    expect(row.requestedName).toBe("Tali 12mm")
+    expect(row.requestedImpa).toBe("111")
   })
 
   it("falls back to the request without an offer", () => {
-    const [row] = toQuotationData(detail([item({ requestedImpa: "111" })]), () => "").products
-    expect(row.nama).toBe("Rope")
-    expect(row.kode).toBe("111")
+    const [row] = toQuotationView(detail([item({ requestedImpa: "111" })]), () => "").products
+    expect(row.name).toBe("Rope")
+    expect(row.impaCode).toBe("111")
   })
 })
 
 describe("status labels", () => {
   it("labels a cancelled quotation", () => {
     const d = { ...detail([]), status: "cancelled" as const }
-    expect(toQuotationData(d, () => "").status).toBe("Dibatalkan")
+    expect(toQuotationView(d, () => "").status).toBe("Dibatalkan")
   })
 
   it("keeps hidden totals absent in the table", () => {
@@ -178,27 +180,27 @@ describe("status labels", () => {
       companyClientId: 4,
       companyName: "PT Laut",
       status: "draft",
-      totalHargaBeli: "5000",
+      totalCost: "5000",
       productCount: 1,
       createdAt: "2026-09-01T00:00:00Z",
     })
     expect(row.total).toBeUndefined()
-    expect(row.hargaBeli).toBe("Rp5.000")
+    expect(row.totalCost).toBe("Rp5.000")
   })
 
-  it("marks a detail without harga jual", () => {
+  it("marks a detail without selling price", () => {
     const d = detail([])
-    expect(toQuotationData(d, () => "").seesSelling).toBe(true)
-    expect(toQuotationData({ ...d, grandTotal: undefined }, () => "").seesSelling).toBe(false)
+    expect(toQuotationView(d, () => "").seesSelling).toBe(true)
+    expect(toQuotationView({ ...d, grandTotal: undefined }, () => "").seesSelling).toBe(false)
   })
 
-  it("sends no harga jual for a role that sets no price", () => {
+  it("sends no selling price for a role that sets no price", () => {
     const p = toWizardProduct(item({ id: 1, sellingPrice: "100", costPrice: "60" }), 1, "PCS")
     expect(toItemInput(p, 3, false)).toMatchObject({ sellingPrice: undefined, costPrice: "60" })
     expect(toItemInput(p, 3)).toMatchObject({ sellingPrice: "100" })
   })
 
-  it("spells sent Dikirim in the table", () => {
+  it("shows the Indonesian label of a sent quotation in the table", () => {
     const row = toTableRow({
       id: 1,
       quotationNo: "Q-1",
@@ -209,7 +211,7 @@ describe("status labels", () => {
       grandTotal: "10",
       subtotal: "10",
       totalDiscount: "0",
-      totalHargaBeli: "5",
+      totalCost: "5",
       productCount: 1,
       createdAt: "2026-09-01T00:00:00Z",
     })
@@ -230,9 +232,14 @@ describe("historyDate actor", () => {
 })
 
 describe("edit wizard lines", () => {
-  const cases: { name: string; over: Partial<QuotationItemRow>; kode: string; nama: string }[] = [
+  const cases: {
+    title: string
+    over: Partial<QuotationItemRow>
+    impaCode: string
+    name: string
+  }[] = [
     {
-      name: "offered differs from the request",
+      title: "offered differs from the request",
       over: {
         requestedImpa: "111",
         requestedName: "Tali",
@@ -240,39 +247,39 @@ describe("edit wizard lines", () => {
         offeredImpa: "222",
         offeredName: "Rope 12mm",
       },
-      kode: "222",
-      nama: "Rope 12mm",
+      impaCode: "222",
+      name: "Rope 12mm",
     },
     {
-      name: "only an offered name",
+      title: "only an offered name",
       over: {
         requestedImpa: "111",
         requestedName: "Tali",
         offeredItemId: 5,
         offeredName: "Rope 12mm",
       },
-      kode: "111",
-      nama: "Rope 12mm",
+      impaCode: "111",
+      name: "Rope 12mm",
     },
     {
-      name: "no offered fields",
+      title: "no offered fields",
       over: { requestedImpa: "111", requestedName: "Tali" },
-      kode: "111",
-      nama: "Tali",
+      impaCode: "111",
+      name: "Tali",
     },
   ]
 
   for (const c of cases) {
-    it(`shows the detail's item: ${c.name}`, () => {
+    it(`shows the detail's item: ${c.title}`, () => {
       const line = item(c.over)
       const wiz = toWizardProduct(line, 1, "PCS")
-      const [row] = toQuotationData(detail([line]), () => "PCS").products
-      expect(wiz.kodeImpa).toBe(c.kode)
-      expect(wiz.nama).toBe(c.nama)
-      expect(row.kode).toBe(wiz.kodeImpa)
-      expect(row.nama).toBe(wiz.nama)
-      expect(wiz.requestedNama).toBe(c.over.requestedName)
-      expect(wiz.requestedKodeImpa).toBe(c.over.requestedImpa)
+      const [row] = toQuotationView(detail([line]), () => "PCS").products
+      expect(wiz.impaCode).toBe(c.impaCode)
+      expect(wiz.name).toBe(c.name)
+      expect(row.impaCode).toBe(wiz.impaCode)
+      expect(row.name).toBe(wiz.name)
+      expect(wiz.requestedName).toBe(c.over.requestedName)
+      expect(wiz.requestedImpa).toBe(c.over.requestedImpa)
     })
   }
 
@@ -313,20 +320,20 @@ describe("edit wizard lines", () => {
 })
 
 describe("unreadable money", () => {
-  it("shows zero for every total the server sent as junk", () => {
+  it("shows 0 for every total the server sent as junk", () => {
     const d = {
       ...detail([]),
       grandTotal: "x",
       subtotal: "x",
-      dppNilaiLain: "x",
+      otherTaxBase: "x",
       ppnAmount: "x",
       totalDiscount: "x",
       discountPct: "x",
     }
-    expect(toQuotationData(d, () => "")).toMatchObject({
-      totalBayar: 0,
+    expect(toQuotationView(d, () => "")).toMatchObject({
+      grandTotal: 0,
       subtotal: 0,
-      dppNilaiLain: 0,
+      otherTaxBase: 0,
       ppnAmount: 0,
       totalDiscount: 0,
       discountPct: 0,
@@ -334,29 +341,29 @@ describe("unreadable money", () => {
   })
 
   it("zeroes a junk price and its profit", () => {
-    const [row] = toQuotationData(detail([item({ sellingPrice: "x" })]), () => "").products
-    expect(row).toMatchObject({ hargaSatuan: 0, profitSatuan: 0 })
+    const [row] = toQuotationView(detail([item({ sellingPrice: "x" })]), () => "").products
+    expect(row).toMatchObject({ unitPrice: 0, unitProfit: 0 })
   })
 
   it("takes the product discount off the line profit", () => {
     const d = { ...detail([item({ sellingPrice: "1000", costPrice: "600" })]), discountPct: "10" }
-    expect(toQuotationData(d, () => "").products[0]?.profitSatuan).toBe(300)
+    expect(toQuotationView(d, () => "").products[0]?.unitProfit).toBe(300)
   })
 
-  it("treats an unknown cost as zero, so the whole price is profit", () => {
-    const [row] = toQuotationData(detail([item({ costPrice: undefined })]), () => "").products
-    expect(row).toMatchObject({ hargaSatuan: 100, profitSatuan: 100 })
-    expect(toWizardProduct(item({ costPrice: undefined }), 1, "PCS").hargaBeli).toBeNull()
+  it("treats an unknown cost as 0, so the whole price is profit", () => {
+    const [row] = toQuotationView(detail([item({ costPrice: undefined })]), () => "").products
+    expect(row).toMatchObject({ unitPrice: 100, unitProfit: 100 })
+    expect(toWizardProduct(item({ costPrice: undefined }), 1, "PCS").costPrice).toBeNull()
   })
 
   it("zeroes junk prices in the edit wizard", () => {
     const wiz = toWizardProduct(item({ sellingPrice: "x", costPrice: "y" }), 1, "PCS")
-    expect(wiz).toMatchObject({ hargaJual: 0, hargaBeli: null })
+    expect(wiz).toMatchObject({ sellingPrice: 0, costPrice: null })
   })
 
   it("zeroes a junk shipping cost", () => {
     const ship = item({ itemType: "shipping", requestedName: "Kirim", sellingPrice: "x" })
-    expect(toQuotationData(detail([ship]), () => "").shipping.hargaSatuan).toBe(0)
+    expect(toQuotationView(detail([ship]), () => "").shipping.unitPrice).toBe(0)
   })
 
   it("prints the raw table totals when they are not numbers", () => {
@@ -370,11 +377,11 @@ describe("unreadable money", () => {
       grandTotal: "n/a",
       subtotal: "0",
       totalDiscount: "0",
-      totalHargaBeli: "-",
+      totalCost: "-",
       productCount: 0,
       createdAt: "2026-09-01T12:00:00Z",
     })
-    expect(row).toMatchObject({ total: "n/a", hargaBeli: "-", date: "01 Sep 2026" })
+    expect(row).toMatchObject({ total: "n/a", totalCost: "-", date: "01 Sep 2026" })
   })
 
   it("formats numeric table totals the Indonesian way", () => {
@@ -388,7 +395,7 @@ describe("unreadable money", () => {
       grandTotal: "1250000",
       subtotal: "0",
       totalDiscount: "0",
-      totalHargaBeli: "900000.5",
+      totalCost: "900000.5",
       productCount: 1,
       createdAt: "2026-09-01T12:00:00Z",
     })
@@ -396,13 +403,12 @@ describe("unreadable money", () => {
       id: "1",
       clientId: 4,
       total: "Rp1.250.000",
-      hargaBeli: "Rp900.000,50",
-      version: 2,
+      totalCost: "Rp900.000,50",
     })
   })
 })
 
-describe("toQuotationData shipping and history", () => {
+describe("toQuotationView shipping and history", () => {
   it("reads the shipping line with its destination and days", () => {
     const ship = item({
       itemType: "shipping",
@@ -411,20 +417,20 @@ describe("toQuotationData shipping and history", () => {
       shipDestination: "Batam",
       shippingDays: 2,
     })
-    expect(toQuotationData(detail([ship]), () => "").shipping).toEqual({
-      nama: "Kirim Batam",
+    expect(toQuotationView(detail([ship]), () => "").shipping).toEqual({
+      name: "Kirim Batam",
       deadline: "",
-      hargaSatuan: 50000,
-      alamat: "Batam",
-      hari: 2,
+      unitPrice: 50000,
+      address: "Batam",
+      days: 2,
     })
   })
 
-  it("has a blank shipping row without one", () => {
-    expect(toQuotationData(detail([item({})]), () => "").shipping).toEqual({
-      nama: "",
+  it("has a blank shipping row without shipping", () => {
+    expect(toQuotationView(detail([item({})]), () => "").shipping).toEqual({
+      name: "",
       deadline: "",
-      hargaSatuan: 0,
+      unitPrice: 0,
     })
   })
 
@@ -436,8 +442,8 @@ describe("toQuotationData shipping and history", () => {
         event({ id: 2, fromStatus: "draft", toStatus: "sent", changedBy: null }),
       ],
     }
-    const history = toQuotationData(d, () => "").history
-    expect(history.map((h) => h.action)).toEqual(["Dibuat sebagai Draf", "Draf → Dikirim"])
+    const history = toQuotationView(d, () => "").history
+    expect(history.map((h) => h.action)).toEqual(["Dibuat sebagai Draf", "Draf menjadi Dikirim"])
     expect(history[1].date).toMatch(/· Sistem$/)
   })
 })
@@ -449,7 +455,7 @@ describe("wizard line identity", () => {
   })
 
   it("saves the offered name when the request has none", () => {
-    const wiz = { ...toWizardProduct(item({ requestedName: "Tali" }), 1, "PCS"), requestedNama: "" }
+    const wiz = { ...toWizardProduct(item({ requestedName: "Tali" }), 1, "PCS"), requestedName: "" }
     expect(toItemInput(wiz, 3).requestedName).toBe("Tali")
   })
 })
@@ -496,7 +502,7 @@ describe("vendor and no-offer round trip", () => {
 
   it("sends a no-offer line unpriced and without a vendor", () => {
     const p = toWizardProduct(item({ vendorProductId: 5, vendorId: 9 }), 1, "PCS")
-    const input = toItemInput({ ...p, noOffer: true, hargaJual: 150, hargaBeli: 90 }, 3)
+    const input = toItemInput({ ...p, noOffer: true, sellingPrice: 150, costPrice: 90 }, 3)
     expect(input).toMatchObject({ isAvailable: false, sellingPrice: "0" })
     expect(input.costPrice).toBeUndefined()
     expect([input.vendorId, input.vendorProductId]).toEqual([undefined, undefined])
@@ -505,7 +511,7 @@ describe("vendor and no-offer round trip", () => {
 
 describe("detail rows", () => {
   it("carry the vendor and the no-offer flag", () => {
-    const [offered, notOffered] = toQuotationData(
+    const [offered, notOffered] = toQuotationView(
       detail([
         item({ vendorName: "Vendor Lama" }),
         item({ id: 2, lineNumber: 2, isAvailable: false }),
@@ -517,25 +523,25 @@ describe("detail rows", () => {
   })
 })
 
-describe("toQuotationData discount steps", () => {
+describe("toQuotationView discount steps", () => {
   // A 50 share on 200.
   it("takes each line's stored share off its profit", () => {
     const d = {
       ...detail([item({ subtotal: "150", discountAmount: "50" })]),
       discountSteps: [{ kind: "nominal" as const, value: "50.00", amount: "50.00" }],
     }
-    const q = toQuotationData(d, () => "")
-    expect(q.products[0]?.profitSatuan).toBe(15)
+    const q = toQuotationView(d, () => "")
+    expect(q.products[0]?.unitProfit).toBe(15)
     expect(q.discounts).toEqual([{ label: "Diskon Produk", amount: 50 }])
   })
 
   it("keeps the percent rule without steps", () => {
     const d = { ...detail([item({ subtotal: "180" })]), discountPct: "10" }
-    expect(toQuotationData(d, () => "").products[0]?.profitSatuan).toBe(30)
+    expect(toQuotationView(d, () => "").products[0]?.unitProfit).toBe(30)
   })
 })
 
-describe("Sudah Dicek", () => {
+describe("line check", () => {
   it("carries the stored check into the editor and back", () => {
     const p = toWizardProduct(item({ isChecked: false }), 1, "PCS")
     expect(p.checked).toBe(false)
@@ -551,13 +557,13 @@ describe("Sudah Dicek", () => {
 
   it("flags an unchecked line only while the quotation is a draft", () => {
     const d = detail([item({ id: 1 }), item({ id: 2, isChecked: false })])
-    expect(toQuotationData(d, () => "").products.map((r) => r.unchecked)).toEqual([false, true])
+    expect(toQuotationView(d, () => "").products.map((r) => r.unchecked)).toEqual([false, true])
     const sent = { ...d, status: "sent" as const }
-    expect(toQuotationData(sent, () => "").products.map((r) => r.unchecked)).toEqual([false, false])
+    expect(toQuotationView(sent, () => "").products.map((r) => r.unchecked)).toEqual([false, false])
   })
 })
 
-describe("Note Internal and line authors", () => {
+describe("internal note and line authors", () => {
   const stored = item({
     internalNote: "Cek ukuran",
     editedByName: "Siti",
@@ -573,14 +579,14 @@ describe("Note Internal and line authors", () => {
       internalNote: "Cek ukuran",
       ...authors,
     })
-    expect(toQuotationData(detail([stored]), () => "").products[0]).toMatchObject({
+    expect(toQuotationView(detail([stored]), () => "").products[0]).toMatchObject({
       internalNote: "Cek ukuran",
       ...authors,
     })
     expect(toWizardProduct(item({}), 1, "PCS").editedBy).toBeUndefined()
   })
 
-  it("saves the note, Tidak Ditawarkan included", () => {
+  it("saves the note, unoffered lines included", () => {
     const p = toWizardProduct(stored, 1, "PCS")
     expect(toItemInput(p, 2).internalNote).toBe("Cek ukuran")
     expect(toItemInput({ ...p, noOffer: true }, 2).internalNote).toBe("Cek ukuran")

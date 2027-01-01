@@ -4,12 +4,13 @@ import {
   NEED_FILTERS,
   needIds,
   needListSchema,
-  ORDER_FILTERS,
-  orderListSchema,
+  PO_PROGRESS_FILTERS,
   PURCHASE_FILTERS,
+  poProgressListSchema,
   purchaseListSchema,
+  purchaseParams,
   validateNeedSearch,
-  validateOrderSearch,
+  validatePoProgressSearch,
   validatePoRowSearch,
   validatePurchaseAddSearch,
   validatePurchaseSearch,
@@ -54,15 +55,15 @@ describe("purchase list search", () => {
 })
 
 describe("PO list search", () => {
-  it("reads one known status", () => {
-    expect(readList(orderListSchema, {}).filters).toEqual(ORDER_FILTERS)
-    expect(validateOrderSearch({ status: "late", q: "a" })).toEqual({ status: "late", q: "a" })
-    expect(validateOrderSearch({ status: "ordered" })).toEqual({})
+  it("reads a single known status", () => {
+    expect(readList(poProgressListSchema, {}).filters).toEqual(PO_PROGRESS_FILTERS)
+    expect(validatePoProgressSearch({ status: "late", q: "a" })).toEqual({ status: "late", q: "a" })
+    expect(validatePoProgressSearch({ status: "ordered" })).toEqual({})
   })
 })
 
-describe("one PO's row search", () => {
-  it("keeps one known status", () => {
+describe("row search of a single PO", () => {
+  it("keeps a single known status", () => {
     expect(validatePoRowSearch({ status: "open", q: "tali" })).toEqual({
       status: "open",
       q: "tali",
@@ -90,20 +91,54 @@ describe("need list search", () => {
 })
 
 describe("purchase add search", () => {
-  it("keeps a nota and a clean need list", () => {
-    expect(validatePurchaseAddSearch({ again: "7", needs: "3, 5,x,3,0,9" })).toEqual({
-      again: 7,
+  it("keeps a purchase and valid need ids only", () => {
+    expect(validatePurchaseAddSearch({ reorder: "7", needs: "3, 5,x,3,0,9" })).toEqual({
+      reorder: 7,
       needs: "3,5,9",
     })
   })
 
   it("drops what it cannot read", () => {
-    expect(validatePurchaseAddSearch({ again: "abc", needs: "x," })).toEqual({})
+    expect(validatePurchaseAddSearch({ reorder: "abc", needs: "x," })).toEqual({})
     expect(validatePurchaseAddSearch({ needs: 4 })).toEqual({ needs: "4" })
   })
 
   it("parses the need ids", () => {
     expect(needIds("3,5,9")).toEqual([3, 5, 9])
     expect(needIds(undefined)).toEqual([])
+  })
+})
+
+describe("list params", () => {
+  it("leaves defaults out", () => {
+    expect(purchaseParams("", PURCHASE_FILTERS, null)).toEqual({})
+  })
+
+  it("carries every filter, sort and page", () => {
+    expect(
+      purchaseParams(
+        "PB",
+        {
+          statuses: ["ordered", "received"],
+          vendorId: 3,
+          dateFrom: "2026-12-01",
+          dateTo: "2026-12-31",
+          noFile: true,
+        },
+        { key: "total", dir: "asc" },
+        { limit: 10, offset: 20 },
+      ),
+    ).toEqual({
+      q: "PB",
+      status: "ordered,received",
+      vendorId: 3,
+      dateFrom: "2026-12-01",
+      dateTo: "2026-12-31",
+      noReceipt: 1,
+      sortBy: "total",
+      sortDir: "asc",
+      limit: 10,
+      offset: 20,
+    })
   })
 })

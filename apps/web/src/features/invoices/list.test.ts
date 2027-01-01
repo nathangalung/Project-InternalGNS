@@ -6,7 +6,7 @@ import {
   detailSearch,
   invoiceListParams,
   reexportBulkText,
-  reexportOneText,
+  reexportInvoiceText,
   rowFromBackend,
 } from "./list"
 
@@ -32,15 +32,15 @@ function invoice(over: Partial<InvoiceBackendRow> = {}): InvoiceBackendRow {
 }
 
 const noFilter: InvoiceFilterValues = {
-  createdPreset: "semua",
+  createdPreset: "all",
   createdStart: "",
   createdEnd: "",
-  duePreset: "semua",
+  duePreset: "all",
   dueStart: "",
   dueEnd: "",
   statuses: [],
-  minHarga: "",
-  maxHarga: "",
+  minTotal: "",
+  maxTotal: "",
   awaiting: false,
 }
 
@@ -57,8 +57,8 @@ describe("invoiceListParams", () => {
     expect(invoiceListParams("", noFilter, 10, 0).effectiveStatus).toBe("draft,sent,paid,overdue")
   })
 
-  it("lists cancelled only when Dibatalkan is picked", () => {
-    const f = { ...noFilter, statuses: ["DIBATALKAN", "TERLAMBAT"] as const }
+  it("lists cancelled only when the cancelled status is picked", () => {
+    const f = { ...noFilter, statuses: ["CANCELLED", "OVERDUE"] as const }
     expect(invoiceListParams("INV", { ...f, statuses: [...f.statuses] }, 10, 0)).toMatchObject({
       q: "INV",
       effectiveStatus: "cancelled,overdue",
@@ -70,14 +70,14 @@ describe("invoiceListParams", () => {
       "",
       {
         ...noFilter,
-        createdPreset: "kustom",
+        createdPreset: "custom",
         createdStart: "2026-09-01",
         createdEnd: "2026-09-30",
-        duePreset: "kustom",
+        duePreset: "custom",
         dueStart: "2026-10-01",
         dueEnd: "2026-10-31",
-        minHarga: "Rp 1.000",
-        maxHarga: "0",
+        minTotal: "Rp 1.000",
+        maxTotal: "0",
       },
       10,
       0,
@@ -92,8 +92,8 @@ describe("invoiceListParams", () => {
     expect(p.maxTotal).toBeUndefined()
   })
 
-  it("lists the Menunggu Pengganti queue as cancelled only", () => {
-    const f = { ...noFilter, statuses: ["DIBAYAR" as const], awaiting: true }
+  it("lists the awaiting replacement queue as cancelled only", () => {
+    const f = { ...noFilter, statuses: ["PAID" as const], awaiting: true }
     expect(invoiceListParams("", f, 10, 0)).toMatchObject({
       awaitingReplacement: "true",
       effectiveStatus: "cancelled",
@@ -102,7 +102,7 @@ describe("invoiceListParams", () => {
   })
 
   it("sends a maximum total", () => {
-    expect(invoiceListParams("", { ...noFilter, maxHarga: "5.000" }, 10, 0).maxTotal).toBe("5000")
+    expect(invoiceListParams("", { ...noFilter, maxTotal: "5.000" }, 10, 0).maxTotal).toBe("5000")
   })
 })
 
@@ -118,23 +118,23 @@ describe("rowFromBackend", () => {
       dueDate: "2026-10-01",
       total: "Rp2.000.000",
       totalNumber: 2000000,
-      status: "DIKIRIM",
+      status: "SENT",
       ppnEnabled: true,
     })
   })
 
   it.each<[string, Partial<InvoiceBackendRow>, string]>([
-    ["a cancelled invoice reads Dibatalkan", { status: "cancelled" }, "DIBATALKAN"],
+    ["a cancelled invoice reads as cancelled", { status: "cancelled" }, "CANCELLED"],
     [
-      "a sent invoice past due reads Terlambat",
+      "a sent invoice past due reads as overdue",
       { status: "sent", effectiveStatus: "overdue" },
-      "TERLAMBAT",
+      "OVERDUE",
     ],
   ])("%s", (_name, over, want) => {
     expect(rowFromBackend(invoice(over)).status).toBe(want)
   })
 
-  it("falls back to the subtotal, the invoice date and zero", () => {
+  it("falls back to the subtotal and 0, never to a due date", () => {
     const row = rowFromBackend(
       invoice({
         total: undefined,
@@ -142,7 +142,7 @@ describe("rowFromBackend", () => {
         dueDate: undefined,
       } as Partial<InvoiceBackendRow>),
     )
-    expect(row).toMatchObject({ totalNumber: 0, dueDate: "2026-09-01" })
+    expect(row).toMatchObject({ totalNumber: 0, dueDate: undefined })
     const blank = rowFromBackend(
       invoice({ total: undefined, subtotal: undefined } as Partial<InvoiceBackendRow>),
     )
@@ -152,7 +152,7 @@ describe("rowFromBackend", () => {
 
 describe("detailSearch", () => {
   // Quotation route opens newest.
-  it("names a cancelled invoice, which a Pengganti may have replaced", () => {
+  it("names a cancelled invoice, which a replacement may follow", () => {
     expect(detailSearch(rowFromBackend(invoice({ status: "cancelled" })))).toEqual({ invoiceId: 3 })
     expect(detailSearch(rowFromBackend(invoice()))).toEqual({})
   })
@@ -164,7 +164,7 @@ describe("canExportCoretax", () => {
     expect(canExportCoretax(rowFromBackend(invoice({ ppnEnabled: false })))).toBe(false)
   })
 
-  it("offers the XML for every row but a cancelled one", () => {
+  it("offers the XML for every row but a cancelled invoice", () => {
     expect(canExportCoretax(rowFromBackend(invoice({ status: "cancelled" })))).toBe(false)
     for (const status of ["draft", "sent", "paid", "overdue"] as const) {
       expect(canExportCoretax(rowFromBackend(invoice({ status })))).toBe(true)
@@ -176,14 +176,14 @@ describe("Coretax re-export copy", () => {
   it("names the invoice and its export day", () => {
     const row = rowFromBackend(invoice({ coretaxExportedAt: "2026-11-02T03:00:00Z" }))
     expect(row.coretaxExportedAt).toBe("2026-11-02T03:00:00Z")
-    expect(reexportOneText(row.invoiceNo, "2026-11-02T03:00:00Z")).toBe(
+    expect(reexportInvoiceText(row.invoiceNo, "2026-11-02T03:00:00Z")).toBe(
       "Invoice INV-3 sudah diekspor ke Coretax pada 02 Nov 2026. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan unduh?",
     )
   })
 
   it("counts the workbook's exported invoices", () => {
     expect(reexportBulkText(2)).toBe(
-      "2 invoice dalam ekspor ini sudah pernah diekspor ke Coretax. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan ekspor?",
+      "Ekspor ini memuat 2 invoice yang sudah pernah diekspor ke Coretax. Mengunggahnya lagi ke Coretax dapat membuat faktur ganda. Lanjutkan ekspor?",
     )
   })
 })

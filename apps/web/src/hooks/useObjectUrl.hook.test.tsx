@@ -81,7 +81,7 @@ describe("useObjectUrlState", () => {
   const renderState = (path?: string) =>
     renderHook(({ path }: Props) => useObjectUrlState(path), { path } as Props)
 
-  it("tells a failed download from one still loading", async () => {
+  it("tells a failed download from a download still loading", async () => {
     let fail: (e: Error) => void = () => {}
     fetchUrl.mockReturnValueOnce(
       new Promise<string>((_, reject) => {

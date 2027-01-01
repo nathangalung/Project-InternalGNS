@@ -39,7 +39,7 @@ func mountedSrv(t *testing.T, exec db.Executor) *httptest.Server {
 }
 
 // A 500 that leaks nothing.
-// Inserts one owned vendor row.
+// Inserts an owned vendor row.
 func insertVendor(t *testing.T, name, location string, active bool) int64 {
 	t.Helper()
 	var id int64

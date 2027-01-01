@@ -33,7 +33,6 @@ type scenarioState struct {
 	name     string
 	contact  clients.Contact
 	number   string
-	summary  clients.Summary
 	email    string
 	second   clients.Contact
 	otherID  int64
@@ -96,7 +95,7 @@ func (s *scenarioState) createClient() error {
 	return nil
 }
 
-// freeNumber picks an unused four-digit number.
+// freeNumber picks an unused 4-digit number.
 func (s *scenarioState) freeNumber() (string, error) {
 	var n string
 	err := testutil.Pool(s.t).QueryRow(context.Background(), `
@@ -213,22 +212,7 @@ func (s *scenarioState) contactsAtLeast(min int) error {
 	return nil
 }
 
-func (s *scenarioState) readSummary() error {
-	return s.sendRequest(http.MethodGet, "/clients/summary", nil)
-}
-
-func (s *scenarioState) summaryTotalAtLeast(min int64) error {
-	var sum clients.Summary
-	if err := json.Unmarshal(s.body, &sum); err != nil {
-		return err
-	}
-	if sum.Total < min {
-		return fmt.Errorf("want >=%d got %d", min, sum.Total)
-	}
-	return nil
-}
-
-// Contact steps cover MD-06 to MD-08.
+// Edit, clear and delete contacts.
 func (s *scenarioState) contactPath() string {
 	return "/clients/" + strconv.FormatInt(s.clientID, 10) + "/contacts/" + strconv.FormatInt(s.contact.ID, 10)
 }
@@ -331,8 +315,8 @@ func (s *scenarioState) assignedNumber() error {
 	if err := json.Unmarshal(s.body, &c); err != nil {
 		return err
 	}
-	if c.Number == nil || !fourDigits.MatchString(*c.Number) {
-		return fmt.Errorf("want a four digit number body=%s", s.body)
+	if c.Number == nil || !clientNumberPattern.MatchString(*c.Number) {
+		return fmt.Errorf("want a 4 digit number body=%s", s.body)
 	}
 	return nil
 }
@@ -357,7 +341,7 @@ func (s *scenarioState) quoteClient() error {
 	var id int64
 	err := pool.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        created_by, updated_by)
 		VALUES ($1, $2, $3, 0, 0, 0, 0, 1, 1) RETURNING id`,
 		s.uniqueName("Q-ATDD-NUM"), s.clientID, s.name).Scan(&id)
@@ -394,7 +378,7 @@ func (s *scenarioState) numberIsChanged() error {
 	return nil
 }
 
-var fourDigits = regexp.MustCompile(`^[0-9]{4}$`)
+var clientNumberPattern = regexp.MustCompile(`^[0-9]{4}$`)
 
 func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioContext) {
 	return func(sc *godog.ScenarioContext) {
@@ -406,7 +390,6 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 			state.name = ""
 			state.contact = clients.Contact{}
 			state.number = ""
-			state.summary = clients.Summary{}
 			state.second = clients.Contact{}
 			state.otherID = 0
 			return ctx, nil
@@ -428,8 +411,6 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the user adds a contact with empty name$`, state.addContactEmptyName)
 		sc.Step(`^the user lists client contacts$`, state.listContacts)
 		sc.Step(`^the contact list contains at least (\d+) row(?:s)?$`, state.contactsAtLeast)
-		sc.Step(`^the user reads client summary$`, state.readSummary)
-		sc.Step(`^the client summary total is at least (\d+)$`, state.summaryTotalAtLeast)
 		sc.Step(`^the client has a contact with an email and a title$`, state.seedContactWithEmail)
 		sc.Step(`^the user clears the contact email and title$`, state.clearContactEmailAndTitle)
 		sc.Step(`^the contact has no email and no title$`, state.contactHasNoEmailOrTitle)
@@ -443,14 +424,14 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the user creates a client without a number$`, func() error { return state.createClientNumbered(nil) })
 		sc.Step(`^the user creates a client with number "([^"]*)"$`, func(n string) error { return state.createClientNumbered(&n) })
 		sc.Step(`^the user creates a client with the existing client's number$`, state.createClientDuplicateNumber)
-		sc.Step(`^the response assigns a four digit client number$`, state.assignedNumber)
+		sc.Step(`^the response assigns a 4 digit client number$`, state.assignedNumber)
 		sc.Step(`^the client number error reads "([^"]+)"$`, state.numberErrorReads)
 		sc.Step(`^a quotation references the client$`, state.quoteClient)
 		sc.Step(`^the user changes the client number$`, state.changeNumber)
 		sc.Step(`^the client carries the new number$`, state.numberIsChanged)
-		registerRuleSteps(sc, state)
+		registerContactSteps(sc, state)
 		registerDeleteSteps(sc, state)
-		registerEdgeSteps(sc, state)
+		registerIdentitySteps(sc, state)
 		registerUsageSteps(sc, state)
 		registerRoleSteps(sc, state)
 		registerRecentSteps(sc, state)

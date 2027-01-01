@@ -94,7 +94,7 @@ func TestHandler_UpdateItems_RefusesBadNumbers(t *testing.T) {
 			"items[0].qty", "Jumlah harus berupa angka 0 atau lebih."},
 		{"selling NaN", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].SellingPrice = "NaN" },
 			"items[0].sellingPrice", "Harga jual harus berupa angka lebih dari 0."},
-		{"selling zero", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].SellingPrice = "0" },
+		{"selling 0", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].SellingPrice = "0" },
 			"items[0].sellingPrice", "Harga jual harus berupa angka lebih dari 0."},
 		{"selling negative", func(r *purchaseorders.UpdateItemsRequest) { r.Items[0].SellingPrice = "-1" },
 			"items[0].sellingPrice", "Harga jual harus berupa angka lebih dari 0."},
@@ -107,7 +107,7 @@ func TestHandler_UpdateItems_RefusesBadNumbers(t *testing.T) {
 		{"shipping cost NaN", func(r *purchaseorders.UpdateItemsRequest) {
 			r.ShippingAddress, r.ShippingCost = &addr, new("NaN")
 		}, "shippingCost", "Biaya pengiriman harus berupa angka 0 atau lebih."},
-		{"shipping days zero", func(r *purchaseorders.UpdateItemsRequest) {
+		{"shipping days 0", func(r *purchaseorders.UpdateItemsRequest) {
 			r.ShippingAddress, r.ShippingDays = &addr, days(0)
 		}, "shippingDays", "Waktu pengiriman harus antara 1 dan 365 hari."},
 		{"shipping days negative", func(r *purchaseorders.UpdateItemsRequest) {
@@ -127,11 +127,11 @@ func TestHandler_UpdateItems_RefusesBadNumbers(t *testing.T) {
 }
 
 // Qty 0 lines stay allowed.
-func TestHandler_UpdateItems_AllowsZeroQtyLine(t *testing.T) {
+func TestHandler_UpdateItems_AllowsQty0Line(t *testing.T) {
 	req := itemsWith(purchaseorders.UpdateItemsLine{})
-	zero := req.Items[0]
-	zero.Qty = "0"
-	req.Items = append(req.Items, zero)
+	qty0 := req.Items[0]
+	qty0.Qty = "0"
+	req.Items = append(req.Items, qty0)
 	res := putItems(t, req)
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusOK, res.StatusCode)

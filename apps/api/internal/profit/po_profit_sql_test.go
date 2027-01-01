@@ -10,10 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nathangalung/internalgns/apps/api/internal/profit"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// profitRow is one fn_po_profit result.
+// profitRow is an fn_po_profit result.
 type profitRow struct {
 	sales, ship, est, act, cost, estProfit, profit string
 	margin                                         string // empty when none
@@ -21,7 +22,7 @@ type profitRow struct {
 	actual                                         bool
 }
 
-// profitCase builds one PO.
+// profitCase builds a PO.
 type profitCase struct {
 	name  string
 	build func(t *testing.T, ctx context.Context, tx pgx.Tx) int64
@@ -43,25 +44,25 @@ func untrack(t *testing.T, ctx context.Context, tx pgx.Tx, po int64) {
 	require.NoError(t, err)
 }
 
-var twoGoods = []testutil.POLine{
+var goodsPair = []testutil.POLine{
 	{Name: "Laba Barang Satu", Qty: "10", Price: "10000", Cost: "5000"},
 	{Name: "Laba Barang Dua", Qty: "5", Price: "4000", Cost: "2000"},
 }
 
-var oneGoods = []testutil.POLine{{Name: "Laba Barang Tunggal", Qty: "10", Price: "10000", Cost: "5000"}}
+var singleGoods = []testutil.POLine{{Name: "Laba Barang Tunggal", Qty: "10", Price: "10000", Cost: "5000"}}
 
-var goodsAndJasa = []testutil.POLine{
+var goodsAndService = []testutil.POLine{
 	{Name: "Laba Barang Jasa", Qty: "2", Price: "50000", Cost: "30000"},
 	{Name: "Laba Jasa Sendiri", Kind: "service", Qty: "1", Price: "20000", Cost: "8000"},
 }
 
-var onlyJasa = []testutil.POLine{{Name: "Laba Jasa Saja", Kind: "service", Qty: "1", Price: "20000", Cost: "8000"}}
+var onlyService = []testutil.POLine{{Name: "Laba Jasa Saja", Kind: "service", Qty: "1", Price: "20000", Cost: "8000"}}
 
 // receive records a nota line.
 func receive(t *testing.T, ctx context.Context, tx pgx.Tx, status string, line int64, qty, price, share, poQty string) {
 	t.Helper()
 	testutil.RecordPurchase(t, ctx, tx, status, []testutil.PurchaseLine{{
-		ItemID: itemOf(t, ctx, tx, line), Qty: qty, Price: price, Share: share, PoItemID: line, PoQty: poQty,
+		ItemID: itemOf(t, ctx, tx, line), Qty: qty, Price: price, ShippingShare: share, PoItemID: line, PoQty: poQty,
 	}})
 }
 
@@ -75,26 +76,26 @@ func take(t *testing.T, ctx context.Context, tx pgx.Tx, po, line int64, opening,
 
 var profitCases = []profitCase{
 	{
-		name: "nothing recorded stays Estimasi at plan",
+		name: "nothing recorded stays estimated at plan",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, _ := testutil.AcceptedPO(t, ctx, tx, twoGoods, "")
+			po, _ := testutil.AcceptedPO(t, ctx, tx, goodsPair, "")
 			return po
 		},
 		want: profitRow{"120000", "0", "60000", "0", "60000", "60000", "60000", "50.00", 2, 0, false},
 	},
 	{
-		name: "one received line keeps plan on the other",
+		name: "a received line keeps plan on the other",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, lines := testutil.AcceptedPO(t, ctx, tx, twoGoods, "")
+			po, lines := testutil.AcceptedPO(t, ctx, tx, goodsPair, "")
 			receive(t, ctx, tx, "received", lines[0], "10", "4800", "200", "10")
 			return po
 		},
 		want: profitRow{"120000", "0", "60000", "48200", "58200", "60000", "61800", "51.50", 2, 1, false},
 	},
 	{
-		name: "every line covered by nota and stock is Aktual",
+		name: "every line covered by purchase and stock is actual",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, lines := testutil.AcceptedPO(t, ctx, tx, twoGoods, "")
+			po, lines := testutil.AcceptedPO(t, ctx, tx, goodsPair, "")
 			receive(t, ctx, tx, "received", lines[0], "10", "4800", "200", "10")
 			take(t, ctx, tx, po, lines[1], "5", "7500", "5")
 			return po
@@ -102,27 +103,27 @@ var profitCases = []profitCase{
 		want: profitRow{"120000", "0", "60000", "55700", "55700", "60000", "64300", "53.58", 2, 2, true},
 	},
 	{
-		name: "an ordered nota covers nothing yet",
+		name: "an ordered purchase covers nothing yet",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, lines := testutil.AcceptedPO(t, ctx, tx, oneGoods, "")
+			po, lines := testutil.AcceptedPO(t, ctx, tx, singleGoods, "")
 			receive(t, ctx, tx, "ordered", lines[0], "10", "4800", "0", "10")
 			return po
 		},
 		want: profitRow{"100000", "0", "50000", "0", "50000", "50000", "50000", "50.00", 1, 0, false},
 	},
 	{
-		name: "tracked PO needs no record for in-house Jasa",
+		name: "tracked PO needs no record for in-house service",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, lines := testutil.AcceptedPO(t, ctx, tx, goodsAndJasa, "")
+			po, lines := testutil.AcceptedPO(t, ctx, tx, goodsAndService, "")
 			receive(t, ctx, tx, "received", lines[0], "2", "29000", "1000", "2")
 			return po
 		},
 		want: profitRow{"120000", "0", "68000", "59000", "59000", "52000", "61000", "50.83", 1, 1, true},
 	},
 	{
-		name: "untracked PO keeps the Jasa plan in cost",
+		name: "untracked PO keeps the service plan in cost",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, lines := testutil.AcceptedPO(t, ctx, tx, goodsAndJasa, "")
+			po, lines := testutil.AcceptedPO(t, ctx, tx, goodsAndService, "")
 			untrack(t, ctx, tx, po)
 			receive(t, ctx, tx, "received", lines[0], "2", "29000", "1000", "2")
 			return po
@@ -130,26 +131,26 @@ var profitCases = []profitCase{
 		want: profitRow{"120000", "0", "68000", "59000", "67000", "52000", "53000", "44.17", 1, 1, true},
 	},
 	{
-		name: "tracked PO with only Jasa is Aktual",
+		name: "tracked PO with only service is actual",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, _ := testutil.AcceptedPO(t, ctx, tx, onlyJasa, "")
+			po, _ := testutil.AcceptedPO(t, ctx, tx, onlyService, "")
 			return po
 		},
 		want: profitRow{"20000", "0", "8000", "0", "0", "12000", "20000", "100.00", 0, 0, true},
 	},
 	{
-		name: "untracked PO with only Jasa stays Estimasi",
+		name: "untracked PO with only service stays estimated",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, _ := testutil.AcceptedPO(t, ctx, tx, onlyJasa, "")
+			po, _ := testutil.AcceptedPO(t, ctx, tx, onlyService, "")
 			untrack(t, ctx, tx, po)
 			return po
 		},
 		want: profitRow{"20000", "0", "8000", "0", "8000", "12000", "12000", "60.00", 0, 0, false},
 	},
 	{
-		name: "a zero quantity line never blocks",
+		name: "a quantity 0 line never blocks",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, lines := testutil.AcceptedPO(t, ctx, tx, twoGoods, "")
+			po, lines := testutil.AcceptedPO(t, ctx, tx, goodsPair, "")
 			_, err := tx.Exec(ctx, `UPDATE purchase_order_items SET qty = 0 WHERE id = $1`, lines[1])
 			require.NoError(t, err)
 			receive(t, ctx, tx, "received", lines[0], "10", "5000", "0", "10")
@@ -172,7 +173,7 @@ var profitCases = []profitCase{
 	{
 		name: "a partial receipt keeps plan on the rest",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, lines := testutil.AcceptedPO(t, ctx, tx, oneGoods, "")
+			po, lines := testutil.AcceptedPO(t, ctx, tx, singleGoods, "")
 			receive(t, ctx, tx, "received", lines[0], "6", "4500", "300", "6")
 			return po
 		},
@@ -194,21 +195,21 @@ var profitCases = []profitCase{
 	{
 		name: "an over received line is covered, never negative",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
-			po, lines := testutil.AcceptedPO(t, ctx, tx, oneGoods, "")
+			po, lines := testutil.AcceptedPO(t, ctx, tx, singleGoods, "")
 			receive(t, ctx, tx, "received", lines[0], "12", "5000", "0", "12")
 			return po
 		},
 		want: profitRow{"100000", "0", "50000", "60000", "60000", "50000", "40000", "40.00", 1, 1, true},
 	},
 	{
-		name: "a delivery only order bills its shipping",
+		name: "a delivery only order earns nothing on shipping",
 		build: func(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
 			po, _ := testutil.AcceptedPO(t, ctx, tx, []testutil.POLine{
 				{Name: "Laba Kirim Saja", Kind: "delivery", Qty: "1", Price: "10000", Cost: "7000"},
 			}, "25000")
 			return po
 		},
-		want: profitRow{"35000", "25000", "7000", "0", "0", "28000", "35000", "100.00", 0, 0, true},
+		want: profitRow{"10000", "25000", "7000", "0", "0", "3000", "10000", "100.00", 0, 0, true},
 	},
 }
 
@@ -324,12 +325,51 @@ func TestMutation_Coverage(t *testing.T) {
 func TestMutation_PoProfit(t *testing.T) {
 	killAll(t, "fn_po_profit.sql", []testutil.Mutant{
 		{"unbilled lines counted", "WHERE c.billed AND", "WHERE TRUE AND"},
-		{"zero qty lines block", "AND c.qty > 0", "AND TRUE"},
+		{"qty 0 lines block", "AND c.qty > 0", "AND TRUE"},
 		{"uncovered qty free", "THEN ROUND(l.open_qty * COALESCE(l.cost_price, 0), 2)", "THEN 0"},
 		{"Aktual on partial", "c.covered = c.total", "c.covered > 0"},
-		{"kind ignored", "COALESCE(it.kind, 'goods') = 'goods' AS goods", "TRUE AS goods"},
+		{"kind ignored", "COALESCE(pi.billed_kind, it.kind, 'goods') = 'goods' AS goods", "TRUE AS goods"},
 		{"tracked ignored in cost", "l.goods OR NOT t.tracked", "l.goods"},
 		{"tracked ignored in label", "(t.tracked OR c.total > 0)", "TRUE"},
+		{"shipping counted as sales", "FILTER (WHERE pi.item_type = 'product')", ""},
 		{"shipping not split out", "FILTER (WHERE pi.item_type = 'shipping')", "FILTER (WHERE FALSE)"},
 	})
+}
+
+// Filed invoices keep their kinds.
+func TestPoProfit_KindChangeKeepsBilledProfit(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	po, _ := testutil.AcceptedPO(t, ctx, tx, goodsPair, "")
+	_, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'DELIVERED', delivery_note_number = 'DN-99901/GNS/I/2027' WHERE id = $1`, po)
+	require.NoError(t, err)
+	var inv int64
+	require.NoError(t, tx.QueryRow(ctx, `SELECT fn_create_invoice($1, 1)`, po).Scan(&inv))
+	before, err := readProfit(ctx, tx, po)
+	require.NoError(t, err)
+	repo := profit.NewRepo(tx, testutil.Store(t))
+
+	for _, kind := range []string{"delivery", "service"} {
+		_, err = tx.Exec(ctx, `UPDATE items SET kind = $2 WHERE id = (SELECT offered_item_id FROM purchase_order_items
+			WHERE po_id = $1 AND line_number = 2)`, po, kind)
+		require.NoError(t, err)
+		after, err := readProfit(ctx, tx, po)
+		require.NoError(t, err)
+		assert.Equal(t, before, after, kind)
+		p, err := repo.PO(ctx, po)
+		require.NoError(t, err)
+		assert.False(t, p.ServiceUncounted, kind)
+	}
+
+	// A Pengganti reads today's kind.
+	_, err = tx.Exec(ctx, `SELECT fn_change_invoice_status($1, 'cancelled', 1, 'Jenis produk salah')`, inv)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `SELECT fn_replace_invoice($1, 1)`, inv)
+	require.NoError(t, err)
+	var filed string
+	require.NoError(t, tx.QueryRow(ctx, `SELECT string_agg(ii.goods_or_service, '' ORDER BY ii.line_number)
+		FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id WHERE i.replaces_invoice_id = $1`, inv).Scan(&filed))
+	assert.Equal(t, "BJ", filed)
+	replaced, err := readProfit(ctx, tx, po)
+	require.NoError(t, err)
+	assert.Equal(t, 1, replaced.total, "a single goods line is left")
 }

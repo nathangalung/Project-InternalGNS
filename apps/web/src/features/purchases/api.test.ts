@@ -109,7 +109,7 @@ describe("purchases api", () => {
     expect(apiRequest).toHaveBeenCalledWith(req)
   })
 
-  it("keys share one prefix", () => {
+  it("keys share a prefix", () => {
     for (const key of [
       api.purchaseKeys.list({}),
       api.purchaseKeys.detail(1),

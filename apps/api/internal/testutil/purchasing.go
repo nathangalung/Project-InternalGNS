@@ -79,12 +79,12 @@ func AcceptedPO(t testing.TB, ctx context.Context, exec db.Executor, lines []POL
 
 // PurchaseLine is a nota line.
 type PurchaseLine struct {
-	ItemID   int64
-	Qty      string
-	Price    string
-	Share    string // ongkir share
-	PoItemID int64  // 0 means stock
-	PoQty    string
+	ItemID        int64
+	Qty           string
+	Price         string
+	ShippingShare string // ongkir share
+	PoItemID      int64  // Set to 0 for stock
+	PoQty         string
 }
 
 var purchaseSeq atomic.Int64
@@ -101,7 +101,7 @@ func RecordPurchase(t testing.TB, ctx context.Context, exec db.Executor, status 
 		        CASE WHEN $3::text = 'cancelled' THEN 'Uji batal' END, 1)
 		RETURNING id`, no, SeedVendorID, status).Scan(&id))
 	for _, l := range lines {
-		share := l.Share
+		share := l.ShippingShare
 		if share == "" {
 			share = "0"
 		}

@@ -25,7 +25,7 @@ const (
 	lineQtyField = "items[0].qty"
 )
 
-// lineCase spoils one line field.
+// lineCase spoils a line field.
 type lineCase struct {
 	name  string
 	spoil func(*quotations.CreateItem)
@@ -37,7 +37,7 @@ var lineCases = []lineCase{
 	{"qty NaN", func(it *quotations.CreateItem) { it.Qty = "NaN" }, lineQtyField, qtyMsg},
 	{"qty Inf", func(it *quotations.CreateItem) { it.Qty = "Inf" }, lineQtyField, qtyMsg},
 	{"qty negative", func(it *quotations.CreateItem) { it.Qty = "-1" }, lineQtyField, qtyMsg},
-	{"qty zero", func(it *quotations.CreateItem) { it.Qty = "0" }, lineQtyField, qtyMsg},
+	{"qty 0", func(it *quotations.CreateItem) { it.Qty = "0" }, lineQtyField, qtyMsg},
 	{"qty below a sen", func(it *quotations.CreateItem) { it.Qty = "0.004" }, lineQtyField, qtyMsg},
 	{"selling NaN", func(it *quotations.CreateItem) { it.SellingPrice = "NaN" }, "items[0].sellingPrice", sellMsg},
 	{"selling Inf", func(it *quotations.CreateItem) { it.SellingPrice = "Infinity" }, "items[0].sellingPrice", sellMsg},
@@ -49,7 +49,7 @@ var lineCases = []lineCase{
 	{"product link script", func(it *quotations.CreateItem) { it.ProductURL = new("javascript:alert(1)") }, "items[0].productUrl", validate.ProductURLMessage},
 }
 
-// termsCase spoils one header number.
+// termsCase spoils a header number.
 type termsCase struct {
 	name     string
 	validity *int
@@ -60,17 +60,17 @@ type termsCase struct {
 }
 
 var termsCases = []termsCase{
-	{"validity zero", new(0), nil, nil, "validityDays", validityMsg},
+	{"validity 0", new(0), nil, nil, "validityDays", validityMsg},
 	{"validity negative", new(-30), nil, nil, "validityDays", validityMsg},
 	{"validity too long", new(366), nil, nil, "validityDays", validityMsg},
-	{"shipping days zero", nil, new(0), nil, "shippingDays", shipDaysMsg},
+	{"shipping days 0", nil, new(0), nil, "shippingDays", shipDaysMsg},
 	{"shipping days negative", nil, new(-1), nil, "shippingDays", shipDaysMsg},
 	{"shipping cost NaN", nil, nil, new("NaN"), "shippingCost", shipCostMsg},
 	{"shipping cost negative", nil, nil, new("-1"), "shippingCost", shipCostMsg},
 	{"shipping cost blank", nil, nil, new(""), "shippingCost", shipCostMsg},
 }
 
-// writeCall is one write path.
+// writeCall is a write path.
 type writeCall struct {
 	name    string
 	method  string
@@ -79,7 +79,7 @@ type writeCall struct {
 	headers map[string]string
 }
 
-// assertRefused expects one 422 field.
+// assertRefused expects a 422 field.
 func assertRefused(t *testing.T, srv *httptest.Server, calls []writeCall, field, msg string) {
 	t.Helper()
 	for _, c := range calls {

@@ -41,7 +41,7 @@ func moveClient(t *testing.T, tx pgx.Tx, b buyer) {
 	require.NoError(t, err)
 }
 
-// invoicedBuyer reads one invoice's party.
+// invoicedBuyer reads an invoice's party.
 func invoicedBuyer(t *testing.T, repo *invoices.Repo, id int64) buyer {
 	t.Helper()
 	det, err := repo.GetDetail(context.Background(), id)
@@ -97,7 +97,7 @@ func TestInvoice_BuyerSnapshot(t *testing.T) {
 		assert.Equal(t, draft.RowVersion, after.RowVersion, "an open date edit stays current")
 	})
 
-	t.Run("a pengganti takes the client at its issue", func(t *testing.T) {
+	t.Run("a replacement takes the client at its issue", func(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
 		_, _, invID := deliveredPOWithInvoice(t, tx)
 		repo := invoices.NewRepo(tx, testutil.Store(t))
@@ -137,7 +137,7 @@ func TestCoretaxExport_FilesTheInvoicedBuyer(t *testing.T) {
 		assert.NotEqual(t, movedBuyer.npwp, filed.Tin)
 	})
 
-	t.Run("an invoice without an NPWP needs a pengganti", func(t *testing.T) {
+	t.Run("an invoice without an NPWP needs a replacement", func(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
 		_, _, invID := deliveredPOWithInvoice(t, tx)
 		repo := invoices.NewRepo(tx, testutil.Store(t))

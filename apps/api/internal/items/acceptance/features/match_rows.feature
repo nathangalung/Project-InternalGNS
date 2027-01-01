@@ -41,7 +41,7 @@ Feature: Matching RFQ rows to the catalog
       | -     |
       | --    |
 
-  Scenario Outline: A code that is not six digits refuses the whole import
+  Scenario Outline: A code that is not 6 digits refuses the whole import
     Given the import auto-creates
     When the user matches these rows:
       | impaCode | name                   |
@@ -174,9 +174,9 @@ Feature: Matching RFQ rows to the catalog
     And row 2 takes "Draf Dengan Vendor {T}"
     And row 2 comes from HISTORY
 
-  Scenario: A line marked Tidak Ditawarkan is never history
+  Scenario: A no-offer line is never history
     Given the catalog holds "Tidak Pernah Ditawarkan {T}"
-    And client A had a sent quotation marking "Tidak Pernah Ditawarkan {T}" Tidak Ditawarkan for "Kompas Magnetik {T}"
+    And client A had a sent quotation marking "Tidak Pernah Ditawarkan {T}" as no offer for "Kompas Magnetik {T}"
     When the user matches the row "Kompas Magnetik {T}"
     Then row 1 takes no product
 
@@ -305,7 +305,7 @@ Feature: Matching RFQ rows to the catalog
     When the user matches the row "KUAS CAT {T} 3 INCH"
     Then row 1 takes "KUAS CAT {T} 3 IN"
 
-  Scenario Outline: A minimum score outside zero to one is refused
+  Scenario Outline: A minimum score outside 0 to 1 is refused
     Given the import asks a minimum score of <score>
     When the user matches the row "Apa Saja {T}"
     Then the response status is 422
@@ -318,7 +318,7 @@ Feature: Matching RFQ rows to the catalog
       | 1.01  |
       | 1.5   |
 
-  Scenario: A minimum score of one keeps only the exact name
+  Scenario: A minimum score of 1 keeps only the exact name
     Given the catalog holds "Majun Kain Perca {T}"
     And the import asks a minimum score of 1
     And the import auto-creates
@@ -336,7 +336,7 @@ Feature: Matching RFQ rows to the catalog
     Then the response status is 200
     And the match answers 0 rows in order
 
-  Scenario Outline: One import holds at most 500 rows
+  Scenario Outline: An import holds at most 500 rows
     When the user matches <n> blank rows
     Then the response status is <status>
 
@@ -346,11 +346,11 @@ Feature: Matching RFQ rows to the catalog
       | 500 | 200    |
       | 501 | 422    |
 
-  Scenario: Five hundred rows come back in their own order
+  Scenario: An import of 500 rows comes back in its own order
     When the user matches 500 blank rows
     Then the match answers 500 rows in order
 
-  Scenario: Rows sharing a code make one product named by the first
+  Scenario: Rows sharing a code make a single product named by the first
     Given the import auto-creates
     When the user matches these rows:
       | impaCode    | name                  |
@@ -361,7 +361,7 @@ Feature: Matching RFQ rows to the catalog
     And row 2 takes a product named "Tali Buang {T}"
     And row 2 takes a product holding code "{C1}"
 
-  Scenario: Rows sharing a text in another case or spacing make one product
+  Scenario: Rows sharing a text in another case or spacing make a single product
     Given the import auto-creates
     When the user matches these rows:
       | name                          |
@@ -373,7 +373,7 @@ Feature: Matching RFQ rows to the catalog
     And rows 1 and 3 take the same product
     And 1 active product is named "Sikat Kawat Baja {T}"
 
-  Scenario: Two new sizes stay two products
+  Scenario: New sizes stay separate products
     Given the import auto-creates
     When the user matches these rows:
       | name                          |
@@ -411,7 +411,7 @@ Feature: Matching RFQ rows to the catalog
       | {C1}  |        |
       |       | {C1}   |
 
-  Scenario: A coded and a codeless request of one text make one product
+  Scenario: A coded and a codeless request of the same text make a single product
     Given the import auto-creates
     When the user matches these rows:
       | impaCode | name                   |
@@ -434,7 +434,7 @@ Feature: Matching RFQ rows to the catalog
 
   Scenario Outline: A request longer than a product name is cut between words
     Given the import auto-creates
-    When the user matches one row repeating "<word>" <times> times
+    When the user matches a row repeating "<word>" <times> times
     Then the response status is 200
     And row 1 is a new product
     And row 1 names at most 500 characters cut between words
@@ -447,11 +447,11 @@ Feature: Matching RFQ rows to the catalog
       | A               | 300   |
 
   Scenario: An unmatched request longer than a product name offers a cut name
-    When the user matches one row repeating "Kawat{T}" 60 times
+    When the user matches a row repeating "Kawat{T}" 60 times
     Then row 1 takes no product
     And row 1 names at most 500 characters cut between words
 
-  Scenario: A group header shared by two requests is dropped from each new name
+  Scenario: A group header shared by 2 requests is dropped from each new name
     When the user matches these rows:
       | name                                         |
       | Ball Bearings 62\nBALL BEARING {T} 6205ZZ    |
@@ -461,7 +461,7 @@ Feature: Matching RFQ rows to the catalog
     And row 2 asks to create "BALL BEARING {T} 6206ZZ"
     And row 1 requests code "" for "Ball Bearings 62\nBALL BEARING {T} 6205ZZ"
 
-  Scenario: A header naming one request alone stays in its new name
+  Scenario: A header naming a single request stays in its new name
     When the user matches these rows:
       | name                                         |
       | Ball Bearings 62\nBALL BEARING {T} 6205ZZ    |
@@ -482,7 +482,7 @@ Feature: Matching RFQ rows to the catalog
     Then row 1 takes a product named "BALL BEARING {T} 6205ZZ"
     And row 2 takes a product named "BALL BEARING {T} 6206ZZ"
 
-  Scenario Outline: Rows sharing a code or a text report one added product, however far apart
+  Scenario Outline: Rows sharing a code or a text report a single added product, however far apart
     Given the import auto-creates
     When the user matches "<first>" coded "<c1>" as row 1 and "<second>" coded "<c2>" as row <at>
     Then row 1 comes from CREATED
@@ -555,7 +555,7 @@ Feature: Matching RFQ rows to the catalog
     Then row 1 does not take "Kunci Ring Pas {T}"
     And row 1 requests code "" for "Kunci Ring Pas {T} {C1}"
 
-  Scenario: Two long requests alike up to the cut give one product on every run
+  Scenario: Long requests alike up to the cut give a single product on every run
     Given the import auto-creates
     When the user matches these rows:
       | name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

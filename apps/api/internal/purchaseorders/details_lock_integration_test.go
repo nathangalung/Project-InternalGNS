@@ -31,7 +31,7 @@ func setInvoiceStatus(t *testing.T, tx pgx.Tx, qID int64, status string) {
 	require.NoError(t, err)
 }
 
-// PO-04: a filed invoice locks details.
+// A filed invoice locks details.
 func TestRepo_UpdateDetails_InvoiceStatusLock(t *testing.T) {
 	cases := []struct {
 		name          string

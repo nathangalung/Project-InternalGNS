@@ -21,7 +21,7 @@ func TestMigration00137_LineCheck(t *testing.T) {
 	require.NoError(t, tx.QueryRow(ctx, `
 		WITH q AS (
 		  INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                          discount_pct, total_produk, total, total_discount, created_by, updated_by)
+		                          discount_pct, product_total, total, total_discount, created_by, updated_by)
 		  VALUES ('M137-lama', 1, 'PT Uji', 0, 1000, 1000, 0, 1, 1) RETURNING id)
 		INSERT INTO quotation_items (quotation_id, line_number, item_type, requested_name,
 		                             qty, selling_price, created_by, updated_by)

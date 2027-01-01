@@ -33,7 +33,7 @@ func coretaxRouter(t *testing.T, exec db.Executor, settings deps.CoretaxSettings
 	return r
 }
 
-// serve runs one GET.
+// serve runs a GET.
 func serve(h http.Handler, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -92,7 +92,7 @@ func TestCoretaxXML_NamesTheFile(t *testing.T) {
 }
 
 // A Pengganti file name drops slash and space.
-func TestCoretaxXML_NamesPenggantiFile(t *testing.T) {
+func TestCoretaxXML_NamesReplacementFile(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, oldID := deliveredPOWithInvoice(t, tx)
 	repo := invoices.NewRepo(tx, testutil.Store(t))
@@ -156,12 +156,13 @@ func TestCoretaxXLSX_RefusesInvoicesWithoutNPWP(t *testing.T) {
 // A TKU on another NPWP is refused.
 func TestCoretaxXML_RefusesTKUOfAnotherNPWP(t *testing.T) {
 	cases := []struct {
-		name, status, want string
-		reason             invoices.RefusalReason
+		name, status, npwp, want string
+		reason                   invoices.RefusalReason
 	}{
-		{"open", "sent", "NPWP klien berubah setelah invoice terbit, jadi ID TKU klien tidak cocok dengan NPWP di invoice. " +
+		{"only the TKU is wrong", "paid", "", "Perbaiki Nomor TKU di data klien, lalu ekspor lagi. Invoice yang ditolak: %s.", invoices.ReasonTkuInvalid},
+		{"open", "sent", "9999999999999999", "NPWP klien berubah setelah invoice terbit, jadi Nomor TKU klien tidak cocok dengan NPWP di invoice. " +
 			"Batalkan lalu terbitkan Pengganti untuk invoice berikut: %s.", invoices.ReasonTkuMismatch},
-		{"paid", "paid", "Invoice lunas berikut tidak menyimpan NPWP pembeli yang cocok untuk Coretax dan tidak dapat diubah lagi: " +
+		{"paid", "paid", "9999999999999999", "Invoice lunas berikut tidak menyimpan NPWP pembeli yang cocok untuk Coretax dan tidak dapat diubah lagi: " +
 			"%s. Pilih periode ekspor yang tidak memuatnya.", invoices.ReasonPaid},
 	}
 	for _, tc := range cases {
@@ -173,8 +174,8 @@ func TestCoretaxXML_RefusesTKUOfAnotherNPWP(t *testing.T) {
 				UPDATE invoices SET status = $2::TEXT, paid_at = CASE WHEN $2::TEXT = 'paid' THEN NOW() END
 				WHERE id = $1 RETURNING invoice_no`, invID, tc.status).Scan(&number))
 			_, err := tx.Exec(ctx, `
-				UPDATE company_client SET tku_id = '9999999999999999000000'
-				WHERE id = (SELECT company_client_id FROM invoices WHERE id = $1)`, invID)
+				UPDATE company_client SET tku_id = '9999999999999999000000', npwp = COALESCE(NULLIF($2, ''), npwp)
+				WHERE id = (SELECT company_client_id FROM invoices WHERE id = $1)`, invID, tc.npwp)
 			require.NoError(t, err)
 
 			rec := serve(coretaxRouter(t, tx, coretaxSettings, ""), "/invoices/"+strconv.FormatInt(invID, 10)+"/coretax.xml")
@@ -232,8 +233,8 @@ func TestCoretaxXLSX_FollowsTheListFilter(t *testing.T) {
 	defer func() { _ = f.Close() }()
 	detail, err := f.GetRows("DetailFaktur")
 	require.NoError(t, err)
-	require.Len(t, detail, 3, "header, the one line of the filtered invoice and END")
-	assert.Equal(t, "1", detail[1][0], "the line names the one faktur")
+	require.Len(t, detail, 3, "header, the only line of the filtered invoice and END")
+	assert.Equal(t, "1", detail[1][0], "the line names the only faktur")
 	rows, err := f.GetRows("Faktur")
 	require.NoError(t, err)
 	assert.Equal(t, fx.sent.InvoiceNo, rows[3][7])

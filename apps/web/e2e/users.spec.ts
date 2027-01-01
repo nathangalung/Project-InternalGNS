@@ -1,8 +1,9 @@
 import type { BrowserContext, Page } from "@playwright/test"
 import { test as base, expect, savedTokens } from "./fixtures"
 import { call, findUser, generatePassword, ownIp } from "./support/api"
-import { createUser, type SeedUser, setUser, uniqueTag } from "./support/finance"
 import { signedInContext, submitLogin } from "./support/session"
+import { uniqueTag } from "./support/unique-tag"
+import { createUser, type SeedUser, setUser } from "./support/users"
 
 // Throwaway accounts never sign out shared users.
 
@@ -50,7 +51,7 @@ async function loginStatus(email: string, password: string): Promise<number> {
 
 async function openUser(page: Page, id: number) {
   await page.goto(`/users/${id}`)
-  await expect(page.getByRole("heading", { name: "Detail Pengguna" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Data Pengguna" })).toBeVisible()
 }
 
 async function save(page: Page) {
@@ -79,7 +80,7 @@ test("an admin creates a least-privilege user who can sign in", async ({ page, a
   const dialog = page.getByRole("dialog", { name: "Tambah Pengguna" })
 
   try {
-    await test.step("the form starts on Input Data Operasional and holds a weak password", async () => {
+    await test.step("the form starts on the operational input role and holds a weak password", async () => {
       const role = dialog.getByRole("combobox", { name: /^Peran/ })
       await expect(role).toContainText("Input Data Operasional")
       await expect(dialog.getByText("Tidak melihat harga jual atau profit.")).toBeVisible()
@@ -129,7 +130,7 @@ test("a taken email is flagged on its field", async ({ page, makeUser }) => {
   await expect(dialog).toBeVisible()
 })
 
-test("an edit to another user's email is refused on its field (AU-3)", async ({
+test("an edit to another user's email is refused on its field", async ({
   page,
   admin,
   makeUser,
@@ -149,7 +150,7 @@ test("an edit to another user's email is refused on its field (AU-3)", async ({
   expect(stored.email).toBe(first.email)
 })
 
-test("deactivating ends the live session, and the inactive user can be reactivated (AU-1, AU-5)", async ({
+test("deactivating ends the live session, and the inactive user can be reactivated", async ({
   page,
   signIn,
 }) => {
@@ -184,7 +185,7 @@ test("deactivating ends the live session, and the inactive user can be reactivat
   })
 })
 
-test("a role change ends the open session and the next sign-in carries it (AU-2)", async ({
+test("a role change ends the open session and the next sign-in carries it", async ({
   page,
   signIn,
 }) => {
@@ -204,10 +205,10 @@ test("a role change ends the open session and the next sign-in carries it (AU-2)
   const relogin = await submitLogin(victim.page, victim.user.email, victim.user.password)
   expect(relogin.status()).toBe(200)
   await expect(nav.getByRole("link", { name: "Sales Records", exact: true })).toBeVisible()
-  await expect(nav.getByRole("link", { name: "Quotation", exact: true })).toHaveCount(0)
+  await expect(nav.getByRole("link", { name: "Quotations", exact: true })).toHaveCount(0)
 })
 
-test("an admin password reset ends the user's session (AU-11)", async ({ page, signIn }) => {
+test("an admin password reset ends the user's session", async ({ page, signIn }) => {
   const victim = await signIn("finance")
   await victim.page.goto("/invoices")
   await expect(victim.page.getByRole("heading", { name: "Catatan Penjualan" })).toBeVisible()
@@ -250,7 +251,7 @@ test("a user changes their own password from the sidebar", async ({ signIn }) =>
     await expect(dialog.getByText("Kata sandi saat ini salah.")).toBeVisible()
   })
 
-  await test.step("the right one signs the user out to log in again", async () => {
+  await test.step("the right password signs the user out to log in again", async () => {
     await dialog.getByLabel(/^Kata Sandi Saat Ini/).fill(user.password)
     await submit.click()
     await expect(page).toHaveURL(/\/login$/)
@@ -262,11 +263,11 @@ test("a user changes their own password from the sidebar", async ({ signIn }) =>
   await test.step("only the new password works", async () => {
     expect((await submitLogin(page, user.email, user.password)).status()).toBe(401)
     expect((await submitLogin(page, user.email, fresh)).status()).toBe(200)
-    await expect(page.getByRole("heading", { name: "Dashboard Utama" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
   })
 })
 
-test("a superadmin's own edit reaches the shell at once (AU-10)", async ({ signIn }) => {
+test("a superadmin's own edit reaches the shell at once", async ({ signIn }) => {
   const { user, page } = await signIn("superadmin")
   const renamed = `${user.name} Baru`
   await openUser(page, user.id)

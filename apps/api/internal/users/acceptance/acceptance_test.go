@@ -311,7 +311,7 @@ func (s *scenarioState) updateStaffToRefusedEmail() error {
 	return s.sendRequest(http.MethodPut, "/users/"+strconv.FormatInt(s.userID, 10), body)
 }
 
-// soleSuperadmin parks others, creates the only one.
+// soleSuperadmin parks others, creates the only superadmin.
 func (s *scenarioState) soleSuperadmin() error {
 	ctx := context.Background()
 	pool := testutil.Pool(s.t)
@@ -506,7 +506,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the staff account is inactive$`, func() error { return state.staffActiveIs(false) })
 		sc.Step(`^the staff account is active$`, func() error { return state.staffActiveIs(true) })
 		sc.Step(`^its email was stored under the older rule$`, state.storeLegacyEmail)
-		sc.Step(`^the user changes the staff email to one the rule refuses$`, state.updateStaffToRefusedEmail)
+		sc.Step(`^the user changes the staff email to an address the rule refuses$`, state.updateStaffToRefusedEmail)
 		sc.Step(`^the only active superadmin account$`, state.soleSuperadmin)
 		sc.Step(`^the user sets that superadmin to role "([^"]+)" and active (true|false)$`, func(role, active string) error {
 			return state.setSuperadmin(role, active == "true")
@@ -521,7 +521,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the user reads an unknown staff account$`, func() error { return state.readRaw("999999999999") })
 		sc.Step(`^the user reads the staff account "([^"]+)"$`, state.readRaw)
 		sc.Step(`^the user creates a staff account with a (\d+)-character name$`, state.createWithNameLength)
-		registerEdgeSteps(sc, state)
+		registerAccountSteps(sc, state)
 	}
 }
 

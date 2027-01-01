@@ -2,10 +2,11 @@ import type { Page } from "@playwright/test"
 import { test as base, expect, savedTokens } from "./fixtures"
 import { call, generatePassword, ownIp } from "./support/api"
 import { baseURL } from "./support/env"
-import { createUser, resetPassword, type SeedUser, setUser, uniqueTag } from "./support/finance"
 import { isolateIp, signedInContext, submitLogin } from "./support/session"
+import { uniqueTag } from "./support/unique-tag"
+import { createUser, resetPassword, type SeedUser, setUser } from "./support/users"
 
-// Own address and user avoid lockouts.
+// Own address avoids login throttling.
 
 const WRONG = "Email atau kata sandi salah."
 const THROTTLED = "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
@@ -27,10 +28,7 @@ test.beforeEach(async ({ context, page }) => {
   await page.goto("/login")
 })
 
-test("a wrong password is named as such, not as an expired session (AU-4)", async ({
-  page,
-  user,
-}) => {
+test("a wrong password is named as such, not as an expired session", async ({ page, user }) => {
   expect((await submitLogin(page, user.email, `${user.password}x`)).status()).toBe(401)
   await expect(page.getByText(WRONG)).toBeVisible()
   await expect(page.getByText(/Sesi berakhir/)).toHaveCount(0)
@@ -58,9 +56,7 @@ test("an address the write rule refuses still reaches the server", async ({ page
   await expect(page.getByText(WRONG)).toBeVisible()
 })
 
-test("the eleventh attempt in a minute is throttled with a readable message (AU-7)", async ({
-  page,
-}) => {
+test("the eleventh attempt in a minute is throttled with a readable message", async ({ page }) => {
   // Unknown address skips per-account backoff.
   const email = `${uniqueTag().toLowerCase()}@globalsakti.com`
   for (let i = 0; i < 10; i++) {
@@ -72,8 +68,8 @@ test("the eleventh attempt in a minute is throttled with a readable message (AU-
   await expect(page.getByText(/Unexpected token|JSON/)).toHaveCount(0)
 })
 
-// Nine misses over two addresses.
-async function missNineTimes(user: SeedUser) {
+// Makes 9 misses over 2 addresses.
+async function missUntilLastTry(user: SeedUser) {
   for (const [ip, tries] of [
     [ownIp(), 5],
     [ownIp(), 4],
@@ -100,8 +96,8 @@ test("repeated misses slow the next attempt but never lock the owner out", async
   user,
 }) => {
   test.slow()
-  await missNineTimes(user)
-  // Next attempt waits four seconds, no 401.
+  await missUntilLastTry(user)
+  // Next attempt waits 4 seconds, no 401.
   const { status, ms } = await timedLogin(page, user.email, user.password)
   expect(status).toBe(200)
   expect(ms).toBeGreaterThan(3_500)
@@ -109,9 +105,9 @@ test("repeated misses slow the next attempt but never lock the owner out", async
   await expect(page.getByText(user.name, { exact: true })).toBeVisible()
 })
 
-test("an admin password reset clears the miss count (AU-8)", async ({ page, admin, user }) => {
+test("an admin password reset clears the miss count", async ({ page, admin, user }) => {
   test.slow()
-  await missNineTimes(user)
+  await missUntilLastTry(user)
   const fresh = generatePassword()
   await resetPassword(admin, user.id, fresh)
   const { status, ms } = await timedLogin(page, user.email, fresh)
@@ -160,7 +156,7 @@ test("signing out ends the session and its refresh cookie", async ({ browser, us
   const { context, page } = await signedInContext(browser, user)
   try {
     await page.goto("/")
-    await expect(page.getByRole("heading", { name: "Dashboard Utama" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
     const cookie = (await context.cookies()).find((c) => c.name === "gns_refresh")
     expect(cookie).toBeTruthy()
 
@@ -187,4 +183,12 @@ test("signing out ends the session and its refresh cookie", async ({ browser, us
   } finally {
     await context.close()
   }
+})
+
+test("a deep link opens after the login", async ({ page, user }) => {
+  await page.goto("/invoices?status=paid")
+  await expect(page).toHaveURL(/\/login\?next=/)
+  await submitLogin(page, user.email, user.password)
+  await expect(page).toHaveURL(/\/invoices\?status=paid$/)
+  await expect(page.getByRole("heading", { name: "Catatan Penjualan" })).toBeVisible()
 })

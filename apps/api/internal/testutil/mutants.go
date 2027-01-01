@@ -14,7 +14,7 @@ import (
 // Mutant is name, from, to.
 type Mutant [3]string
 
-// KillMutants breaks one SQL function.
+// KillMutants breaks an SQL function.
 func KillMutants(t *testing.T, ctx context.Context, tx pgx.Tx, file string, mutants []Mutant,
 	caught func(context.Context, pgx.Tx) bool) {
 	t.Helper()

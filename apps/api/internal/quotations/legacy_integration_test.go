@@ -58,7 +58,7 @@ func TestLegacyNo_SearchReadRevise(t *testing.T) {
 	require.NoError(t, err)
 	revised, err := repo.GetDetail(ctx, rev)
 	require.NoError(t, err)
-	assert.Nil(t, revised.LegacyNo, "a revision is a new issue, not the imported one")
+	assert.Nil(t, revised.LegacyNo, "a revision is a new issue, not the imported document")
 }
 
 // The API never writes legacyNo.
@@ -68,7 +68,7 @@ func TestLegacyNo_NotWritable(t *testing.T) {
 		"companyClientId": seedCompanyID,
 		"discountPct":     "0",
 		"legacyNo":        "Q-PALSU/GNS/I/2020",
-		"items":           oneLine("1"),
+		"items":           singleLine("1"),
 	}
 	res := doJSON(t, srv, http.MethodPost, "/quotations/", body)
 	defer res.Body.Close()

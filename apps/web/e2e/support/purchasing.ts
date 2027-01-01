@@ -6,7 +6,7 @@ import type {
   StockMovement,
 } from "../../src/types/generated"
 import { apiURL } from "./env"
-import { wibDay } from "./finance"
+import { wibDay } from "./invoices"
 import { adminToken, api, type SeedItem, type SeedVendor } from "./sales"
 import { test as seedTest } from "./seed"
 
@@ -14,24 +14,24 @@ export { expect } from "./seed"
 
 type BuyLine = { item: SeedItem; qty: number; price: number; poItemId?: number }
 
-export const notaFile = {
-  name: "nota.pdf",
+export const receiptFile = {
+  name: "receipt.pdf",
   mimeType: "application/pdf",
-  buffer: Buffer.from("%PDF-1.4\n%e2e nota\n%%EOF\n"),
+  buffer: Buffer.from("%PDF-1.4\n%e2e receipt\n%%EOF\n"),
 }
 
 // Uploads the file, then receives.
-export async function receiveNota(id: number): Promise<PurchaseRow> {
+export async function receivePurchase(id: number): Promise<PurchaseRow> {
   const { uploadUrl, objectKey } = await api<{ uploadUrl: string; objectKey: string }>(
     "GET",
-    `/purchases/${id}/receipt/upload-url?fileName=nota.pdf`,
+    `/purchases/${id}/receipt/upload-url?fileName=receipt.pdf`,
   )
   const put = await fetch(`${apiURL}${uploadUrl}`, {
     method: "PUT",
-    headers: { authorization: `Bearer ${adminToken()}`, "content-type": notaFile.mimeType },
-    body: notaFile.buffer,
+    headers: { authorization: `Bearer ${adminToken()}`, "content-type": receiptFile.mimeType },
+    body: receiptFile.buffer,
   })
-  if (!put.ok) throw new Error(`upload nota: ${put.status} ${await put.text()}`)
+  if (!put.ok) throw new Error(`upload receipt: ${put.status} ${await put.text()}`)
   await api("PATCH", `/purchases/${id}/receipt`, { objectKey })
   const { rowVersion } = await api<PurchaseRow>("GET", `/purchases/${id}`)
   return api<PurchaseRow>(
@@ -58,7 +58,7 @@ export class PurchaseSeed {
   private readonly purchases: number[] = []
   private readonly pos = new Set<number>()
 
-  // One nota, received unless told.
+  // A nota, received unless told.
   async purchase(opts: {
     vendor: SeedVendor
     lines: BuyLine[]
@@ -80,7 +80,7 @@ export class PurchaseSeed {
     })
     this.purchases.push(created.id)
     for (const l of created.lines ?? []) if (l.poId) this.pos.add(l.poId)
-    return opts.receive === false ? created : receiveNota(created.id)
+    return opts.receive === false ? created : receivePurchase(created.id)
   }
 
   // Made on the page, undone too.
@@ -159,7 +159,7 @@ export function expireVendorPrice(vendorProductId: number): void {
 }
 
 // Same text the web prints.
-export function idDate(iso: string): string {
+export function indonesianDate(iso: string): string {
   return new Date(`${iso}T12:00:00+07:00`).toLocaleDateString("id-ID", {
     day: "2-digit",
     month: "short",

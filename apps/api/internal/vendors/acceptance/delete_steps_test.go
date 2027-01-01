@@ -53,7 +53,7 @@ func (s *scenarioState) linkVendor(quoted bool) error {
 	var qid int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        created_by, updated_by)
 		VALUES ($1, 1, 'PT. IMC Ship Management', 0, 0, 0, 0, 1, 1) RETURNING id`,
 		s.uniqueName("Q-ATDD-HAPUS")).Scan(&qid); err != nil {

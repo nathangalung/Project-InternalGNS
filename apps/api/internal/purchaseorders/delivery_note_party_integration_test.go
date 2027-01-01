@@ -30,6 +30,6 @@ func TestDeliveryNote_PartyBreaksLongTokens(t *testing.T) {
 
 	assert.Equal(t, pdfgen.LatexBreakable(name), gotName)
 	assert.Equal(t, pdfgen.LatexAddress(addr, pdfgen.PartyKeep), gotAddr)
-	assert.Contains(t, gotAddr, `\#12, Jakarta~Utara`, "parts meet at one comma and a short part never splits")
+	assert.Contains(t, gotAddr, `\#12, Jakarta~Utara`, "parts meet at a single comma and a short part never splits")
 	assert.Contains(t, gotAddr, `\allowbreak{}`, "the long token carries break points")
 }

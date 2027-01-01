@@ -7,12 +7,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/nathangalung/internalgns/apps/api/internal/users"
 )
 
 // Decodes JSON log lines.
@@ -92,5 +95,32 @@ func TestConfig_SlogLevel(t *testing.T) {
 	}
 	for _, c := range cases {
 		assert.Equal(t, c.want, Config{LogLevel: c.in}.SlogLevel(), "LOG_LEVEL=%q", c.in)
+	}
+}
+
+// Access lines name the user.
+func TestAccessLog_NamesTheUser(t *testing.T) {
+	svc, repo, ctx := mkSvcWithRepo(t)
+	u := mkMiddlewareUser(t, ctx, repo, users.RoleFinanceInput)
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(NewLogger(&buf, slog.LevelInfo))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	h := accessLogMiddleware(authMiddleware(svc)(requireRole("superadmin")(http.NotFoundHandler())))
+	token := mkToken(t, strconv.FormatInt(u.ID, 10))
+	for _, header := range []string{"Bearer " + token, ""} {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/users", nil)
+		r.Header.Set("Authorization", header)
+		h.ServeHTTP(httptest.NewRecorder(), r)
+	}
+
+	lines := logLines(t, &buf)
+	require.Len(t, lines, 2)
+	assert.EqualValues(t, http.StatusForbidden, lines[0]["status"])
+	assert.EqualValues(t, u.ID, lines[0]["user_id"])
+	assert.NotContains(t, lines[1], "user_id", "nobody signed in")
+	for _, secret := range []string{u.Email, u.Name, token} {
+		assert.NotContains(t, buf.String(), secret)
 	}
 }

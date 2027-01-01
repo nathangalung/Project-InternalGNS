@@ -51,8 +51,8 @@ func TestHandler_DocumentRoundTrip(t *testing.T) {
 	assert.Equal(t, purchaseorders.StatusUploaded, po.Status)
 	require.NotNil(t, po.FileName)
 	assert.Equal(t, "Surat PO.pdf", *po.FileName)
-	require.NotNil(t, po.FileURL)
-	assert.Equal(t, up.ObjectKey, *po.FileURL)
+	require.NotNil(t, po.FileObjectKey)
+	assert.Equal(t, up.ObjectKey, *po.FileObjectKey)
 
 	res = doJSON(t, srv, http.MethodGet, base+"/download-url", nil)
 	require.Equal(t, http.StatusOK, res.StatusCode)
@@ -82,11 +82,11 @@ func TestHandler_DocumentPresignRefusals(t *testing.T) {
 		{"nothing to download", func(id int64) string { return fmt.Sprintf("/purchase-orders/%d/cancel-document/download-url", id) },
 			http.StatusNotFound, "no file attached", ""},
 		{"unknown PO cancel file", func(int64) string { return "/purchase-orders/99999999/cancel-document/download-url" },
-			http.StatusNotFound, "purchase order not found", ""},
+			http.StatusNotFound, "PO tidak ditemukan. Muat ulang halaman.", ""},
 		{"unknown PO upload", func(int64) string { return "/purchase-orders/99999999/upload-url?fileName=po.pdf" },
-			http.StatusNotFound, "purchase order not found", ""},
+			http.StatusNotFound, "PO tidak ditemukan. Muat ulang halaman.", ""},
 		{"unknown PO download", func(int64) string { return "/purchase-orders/99999999/download-url" },
-			http.StatusNotFound, "purchase order not found", ""},
+			http.StatusNotFound, "PO tidak ditemukan. Muat ulang halaman.", ""},
 		{"no name", func(id int64) string { return fmt.Sprintf("/purchase-orders/%d/upload-url?fileName=%%20", id) },
 			http.StatusUnprocessableEntity, "", "fileName"},
 		{"executable", func(id int64) string { return fmt.Sprintf("/purchase-orders/%d/upload-url?fileName=po.exe", id) },
@@ -118,7 +118,7 @@ func TestHandler_DocumentPresignFaults(t *testing.T) {
 			res := doJSON(t, srv, http.MethodGet, path, nil)
 			defer res.Body.Close()
 			require.Equal(t, http.StatusInternalServerError, res.StatusCode)
-			assert.Equal(t, "internal server error", readProblem(t, res).Detail)
+			assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", readProblem(t, res).Detail)
 		})
 	}
 }

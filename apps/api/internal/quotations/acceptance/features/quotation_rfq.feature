@@ -28,7 +28,7 @@ Feature: RFQ upload
     Then the response status is 422
     And the problem detail mentions "Format berkas tidak didukung."
 
-  Scenario: An RFQ with more product rows than one match takes is refused
+  Scenario: An RFQ with more product rows than a match takes is refused
     When the user uploads an RFQ with 501 product rows
     Then the response status is 422
     And the problem detail mentions "Berkas berisi 501 baris produk, padahal paling banyak 500 per unggahan."
@@ -38,13 +38,13 @@ Feature: RFQ upload
     When the user uploads the client's RFQ asking for that bearing its own way, another part number twice and a product nothing resembles
     And the user matches the rows for that client
     Then the bearing takes the stocked product, flagged for the clearance it lacks and not for the group header
-    And the other part number and the unknown request match nothing, each named for a new product on one line without the group header
+    And the other part number and the unknown request match nothing, each named for a new product on a single line without the group header
     When the user drafts the quotation from the matched rows as the wizard does
     Then the response status is 201
     And every line waits for a check, the bearing line starts from the client's last deal and the unmatched lines start without a product
     And sending is refused for 3 incomplete lines
     When the user opens each unmatched line, creating the product the match names when none matches, and gives it a vendor and prices
-    Then the part number's two lines share one new product and the unknown request has another
+    Then the part number's 2 lines share a new product and the unknown request has another
     And sending is refused for 4 unchecked lines
     When the user checks every line
     And the user sends the quotation

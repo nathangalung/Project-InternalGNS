@@ -33,7 +33,7 @@ describe("vendorFormErrors", () => {
     })
   })
 
-  it("folds the reach rule into one message", () => {
+  it("folds the reach rule into a single message", () => {
     const err = refused({
       phone: VENDOR_REACH_ERROR,
       email: VENDOR_REACH_ERROR,
@@ -62,9 +62,9 @@ describe("vendorFormErrors", () => {
   })
 
   it("falls back for non-field errors", () => {
-    expect(vendorFormErrors(new ApiError(500, null, "Server error"), "gagal")).toEqual({
+    expect(vendorFormErrors(new ApiError(409, null, "Vendor error"), "gagal")).toEqual({
       fields: {},
-      banner: "Server error",
+      banner: "Vendor error",
     })
   })
 })

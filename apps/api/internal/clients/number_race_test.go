@@ -78,7 +78,7 @@ func TestRepo_Create_RacesTypedNumber(t *testing.T) {
 			require.NoError(t, got.err)
 			cleaner.Client(got.c.ID)
 			require.NotNil(t, got.c.Number)
-			assert.Regexp(t, fourDigits, *got.c.Number)
+			assert.Regexp(t, clientNumberPattern, *got.c.Number)
 			assert.NotEqual(t, number, *got.c.Number)
 		})
 	}

@@ -12,7 +12,7 @@ import {
 describe("isMissing", () => {
   it.each<[string, unknown, boolean]>([
     ["404", new ApiError(404, null, "x"), true],
-    ["400 bad id", new ApiError(400, null, "x"), true],
+    ["a 400 for a bad id", new ApiError(400, null, "x"), true],
     ["403", new ApiError(403, null, "x"), false],
     ["500", new ApiError(500, null, "x"), false],
     ["network", new TypeError("Failed to fetch"), false],
@@ -25,6 +25,7 @@ describe("isMissing", () => {
 describe("errorMessage", () => {
   it.each<[string, unknown, string]>([
     ["API detail", new ApiError(422, null, "Nama wajib diisi."), "Nama wajib diisi."],
+    ["API fault", new ApiError(503, null, "request timed out, please retry"), "Gagal."],
     ["API blank message", new ApiError(500, null, "   "), "Gagal."],
     ["plain Error", new Error("Koneksi terputus"), "Koneksi terputus"],
     ["upload check", new Error("Berkas logo klien kosong."), "Berkas logo klien kosong."],

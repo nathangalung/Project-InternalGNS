@@ -32,7 +32,7 @@ func newStaff(t *testing.T, c *testutil.Cleaner, srv *httptest.Server, email str
 	return u
 }
 
-// AU-9, AU-6: server enforces form password policy.
+// Server enforces form password policy.
 func TestHandler_Create_PasswordAndEmailPolicy(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -98,7 +98,7 @@ func TestHandler_ChangePassword_SharesPolicy(t *testing.T) {
 	}
 }
 
-// AU-3: duplicate update email is 409.
+// Duplicate update email is 409.
 func TestHandler_Update_DuplicateEmailIsConflict(t *testing.T) {
 	c := testutil.NewCleaner(t)
 	srv := newUsersServer(t)
@@ -118,7 +118,7 @@ func TestHandler_Update_DuplicateEmailIsConflict(t *testing.T) {
 	assert.Contains(t, problem.Detail, "Email")
 }
 
-// AU-12: duplicate email message is Indonesian.
+// Duplicate email message is Indonesian.
 func TestHandler_Create_DuplicateEmailMessageIsIndonesian(t *testing.T) {
 	c := testutil.NewCleaner(t)
 	srv := newUsersServer(t)
@@ -137,7 +137,7 @@ func TestHandler_Create_DuplicateEmailMessageIsIndonesian(t *testing.T) {
 	assert.Equal(t, "Email sudah digunakan pengguna lain.", problem.Detail)
 }
 
-// AU-5: inactive accounts stay readable.
+// Inactive accounts stay readable.
 func TestHandler_Get_InactiveUserIsReadable(t *testing.T) {
 	c := testutil.NewCleaner(t)
 	srv := newUsersServer(t)
@@ -157,7 +157,7 @@ func TestHandler_Get_InactiveUserIsReadable(t *testing.T) {
 	assert.False(t, got.IsActive)
 }
 
-// AU-13: create trims name padding.
+// Create trims name padding.
 func TestHandler_Create_TrimsName(t *testing.T) {
 	c := testutil.NewCleaner(t)
 	srv := newUsersServer(t)

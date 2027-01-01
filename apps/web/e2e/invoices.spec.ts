@@ -12,9 +12,9 @@ import {
   type SeedInvoice,
   setInvoiceDates,
   setInvoiceStatus,
-  uniqueTag,
   wibDay,
-} from "./support/finance"
+} from "./support/invoices"
+import { uniqueTag } from "./support/unique-tag"
 
 // Each test files its own invoice.
 
@@ -81,7 +81,7 @@ async function confirm(page: Page, title: string, submit: string) {
 
 test("finance finds a new invoice in the list and opens it", async ({ page, client, invoice }) => {
   await page.goto("/invoices")
-  await page.getByPlaceholder("Cari invoice, klien, atau nomor...").fill(client.name)
+  await page.getByPlaceholder("Cari nomor invoice atau klien...").fill(client.name)
   const row = page.getByRole("row").filter({ hasText: invoice.invoiceNo })
   await expect(row).toHaveCount(1)
   await expect(row).toContainText("Draf")
@@ -90,31 +90,23 @@ test("finance finds a new invoice in the list and opens it", async ({ page, clie
   await expect(page.getByRole("heading", { name: `Invoice ${invoice.invoiceNo}` })).toBeVisible()
 })
 
-test("finance reads the header from the invoice alone (INV-1)", async ({
-  page,
-  client,
-  invoice,
-}) => {
+test("finance reads the header from the invoice alone", async ({ page, client, invoice }) => {
   const forbidden: string[] = []
   page.on("response", (res) => {
     if (res.status() === 403) forbidden.push(res.url())
   })
   await openInvoice(page, invoice)
   const header = page.locator("main")
-  await expect(header.getByText(`No. PO: ${invoice.poNumber}`)).toBeVisible()
-  // Header and Ringkasan Klien both link.
-  await expect(header.getByRole("link", { name: client.name })).toHaveCount(2)
+  await expect(header.getByText(`No. PO ${invoice.poNumber}`)).toBeVisible()
+  // Only Ringkasan Klien names the client.
+  await expect(header.getByRole("link", { name: client.name })).toHaveCount(1)
   // Finance head reads the quotation and PO.
   await expect(header.getByRole("link", { name: invoice.quotationNo }).first()).toBeVisible()
   await expect(page.getByText("Tali Tambat E2E")).toBeVisible()
   expect(forbidden).toEqual([])
 })
 
-test("a draft is sent, then paid with a proof, and locks (INV-2, INV-4, INV-8)", async ({
-  page,
-  admin,
-  invoice,
-}) => {
+test("a draft is sent, then paid with a proof, and locks", async ({ page, admin, invoice }) => {
   await openInvoice(page, invoice)
 
   await test.step("a draft offers only send and cancel", async () => {
@@ -146,20 +138,19 @@ test("a draft is sent, then paid with a proof, and locks (INV-2, INV-4, INV-8)",
     await expect(statusBar(page).getByText("Dibayar", { exact: true })).toBeVisible()
     await expect(statusBar(page).getByText(/^Dibayar pada /)).toBeVisible()
     await expectActions(page, [])
-    await expect(page.getByRole("textbox", { name: "Tanggal Invoice" })).toBeDisabled()
-    await expect(page.getByRole("textbox", { name: "Jatuh Tempo" })).toBeDisabled()
-    await expect(
-      page.getByText("Tanggal invoice yang sudah dibayar atau dibatalkan tidak dapat diubah."),
-    ).toBeVisible()
+    const dates = page.getByRole("region", { name: "Tanggal dan Jatuh Tempo" })
+    await expect(dates.getByText("Tanggal Invoice", { exact: true })).toBeVisible()
+    await expect(dates.getByRole("textbox")).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Simpan Tanggal" })).toHaveCount(0)
   })
 
   await test.step("the history keeps both steps and the proof", async () => {
-    await expect(page.getByText("Draf → Dikirim")).toBeVisible()
-    await expect(page.getByText("Dikirim → Dibayar")).toBeVisible()
-    const popup = page.waitForEvent("popup")
-    await page.getByRole("button", { name: "Unduh bukti pembayaran" }).click()
-    await popup
+    await expect(page.getByText("Draf menjadi Dikirim")).toBeVisible()
+    await expect(page.getByText("Dikirim menjadi Dibayar")).toBeVisible()
+    await page.getByRole("button", { name: "Lihat bukti pembayaran" }).click()
+    const proof = page.getByRole("dialog", { name: "Bukti Pembayaran" })
+    await expect(proof.locator("iframe, img").first()).toBeVisible()
+    await proof.getByRole("button", { name: "Tutup" }).first().click()
   })
 
   await test.step("the server stored the payment", async () => {
@@ -178,7 +169,7 @@ test("a draft is sent, then paid with a proof, and locks (INV-2, INV-4, INV-8)",
   })
 })
 
-test("dates save in order and a due date before the invoice date is refused (INV-9)", async ({
+test("dates save in order and a due date before the invoice date is refused", async ({
   page,
   admin,
   invoice,
@@ -215,7 +206,7 @@ test("dates save in order and a due date before the invoice date is refused (INV
   })
 })
 
-test("a past-due invoice reads Terlambat and still takes a payment", async ({
+test("a past-due invoice reads as late and still takes a payment", async ({
   page,
   admin,
   invoice,
@@ -238,7 +229,7 @@ test("a past-due invoice reads Terlambat and still takes a payment", async ({
   await expectActions(page, [])
 })
 
-test("cancelling needs a reason, then the Pengganti is issued", async ({ page, invoice }) => {
+test("cancelling needs a reason, then the replacement is issued", async ({ page, invoice }) => {
   const reason = "Salah alamat penagihan"
   await openInvoice(page, invoice)
 
@@ -251,7 +242,7 @@ test("cancelling needs a reason, then the Pengganti is issued", async ({ page, i
     await expect(dialog.getByLabel("Alasan Pembatalan")).toBeFocused()
   })
 
-  await test.step("a reason cancels and leaves the Pengganti for later", async () => {
+  await test.step("a reason cancels and leaves the replacement for later", async () => {
     const dialog = page.getByRole("dialog", { name: "Batalkan Invoice" })
     await dialog.getByLabel("Alasan Pembatalan").fill(reason)
     await confirm(page, "Batalkan Invoice", "Batalkan Invoice")
@@ -265,7 +256,7 @@ test("cancelling needs a reason, then the Pengganti is issued", async ({ page, i
     await expectActions(page, ["Terbitkan Pengganti"])
   })
 
-  await test.step("Terbitkan Pengganti lands on the Pengganti", async () => {
+  await test.step("issuing the replacement lands on it", async () => {
     await statusBar(page).getByRole("button", { name: "Terbitkan Pengganti" }).click()
     await confirm(page, "Terbitkan Invoice Pengganti", "Terbitkan Pengganti")
     const toast = page.getByText(/^Invoice pengganti (.+) diterbitkan\.$/)
@@ -294,7 +285,7 @@ test("cancelling needs a reason, then the Pengganti is issued", async ({ page, i
   })
 })
 
-test("a cancelled invoice without a Pengganti offers one (INV-10)", async ({
+test("a cancelled invoice without a replacement offers to issue it", async ({
   page,
   admin,
   invoice,
@@ -372,6 +363,70 @@ test("the save dialog opens before the PDF is fetched", async ({ page, admin, in
   expect(dialogFirst).toBe(true)
 })
 
+test("finance sends the invoice to a contact instead", async ({ page, client, invoice }) => {
+  await openInvoice(page, invoice)
+  const card = page.locator("main")
+  await expect(card.getByText("Email Perusahaan", { exact: true })).toBeVisible()
+  await card.getByRole("button", { name: "Ganti Penerima" }).click()
+  const dialog = page.getByRole("dialog", { name: "Ganti Penerima" })
+  await expect(dialog.getByRole("button", { name: /^Email Perusahaan/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await dialog.getByRole("button", { name: /^Narahubung E2E/ }).click()
+  await dialog.getByRole("button", { name: "Simpan" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(card.getByText("Email Perusahaan", { exact: true })).toHaveCount(0)
+  await expect(card.getByText("Narahubung E2E", { exact: true })).toBeVisible()
+  await expect(
+    card.getByText(`pic.${client.name.slice(3).toLowerCase()}@example.com`),
+  ).toBeVisible()
+})
+
+test("a second Coretax export asks first", async ({ page, client, invoice }) => {
+  // Headless run has no save dialog.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
+  })
+  await page.goto("/invoices")
+  await page.getByPlaceholder("Cari nomor invoice atau klien...").fill(client.name)
+  const xml = page.getByRole("button", { name: `Unduh Coretax XML ${invoice.invoiceNo}` })
+  const first = page.waitForEvent("download")
+  await xml.click()
+  expect((await first).suggestedFilename()).toMatch(/\.xml$/)
+
+  const dialog = page.getByRole("dialog", { name: "Sudah Pernah Diekspor ke Coretax" })
+  await expect(async () => {
+    await xml.click()
+    await expect(dialog).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await expect(dialog).toContainText("dapat membuat faktur ganda")
+  const second = page.waitForEvent("download")
+  await dialog.getByRole("button", { name: "Tetap Ekspor" }).click()
+  expect((await second).suggestedFilename()).toMatch(/\.xml$/)
+  await expect(dialog).toBeHidden()
+})
+
+test("a date range leaves out an invoice made outside it", async ({ page, client, invoice }) => {
+  await page.goto("/invoices")
+  await page.getByPlaceholder("Cari nomor invoice atau klien...").fill(client.name)
+  const row = page.getByRole("row").filter({ hasText: invoice.invoiceNo })
+  await expect(row).toHaveCount(1)
+  for (const [from, to, count] of [
+    [wibDay(-9), wibDay(-2), 0],
+    [wibDay(-1), wibDay(1), 1],
+  ] as const) {
+    await page.getByRole("button", { name: "Filter", exact: true }).click()
+    const filter = page.getByRole("dialog", { name: "Filter Invoice" })
+    await filter.getByLabel("Tanggal Mulai").first().fill(from)
+    await filter.getByLabel("Tanggal Selesai").first().fill(to)
+    await filter.getByRole("button", { name: "Terapkan" }).click()
+    await expect(row).toHaveCount(count)
+    if (!count)
+      await expect(page.getByText(`Tidak ada hasil untuk "${client.name}".`)).toBeVisible()
+  }
+})
+
 // A Coretax refusal lists its invoices.
 test("a Coretax refusal names the invoice and links to it", async ({
   page,
@@ -385,7 +440,7 @@ test("a Coretax refusal names the invoice and links to it", async ({
     Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
   })
   await page.goto("/invoices")
-  await page.getByPlaceholder("Cari invoice, klien, atau nomor...").fill(client.name)
+  await page.getByPlaceholder("Cari nomor invoice atau klien...").fill(client.name)
   const row = page.getByRole("row").filter({ hasText: invoice.invoiceNo })
   await row.getByRole("button", { name: `Unduh Coretax XML ${invoice.invoiceNo}` }).click()
 
@@ -401,7 +456,7 @@ test("a Coretax refusal names the invoice and links to it", async ({
 })
 
 // Only Dibatalkan lists it.
-test("the Dibatalkan filter finds a cancelled invoice and opens it", async ({
+test("the cancelled filter finds a cancelled invoice and opens it", async ({
   page,
   admin,
   client,
@@ -409,7 +464,7 @@ test("the Dibatalkan filter finds a cancelled invoice and opens it", async ({
 }) => {
   await setInvoiceStatus(admin, invoice.id, "cancelled", "Dibatalkan lewat API")
   await page.goto("/invoices")
-  await page.getByPlaceholder("Cari invoice, klien, atau nomor...").fill(client.name)
+  await page.getByPlaceholder("Cari nomor invoice atau klien...").fill(client.name)
   const row = page.getByRole("row").filter({ hasText: invoice.invoiceNo })
   await expect(page.getByText(`Tidak ada hasil untuk "${client.name}".`)).toBeVisible()
   await expect(row).toHaveCount(0)
@@ -454,7 +509,7 @@ test.describe("in a browser west of Jakarta", () => {
     const due = wibDay(25)
     await setInvoiceDates(admin, invoice.id, issued, due)
     await page.goto("/invoices")
-    await page.getByPlaceholder("Cari invoice, klien, atau nomor...").fill(client.name)
+    await page.getByPlaceholder("Cari nomor invoice atau klien...").fill(client.name)
     const row = page.getByRole("row").filter({ hasText: invoice.invoiceNo })
     await expect(row).toContainText(printed(issued))
     await expect(row).toContainText(printed(due))

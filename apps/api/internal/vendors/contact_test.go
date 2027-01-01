@@ -29,7 +29,7 @@ func TestHandler_Contact_FieldLevel422(t *testing.T) {
 			map[string]string{"phone": validate.PhoneMessage}},
 		{"create bad email", http.MethodPost, "/vendors/", "", "", "toko@maju",
 			map[string]string{"email": validate.EmailMessage}},
-		{"create long narahubung", http.MethodPost, "/vendors/", strings.Repeat("a", 256), "", "",
+		{"create long contact name", http.MethodPost, "/vendors/", strings.Repeat("a", 256), "", "",
 			map[string]string{"contactName": vendors.MsgContactNameLong}},
 		{"update 8 digit phone and bad email", http.MethodPut, vendorPath(id, ""), "", "81234567", "toko maju@x.id",
 			map[string]string{"phone": validate.PhoneMessage, "email": validate.EmailMessage}},
@@ -61,13 +61,13 @@ func TestHandler_Contact_ValidSaves(t *testing.T) {
 		req                               vendors.CreateVendorRequest
 		wantContact, wantPhone, wantEmail *string
 	}{
-		{"all three", vendors.CreateVendorRequest{ContactName: " Budi ", Phone: "812345678", Email: "toko@maju.co.id"},
+		{"every way to reach", vendors.CreateVendorRequest{ContactName: " Budi ", Phone: "812345678", Email: "toko@maju.co.id"},
 			new("Budi"), new("812345678"), new("toko@maju.co.id")},
 		{"formatted phone only", vendors.CreateVendorRequest{Phone: " 0812-3456-7890 "},
 			nil, new("0812-3456-7890"), nil},
-		{"email with blank narahubung", vendors.CreateVendorRequest{ContactName: "  ", Email: "toko@maju.com"},
+		{"email with blank contact name", vendors.CreateVendorRequest{ContactName: "  ", Email: "toko@maju.com"},
 			nil, nil, new("toko@maju.com")},
-		{"link with narahubung", vendors.CreateVendorRequest{ContactName: "Ibu Sari", StoreURL: storeLink},
+		{"link with contact name", vendors.CreateVendorRequest{ContactName: "Ibu Sari", StoreURL: storeLink},
 			new("Ibu Sari"), nil, nil},
 	}
 	for _, c := range cases {
@@ -95,10 +95,10 @@ func TestDB_VendorPhoneCheck(t *testing.T) {
 		refused bool
 	}{
 		{"null", nil, false},
-		{"nine digits", new("812345678"), false},
-		{"fifteen digits formatted", new("+62 812-3456-7890-12"), false},
-		{"eight digits", new("81234567"), true},
-		{"sixteen digits", new("8123456789012345"), true},
+		{"phone of 9 digits", new("812345678"), false},
+		{"phone of 15 digits formatted", new("+62 812-3456-7890-12"), false},
+		{"phone of 8 digits", new("81234567"), true},
+		{"phone of 16 digits", new("8123456789012345"), true},
 		{"no digits", new("abc"), true},
 	}
 	for _, c := range cases {

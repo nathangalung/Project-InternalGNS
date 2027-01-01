@@ -18,7 +18,6 @@ func execTemplate(t *testing.T, relPath string, data any) string {
 	tmpl, err := template.New(filepath.Base(path)).
 		Delims("[[", "]]").
 		Option("missingkey=error").
-		Funcs(funcMap()).
 		ParseFiles(path)
 	if err != nil {
 		t.Fatalf("parse %s: %v", relPath, err)
@@ -37,17 +36,17 @@ func TestRealTemplate_Invoice(t *testing.T) {
 		UnitPrice, Amount            string
 	}
 	data := struct {
-		InvoiceNo, PONo, PODate, CompanyName, CompanyNPWP, CompanyAddress, VesselName string
-		InvoiceDate, DueDate                                                          string
-		Items                                                                         []item
-		Total                                                                         string
-		Discounts                                                                     []DiscountRow
-		Subtotal, DPPNilaiLain, PPN, GrandTotal                                       string
-		WithPPN                                                                       bool
-		PaymentTerms, BankName, BankAccountNo, BankAccountName                        string
-		DateLine, SignerName                                                          string
-		UseA4                                                                         bool
-		ReplacesInvoiceNo, Rounding                                                   string
+		InvoiceNo, PONo, PODate, CompanyName, CompanyNPWP, CompanyAddress string
+		InvoiceDate, DueDate                                              string
+		Items                                                             []item
+		Total                                                             string
+		Discounts                                                         []DiscountRow
+		Subtotal, OtherTaxBase, PPN, GrandTotal                           string
+		WithPPN                                                           bool
+		PaymentTerms, BankName, BankAccountNo, BankAccountName            string
+		DateLine, SignerName                                              string
+		UseA4                                                             bool
+		ReplacesInvoiceNo, Rounding                                       string
 	}{
 		InvoiceNo:         "INV-2026-0001",
 		PONo:              "PO-2026-0001",
@@ -55,14 +54,13 @@ func TestRealTemplate_Invoice(t *testing.T) {
 		CompanyName:       "PT Sample",
 		CompanyNPWP:       "01.234.567.8-901.000",
 		CompanyAddress:    "Jl. Test",
-		VesselName:        "MV Test",
 		InvoiceDate:       "1 January 2026",
 		DueDate:           "31 January 2026",
 		Items:             []item{{No: 1, Qty: "1", Unit: "PCS", Name: "X", Description: "Y", UnitPrice: "Rp100", Amount: "Rp100"}},
 		Total:             "Rp100",
 		Subtotal:          "Rp100",
 		WithPPN:           true,
-		DPPNilaiLain:      "Rp91",
+		OtherTaxBase:      "Rp91",
 		PPN:               "Rp12",
 		GrandTotal:        "Rp112",
 		PaymentTerms:      "NET 30",
@@ -75,8 +73,8 @@ func TestRealTemplate_Invoice(t *testing.T) {
 		ReplacesInvoiceNo: "INV-2026-0000",
 	}
 	out := execTemplate(t, "invoice/Invoice.tex.tmpl", data)
-	if !strings.Contains(out, "Pengganti dari & : & INV-2026-0000") {
-		t.Error("invoice output missing the Pengganti line")
+	if !strings.Contains(out, "Replaces     & : & INV-2026-0000") {
+		t.Error("invoice output missing the Replaces line")
 	}
 	assertNoStatusMark(t, out)
 	if !strings.Contains(out, `\documentclass`) {
@@ -101,7 +99,7 @@ func TestRealTemplate_Quotation(t *testing.T) {
 		Items                                                      []item
 		Total, Subtotal                                            string
 		Discounts                                                  []DiscountRow
-		DPP, PPN, GrandTotal                                       string
+		OtherTaxBase, PPN, GrandTotal                              string
 		WithPPN                                                    bool
 		DeliveryPlace, DeliveryTime, Payment, Validity, SignerName string
 		UseA4                                                      bool
@@ -117,7 +115,7 @@ func TestRealTemplate_Quotation(t *testing.T) {
 		Total:         "Rp100",
 		Subtotal:      "Rp100",
 		WithPPN:       true,
-		DPP:           "Rp91",
+		OtherTaxBase:  "Rp91",
 		PPN:           "Rp12",
 		GrandTotal:    "Rp112",
 		DeliveryPlace: "Jakarta",
@@ -139,8 +137,15 @@ func TestRealTemplate_Quotation(t *testing.T) {
 	// Only percent steps print percent.
 	data.Discounts = []DiscountRow{{Pct: "2,5", Amount: "Rp2"}, {Amount: "Rp1"}}
 	out = execTemplate(t, "quotation/Quotation.tex.tmpl", data)
-	if !strings.Contains(out, `Diskon Produk 2,5\%} &`) || !strings.Contains(out, `Diskon Produk} &`) {
+	if !strings.Contains(out, `Product Discount 2,5\%} &`) || !strings.Contains(out, `Product Discount} &`) {
 		t.Error("discount rows should print a percent step and a nominal step")
+	}
+
+	// An empty reference prints "-".
+	data.ClientRefNo = ""
+	out = execTemplate(t, "quotation/Quotation.tex.tmpl", data)
+	if !strings.Contains(out, `Your Ref No. & : & - \\`) {
+		t.Error("an empty client reference should print -")
 	}
 }
 
@@ -150,9 +155,9 @@ func TestRealTemplate_DeliveryNote(t *testing.T) {
 		Qty, Unit, Name, Note string
 	}
 	data := struct {
-		DeliveryNoteNo, PONo, PODate, CompanyName, CompanyAddress, AttnName, VesselName string
-		DateLine                                                                        string
-		Items                                                                           []item
+		DeliveryNoteNo, PONo, PODate, CompanyName, CompanyAddress, AttnName string
+		DateLine                                                            string
+		Items                                                               []item
 	}{
 		DeliveryNoteNo: "DN-PO-001",
 		PONo:           "PO-001",
@@ -160,7 +165,6 @@ func TestRealTemplate_DeliveryNote(t *testing.T) {
 		CompanyName:    "PT Sample",
 		CompanyAddress: "Jl. Test",
 		AttnName:       "Budi",
-		VesselName:     "MV Test",
 		DateLine:       "Jakarta, 1 January 2026",
 		Items:          []item{{No: 1, Qty: "1", Unit: "PCS", Name: "Spare", Note: "Tg. Priok"}},
 	}

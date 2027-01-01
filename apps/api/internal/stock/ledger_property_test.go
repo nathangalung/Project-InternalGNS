@@ -17,7 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// ledgerOp is one write.
+// ledgerOp is a write.
 type ledgerOp struct {
 	Kind  int   // opening, purchase, take, return, adjust
 	Sen   int64 // qty in hundredths
@@ -107,7 +107,7 @@ func (o *ledgerOracle) apply(op ledgerOp, counted *big.Rat) bool {
 	return true
 }
 
-// runLedger checks one run.
+// runLedger checks a run.
 func runLedger(ctx context.Context, tx pgx.Tx, t *testing.T, run ledgerRun) error {
 	sp, err := tx.Begin(ctx)
 	if err != nil {

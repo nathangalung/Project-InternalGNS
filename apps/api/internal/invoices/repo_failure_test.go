@@ -68,7 +68,7 @@ func TestRepo_UnknownInvoice(t *testing.T) {
 		run  func() error
 	}{
 		{"detail by quotation", func() error { _, err := r.GetDetailByQuotation(ctx, missing); return err }},
-		{"confirm Terlambat", func() error {
+		{"confirm overdue", func() error {
 			return r.ChangeStatus(ctx, missing, invoices.ChangeStatusRequest{Status: invoices.StatusOverdue}, seedUserID)
 		}},
 		{"replacement", func() error { _, err := r.Replace(ctx, missing, seedUserID); return err }},
@@ -80,8 +80,8 @@ func TestRepo_UnknownInvoice(t *testing.T) {
 	}
 }
 
-// One live invoice per PO.
-func TestCreateInvoice_OneLiveInvoicePerPO(t *testing.T) {
+// A PO has 1 live invoice.
+func TestCreateInvoice_SingleLiveInvoicePerPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID, invID := deliveredPOWithInvoice(t, tx)
 
@@ -117,7 +117,7 @@ func TestHandler_Replace_BadTarget(t *testing.T) {
 		detail string
 	}{
 		{path: "/invoices/abc/replacement", want: http.StatusBadRequest, detail: "invalid id"},
-		{path: "/invoices/" + strconv.Itoa(99999999) + "/replacement", want: http.StatusNotFound, detail: "invoice not found"},
+		{path: "/invoices/" + strconv.Itoa(99999999) + "/replacement", want: http.StatusNotFound, detail: "Invoice tidak ditemukan. Muat ulang halaman."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.path, func(t *testing.T) {
@@ -169,7 +169,7 @@ func TestRepo_ReplaceFailuresSurface(t *testing.T) {
 		return err
 	}
 
-	// Invoice lock, PO lock, three gate reads, then the function.
+	// Invoice lock, PO lock, 3 gate reads, then the function.
 	for _, failAt := range []int{1, 2, 6} {
 		t.Run(fmt.Sprintf("statement %d", failAt), func(t *testing.T) {
 			assert.ErrorIs(t, replace(testutil.FailAtTx{Inner: tx, FailAt: failAt}), testutil.ErrFake)

@@ -16,6 +16,12 @@ test.describe("as finance input", () => {
     await expect(page.getByRole("heading", { name: "Kas & Bank" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Ekspor Excel" })).toHaveCount(0)
 
+    await page.getByRole("button", { name: "Filter" }).click()
+    const filter = page.getByRole("dialog", { name: "Filter Kas & Bank" })
+    await expect(filter.locator('option[value="Pembayaran Invoice"]')).toHaveCount(1)
+    await expect(filter.locator('option[value="Pembayaran Pembelian"]')).toHaveCount(0)
+    await filter.getByRole("button", { name: "Batal" }).click()
+
     await page.getByRole("button", { name: "Tambah Catatan" }).click()
     const dialog = page.getByRole("dialog", { name: "Tambah Catatan Kas" })
     await dialog.getByRole("button", { name: "Simpan" }).click()
@@ -30,7 +36,7 @@ test.describe("as finance input", () => {
     await dialog.getByRole("button", { name: "Simpan" }).click()
     await expect(dialog).toBeHidden()
 
-    await page.getByPlaceholder("Cari keterangan atau kategori...").fill(note)
+    await page.getByPlaceholder("Cari keterangan, nomor dokumen, atau nama...").fill(note)
     const row = page.getByRole("row").filter({ hasText: note })
     await expect(row).toContainText("Keluar")
     await expect(row).toContainText("Rp1.250.000,50")
@@ -66,14 +72,14 @@ test.describe("as the finance head", () => {
     await dialog.getByRole("button", { name: "Simpan" }).click()
     await expect(dialog).toBeHidden()
 
-    await page.getByPlaceholder("Cari keterangan atau kategori...").fill(note)
+    await page.getByPlaceholder("Cari keterangan, nomor dokumen, atau nama...").fill(note)
     const row = page.getByRole("row").filter({ hasText: note })
     await expect(row).toContainText("Masuk")
 
     const download = page.waitForEvent("download")
     await page.getByRole("button", { name: "Ekspor Excel" }).click()
     const file = await download
-    expect(file.suggestedFilename()).toBe("kas-bank.xlsx")
+    expect(file.suggestedFilename()).toBe("cash-entries-export.xlsx")
     expect((await readFile(await file.path())).subarray(0, 2).toString()).toBe("PK")
 
     await row.getByRole("button", { name: /^Hapus/ }).click()
@@ -82,5 +88,11 @@ test.describe("as the finance head", () => {
     await expect(confirm).toBeHidden()
     // The empty row quotes the search.
     await expect(page.getByRole("cell", { name: `Tidak ada hasil untuk "${note}".` })).toBeVisible()
+
+    await page.getByRole("button", { name: "Catatan Terhapus" }).click()
+    const deleted = page.getByRole("dialog", { name: "Catatan Terhapus" })
+    const entry = deleted.getByRole("listitem").filter({ hasText: note })
+    await expect(entry).toContainText("Rp500.000")
+    await expect(entry).toContainText("Dihapus oleh")
   })
 })

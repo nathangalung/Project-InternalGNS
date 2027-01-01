@@ -66,7 +66,7 @@ func serve(t testing.TB, d deps.Deps, mount func(chi.Router, deps.Deps), mw ...f
 	return srv
 }
 
-// at mounts one route tree.
+// at mounts a route tree.
 func at(path string, routes func(deps.Deps) chi.Router) func(chi.Router, deps.Deps) {
 	return func(r chi.Router, d deps.Deps) { r.Mount(path, routes(d)) }
 }

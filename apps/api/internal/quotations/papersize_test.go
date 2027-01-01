@@ -11,8 +11,8 @@ import (
 	"text/template"
 )
 
-func makeQItem(n int) exportItem {
-	return exportItem{
+func makeQItem(n int) pdfLine {
+	return pdfLine{
 		No:        n,
 		Qty:       "1",
 		Unit:      "PCS",
@@ -24,7 +24,7 @@ func makeQItem(n int) exportItem {
 	}
 }
 
-func renderQtexWithLog(t *testing.T, root string, data exportData) (pdf []byte, latexLog string) {
+func renderQtexWithLog(t *testing.T, root string, data pdfDocument) (pdf []byte, latexLog string) {
 	t.Helper()
 	tmplPath := filepath.Join(root, "quotation/Quotation.tex.tmpl")
 	tmpl, err := template.New("Quotation.tex.tmpl").
@@ -100,17 +100,17 @@ func TestQuotationPaperSize(t *testing.T) {
 		name      string
 		itemCount int
 	}{
-		{"3_items", 3},
-		{"7_items", 7},
+		{"items_3", 3},
+		{"items_7", 7},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			items := make([]exportItem, tc.itemCount)
+			items := make([]pdfLine, tc.itemCount)
 			for i := range items {
 				items[i] = makeQItem(i + 1)
 			}
-			data := exportData{
+			data := pdfDocument{
 				QuotationNo:   "Q-TEST-001",
 				ClientRefNo:   "REF-001",
 				CompanyName:   "PT Test Client",
@@ -122,7 +122,7 @@ func TestQuotationPaperSize(t *testing.T) {
 				Total:         "Rp 100.000",
 				Subtotal:      "Rp 100.000",
 				WithPPN:       true,
-				DPP:           "Rp 90.909",
+				OtherTaxBase:  "Rp 90.909",
 				PPN:           "Rp 10.909",
 				GrandTotal:    "Rp 111.818",
 				DeliveryPlace: "Jakarta",

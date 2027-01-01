@@ -1,12 +1,12 @@
 Feature: Catalog products
-  One IMPA code belongs to one active product. A rename reaches only the
+  An IMPA code belongs to a single active product. A rename reaches only the
   catalog and the drafts that read it. A retired unit is never picked
-  again, and a product keeps at most eight photos.
+  again, and a product keeps at most 8 photos.
 
   Background:
     Given an authenticated user with id 1
 
-  Scenario Outline: Every typed form of a code is stored as six digits
+  Scenario Outline: Every typed form of a code is stored as 6 digits
     When the user creates "Kunci Inggris {T}" with IMPA code "<typed>"
     Then the response status is 201
     And "Kunci Inggris {T}" holds IMPA code "{C1}"
@@ -67,7 +67,7 @@ Feature: Catalog products
     And "Sarung Tangan Las {T} IMPA {C1}" holds no IMPA code
     And "Sarung Tangan Las {T} IMPA {C1}" is stored as "Sarung Tangan Las {T} IMPA {C1}"
 
-  Scenario: A name typed over several lines is stored on one
+  Scenario: A name typed over several lines is stored on a single line
     When the user creates "Kain Majun\n  Putih   {T}"
     Then the response status is 201
     And "Kain Majun\n  Putih   {T}" is stored as "Kain Majun Putih {T}"
@@ -145,7 +145,7 @@ Feature: Catalog products
       | VOL  |
       | STRP |
 
-  Scenario: A product keeps eight photos and refuses the ninth
+  Scenario: A product keeps 8 photos and refuses the ninth
     Given the catalog holds "Pelampung Cincin {T}"
     When the user attaches 8 photos to "Pelampung Cincin {T}"
     And the user attaches photo "foto9" to "Pelampung Cincin {T}"

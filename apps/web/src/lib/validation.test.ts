@@ -13,7 +13,10 @@ import {
   optionalEmailError,
   optionalNpwpError,
   optionalPhoneError,
+  optionalTkuError,
   PHONE_ERROR,
+  phoneInput,
+  TKU_ERROR,
 } from "./validation"
 
 type RuleCase = { input: string; valid: boolean; note?: string }
@@ -114,6 +117,34 @@ describe("digitsOnly", () => {
     ["abc", ""],
   ])("%j -> %j", (s, want) => {
     expect(digitsOnly(s)).toBe(want)
+  })
+})
+
+describe("phoneInput", () => {
+  it.each<[string, string]>([
+    ["+65 9123-4567", "+6591234567"],
+    [" +62 812", "+62812"],
+    ["0812+345", "0812345"],
+    ["", ""],
+  ])("%j -> %j", (s, want) => {
+    expect(phoneInput(s)).toBe(want)
+  })
+})
+
+describe("optionalTkuError", () => {
+  const npwp = "01.234.567.89.012.345"
+  it.each([
+    ["", npwp, "IDN", null],
+    ["0123456789012345000000", npwp, "IDN", null],
+    ["0123.4567.8901.2345-000001", npwp, "", null],
+    ["9999999999999999000000", npwp, "IDN", TKU_ERROR],
+    ["0123456789012345", npwp, "IDN", TKU_ERROR],
+    ["0123456789012345000000 pusat", npwp, "IDN", TKU_ERROR],
+    ["-", npwp, "", TKU_ERROR],
+    ["0123456789012345000000", "", "IDN", null],
+    ["abc", "T08LL1234A", "SGP", null],
+  ])("%j on %j for %j is %j", (tku, tin, country, want) => {
+    expect(optionalTkuError(tku, tin, country)).toBe(want)
   })
 })
 

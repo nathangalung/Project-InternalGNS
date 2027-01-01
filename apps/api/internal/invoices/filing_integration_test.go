@@ -99,13 +99,24 @@ func TestCoretaxXLSX_StampsWhatItFiles(t *testing.T) {
 	res, err = repo.List(ctx, invoices.ListFilter{CoretaxExported: true, Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, res.Rows, "a cancelled invoice is not exported again")
-	pengganti, err := repo.Replace(ctx, live, seedUserID)
+	replacement, err := repo.Replace(ctx, live, seedUserID)
 	require.NoError(t, err)
-	assert.NotNil(t, pengganti.ReplacesCoretaxExportedAt)
-	assert.Nil(t, pengganti.CoretaxExportedAt)
+	assert.NotNil(t, replacement.FiledPredecessorNo)
+	assert.Nil(t, replacement.CoretaxExportedAt)
+	assert.False(t, replacement.FiledPredecessorBuyerChanged)
+	// A second export names it too.
+	require.NoError(t, repo.ChangeStatus(ctx, replacement.ID, move(invoices.StatusCancelled), seedUserID))
+	_, err = tx.Exec(ctx, `UPDATE company_client SET address = 'Jl. Pindah No. 1'
+		WHERE id = (SELECT company_client_id FROM invoices WHERE id = $1)`, live)
+	require.NoError(t, err)
+	second, err := repo.Replace(ctx, replacement.ID, seedUserID)
+	require.NoError(t, err)
+	require.NotNil(t, second.FiledPredecessorNo)
+	assert.Equal(t, *replacement.ReplacesInvoiceNo, *second.FiledPredecessorNo)
+	assert.True(t, second.FiledPredecessorBuyerChanged)
 	other, err := repo.Replace(ctx, void, seedUserID)
 	require.NoError(t, err)
-	assert.Nil(t, other.ReplacesCoretaxExportedAt)
+	assert.Nil(t, other.FiledPredecessorNo)
 }
 
 // Cancelled without a Pengganti stays counted.
@@ -144,17 +155,17 @@ func TestSummary_AwaitingReplacement(t *testing.T) {
 	assert.Equal(t, int64(1), n)
 	assert.Equal(t, []int64{first}, ids)
 
-	pengganti, err := repo.Replace(ctx, first, seedUserID)
+	replacement, err := repo.Replace(ctx, first, seedUserID)
 	require.NoError(t, err)
 	n, ids = awaiting()
 	assert.Zero(t, n, "a live Pengganti clears the queue")
 	assert.Empty(t, ids)
 
 	// Only the newest cancelled invoice is listed.
-	require.NoError(t, repo.ChangeStatus(ctx, pengganti.ID, move(invoices.StatusCancelled), seedUserID))
+	require.NoError(t, repo.ChangeStatus(ctx, replacement.ID, move(invoices.StatusCancelled), seedUserID))
 	n, ids = awaiting()
 	assert.Equal(t, int64(1), n)
-	assert.Equal(t, []int64{pengganti.ID}, ids)
+	assert.Equal(t, []int64{replacement.ID}, ids)
 }
 
 // A filed invoice keeps its attachment.
@@ -231,7 +242,7 @@ func TestChangeStatus_PaidDate(t *testing.T) {
 		{name: "the invoice day", target: invoices.StatusPaid, paid: day(-10), status: http.StatusNoContent, wantDay: wibDay(-10)},
 		{name: "tomorrow", target: invoices.StatusPaid, paid: day(1), status: http.StatusUnprocessableEntity, field: "Tanggal pembayaran tidak boleh setelah hari ini."},
 		{name: "before the invoice", target: invoices.StatusPaid, paid: day(-11), status: http.StatusUnprocessableEntity, field: "Tanggal pembayaran tidak boleh sebelum tanggal invoice."},
-		{name: "only with Lunas", target: invoices.StatusCancelled, paid: day(-3), status: http.StatusUnprocessableEntity, field: "Tanggal pembayaran hanya diisi saat invoice ditandai Dibayar."},
+		{name: "only with paid", target: invoices.StatusCancelled, paid: day(-3), status: http.StatusUnprocessableEntity, field: "Tanggal pembayaran hanya diisi saat invoice ditandai Dibayar."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -10,13 +10,16 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/dashboard"
 	"github.com/nathangalung/internalgns/apps/api/internal/invoices"
 	"github.com/nathangalung/internalgns/apps/api/internal/ledger"
+	"github.com/nathangalung/internalgns/apps/api/internal/purchaseorders"
 	"github.com/nathangalung/internalgns/apps/api/internal/purchases"
+	"github.com/nathangalung/internalgns/apps/api/internal/quotations"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/tz"
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
@@ -24,19 +27,18 @@ import (
 
 // taskLists are what each task opens.
 var taskLists = map[string]string{
-	"receivables_late":   "/receivables?late=1",
-	"payables_late":      "/payables?late=1",
-	"invoices_due_soon":  "/invoices?status=draft,sent&dueFrom=%[1]s&dueTo=%[2]s",
-	"invoices_awaiting":  "/invoices?status=cancelled&awaitingReplacement=true",
-	"notas_late":         "/purchases?status=late",
-	"lines_to_order":     "/purchases/needs",
-	"notas_without_file": "/purchases?noReceipt=1",
+	"receivables_late":              "/receivables?late=1",
+	"payables_late":                 "/payables?late=1",
+	"invoices_due_soon":             "/invoices?status=draft,sent&dueFrom=%[1]s&dueTo=%[2]s",
+	"invoices_awaiting_replacement": "/invoices?status=cancelled&awaitingReplacement=true",
+	"purchases_late":                "/purchases?status=late",
+	"lines_to_order":                "/purchases/needs",
+	"purchases_without_receipt":     "/purchases?noReceipt=1",
 }
 
-// Every task counts exactly its list.
-func TestTasks_MatchTheirLists(t *testing.T) {
-	ctx, tx := testutil.BeginTx(t)
-	day := func(n int) string { return tz.Now().AddDate(0, 0, n).Format(time.DateOnly) }
+// openPages serves dashboard and lists.
+func openPages(t *testing.T, tx pgx.Tx) func(path string) *httptest.ResponseRecorder {
+	t.Helper()
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -45,16 +47,33 @@ func TestTasks_MatchTheirLists(t *testing.T) {
 	})
 	d := deps.Deps{Pool: tx, Queries: testutil.Store(t)}
 	r.Mount("/dashboard", dashboard.Routes(d))
+	r.Mount("/quotations", quotations.Routes(d))
+	r.Mount("/purchase-orders", purchaseorders.Routes(d))
 	r.Mount("/invoices", invoices.Routes(d))
 	r.Mount("/purchases", purchases.Routes(d))
 	r.Mount("/receivables", ledger.ReceivableRoutes(d))
 	r.Mount("/payables", ledger.PayableRoutes(d))
-	get := func(path string) *httptest.ResponseRecorder {
+	return func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		require.Equal(t, http.StatusOK, rec.Code, path+rec.Body.String())
 		return rec
 	}
+}
+
+// listed is a list's total.
+func listed(t *testing.T, res *httptest.ResponseRecorder) int64 {
+	t.Helper()
+	total, err := strconv.ParseInt(res.Header().Get("X-Total-Count"), 10, 64)
+	require.NoError(t, err)
+	return total
+}
+
+// Every task counts exactly its list.
+func TestTasks_MatchTheirLists(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	day := func(n int) string { return tz.Now().AddDate(0, 0, n).Format(time.DateOnly) }
+	get := openPages(t, tx)
 	read := func() map[string]dashboard.Task {
 		var rows []dashboard.Task
 		require.NoError(t, json.Unmarshal(get("/dashboard/tasks").Body.Bytes(), &rows))
@@ -84,10 +103,14 @@ func TestTasks_MatchTheirLists(t *testing.T) {
 		_, err = tx.Exec(ctx, `UPDATE purchase_orders SET status = 'DELIVERED' WHERE id = $1`, po)
 		require.NoError(t, err)
 	}
-	// One open line, one cancelled PO.
+	// An open line, a cancelled PO.
 	testutil.AcceptedPO(t, ctx, tx, line("Pesan"), "")
 	gone, _ := testutil.AcceptedPO(t, ctx, tx, line("Batal"), "")
 	_, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'CANCELLED' WHERE id = $1`, gone)
+	require.NoError(t, err)
+	// An older PO buys outside.
+	old, _ := testutil.AcceptedPO(t, ctx, tx, line("Lama"), "")
+	_, err = tx.Exec(ctx, `UPDATE purchase_orders SET purchase_tracked = FALSE WHERE id = $1`, old)
 	require.NoError(t, err)
 	// Late arrival, late payment, filed, cancelled.
 	var item int64
@@ -111,17 +134,15 @@ func TestTasks_MatchTheirLists(t *testing.T) {
 
 	after := read()
 	for key, added := range map[string]int64{
-		"receivables_late": 1, "payables_late": 1, "invoices_due_soon": 2, "invoices_awaiting": 1,
-		"notas_late": 1, "lines_to_order": 1, "notas_without_file": 2,
+		"receivables_late": 1, "payables_late": 1, "invoices_due_soon": 2, "invoices_awaiting_replacement": 1,
+		"purchases_late": 1, "lines_to_order": 1, "purchases_without_receipt": 2,
 	} {
 		t.Run(key, func(t *testing.T) {
 			path := taskLists[key]
 			if key == "invoices_due_soon" {
 				path = fmt.Sprintf(path, day(0), day(7))
 			}
-			total, err := strconv.ParseInt(get(path).Header().Get("X-Total-Count"), 10, 64)
-			require.NoError(t, err)
-			assert.Equal(t, total, after[key].Count, "the task and its list agree")
+			assert.Equal(t, listed(t, get(path)), after[key].Count, "the task and its list agree")
 			assert.Equal(t, added, after[key].Count-before[key].Count)
 		})
 	}
@@ -129,15 +150,15 @@ func TestTasks_MatchTheirLists(t *testing.T) {
 		diff := mustDecimal(t, *after[key].Amount).Sub(mustDecimal(t, *before[key].Amount))
 		assert.True(t, diff.Equal(mustDecimal(t, want)), "%s owes %s", key, diff)
 	}
-	assert.Nil(t, after["notas_late"].Amount, "purchasing shows no rupiah")
+	assert.Nil(t, after["purchases_late"].Amount, "purchasing shows no rupiah")
 }
 
 func ptr(s string) *string { return &s }
 
 // Each role sees only its work.
 func TestTasks_ByRole(t *testing.T) {
-	buying := []string{"notas_late", "lines_to_order", "notas_without_file"}
-	money := []string{"receivables_late", "payables_late", "invoices_due_soon", "invoices_awaiting"}
+	buying := []string{"purchases_late", "lines_to_order", "purchases_without_receipt"}
+	money := []string{"receivables_late", "payables_late", "invoices_due_soon", "invoices_awaiting_replacement"}
 	for role, want := range map[string][]string{
 		"superadmin":        append(append([]string{}, money...), buying...),
 		"finance":           money,

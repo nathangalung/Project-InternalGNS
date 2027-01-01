@@ -1,14 +1,14 @@
-Feature: Who reaches Pembelian
+Feature: Who reaches purchases
   Superadmin and both operational roles write purchases. The finance
-  head reads them. Finance input never sees harga beli.
+  head reads them. Finance input never sees cost.
 
   Background:
     Given vendor "Toko Jaya" exists
-    And a PO needs 2 "Pipa PVC" at harga beli "1000" and harga jual "2000"
-    And I record purchase "PB 1" from "Toko Jaya" on "2026-12-01" with ongkir "0":
+    And a PO needs 2 "Pipa PVC" at cost "1000" and selling price "2000"
+    And I record purchase "PB 1" from "Toko Jaya" on "2026-12-01" with shipping "0":
       | product  | qty | price | for |
       | Pipa PVC | 2   | 1000  | PO  |
-    And purchase "PB 1" has its nota file
+    And purchase "PB 1" has its receipt file
 
   Scenario Outline: <role> calls <method> <route>
     Given I act as <role>

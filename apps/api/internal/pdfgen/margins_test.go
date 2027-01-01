@@ -52,15 +52,15 @@ func near(got, want, tol float64) bool {
 	return math.Abs(got-want) <= tol
 }
 
-// longDocs run past one page.
+// longDocs exceed a single page.
 var longDocs = []struct {
 	name, tmpl, title, number string
 	data                      map[string]any
 }{
-	{"quotation", "quotation/Quotation.tex.tmpl", "QUOTATION", "Q-26400393/GNS/IV/2026", quotationData(sampleItems(60))},
-	{"invoice", "invoice/Invoice.tex.tmpl", "INVOICE", "INV-26400393/GNS/IV/2026", invoiceData(sampleItems(60))},
-	{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "DELIVERY", "DN-26778001/GNS/IV/2026", deliveryNoteData(sampleItems(60))},
-	{"purchase list", "purchase_list/PurchaseList.tex.tmpl", "DAFTAR", "PO-262641156/GNS/IV/2026", purchaseListData(sampleItems(60))},
+	{"quotation", "quotation/Quotation.tex.tmpl", "QUOTATION", "Q-26400393/GNS/IV/2026", quotationFixture(sampleItems(60))},
+	{"invoice", "invoice/Invoice.tex.tmpl", "INVOICE", "INV-26400393/GNS/IV/2026", invoiceFixture(sampleItems(60))},
+	{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "DELIVERY", "DN-26778001/GNS/IV/2026", deliveryNoteFixture(sampleItems(60))},
+	{"purchase list", "purchase_list/PurchaseList.tex.tmpl", "PURCHASE", "PO-262641156/GNS/IV/2026", purchaseListFixture(sampleItems(60))},
 }
 
 // Margins and head sizes hold.
@@ -105,7 +105,7 @@ func TestLatexExports_Margins(t *testing.T) {
 					first = w
 				}
 			}
-			if first.text != "Gedung" && first.text != "Telp." {
+			if first.text != "Gedung" && first.text != "Tel." {
 				t.Errorf("page 1 opens with %q, want the letterhead", first.text)
 			}
 
@@ -229,9 +229,9 @@ func TestLatexExports_BlankAtBottom(t *testing.T) {
 		gap               float64
 		data              map[string]any
 	}{
-		{"quotation", "quotation/Quotation.tex.tmpl", "DELIVERY", 0.8 * cm, quotationData(sampleItems(2))},
-		{"invoice", "invoice/Invoice.tex.tmpl", "PAYMENT", 0.8 * cm, invoiceData(sampleItems(2))},
-		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "Seen", 1.0 * cm, deliveryNoteData(sampleItems(2))},
+		{"quotation", "quotation/Quotation.tex.tmpl", "DELIVERY", 0.8 * cm, quotationFixture(sampleItems(2))},
+		{"invoice", "invoice/Invoice.tex.tmpl", "PAYMENT", 0.8 * cm, invoiceFixture(sampleItems(2))},
+		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "Seen", 1.0 * cm, deliveryNoteFixture(sampleItems(2))},
 	}
 	const px = float64(edgeDPI) / 72
 	for _, d := range docs {

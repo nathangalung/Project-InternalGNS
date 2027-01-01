@@ -200,7 +200,7 @@ func (sc *scenario) noUser() error {
 		return err
 	}
 	if n != 0 {
-		return fmt.Errorf("%d users with %s after a refused create", n, sc.email)
+		return fmt.Errorf("got %d users with %s after a refused create", n, sc.email)
 	}
 	return nil
 }
@@ -211,7 +211,7 @@ func (sc *scenario) userExists() error {
 		return err
 	}
 	if n != 1 {
-		return fmt.Errorf("%d users with %s, want 1", n, sc.email)
+		return fmt.Errorf("got %d users with %s, want 1", n, sc.email)
 	}
 	return nil
 }

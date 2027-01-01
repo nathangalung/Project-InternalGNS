@@ -13,7 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Line edits round-trip (PO-02).
+// Line edits round-trip.
 func TestHandler_UpdateItems_RoundTrip(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	_, poID := acceptedQuotationWithPO(t, tx)
@@ -57,7 +57,7 @@ func TestHandler_UpdateItems_RoundTrip(t *testing.T) {
 	assert.True(t, items[0].IsAvailable, "availability defaults to true")
 }
 
-// Note numbers are distinct (PO-07).
+// Note numbers are distinct.
 func TestRepo_DeliveryNoteNumbersAreDistinct(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, first := poAt(t, tx, purchaseorders.StatusOnProgress)

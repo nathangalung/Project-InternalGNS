@@ -30,7 +30,7 @@ func TestUpdateHeader_ShippingPPN(t *testing.T) {
 		if !d.ShippingPPN {
 			on = "untaxed"
 		}
-		return []string{on, d.DppNilaiLain, d.PpnAmount, d.GrandTotal}
+		return []string{on, d.OtherTaxBase, d.PpnAmount, d.GrandTotal}
 	}
 
 	save(new(false))

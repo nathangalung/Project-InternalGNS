@@ -2,12 +2,15 @@ package ledger_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +23,7 @@ import (
 
 func p[T any](v T) *T { return &v }
 
-// Accounts keep names, balances and one active.
+// Accounts keep names, balances and 1 active.
 func TestHandler_Accounts(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	srv := server(t, tx, roles.Finance, nil)
@@ -51,7 +54,7 @@ func TestHandler_Accounts(t *testing.T) {
 	_, err := tx.Exec(ctx, `UPDATE bank_accounts SET is_active = FALSE WHERE id <> $1`, bank.ID)
 	require.NoError(t, err)
 	_, prob = call(t, srv, http.MethodPut, path, input("Lain", "-5", false), &bank.RowVersion, nil)
-	assert.Equal(t, map[string]string{"isActive": "Minimal satu rekening harus tetap aktif."}, prob.Fields)
+	assert.Equal(t, map[string]string{"isActive": "Minimal 1 rekening harus tetap aktif."}, prob.Fields)
 	require.Equal(t, http.StatusOK, first(call(t, srv, http.MethodPut, path, input("Lain", "-5", true), &bank.RowVersion, &got)))
 	assert.Equal(t, "Lain", got[0].Name, "active first")
 
@@ -75,7 +78,7 @@ func TestHandler_Receivables(t *testing.T) {
 	srv := server(t, tx, roles.FinanceInput, proofStore{stored: true})
 	var before, after ledger.Aging
 	require.Equal(t, 200, first(call(t, srv, http.MethodGet, "/receivables/summary", nil, nil, &before)))
-	assert.Equal(t, before.Total, sumText(t, before.Current, before.Late30, before.Late60, before.LateMore))
+	assert.Equal(t, before.Total, sumText(t, before.Current, before.Late1To30, before.Late31To60, before.LateOver60))
 
 	list := func(query string) []ledger.Receivable {
 		var rows []ledger.Receivable
@@ -123,7 +126,7 @@ func sumText(t testing.TB, parts ...string) string {
 // Hutang lists, pays and files the faktur.
 func TestHandler_Payables(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	id := notaFixture(t, ctx, tx, "received")
+	id := purchaseFixture(t, ctx, tx, "received")
 	_, err := tx.Exec(ctx, `UPDATE purchases SET purchase_date = $2::date, receipt_no = 'NOTA-UJI-HUTANG' WHERE id = $1`, id, day(-75))
 	require.NoError(t, err)
 	srv := server(t, tx, roles.Finance, nil)
@@ -140,7 +143,7 @@ func TestHandler_Payables(t *testing.T) {
 	assert.Equal(t, ledger.StateUnpaid, row.State)
 
 	path := fmt.Sprintf("/payables/%d", id)
-	tax := ledger.PurchaseTaxInput{PpnAmount: "55000", FakturNo: p("010"), FakturDate: p(day(-70))}
+	tax := ledger.PurchaseTaxInput{PpnAmount: "55000", TaxInvoiceNo: p("010"), TaxInvoiceDate: p(day(-70))}
 	require.Equal(t, 204, first(call(t, srv, http.MethodPut, path+"/tax", tax, &row.RowVersion, nil)))
 	row = read()
 	assert.Equal(t, "555000.00", row.Total)
@@ -154,7 +157,7 @@ func TestHandler_Payables(t *testing.T) {
 	tax.PpnAmount = "50000"
 	require.Equal(t, 204, first(call(t, srv, http.MethodPut, path+"/tax", tax, &row.RowVersion, nil)))
 	row = read()
-	assert.Equal(t, ledger.StateOver, row.State)
+	assert.Equal(t, ledger.StateOverpaid, row.State)
 	assert.Equal(t, "-5000.00", row.Due)
 	var aging ledger.Aging
 	require.Equal(t, 200, first(call(t, srv, http.MethodGet, "/payables/summary", nil, nil, &aging)))
@@ -177,14 +180,14 @@ func TestHandler_TaxRecap(t *testing.T) {
 	inv := invoiceFixture(t, ctx, tx)
 	_, err := tx.Exec(ctx, payInvoice, inv, version(t, ctx, tx, "invoices", inv), day(0), "1000", "20000", nil)
 	require.NoError(t, err)
-	nota := notaFixture(t, ctx, tx, "received")
-	_, err = tx.Exec(ctx, `UPDATE purchases SET ppn_amount = 55000 WHERE id = $1`, nota)
+	purchase := purchaseFixture(t, ctx, tx, "received")
+	_, err = tx.Exec(ctx, `UPDATE purchases SET ppn_amount = 55000 WHERE id = $1`, purchase)
 	require.NoError(t, err)
 	require.Equal(t, 200, first(call(t, srv, http.MethodGet, "/tax-recap"+query, nil, nil, &got)))
-	assert.Equal(t, before.MissingFaktur+1, got.MissingFaktur)
-	assert.Equal(t, before.MissingSlips+1, got.MissingSlips)
+	assert.Equal(t, before.MissingTaxInvoices+1, got.MissingTaxInvoices)
+	assert.Equal(t, before.MissingWithholdingSlips+1, got.MissingWithholdingSlips)
 	assert.Equal(t, before.InputVat, got.InputVat, "no faktur, no credit")
-	_, err = tx.Exec(ctx, `UPDATE purchases SET faktur_no = '010', faktur_date = CURRENT_DATE WHERE id = $1`, nota)
+	_, err = tx.Exec(ctx, `UPDATE purchases SET tax_invoice_no = '010', tax_invoice_date = CURRENT_DATE WHERE id = $1`, purchase)
 	require.NoError(t, err)
 
 	require.Equal(t, 200, first(call(t, srv, http.MethodGet, "/tax-recap"+query, nil, nil, &got)))
@@ -196,13 +199,13 @@ func TestHandler_TaxRecap(t *testing.T) {
 	for _, d := range got.Documents {
 		sums[d.Kind] = append(sums[d.Kind], d.Amount)
 	}
-	assert.Equal(t, sumText(t, got.OutputVat, "0"), sumText(t, sums[ledger.TaxOutput]...))
-	assert.Equal(t, sumText(t, got.InputVat, "0"), sumText(t, sums[ledger.TaxInput]...))
-	assert.Equal(t, sumText(t, got.Withheld, "0"), sumText(t, sums[ledger.TaxWithheld]...))
+	assert.Equal(t, sumText(t, got.OutputVat, "0"), sumText(t, sums[ledger.TaxKindOutput]...))
+	assert.Equal(t, sumText(t, got.InputVat, "0"), sumText(t, sums[ledger.TaxKindInput]...))
+	assert.Equal(t, sumText(t, got.Withheld, "0"), sumText(t, sums[ledger.TaxKindWithheld]...))
 
 	res := testutil.DoJSON(t, srv, http.MethodGet, "/tax-recap/export.xlsx"+query, nil, nil)
 	defer func() { _ = res.Body.Close() }()
-	assert.Equal(t, `attachment; filename="rekap-pajak-`+from+`-`+to+`.xlsx"`, res.Header.Get("Content-Disposition"))
+	assert.Equal(t, `attachment; filename="tax-recap-`+from+`-`+to+`.xlsx"`, res.Header.Get("Content-Disposition"))
 	var buf bytes.Buffer
 	_, err = buf.ReadFrom(res.Body)
 	require.NoError(t, err)
@@ -240,17 +243,17 @@ func TestHandler_FieldErrors(t *testing.T) {
 			ledger.InvoicePaymentInput{EntryDate: day(0), Amount: "0"}, []string{"amount"}},
 		{"bad amount beside pph", http.MethodPost, "/receivables/1/payments",
 			ledger.InvoicePaymentInput{EntryDate: day(0), Amount: "x", PphAmount: "5"}, []string{"amount"}},
-		{"slip", http.MethodPut, "/receivables/1/payments/1/slip",
-			ledger.PaymentSlipInput{PphDocNo: &long}, []string{"pphDocNo"}},
+		{"slip", http.MethodPut, "/receivables/1/payments/1/withholding-slip",
+			ledger.WithholdingSlipInput{PphDocNo: &long}, []string{"pphDocNo"}},
 		{"foreign proof", http.MethodPost, "/receivables/1/payments",
 			ledger.InvoicePaymentInput{EntryDate: day(0), Amount: "1", PaymentProofKey: p("invoices/2/payment/a.pdf")},
 			[]string{"paymentProofKey"}},
 		{"vendor payment", http.MethodPost, "/payables/1/payments",
 			ledger.PurchasePaymentInput{EntryDate: "", Direction: "x", Amount: "1.234", Note: &long},
 			[]string{"entryDate", "direction", "amount", "note"}},
-		{"faktur", http.MethodPut, "/payables/1/tax",
-			ledger.PurchaseTaxInput{PpnAmount: "x", FakturNo: &long, FakturDate: p("x")},
-			[]string{"ppnAmount", "fakturNo", "fakturDate"}},
+		{"tax invoice", http.MethodPut, "/payables/1/tax",
+			ledger.PurchaseTaxInput{PpnAmount: "x", TaxInvoiceNo: &long, TaxInvoiceDate: p("x")},
+			[]string{"ppnAmount", "taxInvoiceNo", "taxInvoiceDate"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, prob := call(t, srv, c.method, c.path, c.body, v, nil)
@@ -271,7 +274,7 @@ func TestHandler_MalformedRequests(t *testing.T) {
 	for _, r := range [][2]string{
 		{http.MethodPut, "/bank-accounts/%s"}, {http.MethodPost, "/receivables/%s/payments"},
 		{http.MethodPost, "/payables/%s/payments"}, {http.MethodPut, "/payables/%s/tax"},
-		{http.MethodPut, "/receivables/1/payments/%s/slip"}, {http.MethodPut, "/receivables/%s/payments/1/slip"},
+		{http.MethodPut, "/receivables/1/payments/%s/withholding-slip"}, {http.MethodPut, "/receivables/%s/payments/1/withholding-slip"},
 	} {
 		assert.Equal(t, 400, first(call(t, srv, r[0], fmt.Sprintf(r[1], "x"), nil, nil, nil)), r[1])
 		assert.Equal(t, 400, first(call(t, srv, r[0], fmt.Sprintf(r[1], "1"), map[string]any{}, nil, nil)), r[1])
@@ -296,7 +299,7 @@ func TestHandler_DatabaseDown(t *testing.T) {
 		{http.MethodGet, "/receivables/summary", nil},
 		{http.MethodGet, "/receivables/1/payments", nil},
 		{http.MethodPost, "/receivables/1/payments", ledger.InvoicePaymentInput{EntryDate: day(0), Amount: "1"}},
-		{http.MethodPut, "/receivables/1/payments/1/slip", ledger.PaymentSlipInput{}},
+		{http.MethodPut, "/receivables/1/payments/1/withholding-slip", ledger.WithholdingSlipInput{}},
 		{http.MethodGet, "/payables", nil},
 		{http.MethodGet, "/payables/summary", nil},
 		{http.MethodGet, "/payables/1/payments", nil},
@@ -321,4 +324,139 @@ func TestRepo_LaterReadFaults(t *testing.T) {
 	require.ErrorIs(t, err, testutil.ErrFake)
 	_, err = repo().TaxRecap(ctx, ledger.Period{})
 	require.ErrorIs(t, err, testutil.ErrFake)
+}
+
+// Month searches read as periods.
+func TestHandler_BillSearchReadsPeriods(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx, roles.Finance, nil)
+	name := func(query string, id int64, no string) {
+		_, err := tx.Exec(ctx, query, id, no)
+		require.NoError(t, err)
+	}
+	bills, purchases := make([]int64, 0, 3), make([]int64, 0, 3)
+	for i, month := range []string{"I", "II", "XI"} {
+		bills, purchases = append(bills, invoiceFixture(t, ctx, tx)), append(purchases, purchaseFixture(t, ctx, tx, "received"))
+		name(`UPDATE invoices SET invoice_no = $2 WHERE id = $1`, bills[i], "INV-00071/GNS/"+month+"/1999")
+		name(`UPDATE purchases SET purchase_no = $2 WHERE id = $1`, purchases[i], "PB-00071/GNS/"+month+"/1999")
+	}
+	// Old numbers match as typed.
+	name(`UPDATE invoices SET legacy_no = $2 WHERE id = $1`, bills[1], "1999/0099/29")
+	name(`UPDATE invoices SET legacy_no = $2 WHERE id = $1`, bills[2], "INV-00009/GNS/I/1999")
+
+	for _, tc := range []struct {
+		q         string
+		bills     []int64
+		purchases []int64
+	}{
+		{"I/1999", bills[:1], purchases[:1]},
+		{"11/1999", bills[2:], purchases[2:]},
+		{"xi / 1999", bills[2:], purchases[2:]},
+		{"1999/0099/29", bills[1:2], purchases[:0]},
+		{"00009/GNS", bills[2:], purchases[:0]},
+		{"13/1999", bills[:0], purchases[:0]},
+	} {
+		var inv []ledger.Receivable
+		require.Equal(t, 200, first(call(t, srv, http.MethodGet, "/receivables?q="+url.QueryEscape(tc.q), nil, nil, &inv)))
+		var pur []ledger.Payable
+		require.Equal(t, 200, first(call(t, srv, http.MethodGet, "/payables?q="+url.QueryEscape(tc.q), nil, nil, &pur)))
+		gotBills, gotPurchases := make([]int64, 0, len(inv)), make([]int64, 0, len(pur))
+		for _, r := range inv {
+			gotBills = append(gotBills, r.InvoiceID)
+		}
+		for _, r := range pur {
+			gotPurchases = append(gotPurchases, r.PurchaseID)
+		}
+		assert.Equal(t, tc.bills, gotBills, tc.q)
+		assert.Equal(t, tc.purchases, gotPurchases, tc.q)
+	}
+}
+
+// Untaxed shipping leaves the base.
+func TestHandler_TaxRecap_BaseMatchesTaxInvoice(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx, roles.Finance, nil)
+	id := invoiceFixture(t, ctx, tx)
+	_, err := tx.Exec(ctx, `UPDATE invoices SET dpp = 750000, ppn_amount = 55000 WHERE id = $1`, id)
+	require.NoError(t, err)
+	base := func() string {
+		var got ledger.TaxRecap
+		require.Equal(t, 200, first(call(t, srv, http.MethodGet, "/tax-recap?dateFrom="+day(-40)+"&dateTo="+day(-40), nil, nil, &got)))
+		for _, d := range got.Documents {
+			if d.InvoiceID != nil && *d.InvoiceID == id {
+				return d.Base
+			}
+		}
+		t.Fatal("invoice not in the recap")
+		return ""
+	}
+	assert.Equal(t, "750000.00", base(), "no lines, the invoice's own")
+	_, err = tx.Exec(ctx, `
+		INSERT INTO invoice_items (invoice_id, line_type, item_name, qty, unit_price, dpp, ppn_rate, created_by)
+		VALUES ($1, 'product', 'Antar', 1, 500000, 500000, 12, 1), ($1, 'shipping', 'Ongkir', 1, 250000, 250000, 0, 1)`, id)
+	require.NoError(t, err)
+	assert.Equal(t, "500000.00", base())
+}
+
+// Lateness picks the age group.
+func TestSummary_AgesByDaysLate(t *testing.T) {
+	for _, c := range []struct {
+		late  int
+		group func(ledger.Aging) string
+	}{
+		{0, func(a ledger.Aging) string { return a.Current }},
+		{1, func(a ledger.Aging) string { return a.Late1To30 }},
+		{30, func(a ledger.Aging) string { return a.Late1To30 }},
+		{31, func(a ledger.Aging) string { return a.Late31To60 }},
+		{60, func(a ledger.Aging) string { return a.Late31To60 }},
+		{61, func(a ledger.Aging) string { return a.LateOver60 }},
+	} {
+		for side, add := range map[string]func(context.Context, pgx.Tx) string{
+			"/receivables": func(ctx context.Context, tx pgx.Tx) string {
+				_, err := tx.Exec(ctx, `UPDATE invoices SET due_date = $2::date WHERE id = $1`, invoiceFixture(t, ctx, tx), day(-c.late))
+				require.NoError(t, err)
+				return "1110000"
+			},
+			"/payables": func(ctx context.Context, tx pgx.Tx) string {
+				// Due after 30 days.
+				_, err := tx.Exec(ctx, `UPDATE purchases SET purchase_date = $2::date WHERE id = $1`,
+					purchaseFixture(t, ctx, tx, "received"), day(-30-c.late))
+				require.NoError(t, err)
+				return "500000"
+			},
+		} {
+			t.Run(fmt.Sprintf("%s %d days", side, c.late), func(t *testing.T) {
+				ctx, tx := testutil.BeginTx(t)
+				srv := server(t, tx, roles.Finance, nil)
+				read := func() (a ledger.Aging) {
+					require.Equal(t, 200, first(call(t, srv, http.MethodGet, side+"/summary", nil, nil, &a)))
+					return a
+				}
+				before := read()
+				amount := add(ctx, tx)
+				after := read()
+				assert.Equal(t, sumText(t, c.group(before), amount), sumText(t, c.group(after)))
+				assert.Equal(t, sumText(t, before.Total, amount), sumText(t, after.Current, after.Late1To30, after.Late31To60, after.LateOver60))
+				assert.Equal(t, c.late > 0, after.LateCount == before.LateCount+1)
+			})
+		}
+	}
+}
+
+// Cancelled purchases claim no PPN.
+func TestTaxRecap_LeavesOutCancelledPurchase(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx, roles.Finance, nil)
+	read := func() (got ledger.TaxRecap) {
+		require.Equal(t, 200, first(call(t, srv, http.MethodGet, "/tax-recap?dateFrom="+day(-1)+"&dateTo="+day(0), nil, nil, &got)))
+		return got
+	}
+	before := read()
+	for _, no := range []*string{nil, p("010")} {
+		_, err := tx.Exec(ctx, `UPDATE purchases SET purchase_date = CURRENT_DATE, ppn_amount = 55000, tax_invoice_no = $2::text,
+			tax_invoice_date = CASE WHEN $2::text IS NOT NULL THEN CURRENT_DATE END WHERE id = $1`,
+			purchaseFixture(t, ctx, tx, "cancelled"), no)
+		require.NoError(t, err)
+	}
+	assert.Equal(t, before, read())
 }

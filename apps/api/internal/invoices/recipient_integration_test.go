@@ -57,7 +57,7 @@ func detail(t *testing.T, tx pgx.Tx, invID int64) invoices.InvoiceDetail {
 	return det
 }
 
-// patchRecipient sends one change as role.
+// patchRecipient sends a change as role.
 func patchRecipient(t *testing.T, tx pgx.Tx, role string, invID int64, ifMatch string, body any) (int, httperr.Error) {
 	t.Helper()
 	srv := roleServer(t, tx, role)
@@ -127,7 +127,7 @@ func TestRecipient_NoContactDefault(t *testing.T) {
 }
 
 // A Pengganti keeps the cancelled invoice's choice.
-func TestRecipient_PenggantiKeepsChoice(t *testing.T) {
+func TestRecipient_ReplacementKeepsChoice(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	setClientEmail(t, tx, "tagihan@contoh.test")
 	_, _, oldID := deliveredPOWithInvoice(t, tx)

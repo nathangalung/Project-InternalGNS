@@ -17,8 +17,8 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Paging visits each match once (MD-09).
-func TestHandler_SearchAdvanced_Paging(t *testing.T) {
+// Paging visits each match once.
+func TestHandler_Search_Paging(t *testing.T) {
 	const n = 5
 	pool := testutil.Pool(t)
 	clean := testutil.NewCleaner(t)
@@ -36,13 +36,13 @@ func TestHandler_SearchAdvanced_Paging(t *testing.T) {
 		want[id] = true
 	}
 
-	page := func(offset int) items.AdvancedSearchResponse {
+	page := func(offset int) items.ItemSearchResponse {
 		t.Helper()
-		path := fmt.Sprintf("/items/search-advanced?q=%s&limit=2&offset=%d", url.QueryEscape(token), offset)
+		path := fmt.Sprintf("/items/search?q=%s&limit=2&offset=%d", url.QueryEscape(token), offset)
 		res := doJSON(t, srv, http.MethodGet, path, nil)
 		defer res.Body.Close()
 		require.Equal(t, http.StatusOK, res.StatusCode)
-		var body items.AdvancedSearchResponse
+		var body items.ItemSearchResponse
 		require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
 		assert.Equal(t, strconv.Itoa(n), res.Header.Get("X-Total-Count"), "offset %d", offset)
 		assert.Equal(t, n, body.Total, "body total agrees with the header")
@@ -63,15 +63,46 @@ func TestHandler_SearchAdvanced_Paging(t *testing.T) {
 	assert.Empty(t, past.Hits)
 }
 
-// No offset serves page one.
-func TestHandler_SearchAdvanced_DefaultsToFirstPage(t *testing.T) {
+// Units filter before paging.
+func TestHandler_Search_Unit(t *testing.T) {
 	srv := newSrv(t)
-	res := doJSON(t, srv, http.MethodGet, "/items/search-advanced?q=bearing&offset=junk", nil)
+	token := fmt.Sprintf("Zulmeric%d", time.Now().UnixNano())
+	pcs, kg := int16(21), int16(3)
+	for i := range 5 {
+		unit := &pcs
+		if i%2 == 1 {
+			unit = &kg
+		}
+		createItem(t, items.CreateItemRequest{Name: fmt.Sprintf("%s Part %d", token, i), DefaultUnitID: unit})
+	}
+	createItem(t, items.CreateItemRequest{Name: token + " Tanpa Satuan"})
+
+	get := func(query string) *http.Response {
+		return doJSON(t, srv, http.MethodGet, "/items/search?q="+token+query, nil)
+	}
+	res := get("&unitId=21&limit=2&offset=2")
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	var body items.ItemSearchResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
+	assert.Equal(t, 3, body.Total)
+	require.Len(t, body.Hits, 1)
+	assert.Equal(t, &pcs, body.Hits[0].DefaultUnitID)
+
+	bad := get("&unitId=abc")
+	defer bad.Body.Close()
+	assert.Equal(t, http.StatusBadRequest, bad.StatusCode)
+}
+
+// No offset serves page 1.
+func TestHandler_Search_DefaultsToFirstPage(t *testing.T) {
+	srv := newSrv(t)
+	res := doJSON(t, srv, http.MethodGet, "/items/search?q=bearing&offset=junk", nil)
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	total, err := strconv.Atoi(res.Header.Get("X-Total-Count"))
 	require.NoError(t, err)
-	var body items.AdvancedSearchResponse
+	var body items.ItemSearchResponse
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
 	assert.Equal(t, total, body.Total)
 	assert.LessOrEqual(t, len(body.Hits), 20, "default page size")

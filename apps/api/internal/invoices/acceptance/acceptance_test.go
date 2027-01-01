@@ -149,7 +149,7 @@ func (s *scenarioState) deliveredOfferedPurchaseOrder() error {
 	})
 }
 
-// Deliver one line.
+// Deliver a line.
 func (s *scenarioState) deliverLine(line quotations.CreateItem) error {
 	// The seed contact becomes the recipient.
 	contact := int64(1)
@@ -532,7 +532,7 @@ func (s *scenarioState) replaceInvoice() error {
 }
 
 // Pengganti links the cancelled invoice.
-func (s *scenarioState) invoiceIsPengganti() error {
+func (s *scenarioState) invoiceIsReplacement() error {
 	var det invoices.InvoiceDetail
 	if err := json.Unmarshal(s.body, &det); err != nil {
 		return err
@@ -540,8 +540,8 @@ func (s *scenarioState) invoiceIsPengganti() error {
 	if det.ID == s.invoiceID {
 		return fmt.Errorf("by-quotation still returns the cancelled invoice %d", det.ID)
 	}
-	if det.FakturType == nil || *det.FakturType != "Pengganti" {
-		return fmt.Errorf("want faktur type Pengganti got %v", det.FakturType)
+	if det.TaxInvoiceType == nil || *det.TaxInvoiceType != "Pengganti" {
+		return fmt.Errorf("want faktur type Pengganti got %v", det.TaxInvoiceType)
 	}
 	if det.ReplacesInvoiceID == nil || *det.ReplacesInvoiceID != s.invoiceID {
 		return fmt.Errorf("want replacesInvoiceId %d got %v", s.invoiceID, det.ReplacesInvoiceID)
@@ -849,7 +849,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner, roles *roleUsers) fun
 		sc.Step(`^the invoice detail offers the transitions the database allows$`, state.invoiceDetailOffersTransitions)
 		sc.Step(`^the invoice has positive total$`, state.invoicePositiveTotal)
 		sc.Step(`^the user replaces the invoice$`, state.replaceInvoice)
-		sc.Step(`^the invoice is the Pengganti of the cancelled invoice$`, state.invoiceIsPengganti)
+		sc.Step(`^the invoice is the replacement of the cancelled invoice$`, state.invoiceIsReplacement)
 		sc.Step(`^the invoice items contain at least (\d+) product line(?:s)?$`, state.invoiceItemsAtLeastProducts)
 		sc.Step(`^the invoice list contains at least (\d+) row(?:s)?$`, state.invoiceListAtLeast)
 		sc.Step(`^the invoice summary total is at least (\d+)$`, state.summaryTotalAtLeast)
@@ -867,7 +867,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner, roles *roleUsers) fun
 		sc.Step(`^the user acts as (finance_input|finance|operational|superadmin)$`, state.actAs)
 		state.registerFilingSteps(sc)
 		state.registerTermsSteps(sc)
-		state.registerEdgeSteps(sc)
+		state.registerNumberingSteps(sc)
 	}
 }
 

@@ -92,7 +92,7 @@ func (f *matchFixture) stored(name string) (items.Item, error) {
 	return it, json.Unmarshal(f.s.body, &it)
 }
 
-// put saves one change.
+// put saves a change.
 func (f *matchFixture) put(name string, change func(*items.UpdateItemRequest) error) error {
 	it, err := f.stored(name)
 	if err != nil {
@@ -235,7 +235,7 @@ func (f *matchFixture) offeredTwice(name string) error {
 		var qid int64
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO quotations (quotation_no, company_client_id, company_client_name, discount_pct,
-			                        total_produk, total, total_discount, status, created_by, updated_by)
+			                        product_total, total, total_discount, status, created_by, updated_by)
 			VALUES ($1, $2, 'PT Cocok', 0, 0, 0, 0, $3, 1, 1) RETURNING id`,
 			fmt.Sprintf("SQ-NAMA-%s-%d", f.tag, f.quotes), clientID, status).Scan(&qid); err != nil {
 			return fmt.Errorf("insert quotation: %w", err)
@@ -271,7 +271,7 @@ func (f *matchFixture) offerReads(status, want string) error {
 	return nil
 }
 
-// photo attaches one labelled key.
+// photo attaches a labelled key.
 func (f *matchFixture) photo(name, label string) error {
 	if f.gallery == nil {
 		f.gallery = gallerySrv(f.s)

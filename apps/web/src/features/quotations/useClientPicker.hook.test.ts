@@ -41,7 +41,7 @@ describe("useClientPicker", () => {
     )
   })
 
-  it("pages a search here and starts it on page one", async () => {
+  it("pages a search here and starts it on page 1", async () => {
     const hits = Array.from({ length: 12 }, (_, i) =>
       hit(100 + i, `PT Hasil ${String(i).padStart(2, "0")}`),
     )

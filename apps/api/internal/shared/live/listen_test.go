@@ -29,7 +29,7 @@ func TestListen_DeliversNotifications(t *testing.T) {
 		close(done)
 	}()
 
-	// LISTEN is async, notify until one lands.
+	// LISTEN is async, notify until a notice lands.
 	payload := `{"quotationId": 424242, "kind": "line", "part": "line:5", "userId": 1}`
 	deadline := time.After(5 * time.Second)
 	var got live.Event

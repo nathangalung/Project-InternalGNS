@@ -1,14 +1,14 @@
-Feature: Laporan Laba
+Feature: Profit report
   The report lists each PO's profit with totals and an export.
 
   Background:
     Given I act as superadmin
     And these POs exist:
-      | ref      | client | date       | status      | received | ongkir |
-      | estimasi | Satu   | 2036-01-10 | ON_PROGRESS |          |        |
-      | aktual   | Satu   | 2036-02-15 | DELIVERED   | 4800     | 200    |
-      | lain     | Dua    | 2036-01-20 | PENDING     |          |        |
-      | batal    | Satu   | 2036-01-12 | CANCELLED   |          |        |
+      | ref      | client | date       | status      | received | shipping |
+      | estimasi | Satu   | 2036-01-10 | ON_PROGRESS |          |          |
+      | aktual   | Satu   | 2036-02-15 | DELIVERED   | 4800     | 200      |
+      | lain     | Dua    | 2036-01-20 | PENDING     |          |          |
+      | batal    | Satu   | 2036-01-12 | CANCELLED   |          |          |
 
   Scenario Outline: Filter by period and client
     When I read the report for "<client>" with "<query>"
@@ -31,7 +31,7 @@ Feature: Laporan Laba
     And I read the report summary for "Satu" with ""
     Then the response status is 200
     And the summary totals match the rows
-    And the summary reads sales "200000.00" profit "101800.00" margin "50.90" with 1 Aktual and 1 Estimasi
+    And the summary reads sales "200000.00" profit "101800.00" margin "50.90" with 1 actual and 1 estimated
 
   Scenario: Export carries the same rows
     When I read the report for "Satu" with ""

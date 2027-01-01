@@ -13,7 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// unpriceSentLine zeroes a sent line directly.
+// unpriceSentLine sets a sent line to 0.
 const unpriceSentLine = `UPDATE quotation_items SET selling_price = 0
 	WHERE id = (SELECT min(id) FROM quotation_items WHERE quotation_id = $1 AND item_type = 'product')`
 

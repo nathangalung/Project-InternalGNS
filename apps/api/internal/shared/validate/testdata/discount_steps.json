@@ -2,14 +2,14 @@
   "comment": "Shared stacked discount cases. discount_test.go (validate.Discount), the quotations integration test (fn_discount_steps_apply) and apps/web/src/lib/format.test.ts (applyDiscountSteps, discountStepError) run every case. Steps compound on the product gross: a pct step takes ROUND(base * pct / 100, 2) of what is left, a nominal step its value. refused names the field a bad list is refused on, over the gross included.",
   "cases": [
     {
-      "name": "5% then 5%",
+      "name": "pct 5% then 5%",
       "gross": "100000",
       "steps": [{ "kind": "pct", "value": "5" }, { "kind": "pct", "value": "5" }],
       "amounts": ["5000.00", "4750.00"],
       "total": "9750.00"
     },
     {
-      "name": "10% then 1jt",
+      "name": "pct 10% then 1jt",
       "gross": "20000000",
       "steps": [{ "kind": "pct", "value": "10" }, { "kind": "nominal", "value": "1000000" }],
       "amounts": ["2000000.00", "1000000.00"],
@@ -23,7 +23,7 @@
       "total": "2900000.00"
     },
     {
-      "name": "three steps",
+      "name": "list of 3 steps",
       "gross": "1000000",
       "steps": [
         { "kind": "pct", "value": "10" },
@@ -72,7 +72,7 @@
       "refused": "discountSteps"
     },
     {
-      "name": "eleven steps",
+      "name": "list of 11 steps",
       "gross": "100000",
       "steps": [
         { "kind": "pct", "value": "1" },
@@ -90,7 +90,7 @@
       "refused": "discountSteps"
     },
     {
-      "name": "pct zero",
+      "name": "pct 0",
       "gross": "100000",
       "steps": [{ "kind": "nominal", "value": "1" }, { "kind": "pct", "value": "0" }],
       "refused": "discountSteps[1].value"
@@ -102,13 +102,13 @@
       "refused": "discountSteps[0].value"
     },
     {
-      "name": "pct with three decimals",
+      "name": "pct with 3 decimals",
       "gross": "100000",
       "steps": [{ "kind": "pct", "value": "5.555" }, { "kind": "nominal", "value": "1" }],
       "refused": "discountSteps[0].value"
     },
     {
-      "name": "nominal zero",
+      "name": "nominal 0",
       "gross": "100000",
       "steps": [{ "kind": "pct", "value": "5" }, { "kind": "nominal", "value": "0" }],
       "refused": "discountSteps[1].value"
@@ -120,7 +120,7 @@
       "refused": "discountSteps[1].value"
     },
     {
-      "name": "nominal with three decimals",
+      "name": "nominal with 3 decimals",
       "gross": "100000",
       "steps": [{ "kind": "nominal", "value": "0.001" }, { "kind": "pct", "value": "5" }],
       "refused": "discountSteps[0].value"

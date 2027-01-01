@@ -39,7 +39,7 @@ func mkOwnSession(t *testing.T) (context.Context, pgx.Tx, *auth.Service, users.U
 	return ctx, tx, svc, u, resp
 }
 
-// D27: own password change ends every session.
+// Own password change ends every session.
 func TestService_ChangeOwnPassword_EndsEverySession(t *testing.T) {
 	ctx, _, svc, u, sess := mkOwnSession(t)
 
@@ -119,7 +119,7 @@ func TestHandler_ChangeOwnPassword(t *testing.T) {
 			defer res.Body.Close()
 			require.Equal(t, tc.wantCode, res.StatusCode)
 			if tc.wantField == "" {
-				// Every session just ended, this one too.
+				// Every session just ended, this session too.
 				assertCleared(t, res)
 				return
 			}

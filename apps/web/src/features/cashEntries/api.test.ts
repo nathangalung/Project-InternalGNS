@@ -51,10 +51,13 @@ describe("cash entries api", () => {
     await api.exportXlsx(filter)
     expect(downloadXlsx).toHaveBeenLastCalledWith(
       "/cash-entries/export.xlsx?q=bank&direction=in&category=Modal&accountId=2&dateFrom=2026-09-01&dateTo=2026-09-30",
-      "kas-bank.xlsx",
+      "cash-entries-export.xlsx",
     )
     await api.exportXlsx()
-    expect(downloadXlsx).toHaveBeenLastCalledWith("/cash-entries/export.xlsx", "kas-bank.xlsx")
+    expect(downloadXlsx).toHaveBeenLastCalledWith(
+      "/cash-entries/export.xlsx",
+      "cash-entries-export.xlsx",
+    )
   })
 
   it.each<[string, () => Promise<unknown>, Parameters<typeof apiRequest>[0]]>([

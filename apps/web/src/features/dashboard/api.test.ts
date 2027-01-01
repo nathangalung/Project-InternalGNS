@@ -36,7 +36,7 @@ describe("dashboard api", () => {
       "dashboard-export-2026.xlsx",
     ],
     [
-      "exports every year without one",
+      "exports every year when none is picked",
       undefined,
       "/dashboard/export.xlsx",
       "dashboard-export.xlsx",

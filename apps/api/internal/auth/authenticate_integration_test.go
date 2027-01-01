@@ -44,7 +44,7 @@ func TestService_Authenticate_LiveToken(t *testing.T) {
 	assert.Equal(t, users.RoleOperational, ident.Role)
 }
 
-// AU-1: deactivation ends access tokens at once.
+// Deactivation ends access tokens at once.
 func TestService_Authenticate_DeactivatedUserRejected(t *testing.T) {
 	ctx, _, repo, svc, u, token := mkLoggedIn(t, users.RoleOperational)
 
@@ -57,7 +57,7 @@ func TestService_Authenticate_DeactivatedUserRejected(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrSessionRevoked)
 }
 
-// AU-2: role change ends the access token.
+// Role change ends the access token.
 func TestService_Authenticate_RoleChangeTakesEffect(t *testing.T) {
 	ctx, _, repo, svc, u, token := mkLoggedIn(t, users.RoleOperational)
 
@@ -76,7 +76,7 @@ func TestService_Authenticate_RoleChangeTakesEffect(t *testing.T) {
 	assert.Equal(t, users.RoleFinance, ident.Role)
 }
 
-// AU-11: password reset ends access tokens.
+// Password reset ends access tokens.
 func TestService_Authenticate_PasswordResetRevokesToken(t *testing.T) {
 	ctx, _, repo, svc, u, token := mkLoggedIn(t, users.RoleOperational)
 

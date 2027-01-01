@@ -198,26 +198,26 @@ func (s *state) poWith(tracked bool) func(*godog.Table) error {
 }
 
 // receive records a received nota.
-func (s *state) receive(line int64, qty, price, ongkir string) {
+func (s *state) receive(line int64, qty, price, shipping string) {
 	ctx := context.Background()
 	pool := testutil.Pool(s.t)
 	var item int64
 	if err := pool.QueryRow(ctx, `SELECT offered_item_id FROM purchase_order_items WHERE id = $1`, line).Scan(&item); err != nil {
 		s.t.Fatalf("read line item: %v", err)
 	}
-	if ongkir == "" {
-		ongkir = "0"
+	if shipping == "" {
+		shipping = "0"
 	}
 	testutil.RecordPurchase(s.t, ctx, pool, "received", []testutil.PurchaseLine{{
-		ItemID: item, Qty: qty, Price: price, Share: ongkir, PoItemID: line, PoQty: qty,
+		ItemID: item, Qty: qty, Price: price, ShippingShare: shipping, PoItemID: line, PoQty: qty,
 	}})
 }
 
-func (s *state) lineReceived(n int, qty, price, ongkir string) error {
+func (s *state) lineReceived(n int, qty, price, shipping string) error {
 	if n < 1 || n > len(s.lines) {
 		return fmt.Errorf("no line %d", n)
 	}
-	s.receive(s.lines[n-1], qty, price, ongkir)
+	s.receive(s.lines[n-1], qty, price, shipping)
 	return nil
 }
 
@@ -311,7 +311,7 @@ func (s *state) posExist(table *godog.Table) error {
 			return err
 		}
 		if price := cell(table, r, "received"); price != "" {
-			s.receive(lines[0], "10", price, cell(table, r, "ongkir"))
+			s.receive(lines[0], "10", price, cell(table, r, "shipping"))
 		}
 		s.refs[po] = ref
 	}
@@ -462,7 +462,7 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 		sc.Step(`^I act as (\w+)$`, s.actAs)
 		sc.Step(`^an old PO with these lines:$`, s.poWith(false))
 		sc.Step(`^a PO with these lines:$`, s.poWith(true))
-		sc.Step(`^line (\d+) is received ([\d.]+) at "([^"]*)" with ongkir "([^"]*)"$`, s.lineReceived)
+		sc.Step(`^line (\d+) is received ([\d.]+) at "([^"]*)" with shipping "([^"]*)"$`, s.lineReceived)
 		sc.Step(`^I read the profit of the PO$`, s.readPO)
 		sc.Step(`^the response status is (\d+)$`, s.statusIs)
 		sc.Step(`^the profit is "(Aktual|Estimasi)" with (\d+) of (\d+) lines covered$`, s.profitIs)
@@ -479,7 +479,7 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 		sc.Step(`^the report shows "([^"]*)"$`, s.reportShows)
 		sc.Step(`^X-Total-Count is (\d+)$`, s.totalIs)
 		sc.Step(`^the summary totals match the rows$`, s.totalsMatch)
-		sc.Step(`^the summary reads sales "([^"]*)" profit "([^"]*)" margin "([^"]*)" with (\d+) Aktual and (\d+) Estimasi$`, s.summaryReads)
+		sc.Step(`^the summary reads sales "([^"]*)" profit "([^"]*)" margin "([^"]*)" with (\d+) actual and (\d+) estimated$`, s.summaryReads)
 		sc.Step(`^the export carries the same rows$`, s.exportCarries)
 	}
 }

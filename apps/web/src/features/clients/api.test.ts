@@ -36,7 +36,6 @@ describe("clients api", () => {
   })
 
   it.each<[string, () => Promise<unknown>, Parameters<typeof apiRequest>[0]]>([
-    ["summary", () => api.summary(), { path: "/clients/summary" }],
     ["get", () => api.get(7), { path: "/clients/7" }],
     [
       "search",

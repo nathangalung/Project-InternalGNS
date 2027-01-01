@@ -10,7 +10,6 @@ import * as api from "./api"
 import {
   useCancelInvoice,
   useInvoice,
-  useInvoiceAttachmentDownloadUrl,
   useInvoiceByQuotation,
   useInvoiceItems,
   useInvoiceSummary,
@@ -67,32 +66,20 @@ describe("invoice queries", () => {
     ["items", () => useInvoiceItems(undefined), () => m.listItems],
     ["by quotation", () => useInvoiceByQuotation(0), () => m.getByQuotation],
     ["invoice", () => useInvoice(undefined), () => m.getById],
-    [
-      "attachment without a key",
-      () => useInvoiceAttachmentDownloadUrl(4),
-      () => m.presignAttachmentDownload,
-    ],
-    [
-      "attachment without an id",
-      () => useInvoiceAttachmentDownloadUrl(undefined, "k"),
-      () => m.presignAttachmentDownload,
-    ],
   ])("does not fetch %s without an id", async (_name, hook, fn) => {
     const { result } = renderQueryHook(hook)
     await until(() => expect(result.current.fetchStatus).toBe("idle"))
     expect(fn()).not.toHaveBeenCalled()
   })
 
-  it("fetches items, the quotation's invoice, the invoice and its attachment", async () => {
+  it("fetches items, the quotation's invoice and the invoice", async () => {
     m.listItems.mockResolvedValue([])
     m.getByQuotation.mockResolvedValue(null)
     m.getById.mockResolvedValue(next)
-    m.presignAttachmentDownload.mockResolvedValue({ downloadUrl: "u", expiresAt: 1 })
     const hooks = [
       renderQueryHook(() => useInvoiceItems(4)),
       renderQueryHook(() => useInvoiceByQuotation(5)),
       renderQueryHook(() => useInvoice(9)),
-      renderQueryHook(() => useInvoiceAttachmentDownloadUrl(4, "k")),
     ]
     await until(() => {
       for (const h of hooks) expect(h.result.current.isSuccess).toBe(true)
@@ -100,7 +87,6 @@ describe("invoice queries", () => {
     expect(m.listItems).toHaveBeenCalledWith(4)
     expect(m.getByQuotation).toHaveBeenCalledWith(5)
     expect(m.getById).toHaveBeenCalledWith(9)
-    expect(m.presignAttachmentDownload).toHaveBeenCalledWith(4)
   })
 })
 
@@ -123,9 +109,22 @@ describe("useSendInvoice", () => {
   })
 })
 
+describe("a move refused because a colleague was first", () => {
+  it.each([
+    ["send", useSendInvoice, m.changeStatus],
+    ["replacement", useReplaceInvoice, m.replace],
+  ] as const)("reloads the invoice after a refused %s", async (_, hook, call) => {
+    call.mockRejectedValue(new ApiError(422, null, "Perubahan status invoice ini tidak diizinkan."))
+    const { qc, result } = renderQueryHook(() => hook())
+    seed(qc, [invDetail])
+    await settle(() => result.current.mutateAsync(4))
+    await until(() => expect(invalidated(qc, [invDetail])).toEqual([invDetail]))
+  })
+})
+
 describe("replacement", () => {
   // Ubah PO opens before the Pengganti.
-  it("cancels without issuing the Pengganti and refreshes the PO", async () => {
+  it("cancels without issuing the replacement and refreshes the PO", async () => {
     m.changeStatus.mockResolvedValue(undefined)
     const { qc, result } = renderQueryHook(() => useCancelInvoice())
     seed(qc, [...views, poList])
@@ -155,7 +154,7 @@ describe("replacement", () => {
     expect(toast.error).toHaveBeenCalledWith("Gagal membatalkan invoice.")
   })
 
-  it("issues a Pengganti for an already cancelled invoice", async () => {
+  it("issues a replacement for an already cancelled invoice", async () => {
     m.replace.mockResolvedValue(next)
     const { qc, result } = renderQueryHook(() => useReplaceInvoice())
     seed(qc, [...views, poList])
@@ -165,7 +164,7 @@ describe("replacement", () => {
     expect(toast.success).toHaveBeenCalledWith("Invoice pengganti INV/2026/IX/002 diterbitkan.")
   })
 
-  it("toasts Indonesian copy when the Pengganti fails", async () => {
+  it("toasts Indonesian copy when the replacement fails", async () => {
     m.replace.mockRejectedValue(new Error(""))
     const { result } = renderQueryHook(() => useReplaceInvoice())
     await settle(() => result.current.mutateAsync(4))

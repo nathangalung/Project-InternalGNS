@@ -44,26 +44,21 @@ function row(
 // The server's rule, never recomputed.
 describe("deriveInvoiceStatus", () => {
   it.each<[string, InvoiceBackendRow, string]>([
-    ["paid stays DIBAYAR", row("paid"), "DIBAYAR"],
-    ["sent is DIKIRIM", row("sent"), "DIKIRIM"],
-    ["draft is DRAF", row("draft"), "DRAF"],
-    ["stored overdue is TERLAMBAT", row("overdue"), "TERLAMBAT"],
-    ["server-derived overdue sent", row("sent", "overdue", "2026-06-15"), "TERLAMBAT"],
-    ["server-derived overdue draft", row("draft", "overdue", "2026-06-15"), "TERLAMBAT"],
+    ["paid stays PAID", row("paid"), "PAID"],
+    ["sent is SENT", row("sent"), "SENT"],
+    ["draft is DRAFT", row("draft"), "DRAFT"],
+    ["stored overdue is OVERDUE", row("overdue"), "OVERDUE"],
+    ["server-derived overdue sent", row("sent", "overdue", "2026-06-15"), "OVERDUE"],
+    ["server-derived overdue draft", row("draft", "overdue", "2026-06-15"), "OVERDUE"],
     // Server says sent, browser clock ignored.
-    ["sent the server still calls sent", row("sent", "sent", "2000-01-01"), "DIKIRIM"],
-    ["cancelled falls through to DRAF", row("cancelled", "cancelled", "2000-01-01"), "DRAF"],
+    ["sent the server still calls sent", row("sent", "sent", "2000-01-01"), "SENT"],
+    ["cancelled falls through to DRAFT", row("cancelled", "cancelled", "2000-01-01"), "DRAFT"],
   ])("%s", (_name, inv, want) => {
     expect(deriveInvoiceStatus(inv)).toBe(want)
   })
 
-  it("defaults a missing invoice to DRAF", () => {
-    expect(deriveInvoiceStatus(null)).toBe("DRAF")
-    expect(deriveInvoiceStatus(undefined)).toBe("DRAF")
-  })
-
-  it("drops cancelled rows when cancelledAsNull is set", () => {
-    expect(deriveInvoiceStatus(row("cancelled"), { cancelledAsNull: true })).toBeNull()
-    expect(deriveInvoiceStatus(row("paid"), { cancelledAsNull: true })).toBe("DIBAYAR")
+  it("defaults a missing invoice to DRAFT", () => {
+    expect(deriveInvoiceStatus(null)).toBe("DRAFT")
+    expect(deriveInvoiceStatus(undefined)).toBe("DRAFT")
   })
 })

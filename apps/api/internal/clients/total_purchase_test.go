@@ -28,12 +28,12 @@ func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 	var grandTotal string
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        status, created_by, updated_by)
 		VALUES ($1, $2, $3, 0, 10000, 10000, 0, 'sent', $4, $4)
 		RETURNING id, grand_total::text`,
 		"SQ-BATAL-"+name, clientID, name, seedUserID).Scan(&quotationID, &grandTotal))
-	// Accepting needs one offered line.
+	// Accepting needs 1 offered line.
 	_, err := tx.Exec(ctx, `
 		INSERT INTO quotation_items (quotation_id, line_number, item_type, requested_name,
 		                             offered_item_id, vendor_product_id, qty, unit_id,
@@ -101,7 +101,7 @@ func TestRepo_TotalPurchase_FollowsPOClient(t *testing.T) {
 	var quotationID int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        status, created_by, updated_by)
 		VALUES ($1, $2, $3, 0, 10000, 10000, 0, 'sent', $4, $4) RETURNING id`,
 		"SQ-PINDAH-"+prefix, first, prefix+" A", seedUserID).Scan(&quotationID))
@@ -122,10 +122,10 @@ func TestRepo_TotalPurchase_FollowsPOClient(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "0", got[first].TotalPurchase, "clients.get_by_ids")
 	assert.Equal(t, "11100.00", got[sister].TotalPurchase, "clients.get_by_ids")
-	one, err := repo.GetByID(ctx, sister)
+	reread, err := repo.GetByID(ctx, sister)
 	require.NoError(t, err)
-	assert.Equal(t, "11100.00", one.TotalPurchase, "GetByID")
-	assert.Equal(t, int64(0), one.QuotationCount, "the quotation stays with the first client")
+	assert.Equal(t, "11100.00", reread.TotalPurchase, "GetByID")
+	assert.Equal(t, int64(0), reread.QuotationCount, "the quotation stays with the first client")
 	updated, err := repo.Update(ctx, sister,
 		clients.UpdateClientRequest{Name: prefix + " B", CountryCode: "IDN", IsActive: true}, seedUserID)
 	require.NoError(t, err)
@@ -160,7 +160,7 @@ func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 		var id int64
 		require.NoError(t, tx.QueryRow(ctx, `
 			INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-			                        discount_pct, total_produk, total, total_discount,
+			                        discount_pct, product_total, total, total_discount,
 			                        status, created_by, updated_by)
 			VALUES ($1, $2, $3, 0, $4::numeric, $4::numeric, 0, $5, $6, $6)
 			RETURNING id`, "SQ-UBAH-"+name, clientID, name, total, status, seedUserID).Scan(&id))

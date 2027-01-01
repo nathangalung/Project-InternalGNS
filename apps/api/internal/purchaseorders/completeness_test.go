@@ -81,7 +81,7 @@ func TestMissingClientFields(t *testing.T) {
 	}
 }
 
-// One of phone, email, link, address.
+// Any of phone, email, link, address.
 func TestMissingVendorFields(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -134,9 +134,9 @@ func TestCompletenessFields(t *testing.T) {
 		shippingIssues(41, []LineCompleteness{{ItemType: "product"}})[0],
 	}
 	assert.Equal(t, map[string]string{
-		"klien:7":       "Data klien PT X belum lengkap: NPWP",
-		"vendor:3":      "Data vendor CV Y belum lengkap: Telepon, Email, Link Toko atau Alamat",
-		"pengiriman:41": "Alamat pengiriman belum diisi",
+		"client:7":    "Data klien PT X belum lengkap: NPWP",
+		"vendor:3":    "Data vendor CV Y belum lengkap: Telepon, Email, Link Toko atau Alamat",
+		"shipping:41": "Alamat pengiriman belum diisi",
 	}, completenessFields(issues))
 }
 
@@ -149,11 +149,11 @@ func TestIncompleteProblem(t *testing.T) {
 	assert.Equal(t, 422, p.Status)
 	assert.Equal(t, IncompleteCode, p.Code)
 	assert.Equal(t, "Data klien PT X belum lengkap: NPWP", p.Detail)
-	assert.Equal(t, map[string]string{"klien:7": "Data klien PT X belum lengkap: NPWP"}, p.Fields)
+	assert.Equal(t, map[string]string{"client:7": "Data klien PT X belum lengkap: NPWP"}, p.Fields)
 	assert.Equal(t, issues, p.Issues)
 }
 
-// One gap for the PO's address.
+// A single gap for the PO's address.
 func TestPoNumberIssues(t *testing.T) {
 	gap := []CompletenessIssue{{
 		Kind: KindPurchaseOrder, ID: 9, Message: "No. PO klien belum diisi",
@@ -241,7 +241,7 @@ func TestLineIssues(t *testing.T) {
 			want:  []CompletenessIssue{unpriced(2, 2, "Cat")},
 		},
 		{
-			name:  "every quantity zero",
+			name:  "every quantity 0",
 			input: []LineCompleteness{product(1, "Tali", "0", "5.00"), product(2, "Cat", "0.000", "5.00")},
 			want:  []CompletenessIssue{noQty},
 		},
@@ -259,7 +259,7 @@ func TestLineIssues(t *testing.T) {
 			want:  []CompletenessIssue{unpriced(3, 1, "")},
 		},
 		{
-			name: "a line with no vendor and no harga beli",
+			name: "a line with no vendor and no cost",
 			input: []LineCompleteness{
 				{ID: 4, ItemType: "product", ItemName: new("Tali"), Qty: "1", SellingPrice: "5", CostMissing: true},
 				{ID: 5, ItemType: "product", ItemName: new("Cat"), Qty: "1", SellingPrice: "0", CostMissing: true, VendorProductID: &link},

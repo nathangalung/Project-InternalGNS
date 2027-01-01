@@ -112,7 +112,7 @@ func TestHandler_UpdateItems_Request(t *testing.T) {
 		assert.Empty(t, name)
 	})
 
-	t.Run("an absent request keeps the stored one", func(t *testing.T) {
+	t.Run("an absent request keeps the stored request", func(t *testing.T) {
 		ctx, _, srv, repo, poID := poWithRequest(t)
 		lines := storedLines(t, ctx, repo, poID)
 		lines[0].Qty = "5"

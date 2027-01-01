@@ -1,4 +1,4 @@
-Feature: Ambil dari Stok
+Feature: Take from stock
   A PO line takes goods from stock at the average cost of that moment,
   up to what the line still needs. Goods taken can go back to stock at
   the cost they were taken at.
@@ -6,9 +6,9 @@ Feature: Ambil dari Stok
   Background:
     Given I act as operational
     And an accepted PO needing "12" of "Baut Galvanis"
-    And "Baut Galvanis" has Stok Awal of "20" at "1500"
+    And "Baut Galvanis" has opening stock of "20" at "1500"
 
-  Scenario: Ambil dari Stok at average cost
+  Scenario: Take from stock at average cost
     When I take "5" from stock for "Baut Galvanis"
     Then the response status is 201
     And the movement amount is "-7500.00"

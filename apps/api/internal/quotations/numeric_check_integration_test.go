@@ -46,13 +46,13 @@ func TestDB_LineNumbersChecked(t *testing.T) {
 // Day counts must be positive.
 func TestDB_DayCountsChecked(t *testing.T) {
 	addr := "Tanjung Priok"
-	zero := 0
+	days0 := 0
 	cases := []struct {
 		name string
 		req  quotations.HeaderRequest
 	}{
-		{"validity zero", quotations.HeaderRequest{DiscountPct: "0", ValidityDays: &zero}},
-		{"shipping days zero", quotations.HeaderRequest{DiscountPct: "0", ShippingAddress: &addr, ShippingDays: &zero}},
+		{"validity 0", quotations.HeaderRequest{DiscountPct: "0", ValidityDays: &days0}},
+		{"shipping days 0", quotations.HeaderRequest{DiscountPct: "0", ShippingAddress: &addr, ShippingDays: &days0}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

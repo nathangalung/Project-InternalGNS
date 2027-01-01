@@ -32,7 +32,7 @@ describe("vendors api", () => {
       "/vendors?q=baja&isActive=false&countryName=Indonesia&minTotal=5&sortBy=productCount&sortDir=asc&limit=5&offset=10",
     ],
     [
-      "one page of items",
+      "a single page of items",
       () => api.listItems(4, { limit: 10, offset: 30 }),
       "/vendors/4/items?limit=10&offset=30",
     ],

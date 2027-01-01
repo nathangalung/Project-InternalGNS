@@ -31,15 +31,15 @@ const cov = (over: Partial<PoLineCoverage>): PoLineCoverage => ({
 const stored = (over: Partial<PoEditLine> = {}): PoEditLine => ({
   id: 10,
   itemId: 42,
-  nama: "Tali",
-  kodeImpa: "",
-  requestedNama: "Tali",
-  requestedKodeImpa: "",
+  name: "Tali",
+  impaCode: "",
+  requestedName: "Tali",
+  requestedImpa: "",
   vendor: "",
-  jumlah: 10,
-  satuan: "PCS",
-  hargaBeli: 0,
-  hargaJual: 0,
+  qty: 10,
+  unit: "PCS",
+  costPrice: 0,
+  sellingPrice: 0,
   source: { itemName: "Tali", qty: "10.00", unitId: 1, isAvailable: true, offeredItemId: 42 },
   ...over,
 })
@@ -72,9 +72,9 @@ describe("costNotices", () => {
 
   it("refuses a product or unit change by position", () => {
     const other = stored({ itemId: 43, touched: true })
-    const unit = stored({ satuan: "MTR", touched: true })
-    const alias = stored({ satuan: "pieces", touched: true })
-    const blank = stored({ satuan: "", touched: true })
+    const unit = stored({ unit: "MTR", touched: true })
+    const alias = stored({ unit: "pieces", touched: true })
+    const blank = stored({ unit: "", touched: true })
     const c = [cov({ takenQty: "3" })]
     const changed =
       "Produk atau satuan baris 2 tidak bisa diganti karena sudah punya pembelian atau stok yang diambil. Pindahkan ke stok dulu."
@@ -87,15 +87,15 @@ describe("costNotices", () => {
 
   it("keeps qty at or above the covered qty", () => {
     const c = [cov({ receivedQty: "6", takenQty: "2", orderedQty: "2" })]
-    expect(costNotices([stored({ jumlah: 8 })], c, units)).toEqual([])
-    expect(costNotices([stored({ jumlah: 7.5 })], c, units)).toEqual([
+    expect(costNotices([stored({ qty: 8 })], c, units)).toEqual([])
+    expect(costNotices([stored({ qty: 7.5 })], c, units)).toEqual([
       "Jumlah baris 1 tidak boleh kurang dari yang sudah dibeli atau diambil dari stok (8 PCS).",
     ])
   })
 
   it("names a line without its unit", () => {
     const c = [cov({ receivedQty: "1", unitCode: undefined })]
-    expect(costNotices([stored({ jumlah: 0 })], c, units)).toEqual([
+    expect(costNotices([stored({ qty: 0 })], c, units)).toEqual([
       "Jumlah baris 1 tidak boleh kurang dari yang sudah dibeli atau diambil dari stok (1).",
     ])
   })

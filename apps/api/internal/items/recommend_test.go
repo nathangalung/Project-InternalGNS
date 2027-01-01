@@ -18,7 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// recFixture is one priced catalog.
+// recFixture is a priced catalog.
 type recFixture struct {
 	repo                      *items.Repo
 	tx                        pgx.Tx
@@ -193,7 +193,7 @@ func TestHandler_Recommendations_RefusesBadQueries(t *testing.T) {
 		{"no ids", "", "itemIds"},
 		{"blank ids", "?itemIds=", "itemIds"},
 		{"not a number", "?itemIds=1,abc", "itemIds"},
-		{"zero id", "?itemIds=0", "itemIds"},
+		{"id 0", "?itemIds=0", "itemIds"},
 		{"too many", "?itemIds=" + strings.Join(many, ","), "itemIds"},
 		{"bad client", "?itemIds=1&clientId=x", "clientId"},
 	}
@@ -224,12 +224,12 @@ func TestHandler_Recommendations(t *testing.T) {
 	assert.Nil(t, got[0].SellingPrice)
 }
 
-// Unpriced links lose to priced ones.
+// Unpriced links lose to priced links.
 func TestRepo_Recommend_PrefersPricedLinks(t *testing.T) {
 	ctx, f := newRecFixture(t)
 	free := insertVendor(t, ctx, f.tx, uniqueItemName("REC FREE VENDOR"))
-	zero := "0"
-	link, err := f.repo.AddVendor(ctx, f.item, items.AddVendorToItemRequest{VendorID: free, CostPrice: &zero}, seedUserID)
+	unpriced := "0"
+	link, err := f.repo.AddVendor(ctx, f.item, items.AddVendorToItemRequest{VendorID: free, CostPrice: &unpriced}, seedUserID)
 	require.NoError(t, err)
 	// Client's newest deal used unpriced link.
 	quote(t, ctx, f.tx, f.clientA, f.item, link.VendorProductID, "160000", "sent",

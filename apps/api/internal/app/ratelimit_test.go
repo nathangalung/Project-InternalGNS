@@ -78,7 +78,7 @@ func TestProblemJSON429(t *testing.T) {
 	})
 }
 
-// loginAttempts exceeds one account's minute budget.
+// loginAttempts exceeds an account's minute budget.
 const loginAttempts = 11
 
 // Limited login answers problem+json.

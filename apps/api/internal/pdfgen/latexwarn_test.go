@@ -28,7 +28,7 @@ func compileDir(t *testing.T, name string, data any) (string, string) {
 	}
 	root := "../../templates/documents"
 	path := filepath.Join(root, name)
-	tmpl, err := template.New(filepath.Base(path)).Delims("[[", "]]").Funcs(funcMap()).ParseFiles(path)
+	tmpl, err := template.New(filepath.Base(path)).Delims("[[", "]]").ParseFiles(path)
 	if err != nil {
 		t.Fatalf("parse %s: %v", name, err)
 	}
@@ -45,7 +45,7 @@ func compileDir(t *testing.T, name string, data any) (string, string) {
 	if err := os.WriteFile(tex, buf.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Two passes resolve page refs.
+	// A second pass resolves page refs.
 	for range 2 {
 		cmd := exec.Command("lualatex", "-interaction=nonstopmode", "doc.tex")
 		cmd.Dir = dir
@@ -104,7 +104,7 @@ func TestPageCount(t *testing.T) {
 		name, log string
 		want      int
 	}{
-		{"one line", "Output written on doc.pdf (5 pages).\n", 5},
+		{"single line", "Output written on doc.pdf (5 pages).\n", 5},
 		{"lualatex bytes", "Output written on doc.pdf (2 pages, 51234 bytes).\n", 2},
 		{"single page", "Output written on doc.pdf (1 page).\n", 1},
 		{"wrap after paren", "Output written on /tmp/x/001/doc.pdf (\n5 pages).\n", 5},
@@ -121,7 +121,7 @@ func TestPageCount(t *testing.T) {
 	}
 }
 
-// sampleItems repeats two lines, one with IMPA.
+// sampleItems repeats 2 lines, 1 with IMPA.
 func sampleItems(n int) []map[string]any {
 	base := []map[string]any{
 		{"Qty": "5", "Unit": "PCS", "RequestCode": "370021", "Request": "Marine radio handheld VHF intrinsically safe", "HasOffer": true, "Offer": "370022~- Entel HT840 VHF portable, USTC certified", "UnitPrice": "Rp9.040.000", "Amount": "Rp45.200.000", "Name": "370022~- Marine Radio Handheld", "Description": "Entel HT840 VHF portable", "Note": "MV Global Star, Tanjung Priok"},
@@ -155,36 +155,36 @@ func widestMoney(items []map[string]any) []map[string]any {
 	return out
 }
 
-// threeSteps: 5%, nominal, 2,5%.
-func threeSteps(first string) []DiscountRow {
+// mixedSteps: 5%, nominal, 2,5%.
+func mixedSteps(first string) []DiscountRow {
 	return []DiscountRow{{Pct: "5", Amount: first}, {Amount: "Rp1.000.000"}, {Pct: "2,5", Amount: "Rp1.048.500"}}
 }
 
-func quotationData(items []map[string]any) map[string]any {
+func quotationFixture(items []map[string]any) map[string]any {
 	rows := widestMoney(items)
 	return map[string]any{
 		"CompanyName": partyName, "AttnName": "Bapak Riza Chair",
 		"AttnEmail": "riza.chair@example.com", "AttnPhone": "0811-000-000",
 		"QuotationNo": "Q-26400393/GNS/IV/2026", "ClientRefNo": "V-26-2401-035-D", "DateLine": "Jakarta, 30 April 2026",
-		"Items": rows, "Total": "Rp45.200.000", "Discounts": threeSteps("Rp2.260.000"),
-		"Subtotal": "Rp42.940.000", "WithPPN": true, "DPP": "Rp39.361.667", "PPN": "Rp4.723.400", "GrandTotal": "Rp47.663.400",
+		"Items": rows, "Total": "Rp45.200.000", "Discounts": mixedSteps("Rp2.260.000"),
+		"Subtotal": "Rp42.940.000", "WithPPN": true, "OtherTaxBase": "Rp39.361.667", "PPN": "Rp4.723.400", "GrandTotal": "Rp47.663.400",
 		"DeliveryPlace": "Jakarta Selatan", "DeliveryTime": "5 hari kerja", "Payment": "30 hari", "Validity": "14 hari", "SignerName": "Director",
 	}
 }
 
-func invoiceData(items []map[string]any) map[string]any {
+func invoiceFixture(items []map[string]any) map[string]any {
 	rows := widestMoney(items)
 	return map[string]any{
 		"CompanyName": partyName, "CompanyNPWP": "01.234.567.8-901.000",
 		"CompanyAddress": partyAddress, "InvoiceNo": "INV-26400393/GNS/IV/2026",
 		"PONo": "PO-778/2026", "PODate": "20 April 2026", "InvoiceDate": "30 April 2026", "DueDate": "30 May 2026",
-		"Items": rows, "Total": "Rp48.200.000", "Discounts": threeSteps("Rp2.410.000"), "Subtotal": "Rp45.790.000", "WithPPN": true,
-		"DPPNilaiLain": "Rp41.974.167", "PPN": "Rp5.036.900", "GrandTotal": "Rp50.826.900", "PaymentTerms": "Payment in Advance (Before Delivery)",
+		"Items": rows, "Total": "Rp48.200.000", "Discounts": mixedSteps("Rp2.410.000"), "Subtotal": "Rp45.790.000", "WithPPN": true,
+		"OtherTaxBase": "Rp41.974.167", "PPN": "Rp5.036.900", "GrandTotal": "Rp50.826.900", "PaymentTerms": "Payment in Advance (Before Delivery)",
 		"BankName": "Bank Mandiri", "BankAccountNo": "123-00-4567890", "BankAccountName": "PT Global Niaga Sakti", "DateLine": "Jakarta, 30 April 2026", "SignerName": "Director",
 	}
 }
 
-func deliveryNoteData(items []map[string]any) map[string]any {
+func deliveryNoteFixture(items []map[string]any) map[string]any {
 	return map[string]any{
 		"DeliveryNoteNo": "DN-26778001/GNS/IV/2026", "PONo": "PO-262641156/GNS/IV/2026", "PODate": "20 September 2026",
 		"CompanyName":    partyName,
@@ -193,9 +193,9 @@ func deliveryNoteData(items []map[string]any) map[string]any {
 	}
 }
 
-func purchaseListData(items []map[string]any) map[string]any {
+func purchaseListFixture(items []map[string]any) map[string]any {
 	for i := range items {
-		items[i]["Vendor"], items[i]["Status"] = `PT. Sumber Makmur Abadi Teknik`, "Belum Dipesan"
+		items[i]["Vendor"], items[i]["Status"] = `PT. Sumber Makmur Abadi Teknik`, "Not Ordered"
 	}
 	return map[string]any{
 		"PONo": "PO-262641156/GNS/IV/2026", "PODate": "20/09/2026", "PrintDate": "30/12/2026",
@@ -210,10 +210,10 @@ func TestLatexExports_Clean(t *testing.T) {
 		name, tmpl string
 		data       any
 	}{
-		{"quotation", "quotation/Quotation.tex.tmpl", quotationData(items)},
-		{"invoice", "invoice/Invoice.tex.tmpl", invoiceData(items)},
-		{"delivery_note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteData(items)},
-		{"purchase_list", "purchase_list/PurchaseList.tex.tmpl", purchaseListData(items)},
+		{"quotation", "quotation/Quotation.tex.tmpl", quotationFixture(items)},
+		{"invoice", "invoice/Invoice.tex.tmpl", invoiceFixture(items)},
+		{"delivery_note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteFixture(items)},
+		{"purchase_list", "purchase_list/PurchaseList.tex.tmpl", purchaseListFixture(items)},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {
@@ -236,10 +236,10 @@ func TestLatexExports_MultiPage(t *testing.T) {
 		name, tmpl string
 		data       any
 	}{
-		{"quotation", "quotation/Quotation.tex.tmpl", quotationData(items)},
-		{"invoice", "invoice/Invoice.tex.tmpl", invoiceData(items)},
-		{"delivery_note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteData(items)},
-		{"purchase_list", "purchase_list/PurchaseList.tex.tmpl", purchaseListData(items)},
+		{"quotation", "quotation/Quotation.tex.tmpl", quotationFixture(items)},
+		{"invoice", "invoice/Invoice.tex.tmpl", invoiceFixture(items)},
+		{"delivery_note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteFixture(items)},
+		{"purchase_list", "purchase_list/PurchaseList.tex.tmpl", purchaseListFixture(items)},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {

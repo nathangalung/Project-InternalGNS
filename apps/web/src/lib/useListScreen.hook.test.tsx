@@ -9,7 +9,7 @@ import {
 import { act } from "react"
 import { afterEach, describe, expect, it } from "vitest"
 import { mount, settle, unmount } from "@/test/dom"
-import { csvOf, type ListSchema, listSearchValidator, oneOf } from "./list-search"
+import { csvOf, knownValue, type ListSchema, listSearchValidator } from "./list-search"
 import { type ListScreen, useListScreen, usePageWithin } from "./useListScreen"
 
 type Filters = { status: "all" | "active"; tags: string[] }
@@ -21,7 +21,7 @@ const schema: ListSchema<Filters, SortKey> = {
   filters: DEFAULTS,
   sortKeys: ["name", "createdAt"],
   readFilters: (raw) => ({
-    status: oneOf(raw.status, ["active"]) ?? "all",
+    status: knownValue(raw.status, ["active"]) ?? "all",
     tags: csvOf(raw.tags, ["a", "b"]),
   }),
   writeFilters: (f) => ({
@@ -143,7 +143,7 @@ describe("useListScreen", () => {
     expect(router.state.location.state.trail).toEqual(trail)
   })
 
-  // Mutators that reset to page one.
+  // Mutators that reset to page 1.
   it.each<[string, (s: ListScreen<Filters, SortKey>) => void]>([
     ["setSearch", (s) => s.setSearch("baut")],
     ["applyFilters", (s) => s.applyFilters({ status: "active", tags: [] })],
@@ -198,7 +198,7 @@ describe("useListScreen", () => {
     expect(seen.narrowed).toBe(false)
   })
 
-  it("applies several changes made in one go", async () => {
+  it("applies several changes made at once", async () => {
     const router = await open("/list?q=baut&status=active&page=2")
     await run(() => {
       seen.clearSearch()

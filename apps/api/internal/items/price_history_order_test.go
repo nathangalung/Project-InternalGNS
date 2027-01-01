@@ -11,7 +11,7 @@ import (
 )
 
 // Ties order by quotation id, line.
-func TestRepo_SuggestSellingPrices_TieBreak(t *testing.T) {
+func TestRepo_PriceHistory_TieBreak(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 
@@ -22,7 +22,7 @@ func TestRepo_SuggestSellingPrices_TieBreak(t *testing.T) {
 		var id int64
 		require.NoError(t, tx.QueryRow(ctx, `
 			INSERT INTO quotations (quotation_no, company_client_id, company_client_name, contact_name,
-			                        discount_pct, total_produk, total, total_discount,
+			                        discount_pct, product_total, total, total_discount,
 			                        status, created_by, updated_by)
 			SELECT $1, id, name, 'Narahubung', 0, 0, 0, 0, 'sent', 1, 1
 			FROM company_client ORDER BY id LIMIT 1 RETURNING id`, no).Scan(&id))
@@ -45,7 +45,7 @@ func TestRepo_SuggestSellingPrices_TieBreak(t *testing.T) {
 	newer := quotation("SQ-TIEBREAK-B")
 	line(newer, 1, "300")
 
-	hist, err := repo.SuggestSellingPrices(ctx, it.ID, 5)
+	hist, err := repo.PriceHistory(ctx, it.ID, 5)
 	require.NoError(t, err)
 	got := make([]string, 0, len(hist))
 	for _, h := range hist {
@@ -57,7 +57,7 @@ func TestRepo_SuggestSellingPrices_TieBreak(t *testing.T) {
 		"SQ-TIEBREAK-A 200.00",
 	}, got)
 
-	cut, err := repo.SuggestSellingPrices(ctx, it.ID, 2)
+	cut, err := repo.PriceHistory(ctx, it.ID, 2)
 	require.NoError(t, err)
 	require.Len(t, cut, 2)
 	assert.Equal(t, "100.00", cut[1].SellingPrice, "the limit keeps the lower line number")

@@ -21,11 +21,11 @@ describe("formatRupiah", () => {
   it.each<[string, string | number | null, string]>([
     ["whole amount", 1_500_000, "Rp1.500.000"],
     ["numeric string", "1500000.00", "Rp1.500.000"],
-    ["one sen digit pads to two", "16155994.5", "Rp16.155.994,50"],
-    ["two sen digits", "11425333.34", "Rp11.425.333,34"],
+    ["a single sen digit pads to 2", "16155994.5", "Rp16.155.994,50"],
+    ["both sen digits", "11425333.34", "Rp11.425.333,34"],
     ["third digit rounds", 10.005, "Rp10,01"],
     ["rounds to whole", 99.999, "Rp100"],
-    ["zero uses the fallback", 0, "Rp0"],
+    ["an amount of 0 uses the fallback", 0, "Rp0"],
     ["null uses the fallback", null, "Rp0"],
   ])("%s", (_name, value, want) => {
     expect(formatRupiah(value)).toBe(want)
@@ -33,7 +33,7 @@ describe("formatRupiah", () => {
 })
 
 describe("formatRupiahAxis", () => {
-  it("returns the raw value below one thousand", () => {
+  it("returns the raw value below 1000", () => {
     expect(formatRupiahAxis(0)).toBe("Rp0")
     expect(formatRupiahAxis(750)).toBe("Rp750")
     expect(formatRupiahAxis(-7_600_000)).toBe("-Rp7,6Jt")
@@ -54,7 +54,7 @@ describe("formatRupiahAxis", () => {
     expect(formatRupiahAxis(12_000_000_000)).toBe("Rp12M")
   })
 
-  it("keeps ticks increasing across the million/billion boundary", () => {
+  it("keeps ticks increasing from Jt to M", () => {
     // Regression: 500M once read larger than 1B.
     expect(formatRupiahAxis(500_000_000)).toBe("Rp500Jt")
     expect(formatRupiahAxis(1_000_000_000)).toBe("Rp1M")
@@ -65,7 +65,7 @@ describe("formatRupiahAxis", () => {
 describe("lineNet", () => {
   it.each<[string, number, number, number, number]>([
     ["no discount", 2, 1500, 0, 3000],
-    ["rounds half away from zero", 1, 0.01, 50, 0.01],
+    ["rounds half away from 0", 1, 0.01, 50, 0.01],
     ["drops below half a sen", 3, 0.97, 2.5, 2.84],
     ["fractional qty, half a sen up", 1.5, 0.33, 0, 0.5],
     ["full discount", 4, 999.99, 100, 0],
@@ -88,7 +88,7 @@ describe("computeTaxBreakdown", () => {
     const nets = [lineNet(1, 333.33, 2.5), lineNet(3, 0.97, 2.5), lineNet(7, 1234.57, 2.5), 100.01]
     expect(computeTaxBreakdown(nets)).toEqual({
       subtotal: 8853.79,
-      dppNilaiLain: 8115.98,
+      otherTaxBase: 8115.98,
       ppnAmount: 973.91,
       grandTotal: 9827.7,
     })
@@ -97,7 +97,7 @@ describe("computeTaxBreakdown", () => {
   it("charges no tax without PPN", () => {
     expect(computeTaxBreakdown([100.5, 20], false)).toEqual({
       subtotal: 120.5,
-      dppNilaiLain: 0,
+      otherTaxBase: 0,
       ppnAmount: 0,
       grandTotal: 120.5,
     })
@@ -106,7 +106,7 @@ describe("computeTaxBreakdown", () => {
   it("taxes shipping as a line of its own", () => {
     expect(computeTaxBreakdown([1000, 200])).toEqual({
       subtotal: 1200,
-      dppNilaiLain: 1100,
+      otherTaxBase: 1100,
       ppnAmount: 132,
       grandTotal: 1332,
     })
@@ -116,17 +116,17 @@ describe("computeTaxBreakdown", () => {
   it("charges untaxed shipping at face value", () => {
     expect(computeTaxBreakdown([120000], true, 50000)).toEqual({
       subtotal: 170000,
-      dppNilaiLain: 110000,
+      otherTaxBase: 110000,
       ppnAmount: 13200,
       grandTotal: 183200,
     })
     expect(computeTaxBreakdown([120000], false, 50000).grandTotal).toBe(170000)
   })
 
-  it("is zero without lines", () => {
+  it("is 0 without lines", () => {
     expect(computeTaxBreakdown([])).toEqual({
       subtotal: 0,
-      dppNilaiLain: 0,
+      otherTaxBase: 0,
       ppnAmount: 0,
       grandTotal: 0,
     })
@@ -165,10 +165,10 @@ describe("formatRupiah fallbacks", () => {
 describe("formatPercent", () => {
   it.each<[string, string | number | null | undefined, string]>([
     ["whole", 5, "5%"],
-    ["stored two decimals", "5.00", "5%"],
-    ["one decimal", "2.50", "2,5%"],
-    ["two decimals", 12.25, "12,25%"],
-    ["rounds to two", 33.333, "33,33%"],
+    ["stored with 2 decimals", "5.00", "5%"],
+    ["a single decimal", "2.50", "2,5%"],
+    ["up to 2 decimals", 12.25, "12,25%"],
+    ["rounds to 2", 33.333, "33,33%"],
     ["full discount", "100.00", "100%"],
     ["null", null, ""],
     ["empty", "", ""],
@@ -182,7 +182,7 @@ describe("formatNumber", () => {
   it.each<[string, string | number | null | undefined, string]>([
     ["thousands", 1234567, "1.234.567"],
     ["decimal comma", "1234567.5", "1.234.567,5"],
-    ["zero is a number, not the fallback", 0, "0"],
+    ["the value 0 is a number, not the fallback", 0, "0"],
     ["null", null, "-"],
     ["undefined", undefined, "-"],
     ["empty string", "", "-"],
@@ -274,7 +274,7 @@ describe("formatAddress", () => {
 })
 
 describe("formatRupiahAxis fractions", () => {
-  it("keeps one decimal on half steps", () => {
+  it("keeps a single decimal on half steps", () => {
     expect(formatRupiahAxis(1_500_000_000)).toBe("Rp1,5M")
     expect(formatRupiahAxis(2_500_000)).toBe("Rp2,5Jt")
   })
@@ -299,18 +299,23 @@ describe("discountShares", () => {
   it.each([
     ["remainder by fraction, tie to first", 5, [1, 1, 1, 3], [0.84, 0.83, 0.83, 2.5]],
     ["largest fractions take the sen", 100, [30, 30.01, 40], [30, 30.01, 39.99]],
-    ["equal lines, one sen left", 100, [100, 100, 100], [33.34, 33.33, 33.33]],
+    ["equal lines, 1 sen left", 100, [100, 100, 100], [33.34, 33.33, 33.33]],
     ["equal halves, tie to first", 100.01, [5000, 5000], [50.01, 50]],
     ["fraction tie to larger gross", 0.04, [0.01, 0.03, 0.04], [0, 0.02, 0.02]],
-    ["three equal, remainder one", 0.04, [1, 1, 1], [0.02, 0.01, 0.01]],
-    ["three equal, remainder two", 0.05, [1, 1, 1], [0.02, 0.02, 0.01]],
-    ["zero gross lines take nothing", 10, [0, 20, 0], [0, 10, 0]],
+    ["equal lines, remainder 1", 0.04, [1, 1, 1], [0.02, 0.01, 0.01]],
+    ["equal lines, remainder 2", 0.05, [1, 1, 1], [0.02, 0.02, 0.01]],
+    ["lines with gross 0 take nothing", 10, [0, 20, 0], [0, 10, 0]],
     ["no discount", 0, [10, 20], [0, 0]],
     ["nothing to spread", 0, [0, 0], [0, 0]],
     ["whole gross", 35000, [30000, 5000], [30000, 5000]],
     ["whole gross, fractional lines", 100, [33.33, 33.33, 33.34], [33.33, 33.33, 33.34]],
-    ["one sen below gross", 99.99, [33.33, 33.33, 33.34], [33.33, 33.33, 33.33]],
-    ["one sen below, small lines", 0.05, [0.01, 0.01, 0.01, 0.03], [0.01, 0.01, 0.01, 0.02]],
+    ["total 1 sen below gross", 99.99, [33.33, 33.33, 33.34], [33.33, 33.33, 33.33]],
+    [
+      "total 1 sen below gross, small lines",
+      0.05,
+      [0.01, 0.01, 0.01, 0.03],
+      [0.01, 0.01, 0.01, 0.02],
+    ],
     ["no lines", 0, [], []],
   ])("%s", (_, nominal, gross, want) => {
     expect(discountShares(nominal, gross)).toEqual(want)
@@ -324,7 +329,7 @@ describe("discountShares", () => {
     expect(discountShares(nominal, gross)).toBeNull()
   })
 
-  // Random tables: no net below zero.
+  // Random tables: no net below 0.
   it("never takes more than a line's gross", () => {
     let seed = 134
     const next = (max: number) => {

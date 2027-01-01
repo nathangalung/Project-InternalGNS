@@ -25,15 +25,15 @@ func TestRedact_PerSide(t *testing.T) {
 			assert.Equal(t, tt.selling, it.SellingPrice != "", "line selling")
 			assert.Equal(t, tt.cost, it.CostPrice != nil, "line cost")
 
-			row := ListRow{GrandTotal: "1", TotalHargaBeli: "1"}
+			row := ListRow{GrandTotal: "1", TotalCost: "1"}
 			row.redact(tt.role)
 			assert.Equal(t, tt.selling, row.GrandTotal != "", "list total")
-			assert.Equal(t, tt.cost, row.TotalHargaBeli != "", "list cost")
+			assert.Equal(t, tt.cost, row.TotalCost != "", "list cost")
 
-			rev := RevisionRow{GrandTotal: "1", TotalProduk: "1"}
+			rev := RevisionRow{GrandTotal: "1", ProductTotal: "1"}
 			rev.redact(tt.role)
 			assert.Equal(t, tt.selling, rev.GrandTotal != "", "revision total")
-			assert.Equal(t, tt.selling, rev.TotalProduk != "", "revision produk")
+			assert.Equal(t, tt.selling, rev.ProductTotal != "", "revision produk")
 		})
 	}
 }

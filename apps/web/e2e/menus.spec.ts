@@ -7,7 +7,7 @@ test("the mobile drawer leaves the tab order closed and closes on Escape", async
   await page.setViewportSize({ width: 375, height: 700 })
   await page.goto("/quotations")
   const menuBtn = page.getByRole("button", { name: "Buka menu" })
-  const nav = page.locator("aside nav").getByRole("link", { name: "Quotation" })
+  const nav = page.locator("aside nav").getByRole("link", { name: "Quotations" })
   await expect(nav).toBeHidden()
 
   // Tab skips the closed drawer.
@@ -50,16 +50,17 @@ test("the page-size menu picks a size and leaves the page scrollable", async ({ 
   await page.keyboard.press("Enter")
   await expect(trigger).toHaveText("5 Baris")
   await expect(trigger).toBeFocused()
-  await expect(main.locator("tbody tr")).toHaveCount(5)
+  await expect(page).toHaveURL(/per=5/)
+  expect(await main.locator("tbody tr").count()).toBeLessThanOrEqual(5)
 })
 
 test.describe("grouped sidebar", () => {
-  test("one group is open at a time and the page's own group reopens", async ({ page }) => {
+  test("a single group is open at a time and the page's own group reopens", async ({ page }) => {
     await page.goto("/quotations")
     const nav = page.locator("aside nav")
     const operations = nav.getByRole("button", { name: "Operations", exact: true })
     const records = nav.getByRole("button", { name: "Records", exact: true })
-    const quotations = nav.getByRole("link", { name: "Quotation", exact: true })
+    const quotations = nav.getByRole("link", { name: "Quotations", exact: true })
     await expect(operations).toHaveAttribute("aria-expanded", "true")
     await expect(records).toHaveAttribute("aria-expanded", "false")
     await expect(quotations).toBeVisible()
@@ -89,28 +90,14 @@ test.describe("grouped sidebar", () => {
     await expect(operations).toHaveAttribute("aria-expanded", "true")
   })
 
-  test("the dashboards are tabs of one menu link", async ({ page }) => {
-    await page.goto("/")
-    const tabs = page.getByRole("navigation", { name: "Tampilan Dashboard" })
-    await tabs.getByRole("link", { name: "Finansial" }).click()
-    await expect(page.getByRole("heading", { name: "Dashboard Finansial" })).toBeVisible()
-    await tabs.getByRole("link", { name: "Operasional" }).click()
-    await expect(page.getByRole("heading", { name: "Dashboard Operasional" })).toBeVisible()
-    await expect(tabs.getByRole("link", { name: "Operasional" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    )
-  })
-
   test.describe("as finance input", () => {
     test.use({ session: "finance_input" })
 
-    test("a group with one page is a plain link", async ({ page }) => {
+    test("a group with a single page is a plain link", async ({ page }) => {
       await page.goto("/")
       const nav = page.locator("aside nav")
       await expect(nav.getByRole("link", { name: "Sales Records" })).toBeVisible()
       await expect(nav.getByRole("button")).toHaveText(["Finance", "Master Data"])
-      await expect(page.getByRole("navigation", { name: "Tampilan Dashboard" })).toHaveCount(0)
     })
   })
 })

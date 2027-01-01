@@ -17,12 +17,12 @@ import (
 
 // skipped json types, with reasons.
 var skipped = map[string]string{
-	"internal/auth.Claims":             "JWT claims, never a response body",
-	"internal/quotations.ListResult":   "handler writes Rows plus X-Total-Count",
-	"internal/quotations.StatusInfo":   "display order; stats answer with StatusCount",
-	"internal/items.VendorOfferHit":    "repo row merged into AdvancedSearchHit",
-	"internal/items.RequestHistoryHit": "repo row merged into AdvancedSearchHit",
-	"internal/items.SearchResult":      "repo row merged into AdvancedSearchHit",
+	"internal/auth.Claims":              "JWT claims, never a response body",
+	"internal/quotations.ListResult":    "handler writes Rows plus X-Total-Count",
+	"internal/quotations.LabeledStatus": "display order; stats answer with StatusCount",
+	"internal/items.VendorOfferHit":     "repo row merged into ItemSearchHit",
+	"internal/items.RequestHistoryHit":  "repo row merged into ItemSearchHit",
+	"internal/items.SearchResult":       "repo row merged into ItemSearchHit",
 }
 
 // Every json type is listed.

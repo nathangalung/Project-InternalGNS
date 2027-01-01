@@ -40,11 +40,11 @@ func TestExport_PDF_SummaryRows(t *testing.T) {
 	require.NoError(t, err)
 	text := strings.Join(strings.Fields(string(out)), " ")
 
-	// 3 x 100.000 less 10%, 50.000 shipping.
+	// Goods 3 x 100.000 less 10%, 50.000 shipping.
 	rows := []string{
 		"Total Rp350.000",
-		"Diskon Produk 10% -Rp30.000",
-		"Sub Total Rp320.000",
+		"Product Discount 10% -Rp30.000",
+		"Subtotal Rp320.000",
 		"DPP Nilai Lain",
 		"PPN 12%",
 		"Grand Total",

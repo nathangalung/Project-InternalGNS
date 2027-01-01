@@ -43,7 +43,7 @@ func (p pdfExec) handler(t *testing.T) *quotations.ExportHandler {
 	)
 }
 
-// servePDF runs one export request.
+// servePDF runs an export request.
 func servePDF(h *quotations.ExportHandler, w http.ResponseWriter, id string) {
 	r := chi.NewRouter()
 	r.Get("/quotations/{id}/pdf", h.ExportPDF)
@@ -83,7 +83,7 @@ func TestQuotationExport_PDF_Failures(t *testing.T) {
 			servePDF(c.exec.handler(t), rec, itoaQ(d.ID))
 			assert.Equal(t, http.StatusInternalServerError, rec.Code)
 			assert.Contains(t, rec.Header().Get("Content-Type"), "problem+json")
-			assert.Contains(t, rec.Body.String(), `"detail":"internal server error"`)
+			assert.Contains(t, rec.Body.String(), `"detail":"Server sedang bermasalah. Coba lagi sebentar lagi."`)
 		})
 	}
 }
@@ -140,7 +140,7 @@ func TestQuotationExport_PDF_WriteFailureIsLogged(t *testing.T) {
 }
 
 // ATTN describes only the chosen contact.
-func TestExportHandler_ContactComm(t *testing.T) {
+func TestExportHandler_ContactChannels(t *testing.T) {
 	ctx, tx, d := createInTx(t)
 	contact := func(name, email, phone, country string, active bool) int64 {
 		var id int64
@@ -173,7 +173,7 @@ func TestExportHandler_ContactComm(t *testing.T) {
 			h := pdfExec{quotes: tx, clients: tx, units: tx}.handler(t)
 			det := d
 			det.ContactID = c.contactID
-			gotEmail, gotPhone, err := h.ContactComm(ctx, det)
+			gotEmail, gotPhone, err := h.ContactChannels(ctx, det)
 			require.NoError(t, err)
 			assert.Equal(t, c.wantEmail, gotEmail)
 			assert.Equal(t, c.wantPhone, gotPhone)
@@ -184,7 +184,7 @@ func TestExportHandler_ContactComm(t *testing.T) {
 		h := pdfExec{quotes: tx, clients: testutil.FakeExec{}, units: tx}.handler(t)
 		det := d
 		det.ContactID = &active
-		_, _, err := h.ContactComm(ctx, det)
+		_, _, err := h.ContactChannels(ctx, det)
 		assert.ErrorIs(t, err, testutil.ErrFake)
 	})
 }

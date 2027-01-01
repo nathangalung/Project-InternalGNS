@@ -49,7 +49,7 @@ test("Escape closes the modal, unlocks main and returns focus", async ({ page })
   await expect(main).not.toHaveCSS("overflow-y", "hidden")
 })
 
-test("a backdrop click and the Tutup button close the modal", async ({ page }) => {
+test("a backdrop click and the close button close the modal", async ({ page }) => {
   const first = await openFilter(page, "mouse")
   await page.mouse.click(8, 8)
   await expect(first.dialog).toBeHidden()

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import type { ProductRow } from "@/features/quotations/types"
 import { ApiError } from "@/lib/api-client"
 import { problem } from "@/test/problem"
 import type { ProblemDetail } from "@/types/api"
@@ -11,6 +12,7 @@ import {
   isValidQty,
   lineGaps,
   linesToComplete,
+  offerDiffers,
   PO_QTY_ERROR,
   parseQty,
   QTY_ERROR,
@@ -25,29 +27,29 @@ import {
 import type { ProductItem } from "./wizard"
 
 describe("parseQty value", () => {
-  it("keeps zero and negatives so they can be flagged", () => {
+  it("keeps 0 and negatives so they can be flagged", () => {
     expect(parseQty("0")).toBe(0)
     expect(parseQty("-2")).toBe(-2)
     expect(parseQty("2.5")).toBe(2.5)
   })
 
-  it("turns junk into zero", () => {
+  it("turns junk into 0", () => {
     expect(parseQty("abc")).toBe(0)
     expect(parseQty(undefined)).toBe(0)
   })
 })
 
 describe("isValidQty rule", () => {
-  it("accepts only above zero", () => {
+  it("accepts only above 0", () => {
     expect([0, -1, 0.5, 3].map(isValidQty)).toEqual([false, false, true, true])
   })
 
   it("counts the bad lines", () => {
-    expect(countInvalidQty([{ jumlah: 1 }, { jumlah: 0 }, { jumlah: -3 }])).toBe(2)
+    expect(countInvalidQty([{ qty: 1 }, { qty: 0 }, { qty: -3 }])).toBe(2)
   })
 
   it("counts only negatives on a PO", () => {
-    expect(countInvalidQty([{ jumlah: 1 }, { jumlah: 0 }, { jumlah: -3 }], true)).toBe(1)
+    expect(countInvalidQty([{ qty: 1 }, { qty: 0 }, { qty: -3 }], true)).toBe(1)
   })
 })
 
@@ -61,8 +63,8 @@ describe("qtyIssue rule", () => {
     [0, true, undefined],
     [-1, true, PO_QTY_ERROR],
     [Number.NaN, true, PO_QTY_ERROR],
-  ])("qty %d, zero allowed %s", (qty, allowZero, want) => {
-    expect(qtyIssue(qty, allowZero)).toBe(want)
+  ])("qty %d, 0 allowed %s", (qty, allow0, want) => {
+    expect(qtyIssue(qty, allow0)).toBe(want)
   })
 })
 
@@ -100,7 +102,7 @@ describe("qtyErrorIndexes mapping", () => {
 })
 
 describe("request code and difference", () => {
-  const base = { nama: "Rope", kodeImpa: "222", requestedNama: "Rope", requestedKodeImpa: "" }
+  const base = { name: "Rope", impaCode: "222", requestedName: "Rope", requestedImpa: "" }
   const cases: {
     name: string
     line: Parameters<typeof requestedCode>[0]
@@ -115,32 +117,32 @@ describe("request code and difference", () => {
     },
     {
       name: "catalog offer, other request code",
-      line: { ...base, itemId: 5, requestedKodeImpa: "111" },
+      line: { ...base, itemId: 5, requestedImpa: "111" },
       code: "111",
       differs: true,
     },
     {
       name: "catalog offer, same request code",
-      line: { ...base, itemId: 5, requestedKodeImpa: "222" },
+      line: { ...base, itemId: 5, requestedImpa: "222" },
       code: "222",
       differs: false,
     },
     { name: "free-text offer rides on the request", line: base, code: "222", differs: false },
     {
       name: "request names another product",
-      line: { ...base, itemId: 5, requestedNama: "Tali" },
+      line: { ...base, itemId: 5, requestedName: "Tali" },
       code: "",
       differs: true,
     },
     {
       name: "nothing offered yet",
-      line: { ...base, nama: "", kodeImpa: "", requestedNama: "Tali", requestedKodeImpa: "222" },
+      line: { ...base, name: "", impaCode: "", requestedName: "Tali", requestedImpa: "222" },
       code: "222",
       differs: false,
     },
     {
       name: "a request without a name reads as the offer",
-      line: { ...base, itemId: 5, requestedNama: "" },
+      line: { ...base, itemId: 5, requestedName: "" },
       code: "",
       differs: false,
     },
@@ -173,15 +175,15 @@ describe("line completeness", () => {
     id: 1,
     itemId: 3,
     vendorProductId: 7,
-    nama: "A",
-    kodeImpa: "",
-    requestedNama: "A",
-    requestedKodeImpa: "",
+    name: "A",
+    impaCode: "",
+    requestedName: "A",
+    requestedImpa: "",
     vendor: "V",
-    jumlah: 1,
-    satuan: "PCS",
-    hargaBeli: 10,
-    hargaJual: 20,
+    qty: 1,
+    unit: "PCS",
+    costPrice: 10,
+    sellingPrice: 20,
   }
 
   it.each<[string, Partial<ProductItem>, string[]]>([
@@ -189,8 +191,8 @@ describe("line completeness", () => {
     ["a vendor picked but not linked yet", { vendorProductId: undefined, vendorId: 4 }, []],
     ["no product", { itemId: undefined }, ["produk"]],
     ["no vendor", { vendorProductId: undefined, vendor: "" }, ["vendor"]],
-    ["nothing priced", { hargaBeli: 0, hargaJual: 0 }, ["harga beli", "harga jual"]],
-    ["no offer, nothing priced", { noOffer: true, hargaJual: 0, hargaBeli: 0, vendor: "" }, []],
+    ["nothing priced", { costPrice: 0, sellingPrice: 0 }, ["harga beli", "harga jual"]],
+    ["no offer, nothing priced", { noOffer: true, sellingPrice: 0, costPrice: 0, vendor: "" }, []],
   ])("%s", (_name, over, want) => {
     const line = { ...base, ...over }
     expect(lineGaps(line)).toEqual(want)
@@ -200,9 +202,9 @@ describe("line completeness", () => {
   it("lists the lines not ready to send by place and name", () => {
     const lines = [
       base,
-      { ...base, id: 2, nama: "", requestedNama: "Kabel", vendorProductId: undefined },
-      { ...base, id: 3, nama: "", requestedNama: "", hargaBeli: 0 },
-      { ...base, id: 4, noOffer: true, hargaBeli: 0 },
+      { ...base, id: 2, name: "", requestedName: "Kabel", vendorProductId: undefined },
+      { ...base, id: 3, name: "", requestedName: "", costPrice: 0 },
+      { ...base, id: 4, noOffer: true, costPrice: 0 },
     ]
     expect(linesToComplete(lines)).toEqual([
       { id: 2, position: 2, name: "Kabel", problems: ["vendor"] },
@@ -210,11 +212,11 @@ describe("line completeness", () => {
     ])
   })
 
-  it("leaves harga jual to a head for a role that sets no price", () => {
-    const line = { ...base, hargaJual: 0 }
+  it("leaves the selling price to a head for a role that sets no price", () => {
+    const line = { ...base, sellingPrice: 0 }
     expect(lineGaps(line, false)).toEqual([])
     expect(isLineComplete(line, false)).toBe(true)
-    expect(lineGaps({ ...line, hargaBeli: 0 }, false)).toEqual(["harga beli"])
+    expect(lineGaps({ ...line, costPrice: 0 }, false)).toEqual(["harga beli"])
   })
 })
 
@@ -236,11 +238,11 @@ describe("storedLineGaps counts", () => {
     { name: "no product", line: { ...done, offeredItemId: undefined }, want: 1 },
     { name: "no unit", line: { ...done, unitId: undefined }, want: 1 },
     { name: "no vendor", line: { ...done, vendorProductId: undefined }, want: 1 },
-    { name: "no harga beli", line: { ...done, costPrice: "0" }, want: 1 },
-    { name: "no harga jual", line: { ...done, sellingPrice: "0" }, want: 1 },
-    { name: "Tidak Ditawarkan", line: { ...done, isAvailable: false, sellingPrice: "0" }, want: 0 },
+    { name: "no cost", line: { ...done, costPrice: "0" }, want: 1 },
+    { name: "no selling price", line: { ...done, sellingPrice: "0" }, want: 1 },
+    { name: "not offered", line: { ...done, isAvailable: false, sellingPrice: "0" }, want: 0 },
     {
-      name: "a harga jual hidden from the viewer",
+      name: "a selling price hidden from the viewer",
       line: { ...done, sellingPrice: undefined },
       want: 0,
     },
@@ -294,7 +296,7 @@ describe("storedLineGaps", () => {
     ])
   })
 
-  it("lets only a Pengiriman cost nothing", () => {
+  it("lets only a delivery item cost nothing", () => {
     const free = { ...done, costPrice: "0.00" }
     expect(storedLineGaps([{ ...free, offeredKind: "delivery" }])).toEqual([])
     expect(storedLineGaps([{ ...free, offeredKind: "service" }])[0].problems).toEqual([
@@ -323,7 +325,7 @@ describe("belowCostLines", () => {
     sellingPrice: "1500",
   }
 
-  it("names priced offered lines under harga beli by place", () => {
+  it("names priced offered lines below cost by place", () => {
     const items: StoredLine[] = [
       { ...line, id: 10, itemType: "shipping", sellingPrice: "1" },
       { ...line, id: 11 },
@@ -338,34 +340,34 @@ describe("belowCostLines", () => {
   })
 
   it.each([
-    { name: "no harga beli shown", hidden: { costPrice: undefined } },
-    { name: "no harga jual shown", hidden: { sellingPrice: undefined } },
+    { name: "no cost shown", hidden: { costPrice: undefined } },
+    { name: "no selling price shown", hidden: { sellingPrice: undefined } },
   ])("skips a line with $name", ({ hidden }) => {
     expect(belowCostLines([{ ...line, sellingPrice: "10", ...hidden }])).toEqual([])
   })
 })
 
-describe("Sudah Dicek in the send gaps", () => {
+describe("unchecked lines in the send gaps", () => {
   const base: ProductItem = {
     id: 1,
     itemId: 3,
     vendorProductId: 7,
-    nama: "A",
-    kodeImpa: "",
-    requestedNama: "A",
-    requestedKodeImpa: "",
+    name: "A",
+    impaCode: "",
+    requestedName: "A",
+    requestedImpa: "",
     vendor: "V",
-    jumlah: 1,
-    satuan: "PCS",
-    hargaBeli: 10,
-    hargaJual: 20,
+    qty: 1,
+    unit: "PCS",
+    costPrice: 10,
+    sellingPrice: 20,
   }
 
   it("names a wizard line nobody checked, offered or not", () => {
     const lines = [
       { ...base, checked: false },
       { ...base, id: 2, checked: false, noOffer: true },
-      { ...base, id: 3, checked: false, hargaBeli: 0 },
+      { ...base, id: 3, checked: false, costPrice: 0 },
       { ...base, id: 4, checked: true },
     ]
     expect(linesToComplete(lines)).toEqual([
@@ -414,5 +416,33 @@ describe("anyUnchecked notice wording", () => {
     { lines: [line(["belum dicek"])], want: true },
   ])("$lines.length lines -> $want", ({ lines, want }) => {
     expect(anyUnchecked(lines)).toBe(want)
+  })
+})
+
+describe("offerDiffers", () => {
+  const base: ProductRow = {
+    impaCode: "790268",
+    name: "LAMPU LED",
+    qty: 1,
+    unit: "PCS",
+    unitPrice: 1,
+    unitProfit: 0,
+  }
+  it.each([
+    {
+      name: "same code and name",
+      over: { requestedImpa: "790268", requestedName: "LAMPU LED" },
+      want: false,
+    },
+    { name: "no request stored", over: {}, want: false },
+    { name: "another name", over: { requestedName: "LAMPU TL" }, want: true },
+    { name: "another code", over: { requestedImpa: "790269" }, want: true },
+    {
+      name: "a request without a code differs on name only",
+      over: { requestedName: "LAMPU LED" },
+      want: false,
+    },
+  ])("$name", ({ over, want }) => {
+    expect(offerDiffers({ ...base, ...over })).toBe(want)
   })
 })

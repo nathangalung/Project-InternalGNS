@@ -72,7 +72,7 @@ func TestPurchaseLines_FrozenOnceFiled(t *testing.T) {
 	require.NoError(t, tryExec(ctx, tx, `DELETE FROM purchases WHERE id = $1`, received))
 }
 
-// One nota number per vendor.
+// Nota numbers are unique per vendor.
 func TestPurchases_UniqueReceiptPerVendor(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	insert := func(no, receipt, status string) error {
@@ -89,7 +89,7 @@ func TestPurchases_UniqueReceiptPerVendor(t *testing.T) {
 }
 
 // New POs track purchases.
-func TestPurchaseOrders_TrackedFromNowOn(t *testing.T) {
+func TestPurchaseOrders_NewOrderIsTracked(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	po, _ := testutil.AcceptedPO(t, ctx, tx, []testutil.POLine{
 		{Name: "Beli Uji Lacak", Qty: "1", Price: "2000", Cost: "1000"},

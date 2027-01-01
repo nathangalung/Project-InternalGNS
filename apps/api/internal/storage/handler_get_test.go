@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// Serves one stored object.
+// Serves a stored object.
 type objectFake struct {
 	fakeStore
 	body        string

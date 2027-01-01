@@ -5,12 +5,16 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,7 +39,7 @@ type suite struct {
 	srv     *httptest.Server
 	cleaner *testutil.Cleaner
 	tokens  map[string]string
-	seq     int
+	seq     atomic.Int64
 }
 
 func newSuite(t testing.TB) *suite {
@@ -103,7 +107,7 @@ func (r reply) ok() bool { return r.code < 300 }
 
 func (r reply) decode(out any) error { return json.Unmarshal(r.body, out) }
 
-// call sends one request.
+// call sends a request.
 func (s *suite) call(role, method, path string, body any, version int) (reply, error) {
 	var rdr io.Reader
 	if body != nil {
@@ -131,37 +135,45 @@ func (s *suite) call(role, method, path string, body any, version int) (reply, e
 	return reply{res.StatusCode, out}, err
 }
 
-// order is one sale.
+// order is a sale.
 type order struct {
 	client    string
 	quotation int64
 	po        int64
 }
 
-// world is one scenario's data.
+// world is a scenario's data.
 type world struct {
 	*suite
-	role     string
-	clients  map[string]int64
-	vendors  map[string]int64
-	items    map[string]int64
-	orders   map[string]*order
-	notas    map[string]int64
-	accounts map[string]int64
-	account  int64 // next payment, 0 is default
-	all      struct{ quotations, items, vendors []int64 }
+	role      string
+	clients   map[string]int64
+	vendors   map[string]int64
+	items     map[string]int64
+	orders    map[string]*order
+	purchases map[string]int64
+	accounts  map[string]int64
+	account   int64 // next payment, 0 is default
+	all       struct{ quotations, items, vendors []int64 }
 
 	last    reply
 	refused bool // refusal nobody has read
 	trail   []string
-	cash    string // account balance at start
+	cash    string              // account balance at start
+	figures map[string]*big.Rat // finance totals at start
+	years   map[int]*big.Rat    // revenue as the year turned
+	crowd   bool                // others are working too
+	twice   bool                // every change is double clicked
 }
 
 func (s *suite) newWorld() (*world, error) {
 	w := &world{
 		suite: s, role: roles.Superadmin,
 		clients: map[string]int64{}, vendors: map[string]int64{}, items: map[string]int64{},
-		orders: map[string]*order{}, notas: map[string]int64{}, accounts: map[string]int64{},
+		orders: map[string]*order{}, purchases: map[string]int64{}, accounts: map[string]int64{},
+	}
+	var err error
+	if w.figures, err = w.reports(); err != nil {
+		return nil, err
 	}
 	return w, w.sql(`SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount ELSE -amount END), 0)::text FROM cash_entries`, nil, &w.cash)
 }
@@ -171,8 +183,7 @@ func (w *world) sql(q string, args []any, out ...any) error {
 }
 
 func (w *world) unique(name string) string {
-	w.seq++
-	return fmt.Sprintf("%s %d%d", name, time.Now().UnixNano(), w.seq)
+	return fmt.Sprintf("%s %d%d", name, time.Now().UnixNano(), w.seq.Add(1))
 }
 
 // get reads as superadmin.
@@ -187,13 +198,17 @@ func (w *world) get(path string, out any) error {
 	return r.decode(out)
 }
 
-// act performs one move of the flow.
+// act performs a move of the flow.
 func (w *world) act(kind, method, path string, body any, version int) error {
 	before, err := w.fingerprint()
 	if err != nil {
 		return err
 	}
-	w.last, err = w.call(w.role, method, path, body, version)
+	send := w.call
+	if w.twice && version >= 0 {
+		send = w.callTwice
+	}
+	w.last, err = send(w.role, method, path, body, version)
 	if err != nil {
 		return err
 	}
@@ -214,6 +229,24 @@ func (w *world) act(kind, method, path string, body any, version int) error {
 		err = fmt.Errorf("%s: a refused move changed data", kind)
 	}
 	return err
+}
+
+// callTwice sends the same request twice.
+func (w *world) callTwice(role, method, path string, body any, version int) (reply, error) {
+	var got [2]reply
+	var errs [2]error
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Go(func() { got[i], errs[i] = w.call(role, method, path, body, version) })
+	}
+	wg.Wait()
+	if got[0].code >= 500 || !got[0].ok() && got[1].ok() {
+		got[0], got[1] = got[1], got[0]
+	}
+	if got[1].code >= 500 {
+		return got[1], errors.Join(errs[:]...)
+	}
+	return got[0], errors.Join(errs[:]...)
 }
 
 // must is a setup call.
@@ -376,7 +409,7 @@ func (w *world) invoice(alias string) (invoiceRow, error) {
 	return i, err
 }
 
-type notaRow struct {
+type purchaseRow struct {
 	ID          int64  `json:"id"`
 	RowVersion  int    `json:"rowVersion"`
 	Status      string `json:"status"`
@@ -389,11 +422,11 @@ type notaRow struct {
 	PpnAmount   string `json:"ppnAmount"`
 }
 
-func (w *world) nota(alias string) (notaRow, error) {
-	var n notaRow
-	id := w.notas[alias]
+func (w *world) purchase(alias string) (purchaseRow, error) {
+	var n purchaseRow
+	id := w.purchases[alias]
 	if id == 0 {
-		return n, fmt.Errorf("unknown nota %q", alias)
+		return n, fmt.Errorf("unknown purchase %q", alias)
 	}
 	err := w.get(fmt.Sprintf("/purchases/%d", id), &n)
 	return n, err

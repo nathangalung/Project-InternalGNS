@@ -36,7 +36,7 @@ func TestRepo_ListAll(t *testing.T) {
 		{"RLS", "ROLL"},
 		{"TIN", "TINS"},
 		{"CAN", "CANS"},
-		{"LBR", "SHEET"},
+		{"SHT", "SHEET"},
 		{"PKT", "PACK"},
 		{"PAIL", "EMBER"},
 		{"DRUM", "DRM"},

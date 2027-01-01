@@ -76,7 +76,7 @@ func faultAccount(t *testing.T) (context.Context, pgx.Tx, users.User) {
 	return ctx, tx, u
 }
 
-// requireDBFault expects division by zero.
+// requireDBFault expects division by 0.
 func requireDBFault(t *testing.T, err error) {
 	t.Helper()
 	var pgErr *pgconn.PgError
@@ -176,17 +176,17 @@ func TestService_Refresh_RefusalLookupFailureSurfaces(t *testing.T) {
 	assert.NotErrorIs(t, err, auth.ErrReusedRefresh)
 }
 
-// Failed replay blast leaves the session live.
-func TestService_Refresh_ReplayBlastFailureSurfaces(t *testing.T) {
+// Failed replay revocation leaves the session live.
+func TestService_Refresh_ReplayRevocationFailureSurfaces(t *testing.T) {
 	for _, key := range []string{"auth.refresh_revoke_user", "users.bump_session_version"} {
 		t.Run(key, func(t *testing.T) {
-			replayBlastFails(t, key)
+			replayRevocationFails(t, key)
 		})
 	}
 }
 
-// replayBlastFails fails one blast step.
-func replayBlastFails(t *testing.T, key string) {
+// replayRevocationFails fails a revocation step.
+func replayRevocationFails(t *testing.T, key string) {
 	ctx, tx, u := faultAccount(t)
 	real := svcOn(tx, testutil.Store(t))
 	first, err := real.Login(ctx, u.Email, faultPassword)
@@ -201,9 +201,9 @@ func replayBlastFails(t *testing.T, key string) {
 	requireDBFault(t, err)
 
 	_, err = real.Authenticate(ctx, second.Token)
-	assert.NoError(t, err, "the failed blast must not have bumped the version")
+	assert.NoError(t, err, "the failed revocation must not have bumped the version")
 	_, err = real.Refresh(ctx, second.RefreshToken)
-	assert.NoError(t, err, "the failed blast must not have revoked the live session")
+	assert.NoError(t, err, "the failed revocation must not have revoked the live session")
 }
 
 // Inactive owner's token is refused and consumed.

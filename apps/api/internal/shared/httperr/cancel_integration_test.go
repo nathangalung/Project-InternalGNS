@@ -14,7 +14,7 @@ import (
 )
 
 // A cancelled query renders 499 through pgx.
-func TestRenderDBErrCtx_CancelledQuery(t *testing.T) {
+func TestRenderDBErr_CancelledQuery(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(50*time.Millisecond, cancel)
@@ -22,6 +22,6 @@ func TestRenderDBErrCtx_CancelledQuery(t *testing.T) {
 	require.Error(t, err)
 
 	rec := httptest.NewRecorder()
-	httperr.RenderDBErrCtx(ctx, rec, err)
+	httperr.RenderDBErr(ctx, rec, err)
 	assert.Equal(t, httperr.StatusClientClosedRequest, rec.Code)
 }

@@ -29,6 +29,7 @@ func TestSanitizeFileName_StripPathTraversal(t *testing.T) {
 		{"", "file"},
 		{"   ", "file"},
 		{"backslash\\hack.pdf", "hack.pdf"},
+		{strings.Repeat("n", 251) + ".pdf", strings.Repeat("n", 196) + ".pdf"},
 	}
 	for _, c := range cases {
 		got := sanitizeFileName(c.in)
@@ -96,6 +97,6 @@ func TestBuildFolderKey_SameNameTwice(t *testing.T) {
 	a := BuildFolderKey("items/1/", "IMG_0001.webp")
 	b := BuildFolderKey("items/1/", "IMG_0001.webp")
 	if a == b {
-		t.Errorf("two uploads of one name share key %q", a)
+		t.Errorf("uploads of the same name share key %q", a)
 	}
 }

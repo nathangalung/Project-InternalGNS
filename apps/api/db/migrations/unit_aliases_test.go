@@ -25,30 +25,47 @@ const unitAliasesMigration = "00109_unit_aliases.sql"
 const importAliasesMigration = "00111_unit_aliases_import.sql"
 
 // Volume, Sachet and Strip with their spellings.
-const newUnitsMigration = "00118_units_vol_sachet_strip.sql"
+const volumeSachetStripMigration = "00118_units_vol_sachet_strip.sql"
 
 // CAN apart from TIN, OTH retired.
-const canMigration = "00122_units_can_retire_oth.sql"
+const canUnitMigration = "00122_units_can_retire_oth.sql"
 
 // BAG with its spellings.
 const bagMigration = "00142_item_kind_bag_unit.sql"
 
-// withCan applies 00122 to the aliases.
-func withCan(pairs []string) []string {
+// English unit codes, LBR an alias.
+const englishCodesMigration = "00167_unit_codes_english.sql"
+
+// withEnglishCodes applies 00167 to the aliases.
+func withEnglishCodes(pairs []string) []string {
+	out := slices.DeleteFunc(pairs, func(p string) bool { return p == "SHT=LBR" })
+	for i, p := range out {
+		out[i] = strings.TrimSuffix(p, "=LBR")
+		if out[i] != p {
+			out[i] += "=SHT"
+		}
+	}
+	return append(out, "LBR=SHT")
+}
+
+// withCanUnit applies 00122 to the aliases.
+func withCanUnit(pairs []string) []string {
 	out := slices.DeleteFunc(pairs, func(p string) bool {
 		return p == "CAN=TIN" || p == "CANS=TIN" || p == "KALENG=TIN"
 	})
 	return append(out, "CANS=CAN")
 }
 
-// beforeCan undoes 00122.
-func beforeCan(ctx context.Context, t *testing.T, tx pgx.Tx) {
+// beforeCanUnit undoes 00167 and 00122.
+func beforeCanUnit(ctx context.Context, t *testing.T, tx pgx.Tx) {
 	t.Helper()
-	_, err := tx.Exec(ctx, downSQL(t, canMigration))
+	_, err := tx.Exec(ctx, downSQL(t, englishCodesMigration))
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, downSQL(t, canUnitMigration))
 	require.NoError(t, err)
 }
 
-// unitID reads one unit by code.
+// unitID reads a unit by code.
 func unitID(ctx context.Context, t *testing.T, tx pgx.Tx, code string) int16 {
 	t.Helper()
 	var id int16
@@ -59,7 +76,7 @@ func unitID(ctx context.Context, t *testing.T, tx pgx.Tx, code string) int16 {
 // PACK folds into PKT.
 func TestMigration00109_FoldsPackIntoPKT(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	beforeCan(ctx, t, tx)
+	beforeCanUnit(ctx, t, tx)
 	qid, err := quotations.NewRepo(tx, testutil.Store(t)).Create(ctx, quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
 		CompanyClientID: 1,
@@ -139,7 +156,7 @@ func TestMigration00109_FoldsPackIntoPKT(t *testing.T) {
 // Ship-supply names and the new units.
 func TestMigration00109_NamesAndNewUnits(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	beforeCan(ctx, t, tx)
+	beforeCanUnit(ctx, t, tx)
 	// The names before the cleanup.
 	_, err := tx.Exec(ctx, `
 		UPDATE units u SET name = v.name
@@ -177,7 +194,7 @@ func TestMigration00109_NamesAndNewUnits(t *testing.T) {
 	}
 }
 
-// One text, one unit.
+// A text names a single unit.
 func TestMigration00109_AliasGuards(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	pcs := unitID(ctx, t, tx, "PCS")
@@ -237,9 +254,9 @@ func aliasPairs(t *testing.T, sql string) []string {
 // Seed and migration agree.
 func TestMigration00109_SeedsCarryAliases(t *testing.T) {
 	want := append(aliasPairs(t, upSQL(t, unitAliasesMigration)), aliasPairs(t, upSQL(t, importAliasesMigration))...)
-	want = append(want, aliasPairs(t, upSQL(t, newUnitsMigration))...)
+	want = append(want, aliasPairs(t, upSQL(t, volumeSachetStripMigration))...)
 	want = append(want, aliasPairs(t, upSQL(t, bagMigration))...)
-	want = withCan(want)
+	want = withEnglishCodes(withCanUnit(want))
 	sort.Strings(want)
 	require.NotEmpty(t, want)
 
@@ -317,12 +334,12 @@ func TestMigration00118_NewUnits(t *testing.T) {
 		return code
 	}
 
-	_, err := tx.Exec(ctx, downSQL(t, newUnitsMigration))
+	_, err := tx.Exec(ctx, downSQL(t, volumeSachetStripMigration))
 	require.NoError(t, err)
 	assert.Empty(t, read())
 	assert.Empty(t, resolves("sachet"))
 
-	_, err = tx.Exec(ctx, upSQL(t, newUnitsMigration))
+	_, err = tx.Exec(ctx, upSQL(t, volumeSachetStripMigration))
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
 		"VOL":  "VOL=Volume/UM.0033",
@@ -335,4 +352,49 @@ func TestMigration00118_NewUnits(t *testing.T) {
 	} {
 		assert.Equal(t, code, resolves(text), text)
 	}
+}
+
+// Old invoices print the new code.
+func TestMigration00167_RenamesUsedUnit(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	_, err := tx.Exec(ctx, downSQL(t, englishCodesMigration))
+	require.NoError(t, err)
+	qid, _ := quotationWithLine(ctx, t, tx, "Migrasi 00167", true)
+	lbr := unitID(ctx, t, tx, "LBR")
+	_, err = tx.Exec(ctx, `UPDATE quotation_items SET unit_id = $1 WHERE quotation_id = $2 AND item_type = 'product'`, lbr, qid)
+	require.NoError(t, err)
+	var invoice int64
+	require.NoError(t, tx.QueryRow(ctx, `
+		INSERT INTO invoices (invoice_no, quotation_id, company_client_id, buyer_name, invoice_date, status, created_by, updated_by)
+		VALUES ('INV-MIG-00167', $1, 1, 'PT Pembeli', CURRENT_DATE, 'paid', 1, 1) RETURNING id`, qid).Scan(&invoice))
+	_, err = tx.Exec(ctx, `
+		INSERT INTO invoice_items (invoice_id, qty, unit_price, line_type, item_name, unit_id, unit_code, created_by)
+		VALUES ($1, 1, 1000, 'product', 'Migrasi 00167', $2, 'LBR', 1)`, invoice, lbr)
+	require.NoError(t, err)
+	// PCS keeps its code.
+	var other int64
+	require.NoError(t, tx.QueryRow(ctx, `
+		INSERT INTO invoices (invoice_no, quotation_id, company_client_id, buyer_name, invoice_date, status, created_by, updated_by)
+		VALUES ('INV-MIG-00167-B', $1, 1, 'PT Pembeli', CURRENT_DATE, 'cancelled', 1, 1) RETURNING id`, qid).Scan(&other))
+	_, err = tx.Exec(ctx, `
+		INSERT INTO invoice_items (invoice_id, qty, unit_price, line_type, item_name, unit_id, unit_code, created_by)
+		SELECT $1, 1, 1000, 'product', u.code, u.id, u.code, 1
+		FROM units u WHERE u.code IN ('KRT', 'KEG', 'LAP', 'BHN', 'PCS')`, other)
+	require.NoError(t, err)
+
+	_, err = tx.Exec(ctx, upSQL(t, englishCodesMigration))
+	require.NoError(t, err)
+
+	assert.Equal(t, lbr, unitID(ctx, t, tx, "SHT"), "the same unit under a new code")
+	assert.Equal(t, "SHT", *lineUnit(ctx, t, tx, qid))
+	var printed, coretax, alias string
+	require.NoError(t, tx.QueryRow(ctx, `
+		SELECT ii.unit_code, u.coretax_code, (SELECT u2.code FROM unit_aliases a JOIN units u2 ON u2.id = a.unit_id WHERE a.alias = 'LBR')
+		FROM invoice_items ii JOIN units u ON u.id = ii.unit_id WHERE ii.invoice_id = $1`, invoice).Scan(&printed, &coretax, &alias))
+	assert.Equal(t, []string{"SHT", "UM.0020", "SHT"}, []string{printed, coretax, alias})
+	var codes []string
+	require.NoError(t, tx.QueryRow(ctx, `
+		SELECT array_agg(ii.item_name || ' ' || ii.unit_code || ' ' || u.code ORDER BY ii.item_name)
+		FROM invoice_items ii JOIN units u ON u.id = ii.unit_id WHERE ii.invoice_id = $1`, other).Scan(&codes))
+	assert.Equal(t, []string{"BHN MTL MTL", "KEG ACT ACT", "KRT CARAT CARAT", "LAP RPT RPT", "PCS PCS PCS"}, codes)
 }

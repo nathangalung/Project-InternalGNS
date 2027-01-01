@@ -44,7 +44,7 @@ func (s *scenarioState) router() *roleRouter {
 	return s.app
 }
 
-// One signed user per role.
+// A signed user per role.
 func (s *scenarioState) tokenFor(role string) (string, error) {
 	rr := s.router()
 	id, ok := rr.users[role]

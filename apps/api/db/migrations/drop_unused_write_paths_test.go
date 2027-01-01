@@ -21,12 +21,12 @@ func TestMigration00148_DropUnusedWritePaths(t *testing.T) {
 		   AND viewname = 'quotation_reconciliation')`
 	var n int
 	require.NoError(t, tx.QueryRow(ctx, count).Scan(&n))
-	assert.Zero(t, n, "up drops all four")
+	assert.Zero(t, n, "up drops all 4")
 
 	_, err := tx.Exec(ctx, downSQL(t, dropWritePathsMigration))
 	require.NoError(t, err)
 	require.NoError(t, tx.QueryRow(ctx, count).Scan(&n))
-	assert.Equal(t, 4, n, "down restores all four")
+	assert.Equal(t, 4, n, "down restores all 4")
 	_, err = tx.Exec(ctx, `SELECT * FROM quotation_reconciliation LIMIT 1`)
 	require.NoError(t, err)
 

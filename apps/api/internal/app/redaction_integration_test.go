@@ -75,9 +75,9 @@ func TestRouter_MasterDataByRole(t *testing.T) {
 		if json.Unmarshal(raw, &many) == nil {
 			return many
 		}
-		var one map[string]any
-		require.NoError(t, json.Unmarshal(raw, &one))
-		return []map[string]any{one}
+		var single map[string]any
+		require.NoError(t, json.Unmarshal(raw, &single))
+		return []map[string]any{single}
 	}
 	present := func(role, path, key string) bool {
 		t.Helper()

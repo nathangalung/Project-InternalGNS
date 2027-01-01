@@ -12,14 +12,14 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Files lines on one quotation.
+// Files lines on a quotation.
 func (s *scenarioState) quoteWithLines(lines int, status string) (int64, error) {
 	pool := testutil.Pool(s.t)
 	ctx := context.Background()
 	var qid int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name, status,
-		                        discount_pct, total_produk, total, total_discount, created_by, updated_by)
+		                        discount_pct, product_total, total, total_discount, created_by, updated_by)
 		VALUES ($1, 1, 'PT. IMC Ship Management', $2, 0, 0, 0, 0, 1, 1) RETURNING id`,
 		s.uniqueName("Q-ATDD-CV"), status).Scan(&qid); err != nil {
 		return 0, fmt.Errorf("insert quotation: %w", err)
@@ -84,7 +84,7 @@ func (s *scenarioState) useVendor(q, po int) error {
 	return nil
 }
 
-func (s *scenarioState) oneQuoteManyLines(lines int) error {
+func (s *scenarioState) singleQuoteManyLines(lines int) error {
 	if err := s.linkVendor(false); err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (s *scenarioState) retireLinks() error {
 
 func registerUsageSteps(sc *godog.ScenarioContext, state *scenarioState) {
 	sc.Step(`^the vendor is on (\d+) quotation lines? and (\d+) PO lines?$`, state.useVendor)
-	sc.Step(`^one quotation uses the vendor on (\d+) lines$`, state.oneQuoteManyLines)
+	sc.Step(`^a quotation uses the vendor on (\d+) lines$`, state.singleQuoteManyLines)
 	sc.Step(`^the vendor's links are retired$`, state.retireLinks)
 }
 

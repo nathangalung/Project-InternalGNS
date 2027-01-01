@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Q-15: bad date filters are 422.
+// Bad date filters are 422.
 func TestHandler_List_BadDateFilter(t *testing.T) {
 	srv, _ := resetServer(t)
 	mustCreate(t, srv)

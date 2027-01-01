@@ -18,7 +18,7 @@ func TestRepo_MatchRows_SimilarThenCreate(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 	tag := testutil.LetterTag(time.Now().UnixNano())
-	// Five digit parts no other fixture holds.
+	// Part numbers no other fixture holds.
 	n := rand.IntN(80000) + 10000
 	stocked, other, fresh := n, n+1, n+2
 	brand := "SKF" + tag
@@ -47,11 +47,11 @@ func TestRepo_MatchRows_SimilarThenCreate(t *testing.T) {
 	require.NotNil(t, out[1].Matched)
 	assert.Equal(t, "CREATED", out[1].Source)
 	assert.NotEqual(t, stockedID, out[1].Matched.ItemID)
-	assert.Equal(t, out[1].Matched.ItemID, out[2].Matched.ItemID, "one product per new request")
+	assert.Equal(t, out[1].Matched.ItemID, out[2].Matched.ItemID, "a single product per new request")
 	created, err := repo.GetByID(ctx, out[1].Matched.ItemID)
 	require.NoError(t, err)
 	assert.Equal(t, fmt.Sprintf("BALL BEARING SINGLE ROW, DEEP GROOVE NO.%dZZ C3 BEARING %s %dZZ C3", fresh, brand, fresh), created.Name,
-		"one line, without the group header")
+		"a single line, without the group header")
 }
 
 // A trigram hit keeps the number rules.

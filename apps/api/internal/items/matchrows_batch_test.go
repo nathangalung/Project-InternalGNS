@@ -123,7 +123,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 	counted := items.NewRepo(countingTx{Tx: tx, n: &n}, testutil.Store(t))
 	out, err := counted.MatchRows(ctx, items.MatchRowsRequest{Rows: rows}, 0.5, seedUserID)
 	require.NoError(t, err)
-	assert.Equal(t, 6, n, "one split, history, IMPA, catalog, name and price statement")
+	assert.Equal(t, 6, n, "a single split, history, IMPA, catalog, name and price statement")
 	require.Len(t, out, len(rows))
 
 	cost := "200.00"
@@ -158,7 +158,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 	assert.Equal(t, items.MatchedItemWithVendor{ItemID: bare.ID, ItemName: bare.Name, IMPACode: bare.IMPACode}, *out[6].Matched)
 	assert.Equal(t, "IMPA_EXACT", out[6].Source)
 
-	// Echo is the stored six-digit form.
+	// Echo is the stored 6-digit form.
 	echo := append([]items.MatchRowInput(nil), rows...)
 	echo[0].IMPACode = codeA
 	for _, i := range []int{2, 5, 7, 8, 9} {
@@ -171,7 +171,7 @@ func TestRepo_MatchRows_MixedBatchKeepsRowResults(t *testing.T) {
 	}
 }
 
-// A repeated new code creates one item.
+// A repeated new code creates a single item.
 func TestRepo_MatchRows_NewIMPACreatedOnce(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
@@ -209,12 +209,12 @@ func TestRepo_MatchRows_StatementsPerChunk(t *testing.T) {
 		want int
 	}{
 		// Coded misses skip the name statement.
-		{"one chunk of misses", misses(3), 3},
-		// One catalog read per import.
+		{"single chunk of misses", misses(3), 3},
+		// A single catalog read per import.
 		{"no codes", []items.MatchRowInput{{Name: fmt.Sprintf("ZZQV%dSOLO", nonce)}}, 4},
 		// Nameless rows skip the history statement.
 		{"nameless codes", []items.MatchRowInput{{IMPACode: uniqueIMPA(t)}}, 2},
-		{"five chunks of misses", misses(items.MaxMatchRows), 15},
+		{"misses over 5 chunks", misses(items.MaxMatchRows), 15},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

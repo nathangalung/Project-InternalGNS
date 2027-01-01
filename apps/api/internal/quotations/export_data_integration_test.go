@@ -25,7 +25,7 @@ func cents(t *testing.T, s string) int64 {
 }
 
 // Printed column reconciles with storage.
-func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
+func TestBuildPDFDocument_ReconcilesWithStoredQuotation(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 
 	shipCost, note := "150.37", "Catatan rahasia tim"
@@ -63,16 +63,16 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 	var offeredName string
 	require.NoError(t, tx.QueryRow(ctx, "SELECT name FROM items WHERE id = $1", seedItemID).Scan(&offeredName))
 
-	got := quotations.BuildExportData(d, map[int16]string{}, "", "", "Director", time.Now())
+	got := quotations.BuildPDFDocument(d, map[int16]string{}, "", "", "Director", time.Now())
 
 	assert.NotContains(t, fmt.Sprintf("%+v", got), note, "Note Internal never prints")
 
-	// Every header figure is the stored one.
+	// Every header figure is the stored figure.
 	fields := []struct{ name, got, stored string }{
 		{"Total", got.Total, d.Total},
 		{"TotalDiscount", got.Discounts[0].Amount, d.TotalDiscount},
 		{"Subtotal", got.Subtotal, d.Subtotal},
-		{"DPP", got.DPP, d.DppNilaiLain},
+		{"DPP", got.OtherTaxBase, d.OtherTaxBase},
 		{"PPN", got.PPN, d.PpnAmount},
 		{"GrandTotal", got.GrandTotal, d.GrandTotal},
 	}
@@ -80,7 +80,7 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 		assert.Equal(t, pdfgen.FormatIDRCents(f.stored), f.got, f.name)
 	}
 	// Total minus Diskon Produk is Sub Total.
-	assert.Equal(t, cents(t, d.TotalProduk)+15037, cents(t, d.Total), "Total carries the shipping line")
+	assert.Equal(t, cents(t, d.ProductTotal)+15037, cents(t, d.Total), "Total carries the shipping line")
 	assert.Equal(t,
 		cents(t, d.Subtotal),
 		cents(t, d.Total)-cents(t, d.TotalDiscount),
@@ -93,7 +93,7 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 			quoted += cents(t, it.TotalSelling)
 		}
 	}
-	assert.Equal(t, cents(t, d.TotalProduk), quoted)
+	assert.Equal(t, cents(t, d.ProductTotal), quoted)
 
 	require.Len(t, got.Items, 4)
 	assert.False(t, got.Items[1].HasOffer, "the unpriced line prints as No Offer")
@@ -104,8 +104,8 @@ func TestBuildExportData_ReconcilesWithStoredQuotation(t *testing.T) {
 	assert.Equal(t, "KABEL NYM 3x2.5", got.Items[2].Offer)
 }
 
-// Q-12: shipping days print.
-func TestBuildExportData_DeliveryTimeFromStoredShipping(t *testing.T) {
+// Shipping days print.
+func TestBuildPDFDocument_DeliveryTimeFromStoredShipping(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 
 	req := sampleCreate()
@@ -116,7 +116,7 @@ func TestBuildExportData_DeliveryTimeFromStoredShipping(t *testing.T) {
 	d, err := repo.GetDetail(ctx, id)
 	require.NoError(t, err)
 
-	got := quotations.BuildExportData(d, map[int16]string{}, "", "", "Director", time.Now())
+	got := quotations.BuildPDFDocument(d, map[int16]string{}, "", "", "Director", time.Now())
 	assert.Equal(t, "5 days", got.DeliveryTime)
 	assert.Equal(t, "Tanjung~Priok", got.DeliveryPlace, "the shipping address wins over the vessel")
 }

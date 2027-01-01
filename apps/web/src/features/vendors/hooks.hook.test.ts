@@ -67,7 +67,7 @@ describe("vendor queries", () => {
     expect(m.listItems).toHaveBeenCalledWith(4, { limit: 10, offset: 50 })
   })
 
-  it("presigns the logo only when there is one", async () => {
+  it("presigns a logo only when it exists", async () => {
     m.presignLogoDownload.mockResolvedValue({ downloadUrl: "u", expiresAt: 1 })
     const none = renderQueryHook(() => useVendorLogoDownloadUrl(4))
     await until(() => expect(none.result.current.fetchStatus).toBe("idle"))
@@ -97,7 +97,8 @@ describe("vendor writes", () => {
     const itemQuotations = queryKeys.items.quotations(9)
     const itemDetail = queryKeys.items.detail(9)
     const poDetail = queryKeys.purchaseOrders.detail(3)
-    const keys = [detail, itemVendors, poItems, itemQuotations, itemDetail, poDetail]
+    const quotation = queryKeys.quotations.detail(5)
+    const keys = [detail, itemVendors, poItems, itemQuotations, quotation, itemDetail, poDetail]
     seed(qc, keys)
     await settle(() =>
       result.current.mutateAsync({
@@ -105,7 +106,7 @@ describe("vendor writes", () => {
         input: { name: "CV B", isActive: true, storeUrl: "https://b.example" },
       }),
     )
-    expect(invalidated(qc, keys)).toEqual([detail, itemVendors, poItems, itemQuotations])
+    expect(invalidated(qc, keys)).toEqual([detail, itemVendors, poItems, itemQuotations, quotation])
   })
 
   // The form shows every failure.
@@ -140,7 +141,7 @@ describe("useUploadVendorLogo", () => {
     expect(invalidated(qc, [detail, list])).toEqual([detail])
   })
 
-  // MD-13: refused files skip storage.
+  // Refused files skip storage.
   it("refuses a non-image before asking for an upload URL", async () => {
     const { result } = renderQueryHook(() => useUploadVendorLogo())
     const pdf = new File(["x"], "logo.pdf", { type: "application/pdf" })

@@ -89,7 +89,7 @@ func TestHandler_ErrorPaths(t *testing.T) {
 			// The raw driver error stays hidden.
 			var e httperr.Error
 			require.NoError(t, json.NewDecoder(res.Body).Decode(&e))
-			assert.Equal(t, "internal server error", e.Detail)
+			assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", e.Detail)
 		})
 	}
 }

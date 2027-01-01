@@ -56,7 +56,7 @@ describe("ui toggles", () => {
   })
 
   it.each([
-    ["pill", pill, "bg-primary-600"],
+    ["pill", pill, "bg-primary-900"],
     ["chip", chip, "border-primary-700"],
     ["presetChip", presetChip, "border-primary-700"],
     ["dropdownLabel", dropdownLabel, "text-primary-700"],
@@ -93,7 +93,7 @@ describe("ui toggles", () => {
     expect(containsAll(ui.statusOption, ui.focusRingInset)).toBe(true)
   })
 
-  it("uses a ring on the dark sidebar that differs from the light one", () => {
+  it("uses a ring on the dark sidebar that differs from the light ring", () => {
     expect(classSet(focusRing({ tone: "dark" }))).toContain("focus-visible:ring-primary-400")
     expect(classSet(ui.focusRing)).toContain("focus-visible:ring-primary-600")
   })

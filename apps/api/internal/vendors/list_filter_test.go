@@ -16,7 +16,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
 
-// Filters narrow one token's vendors.
+// Filters narrow the token's vendors.
 func TestHandler_List_Filters(t *testing.T) {
 	token := fmt.Sprintf("Saring%d", time.Now().UnixNano())
 	active := insertVendor(t, "CV "+token+" Aktif", "Gudang "+token+"-JKT, Indonesia", true)
@@ -34,8 +34,8 @@ func TestHandler_List_Filters(t *testing.T) {
 		{"isActive=0", "q=" + token + "&isActive=0", []int64{inactive}},
 		{"isActive=false", "q=" + token + "&isActive=false", []int64{inactive}},
 		{"countryName", "q=" + token + "&countryName=singapore", []int64{inactive}},
-		{"minTotal zero keeps unquoted", "q=" + token + "&minTotal=0", []int64{active, inactive}},
-		{"minTotal above zero drops unquoted", "q=" + token + "&minTotal=0.01", nil},
+		{"minTotal 0 keeps unquoted", "q=" + token + "&minTotal=0", []int64{active, inactive}},
+		{"minTotal above 0 drops unquoted", "q=" + token + "&minTotal=0.01", nil},
 		{"no match", "q=" + url.QueryEscape(token+" tidak ada"), nil},
 	}
 	for _, c := range cases {

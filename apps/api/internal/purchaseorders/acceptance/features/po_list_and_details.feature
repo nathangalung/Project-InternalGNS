@@ -15,7 +15,7 @@ Feature: PO list, export and client PO details
     When the user reads the PO by quotation
     Then the PO number is "PO/KLIEN/2026/015" dated "2026-03-02"
 
-  Scenario Outline: Unusable PO details are refused (PO-08)
+  Scenario Outline: Unusable PO details are refused
     Given an accepted quotation
     When the user <edit>
     Then the response status is 422
@@ -51,7 +51,7 @@ Feature: PO list, export and client PO details
     Then the response status is 422
     And the field "poNumber" says "No. PO ini sudah dipakai PO lain milik klien ini."
 
-  Scenario: The total filter follows the PO's own total (PO-06)
+  Scenario: The total filter follows the PO's own total
     Given an accepted quotation
     When the user edits PO items with discount "0" and selling price "250000"
     Then the response status is 200
@@ -62,7 +62,7 @@ Feature: PO list, export and client PO details
     When the user exports the PO list
     Then the export shows the PO total "277500.00"
 
-  Scenario Outline: A walked-back PO leaves the register blank (PO-14)
+  Scenario Outline: A walked-back PO leaves the register blank
     Given an accepted quotation
     And the PO has reached "ON_PROGRESS"
     When the user <step back>

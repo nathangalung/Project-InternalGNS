@@ -15,6 +15,13 @@ export async function mount(node: ReactNode): Promise<void> {
   })
 }
 
+// New props, same mounted tree.
+export async function rerender(node: ReactNode): Promise<void> {
+  await act(async () => {
+    root?.render(node)
+  })
+}
+
 export async function unmount(): Promise<void> {
   await act(async () => root?.unmount())
   root = null
@@ -32,10 +39,13 @@ export async function press(key: string, target?: Element | null): Promise<void>
 }
 
 // Types so React sees the change.
-export async function type(input: HTMLInputElement, text: string): Promise<void> {
+export async function type(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+): Promise<void> {
   await act(async () => {
     input.focus()
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set
     setter?.call(input, text)
     // A browser sends InputEvent, not Event.
     input.dispatchEvent(

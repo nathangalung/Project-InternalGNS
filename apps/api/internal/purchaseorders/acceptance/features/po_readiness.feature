@@ -2,10 +2,10 @@ Feature: PO readiness before work starts
   A quotation may leave the client address, the vendor's reach and
   the shipping address blank. They are required once the PO moves from
   UPLOADED to ON_PROGRESS, and the refusal lists every gap so the
-  operator can fill them all in one pass. The vendor is reached by
+  operator can fill them all in a single pass. The vendor is reached by
   phone, email, Link Toko or address, asked only of POs made after
-  00136. The narahubung checked is the one the
-  quotation chose. The client's own PO number is required too.
+  00136. It checks the contact the quotation chose. The client's own PO
+  number is required too.
 
   Background:
     Given an authenticated user with id 1
@@ -60,7 +60,7 @@ Feature: PO readiness before work starts
     And the user tries to transition the PO to "ON_PROGRESS"
     Then every PO transition succeeds
 
-  Scenario Outline: Any one way to reach the vendor clears its gap
+  Scenario Outline: Any single way to reach the vendor clears its gap
     Given an accepted quotation for a new client and vendor without addresses
     And the PO has reached "UPLOADED"
     And the client and shipping addresses are filled

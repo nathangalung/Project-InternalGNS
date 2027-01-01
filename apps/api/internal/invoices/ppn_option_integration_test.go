@@ -38,8 +38,8 @@ func TestPPNOption_FollowsQuotationToInvoice(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, d.PPNEnabled)
 	assert.Equal(t, "0.00", d.PpnAmount)
-	assert.Equal(t, "0.00", d.DppNilaiLain)
-	// 2 x 100.000 less 10%, plus shipping
+	assert.Equal(t, "0.00", d.OtherTaxBase)
+	// Goods 2 x 100.000 less 10%, plus shipping
 	assert.Equal(t, "230000.00", d.GrandTotal)
 
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "sent", nil, seedUserID))

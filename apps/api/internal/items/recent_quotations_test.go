@@ -16,7 +16,7 @@ import (
 // quotationStatuses spans every quotation status.
 var quotationStatuses = []string{"draft", "sent", "accepted", "cancelled", "revision", "rejected", "accepted", "sent", "sent"}
 
-// Last quotations of one product.
+// Last quotations of a product.
 func TestRepo_RecentQuotations(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	d := testutil.SeedQuotationHistory(t, ctx, tx, quotationStatuses...)
@@ -41,7 +41,7 @@ func TestRepo_RecentQuotations(t *testing.T) {
 	assert.Equal(t, "2.00", first.Qty)
 	require.NotNil(t, first.CostPrice)
 	assert.Equal(t, "100.00", *first.CostPrice)
-	assert.Equal(t, "158.00", first.SellingPrice, "the offered line, not the Tidak Ditawarkan one")
+	assert.Equal(t, "158.00", first.SellingPrice, "the offered line, not the Tidak Ditawarkan line")
 	assert.Equal(t, "accepted", got[2].Status)
 }
 

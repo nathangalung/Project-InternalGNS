@@ -32,6 +32,19 @@ func TestMatchTokens(t *testing.T) {
 		{"BALL BEARING 6311C3", []string{"BALL", "BEARING", "6311", "C3", "3"}},
 		{"6308ZZ/C3", []string{"6308", "ZZ", "C3", "3"}},
 		{"MCB C3A", []string{"MCB", "C3", "3", "A"}},
+		{"Chain block 1,000 KG", []string{"CHAIN", "BLOCK", "1000", "KG"}},
+		{"Chain block 1.000 KG", []string{"CHAIN", "BLOCK", "1000", "KG"}},
+		{"Gasket 1.0 MM", []string{"GASKET", "1", "MM"}},
+		{"Shim 2.500 mm", []string{"SHIM", "2.500", "MM"}},
+		{"Sodium lamp 1,500W", []string{"SODIUM", "LAMP", "1500", "W"}},
+		{"Shim 0,125 mm", []string{"SHIM", "0.125", "MM"}},
+		{"BEARING 6205-2Z", []string{"BEARING", "6205", "ZZ"}},
+		{"Bearing 6205-2RS1/C3", []string{"BEARING", "6205", "2", "RS", "C3", "3"}},
+		{"6205DDUC3", []string{"6205", "2", "RS", "C3", "3"}},
+		{"6205LLUC3", []string{"6205", "2", "RS", "C3", "3"}},
+		{"6205-2RSHC3", []string{"6205", "2", "RS", "C3", "3"}},
+		{"6205-2RSRC3", []string{"6205", "2", "RS", "C3", "3"}},
+		{"6205-2ZC3", []string{"6205", "ZZ", "C3", "3"}},
 		{"Bearing 6205 CN", []string{"BEARING", "6205", "CN"}},
 	}
 	for _, c := range cases {
@@ -75,10 +88,20 @@ func TestVariantConflict(t *testing.T) {
 		{"other colour", "Tali merah", "Rope Blue", true},
 		{"other gender", "Camlock Male", "Camlock Female", true},
 		{"other seal", "Bearing 6205 ZZ", "Bearing 6205 2RS", true},
+		{"shield code", "Bearing 6205-2Z", "Bearing 6205 2RS", true},
+		{"seal code", "Bearing 6205 LLU", "Bearing 6205 ZZ", true},
+		{"short galvanized", "Shackle bow galv 5 ton", "Shackle Bow Galvanized 5 Ton", false},
+		{"Indonesian galvanized", "Shackle bow galvanis 5 ton", "Shackle Bow Galvanised 5 Ton", false},
+		{"long ungalvanized", "Shackle bow ungalvanized", "Shackle Bow Ungalv", false},
+		{"galvanized or not", "Shackle bow galv", "Shackle Bow Ungalvanised", true},
+		{"Indonesian side", "Safety glove kiri", "Safety Glove Left", false},
+		{"other side", "Safety glove kanan", "Safety Glove Left", true},
+		{"inner is internal", "Circlip inner 30 mm", "Circlip Internal 30 mm", false},
+		{"outer is not internal", "Circlip outer 30 mm", "Circlip Internal 30 mm", true},
 		{"both named", "Glove Black White", "Glove White", false},
-		{"variant only on one side", "Hex Bolt M24", "Hex Bolt M24 Galvanized", false},
+		{"variant on a single side", "Hex Bolt M24", "Hex Bolt M24 Galvanized", false},
 		{"other clearance", "Bearing 6205 C3", "Bearing 6205 C4", true},
-		{"clearance one side", "Bearing 6205", "Bearing 6205 C3", false},
+		{"clearance on a single side", "Bearing 6205", "Bearing 6205 C3", false},
 		{"excluded clearance", "Bearing 6205ZZ C3", "Bearing 6205 ZZ tanpa C3", true},
 		{"excluded either way", "Bearing 6205 ZZ tanpa C3", "Bearing 6205ZZ C3", true},
 		{"both exclude", "Ember tanpa tutup", "Ember tanpa tutup", false},
@@ -87,7 +110,7 @@ func TestVariantConflict(t *testing.T) {
 		{"same dimensions", "Terpal 10*5M", "Terpal ukuran 5x10m", false},
 		{"voltage range", "Flood light AC220-240V 100W", "Flood light 100W, 220V", false},
 		{"model digits", "Contactor LC1D09 220V", "Contactor LC1D09 M7, 220V", false},
-		{"size in one unit", "Kabel ties 8 MM panjang 45 CM", "Kabel ties 45 CM (8 X 450MM)", false},
+		{"size in a single unit", "Kabel ties 8 MM panjang 45 CM", "Kabel ties 45 CM (8 X 450MM)", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -114,6 +137,12 @@ func TestSimilarPick(t *testing.T) {
 		catalogItem{id: 6, name: "Hose Clamp Galvanized 1/2 inch", hasVendor: true},
 		catalogItem{id: 7, name: "Deck Brush Coconut"},
 		catalogItem{id: 8, name: "Deck Brush Coconut"},
+		catalogItem{id: 9, name: "Kunci Socket", hasVendor: true},
+		catalogItem{id: 10, name: "Kunci  socket Set"},
+		catalogItem{id: 12, name: "Nozzle M12 X 10 Brass", hasVendor: true},
+		catalogItem{id: 13, name: "Nozzle M10 X 12 Brass"},
+		catalogItem{id: 11, name: "Flanged Nipple Carbon"},
+		catalogItem{id: 14, name: "Ball Bearing 6305 NSK"},
 	)
 	cases := []struct {
 		name, req string
@@ -131,6 +160,11 @@ func TestSimilarPick(t *testing.T) {
 		{"generic name never wins", "Bearing 20/52 ID 20 OD 52", 0.5, 0, ""},
 		{"priced copy wins a tie", "Hose Clamp Galvanized 1/2 inch", 0.5, 6, ""},
 		{"lower id wins a tie", "Deck Brush Coconut", 0.5, 7, ""},
+		{"a set is no single piece", "KUNCI SOCKET SET", 0.5, 10, ""},
+		{"word order beats a priced tie", "NOZZLE M10X12 BRASS", 0.5, 13, ""},
+		{"missing single digit size", "FLANGED NIPPLE CARBON 3 INCH", 0.5, 11,
+			"Angka 3 di request tidak ada di nama offer. Periksa lagi sebelum dikirim."},
+		{"a seal code adds no number", "BALL BEARING 6305 DDU NSK", 0.5, 14, ""},
 		{"strict threshold", "BEARING 6205 SKF", 0.99, 0, ""},
 		{"nothing shared", "Fire Blanket", 0.5, 0, ""},
 	}
@@ -184,6 +218,24 @@ func TestSimilarPickBrand(t *testing.T) {
 			assert.Equal(t, c.review, p.review)
 		})
 	}
+}
+
+func TestMissingNumbers(t *testing.T) {
+	assert.Equal(t, []string{"6205"}, missingNumbers([]string{"6205", "2", "RS"}, []string{"BEARING"}), "2RS is a seal")
+	assert.Equal(t, []string{"2"}, missingNumbers([]string{"2"}, []string{"BEARING"}), "2 alone is a number")
+}
+
+// Extra words lower the score.
+func TestSimilarPick_ExtraWordsBesideOtherBrand(t *testing.T) {
+	ix := testCatalog(
+		catalogItem{id: 1, name: "Ball bearing 6310 NTN"},
+		catalogItem{id: 2, name: "Pompa Air Cadangan"},
+	)
+	asked := ix.pick("BALL BEARING 6310 SKF", 0.1)
+	longer := ix.pick("BALL BEARING 6310 SKF POMPA CADANGAN", 0.1)
+	assert.Equal(t, int64(1), asked.itemID)
+	assert.Equal(t, int64(1), longer.itemID)
+	assert.Less(t, longer.confidence, asked.confidence)
 }
 
 func TestReviewFor(t *testing.T) {

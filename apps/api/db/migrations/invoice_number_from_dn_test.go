@@ -72,7 +72,7 @@ func TestMigration00120_InvoicesTakeTheirNote(t *testing.T) {
 	qC, poC := f.deliveredPO("Q-91003/GNS/X/2031", "DN-90080/GNS/XI/2031")
 	invC := f.invoice("INV-90081/GNS/XI/2031", qC, poC, "paid", nil, ptr("001/INV-GNS/XI/2031"))
 
-	// Two invoices trade numbers.
+	// Invoices trade numbers.
 	qX, poX := f.deliveredPO("Q-91004/GNS/X/2031", "DN-90100/GNS/XII/2031")
 	qY, poY := f.deliveredPO("Q-91005/GNS/X/2031", "DN-90101/GNS/XII/2031")
 	invX := f.invoice("INV-90101/GNS/XII/2031", qX, poX, "sent", nil, nil)
@@ -84,7 +84,7 @@ func TestMigration00120_InvoicesTakeTheirNote(t *testing.T) {
 	qOld, poOld := f.deliveredPO("Q-91007/GNS/X/2031", "0042/DO-GNS/X/2025")
 	invOld := f.invoice("INV-90090/GNS/X/2031", qOld, poOld, "paid", nil, nil)
 
-	// An older note's chain drew two numbers.
+	// An older note's chain drew 2 numbers.
 	qOld2, poOld2 := f.deliveredPO("Q-91010/GNS/X/2031", "0044/DO-GNS/IX/2025")
 	invOld1 := f.invoice("INV-90091/GNS/X/2031", qOld2, poOld2, "cancelled", nil, nil)
 	invOld2 := f.invoice("INV-90093/GNS/X/2031", qOld2, poOld2, "draft", &invOld1, nil)
@@ -105,15 +105,15 @@ func TestMigration00120_InvoicesTakeTheirNote(t *testing.T) {
 	}{
 		{"first invoice", invA, "INV-90071/GNS/X/2031", "INV-90072/GNS/X/2031"},
 		{"chain root", invB1, "INV-90076/GNS/X/2031", "INV-90077/GNS/X/2031"},
-		{"first pengganti", invB2, "INV-90076/GNS/X/2031 Rev.1", "INV-90083/GNS/X/2031"},
-		{"second pengganti", invB3, "INV-90076/GNS/X/2031 Rev.2", "INV-90084/GNS/XI/2031"},
+		{"first replacement", invB2, "INV-90076/GNS/X/2031 Rev.1", "INV-90083/GNS/X/2031"},
+		{"second replacement", invB3, "INV-90076/GNS/X/2031 Rev.2", "INV-90084/GNS/XI/2031"},
 		{"imported", invC, "INV-90080/GNS/XI/2031", "001/INV-GNS/XI/2031"},
 		{"traded x", invX, "INV-90100/GNS/XII/2031", "INV-90101/GNS/XII/2031"},
 		{"traded y", invY, "INV-90101/GNS/XII/2031", "INV-90100/GNS/XII/2031"},
 		{"already matching", invM, "INV-90095/GNS/XI/2031", ""},
 		{"older note", invOld, "INV-90090/GNS/X/2031", ""},
 		{"older note chain root", invOld1, "INV-90091/GNS/X/2031", ""},
-		{"older note pengganti", invOld2, "INV-90091/GNS/X/2031 Rev.1", "INV-90093/GNS/X/2031"},
+		{"older note replacement", invOld2, "INV-90091/GNS/X/2031 Rev.1", "INV-90093/GNS/X/2031"},
 	} {
 		assert.Equal(t, c.no, invoiceNo(c.id), c.name)
 		assert.Equal(t, c.legacy, legacyNo(c.id), "%s legacy_no", c.name)
@@ -121,16 +121,16 @@ func TestMigration00120_InvoicesTakeTheirNote(t *testing.T) {
 
 	assert.Equal(t, "Diganti INV-90076/GNS/X/2031 Rev.1, bukan INV-90999/GNS/X/2031",
 		f.text(`SELECT note FROM invoice_status_history WHERE invoice_id = $1 AND to_status = 'cancelled'`, invB1),
-		"a copied number follows, an unknown one stays")
+		"a copied number follows, an unknown number stays")
 
-	// Every PO carries one number.
+	// Every PO carries a single number.
 	fixturePOs := []int64{poA, poB, poC, poX, poY, poM, poOld, poOld2}
 	assert.Equal(t, "0", f.text(`
 		SELECT count(*)::text FROM (
 		  SELECT po_id FROM invoices WHERE po_id = ANY($1)
 		  GROUP BY po_id
 		  HAVING count(DISTINCT regexp_replace(invoice_no, ' Rev\.[0-9]+$', '')) > 1
-		) two`, fixturePOs), "a PO with two base numbers")
+		) numbered`, fixturePOs), "a PO with 2 base numbers")
 
 	// Renumbering is no edit.
 	for id, v := range before {
@@ -186,7 +186,7 @@ func TestMigration00120_RefusesClash(t *testing.T) {
 			want: "held by invoices without a PO: INV-90300/GNS/X/2031",
 		},
 		{
-			name: "two POs share a note",
+			name: "POs share a note",
 			setup: func(f docFixture) {
 				q, po := f.deliveredPO("Q-91012/GNS/X/2031", "DN-90400/GNS/X/2031")
 				f.invoice("INV-90401/GNS/X/2031", q, po, "sent", nil, nil)

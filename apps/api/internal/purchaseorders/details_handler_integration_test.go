@@ -46,7 +46,7 @@ func TestHandler_UpdateDetails(t *testing.T) {
 			want: http.StatusUnprocessableEntity, wantField: "poDate", wantMsg: "Tanggal PO tidak valid. Pilih tanggal dari kalender."},
 		{name: "unknown PO", id: "99999999", poNumber: "PO/1", poDate: "2026-01-15", want: http.StatusNotFound},
 		{name: "stale If-Match", poNumber: "PO/1", poDate: "2026-01-15", ifMatch: "stale", want: http.StatusConflict},
-		{name: "fifty multibyte characters fit", poNumber: fiftyRunes, poDate: "2026-01-15", want: http.StatusNoContent},
+		{name: "multibyte characters fit up to 50", poNumber: fiftyRunes, poDate: "2026-01-15", want: http.StatusNoContent},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,7 +202,7 @@ func TestHandler_UpdateDetails_CancelledLocked(t *testing.T) {
 }
 
 // The unique index leaves NULLs distinct.
-func TestRepo_NumberlessPOsOfOneClient(t *testing.T) {
+func TestRepo_NumberlessPOsOfSameClient(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, first := acceptedQuotationWithBarePO(t, tx)
 	_, second := acceptedQuotationWithBarePO(t, tx)

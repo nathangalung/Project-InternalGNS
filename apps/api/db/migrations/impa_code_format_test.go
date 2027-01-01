@@ -21,7 +21,7 @@ import (
 
 const impaMigration = "00113_impa_code_format.sql"
 
-// splitCase is one fn_impa_split row.
+// splitCase is an fn_impa_split row.
 type splitCase struct {
 	Note     string  `json:"note"`
 	Name     *string `json:"name"`

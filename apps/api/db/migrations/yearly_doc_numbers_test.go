@@ -20,7 +20,7 @@ type docFixture struct {
 	t   *testing.T
 }
 
-// quotation inserts one quotation.
+// quotation inserts a quotation.
 func (f docFixture) quotation(no string, version int, parent *int64, legacy, notes *string) int64 {
 	f.t.Helper()
 	var id int64
@@ -32,7 +32,7 @@ func (f docFixture) quotation(no string, version int, parent *int64, legacy, not
 	return id
 }
 
-// po inserts one delivered PO.
+// po inserts a delivered PO.
 func (f docFixture) po(quotationID int64, dn string, legacy, notes *string) int64 {
 	f.t.Helper()
 	var id int64
@@ -45,7 +45,7 @@ func (f docFixture) po(quotationID int64, dn string, legacy, notes *string) int6
 	return id
 }
 
-// invoice inserts one invoice.
+// invoice inserts an invoice.
 func (f docFixture) invoice(no string, quotationID, poID int64, status string, replaces *int64, legacy *string) int64 {
 	f.t.Helper()
 	var id int64
@@ -57,7 +57,7 @@ func (f docFixture) invoice(no string, quotationID, poID int64, status string, r
 	return id
 }
 
-// text reads one text value.
+// text reads a text value.
 func (f docFixture) text(query string, args ...any) string {
 	f.t.Helper()
 	var s string
@@ -93,13 +93,13 @@ func ptr[T any](v T) *T { return &v }
 func TestMigration00101_RenumbersPerYear(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := docFixture{ctx: ctx, tx: tx, t: t}
-	// 00120 refuses what 00101 met.
+	// Migration 00120 refuses what 00101 met.
 	_, err := tx.Exec(ctx, downSQL(t, invoiceFromDNMigration))
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, yearlyMigration))
 	require.NoError(t, err)
 
-	// One running number, inserted out of order.
+	// The same counter, inserted out of order.
 	qd := f.quotation("Q-90007/GNS/II/2032", 1, nil, nil, ptr("Dipesan bersama Q-90003/GNS/XII/2031"))
 	qa := f.quotation("Q-90001/GNS/XI/2031", 1, nil, ptr("Q-310901/GNS/XI/2031"), nil)
 	qaRev := f.quotation("Q-90001/GNS/XI/2031 Rev.1", 2, &qa, nil, nil)
@@ -164,7 +164,7 @@ func TestMigration00101_RenumbersPerYear(t *testing.T) {
 	assert.Equal(t, "DN-00001/GNS/I/2032", dnNo(poD))
 	assert.Equal(t, "DN-00002/GNS/II/2032", dnNo(poC))
 
-	// Copied numbers follow; legacy ones stay.
+	// Copied numbers follow, legacy numbers stay.
 	assert.Equal(t, "Dipesan bersama Q-00002/GNS/XII/2031", f.text(`SELECT notes FROM quotations WHERE id = $1`, qd))
 	assert.Equal(t, "Juga tercatat dengan No. Q-310902/GNS/XII/2031; lihat Q-00002/GNS/II/2032",
 		f.text(`SELECT notes FROM quotations WHERE id = $1`, qb))

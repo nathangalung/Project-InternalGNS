@@ -18,7 +18,7 @@ import (
 )
 
 // A cancelled invoice prints plain, Pengganti names it.
-func TestExport_PDF_CancelledPlainPenggantiNamed(t *testing.T) {
+func TestExport_PDF_CancelledPlainReplacementNamed(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, oldID := deliveredPOWithInvoice(t, tx)
 	repo := invoices.NewRepo(tx, testutil.Store(t))
@@ -26,7 +26,7 @@ func TestExport_PDF_CancelledPlainPenggantiNamed(t *testing.T) {
 	require.NoError(t, repo.ChangeStatus(ctx, oldID, invoices.ChangeStatusRequest{
 		Status: invoices.StatusCancelled, Note: &reason,
 	}, seedUserID))
-	pengganti, err := repo.Replace(ctx, oldID, seedUserID)
+	replacement, err := repo.Replace(ctx, oldID, seedUserID)
 	require.NoError(t, err)
 	old, err := repo.GetDetail(ctx, oldID)
 	require.NoError(t, err)
@@ -34,7 +34,7 @@ func TestExport_PDF_CancelledPlainPenggantiNamed(t *testing.T) {
 	h := newExportHandler(t, tx)
 	voided := h.PDFHeaderForTest(old, nil)
 	assert.Empty(t, voided.ReplacesInvoiceNo)
-	replacing := h.PDFHeaderForTest(pengganti, nil)
+	replacing := h.PDFHeaderForTest(replacement, nil)
 	assert.Equal(t, pdfgen.LatexEscape(old.InvoiceNo), replacing.ReplacesInvoiceNo)
 
 	srv := exportServer(t, tx, templatesRoot(t))
@@ -56,12 +56,12 @@ func TestExport_PDF_CancelledPlainPenggantiNamed(t *testing.T) {
 	voidText := render(oldID)
 	assert.Contains(t, voidText, "INVOICE "+old.InvoiceNo)
 	assert.NotContains(t, voidText, "DIBATALKAN")
-	assert.NotContains(t, voidText, "Pengganti dari")
+	assert.NotContains(t, voidText, "Replaces")
 
-	penggantiText := render(pengganti.ID)
-	assert.Contains(t, penggantiText, "Pengganti dari")
-	assert.Contains(t, penggantiText, old.InvoiceNo)
-	assert.NotContains(t, penggantiText, "DIBATALKAN")
+	replacementText := render(replacement.ID)
+	assert.Contains(t, replacementText, "Replaces")
+	assert.Contains(t, replacementText, old.InvoiceNo)
+	assert.NotContains(t, replacementText, "DIBATALKAN")
 }
 
 // invoicePDFText extracts text, skipping without pdftotext.

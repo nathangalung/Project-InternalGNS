@@ -1,4 +1,4 @@
-Feature: Recorded costs survive Ubah PO
+Feature: Recorded costs survive a PO edit
   A PO line keeps what was bought or taken from stock for it. Ubah PO
   moves that cost to the line that keeps its id, and refuses an edit
   that would orphan it. A PO with recorded costs is not cancelled.
@@ -8,7 +8,7 @@ Feature: Recorded costs survive Ubah PO
     And the commercial domain is empty
     And an accepted PO with lines "Baut Ongkos" of 10 and "Mur Ongkos" of 5
 
-  Scenario: Ubah PO reorders lines and keeps purchases
+  Scenario: A PO edit reorders lines and keeps purchases
     Given a received purchase of 10 for "Baut Ongkos"
     And 2 taken from stock for "Mur Ongkos"
     When the user sends the PO lines in the order "Mur Ongkos, Baut Ongkos"

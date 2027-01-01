@@ -51,11 +51,11 @@ describe("PO StatusBar menu", () => {
 
 describe("PO StatusBar copy", () => {
   it.each([
-    ["DELIVERED", false, "Status ini sudah final dan tidak dapat diubah."],
+    ["DELIVERED", false, "PO sudah dikirim. Hanya Super Admin yang dapat membatalkannya."],
     ["CANCELLED", false, "Status ini sudah final dan tidak dapat diubah."],
-    ["UPLOADED", false, "Status PO ini hanya dapat dilihat."],
+    ["UPLOADED", false, null],
     ["PENDING", true, "Status berubah menjadi PO Diunggah setelah berkas PO diunggah."],
-    ["ON_PROGRESS", true, "Ubah status PO sesuai dengan kondisi aktual."],
+    ["ON_PROGRESS", true, null],
   ] as const)("%s with moves %s", (status, hasMoves, want) => {
     expect(statusHint(status, hasMoves)).toBe(want)
   })
@@ -64,7 +64,7 @@ describe("PO StatusBar copy", () => {
     expect(statusHint("ON_PROGRESS", true, false)).toContain("hanya Super Admin")
   })
 
-  it("offers Simpan Data only once a move is picked", async () => {
+  it("offers the save button only once a move is picked", async () => {
     await mountBar(null)
     expect(button("Simpan Data").disabled).toBe(true)
     await unmount()
@@ -90,7 +90,7 @@ describe("PO StatusBar copy", () => {
     expect(onCancel).toHaveBeenCalledOnce()
   })
 
-  it("hides Simpan Data without moves", async () => {
+  it("hides the save button without moves", async () => {
     await mountBar(null, vi.fn(), [])
     expect([...document.querySelectorAll("button")].map((b) => b.textContent)).not.toContain(
       "Simpan Data",

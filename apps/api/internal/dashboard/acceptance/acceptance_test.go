@@ -201,7 +201,7 @@ func (s *scenarioState) cancelAndReplace() error {
 func (s *scenarioState) quotationIn(status string) error {
 	_, err := testutil.Pool(s.t).Exec(context.Background(), `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        status, created_by, updated_by)
 		VALUES ('SQ-DASH-' || upper($1), $2, 'PT. IMC Ship Management', 0, 10000, 10000, 0, $1, $3, $3)`,
 		status, defaultCompany, defaultUserID)
@@ -402,7 +402,7 @@ func (s *scenarioState) quotationCreatedAt(instant string) error {
 	}
 	_, err = testutil.Pool(s.t).Exec(context.Background(), `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        created_at, created_by, updated_by)
 		VALUES ('SQ-DASH-WIB', $1, 'PT. IMC Ship Management', 0, 10000, 10000, 0, $2, $3, $3)`,
 		defaultCompany, at, defaultUserID)
@@ -510,7 +510,7 @@ func (s *scenarioState) exportRevenueMatchesTables() error {
 	return nil
 }
 
-func (s *scenarioState) everyExportFigureZero() error {
+func (s *scenarioState) everyExportFigure0() error {
 	for label, v := range s.book.totals {
 		if !v.IsZero() {
 			return fmt.Errorf("%s want 0 got %s", label, v)
@@ -526,7 +526,7 @@ func (s *scenarioState) everyExportFigureZero() error {
 	return nil
 }
 
-func (s *scenarioState) everySummaryFigureZero() error {
+func (s *scenarioState) everySummaryFigure0() error {
 	money := []string{s.summary.TotalRevenue, s.summary.TotalExpenses, s.summary.TotalProfit, s.summary.TotalPpn}
 	for _, m := range money {
 		d, err := decimal.NewFromString(m)
@@ -588,7 +588,8 @@ func readBook(raw []byte) (workbook, error) {
 		return workbook{}, err
 	}
 	b := workbook{totals: map[string]decimal.Decimal{}}
-	for _, row := range sum[1:] {
+	// Header, then the Periode row.
+	for _, row := range sum[2:] {
 		v, err := decimal.NewFromString(row[1])
 		if err != nil {
 			return workbook{}, fmt.Errorf("Ringkasan %s: %w", row[0], err)
@@ -670,8 +671,8 @@ func initScenario(t *testing.T) func(*godog.ScenarioContext) {
 		})
 		sc.Step(`^each summary total equals the sum of its monthly column$`, state.totalsEqualMonthlySums)
 		sc.Step(`^the summary revenue equals the paid DPP sum for the current year$`, state.exportRevenueMatchesTables)
-		sc.Step(`^every summary and monthly figure is 0$`, state.everyExportFigureZero)
-		sc.Step(`^every summary figure is 0$`, state.everySummaryFigureZero)
+		sc.Step(`^every summary and monthly figure is 0$`, state.everyExportFigure0)
+		sc.Step(`^every summary figure is 0$`, state.everySummaryFigure0)
 		sc.Step(`^the dashboard counts (\d+) overdue and (\d+) due soon invoices$`, state.overdueAndDueSoon)
 		sc.Step(`^the overdue and due soon counts match the tables$`, state.dueCountsMatchTables)
 		sc.Step(`^a quotation in status "([a-z]+)"$`, state.quotationIn)
@@ -683,7 +684,7 @@ func initScenario(t *testing.T) func(*godog.ScenarioContext) {
 		sc.Step(`^expenses are ([\d.]+) and equal the paid cost sum$`, state.expensesAre)
 		sc.Step(`^net profit is ([\d.]+)$`, state.profitIs)
 		sc.Step(`^PPN is ([\d.]+) and equals the paid PPN sum$`, state.ppnIs)
-		registerMoreSteps(sc, state)
+		registerFigureSteps(sc, state)
 	}
 }
 

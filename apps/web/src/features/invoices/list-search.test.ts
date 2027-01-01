@@ -5,11 +5,11 @@ import { INVOICE_FILTERS, invoiceListSchema, validateInvoiceSearch } from "./lis
 describe("invoice list search", () => {
   it("reads a plain URL as no filter", () => {
     expect(readList(invoiceListSchema, {}).filters).toMatchObject({
-      createdPreset: "semua",
-      duePreset: "semua",
+      createdPreset: "all",
+      duePreset: "all",
       statuses: [],
-      minHarga: "",
-      maxHarga: "",
+      minTotal: "",
+      maxTotal: "",
     })
     expect(invoiceListSchema.writeFilters(INVOICE_FILTERS)).toEqual({})
     expect(validateInvoiceSearch({})).toEqual({})
@@ -17,35 +17,35 @@ describe("invoice list search", () => {
 
   it("reads statuses by their API key", () => {
     const { filters } = readList(invoiceListSchema, { status: "cancelled,overdue,lost" })
-    expect(filters.statuses).toEqual(["DIBATALKAN", "TERLAMBAT"])
+    expect(filters.statuses).toEqual(["CANCELLED", "OVERDUE"])
   })
 
   it("round-trips every filter", () => {
     const search = {
       q: "X/2026",
       status: "paid",
-      created: "kustom",
+      created: "custom",
       createdFrom: "2026-01-01",
       createdTo: "2026-06-30",
-      due: "30-hari",
+      due: "last-30-days",
       min: "100",
       max: "900",
       page: 2,
     } as const
     const state = readList(invoiceListSchema, search)
     expect(state.filters).toMatchObject({
-      createdPreset: "kustom",
+      createdPreset: "custom",
       createdStart: "2026-01-01",
       createdEnd: "2026-06-30",
-      duePreset: "30-hari",
-      statuses: ["DIBAYAR"],
-      minHarga: "100",
-      maxHarga: "900",
+      duePreset: "last-30-days",
+      statuses: ["PAID"],
+      minTotal: "100",
+      maxTotal: "900",
     })
     expect(writeList(invoiceListSchema, state)).toEqual(search)
   })
 
-  it("reads the Menunggu Pengganti queue tolerantly", () => {
+  it("reads the awaiting replacement queue tolerantly", () => {
     for (const awaiting of [1, "1", true]) {
       expect(readList(invoiceListSchema, { awaiting }).filters.awaiting).toBe(true)
     }
@@ -59,8 +59,8 @@ describe("invoice list search", () => {
   it("drops malformed values", () => {
     expect(
       validateInvoiceSearch({
-        status: "DIBAYAR",
-        created: "kustom",
+        status: "PAID",
+        created: "custom",
         createdFrom: "2026-13-01",
         due: "minggu",
         dueTo: "2026-01-01",

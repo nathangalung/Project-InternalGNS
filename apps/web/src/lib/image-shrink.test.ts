@@ -7,7 +7,7 @@ describe("fitWithin", () => {
     ["portrait over the edge", 3000, 4000, { width: 1200, height: 1600 }],
     ["already inside", 800, 600, { width: 800, height: 600 }],
     ["exactly the edge", 1600, 900, { width: 1600, height: 900 }],
-    ["a sliver never rounds to zero", 10000, 2, { width: 1600, height: 1 }],
+    ["a sliver never rounds to 0", 10000, 2, { width: 1600, height: 1 }],
   ])("%s", (_name, w, h, want) => {
     expect(fitWithin(w, h, MAX_IMAGE_EDGE)).toEqual(want)
   })
@@ -19,14 +19,14 @@ type Encoded = { type: string; size: number }
 function stubCanvas(opts: {
   width: number
   height: number
-  encoded?: Encoded
+  encoded?: (asked: string) => Encoded
   decodeFails?: boolean
   noContext?: boolean
 }) {
   const close = vi.fn()
   const drawImage = vi.fn()
-  const convertToBlob = vi.fn(async () => {
-    const e = opts.encoded ?? { type: "image/webp", size: 100 }
+  const convertToBlob = vi.fn(async ({ type }: { type: string }) => {
+    const e = opts.encoded?.(type) ?? { type: "image/webp", size: 100 }
     return new Blob([new Uint8Array(e.size)], { type: e.type })
   })
   const sizes: [number, number][] = []
@@ -94,16 +94,27 @@ describe("shrinkImage", () => {
   it.each<[string, Parameters<typeof stubCanvas>[0]]>([
     ["there is no 2D context", { width: 4000, height: 3000, noContext: true }],
     [
-      "the browser cannot encode WebP",
-      { width: 4000, height: 3000, encoded: { type: "image/png", size: 100 } },
-    ],
-    [
       "the result is not smaller",
-      { width: 4000, height: 3000, encoded: { type: "image/webp", size: 5_000_000 } },
+      { width: 4000, height: 3000, encoded: (type) => ({ type, size: 5_000_000 }) },
     ],
   ])("keeps the original when %s", async (_name, opts) => {
     stubCanvas(opts)
     const file = photo(4_000_000)
+    expect(await shrinkImage(file)).toBe(file)
+  })
+
+  // Safari answers PNG for WebP.
+  const safari = (type: string) => ({ type: type === "image/webp" ? "image/png" : type, size: 100 })
+
+  it("shrinks a photo to JPEG where WebP cannot be written", async () => {
+    stubCanvas({ width: 5712, height: 4284, encoded: safari })
+    const out = await shrinkImage(photo(6_000_000, "IMG_01.JPG"))
+    expect([out.name, out.type, out.size]).toEqual(["IMG_01.jpg", "image/jpeg", 100])
+  })
+
+  it("keeps a PNG there, since JPEG drops its transparency", async () => {
+    stubCanvas({ width: 4000, height: 3000, encoded: safari })
+    const file = photo(4_000_000, "logo.png", "image/png")
     expect(await shrinkImage(file)).toBe(file)
   })
 

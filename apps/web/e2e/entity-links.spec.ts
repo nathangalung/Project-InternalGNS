@@ -9,7 +9,7 @@ function clientCard(page: Page) {
   return page.getByRole("heading", { name: "Ringkasan Klien" }).locator("xpath=..")
 }
 
-// Client with one offered line.
+// Client with an offered line.
 async function offered(seed: SalesSeed) {
   const client = await seed.client()
   const vendor = await seed.vendor()
@@ -22,7 +22,7 @@ test("the quotation list links the client", async ({ page, seed }) => {
   const q = await seed.quotation({ client, lines })
 
   await page.goto("/quotations")
-  await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(q.quotationNo)
+  await page.getByPlaceholder("Cari nomor quotation atau klien...").fill(q.quotationNo)
   const row = page.getByRole("row", { name: new RegExp(q.quotationNo) })
   await expect(row.getByRole("link", { name: client.name })).toHaveAttribute(
     "href",

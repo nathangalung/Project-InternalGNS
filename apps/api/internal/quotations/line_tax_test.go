@@ -20,7 +20,7 @@ func storedTax(t *testing.T, ctx context.Context, tx pgx.Tx, id int64) quotation
 	t.Helper()
 	var q quotationTax
 	require.NoError(t, tx.QueryRow(ctx, `
-		SELECT subtotal::text, dpp_nilai_lain::text, ppn_amount::text, grand_total::text
+		SELECT subtotal::text, other_tax_base::text, ppn_amount::text, grand_total::text
 		FROM quotations WHERE id = $1`, id).Scan(&q.Subtotal, &q.DPP, &q.PPN, &q.GrandTotal))
 	return q
 }
@@ -102,20 +102,20 @@ func TestQuotationTax_PerLine(t *testing.T) {
 		require.NoError(t, repo.ChangeStatus(ctx, other, quotations.StatusAccepted, nil, seedUserID))
 		var po quotationTax
 		require.NoError(t, tx.QueryRow(ctx, `
-			SELECT t.po_subtotal::text, t.po_dpp_nilai_lain::text, t.po_ppn_amount::text, t.po_grand_total::text
+			SELECT t.po_subtotal::text, t.po_other_tax_base::text, t.po_ppn_amount::text, t.po_grand_total::text
 			FROM purchase_orders p JOIN v_po_totals t ON t.po_id = p.id
 			WHERE p.quotation_id = $1`, other).Scan(&po.Subtotal, &po.DPP, &po.PPN, &po.GrandTotal))
 		assert.Equal(t, storedTax(t, ctx, tx, other), po)
 	})
 }
 
-// A raw insert taxes one line.
+// A raw insert taxes a single line.
 func TestQuotationTax_RawInsertDefault(t *testing.T) {
 	ctx, _, tx := newRepo(t)
 	var id int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name, contact_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        status, created_by, updated_by)
 		VALUES ('SQ-RAW-TAX', $1, 'PT Raw', 'Narahubung', 0, 1000.50, 1000.50, 0, 'draft', 1, 1)
 		RETURNING id`, seedCompanyID).Scan(&id))

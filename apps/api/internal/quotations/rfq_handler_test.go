@@ -31,7 +31,7 @@ func rfqServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// rfqForm builds one multipart body.
+// rfqForm builds a multipart body.
 func rfqForm(t *testing.T, field, name string, data []byte) (*bytes.Buffer, string) {
 	t.Helper()
 	var buf bytes.Buffer
@@ -89,7 +89,7 @@ func TestUploadRFQ_ProductCap(t *testing.T) {
 	}{
 		{name: "at the cap", rows: items.MaxMatchRows, status: http.StatusOK},
 		{
-			name:   "one over the cap",
+			name:   "over the cap by 1",
 			rows:   items.MaxMatchRows + 1,
 			status: http.StatusUnprocessableEntity,
 			detail: "Berkas berisi 501 baris produk, padahal paling banyak 500 per unggahan. Bagi berkas lalu unggah ulang.",

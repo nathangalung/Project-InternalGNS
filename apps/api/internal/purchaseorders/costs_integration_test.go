@@ -43,8 +43,8 @@ func costLines(t *testing.T, ctx context.Context, tx pgx.Tx, poID int64) []purch
 	return out
 }
 
-// ubahPO saves in savepoint.
-func ubahPO(t *testing.T, ctx context.Context, tx pgx.Tx, poID int64, lines []purchaseorders.UpdateItemsLine) error {
+// editPO saves in savepoint.
+func editPO(t *testing.T, ctx context.Context, tx pgx.Tx, poID int64, lines []purchaseorders.UpdateItemsLine) error {
 	t.Helper()
 	repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 	po, err := repo.GetByID(ctx, poID)
@@ -107,13 +107,13 @@ func coveredFixture(t *testing.T, ctx context.Context, tx pgx.Tx) (int64, []int6
 }
 
 // Ubah PO keeps purchase links.
-func TestRegression_UbahPOKeepsPurchaseLink(t *testing.T) {
+func TestRepo_UpdateItems_KeepsPurchaseLink(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	po, lines, pb := coveredFixture(t, ctx, tx)
 	sent := costLines(t, ctx, tx, po)
 	added := sent[1]
 	added.ID, added.ItemName = nil, "Baris Baru C"
-	require.NoError(t, ubahPO(t, ctx, tx, po, []purchaseorders.UpdateItemsLine{sent[1], sent[0], added}))
+	require.NoError(t, editPO(t, ctx, tx, po, []purchaseorders.UpdateItemsLine{sent[1], sent[0], added}))
 
 	after := costLines(t, ctx, tx, po)
 	require.Len(t, after, 3)
@@ -128,11 +128,11 @@ func TestRegression_UbahPOKeepsPurchaseLink(t *testing.T) {
 }
 
 // Covered lines are never dropped.
-func TestRegression_UbahPODropsCoveredLine(t *testing.T) {
+func TestRepo_UpdateItems_RefusesDroppingCoveredLine(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	po, lines, pb := coveredFixture(t, ctx, tx)
 	sent := costLines(t, ctx, tx, po)
-	err := ubahPO(t, ctx, tx, po, sent[1:])
+	err := editPO(t, ctx, tx, po, sent[1:])
 	pg := pgErr(err)
 	assert.Equal(t, "P0014", pg.Code)
 	assert.Equal(t, "Baris 1 Biaya Uji Baut A sudah punya pembelian atau stok yang diambil. "+
@@ -147,7 +147,7 @@ func TestRegression_UbahPODropsCoveredLine(t *testing.T) {
 }
 
 // Goods bought block a cancel.
-func TestRegression_CancelPOWithPurchases(t *testing.T) {
+func TestRepo_Transition_RefusesCancelWithPurchases(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	po, lines := testutil.AcceptedPO(t, ctx, tx, []testutil.POLine{
 		{Name: "Biaya Uji Batal", Qty: "4", Price: "9000", Cost: "6000"},
@@ -192,8 +192,8 @@ func inSavepoint(t *testing.T, ctx context.Context, tx pgx.Tx, fn func(pgx.Tx) s
 	return fn(sp)
 }
 
-// ubahCases returns first failure.
-func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
+// editPOCases returns first failure.
+func editPOCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 	t.Helper()
 	checks := []func(pgx.Tx) string{
 		// Reorder keeps both costs.
@@ -201,7 +201,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			po, lines, _ := coveredFixture(t, ctx, sp)
 			takeStock(t, ctx, sp, lines[1], "2")
 			sent := costLines(t, ctx, sp, po)
-			if err := ubahPO(t, ctx, sp, po, []purchaseorders.UpdateItemsLine{sent[1], sent[0]}); err != nil {
+			if err := editPO(t, ctx, sp, po, []purchaseorders.UpdateItemsLine{sent[1], sent[0]}); err != nil {
 				return "reorder refused: " + err.Error()
 			}
 			after := costLines(t, ctx, sp, po)
@@ -213,7 +213,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 		// Covered lines stay.
 		func(sp pgx.Tx) string {
 			po, _, _ := coveredFixture(t, ctx, sp)
-			if ubahPO(t, ctx, sp, po, costLines(t, ctx, sp, po)[1:]) == nil {
+			if editPO(t, ctx, sp, po, costLines(t, ctx, sp, po)[1:]) == nil {
 				return "drop allowed"
 			}
 			return ""
@@ -224,7 +224,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			takeStock(t, ctx, sp, lines[1], "4")
 			sent := costLines(t, ctx, sp, po)
 			sent[1].Qty = "3"
-			if pgErr(ubahPO(t, ctx, sp, po, sent)).ColumnName != "items[1].qty" {
+			if pgErr(editPO(t, ctx, sp, po, sent)).ColumnName != "items[1].qty" {
 				return "qty cut allowed"
 			}
 			return ""
@@ -234,7 +234,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			po, _, _ := coveredFixture(t, ctx, sp)
 			sent := costLines(t, ctx, sp, po)
 			sent[0].Qty = "5"
-			if pgErr(ubahPO(t, ctx, sp, po, sent)).ColumnName != "items[0].qty" {
+			if pgErr(editPO(t, ctx, sp, po, sent)).ColumnName != "items[0].qty" {
 				return "qty cut under received allowed"
 			}
 			return ""
@@ -247,7 +247,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			})
 			sent := costLines(t, ctx, sp, po)
 			sent[1].Qty = "2"
-			if err := ubahPO(t, ctx, sp, po, sent); err != nil {
+			if err := editPO(t, ctx, sp, po, sent); err != nil {
 				return "qty cut under ordered refused: " + err.Error()
 			}
 			return ""
@@ -259,7 +259,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 				pb := testutil.RecordPurchase(t, ctx, sp, dead.status, []testutil.PurchaseLine{
 					{ItemID: lineItem(t, ctx, sp, lines[1]), Qty: "5", Price: "5000", PoItemID: lines[1], PoQty: dead.qty},
 				})
-				if err := ubahPO(t, ctx, sp, po, costLines(t, ctx, sp, po)[:1]); err != nil {
+				if err := editPO(t, ctx, sp, po, costLines(t, ctx, sp, po)[:1]); err != nil {
 					return dead.status + " dead link drop refused: " + err.Error()
 				}
 				var linked *int64
@@ -275,7 +275,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			po, _, _ := coveredFixture(t, ctx, sp)
 			sent := costLines(t, ctx, sp, po)
 			sent[0].OfferedItemID, sent[0].VendorProductID = sent[1].OfferedItemID, sent[1].VendorProductID
-			if pgErr(ubahPO(t, ctx, sp, po, sent)).ColumnName != "items[0].offeredItemId" {
+			if pgErr(editPO(t, ctx, sp, po, sent)).ColumnName != "items[0].offeredItemId" {
 				return "product change allowed"
 			}
 			return ""
@@ -290,7 +290,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			_, err := sp.Exec(ctx, `UPDATE items SET impa_code = $2 WHERE id = $1`, *sent[0].OfferedItemID, testutil.UniqueIMPA(t))
 			require.NoError(t, err)
 			sent[0].UnitID = &other
-			if pgErr(ubahPO(t, ctx, sp, po, sent)).ColumnName != "items[0].offeredItemId" {
+			if pgErr(editPO(t, ctx, sp, po, sent)).ColumnName != "items[0].offeredItemId" {
 				return "unit change allowed"
 			}
 			return ""
@@ -299,8 +299,8 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 		func(sp pgx.Tx) string {
 			po, _, _ := coveredFixture(t, ctx, sp)
 			sent := costLines(t, ctx, sp, po)
-			err := ubahPO(t, ctx, sp, po, []purchaseorders.UpdateItemsLine{sent[0], sent[1], sent[1]})
-			if pgErr(err).Message != "Baris PO terkirim dua kali. Muat ulang halaman." {
+			err := editPO(t, ctx, sp, po, []purchaseorders.UpdateItemsLine{sent[0], sent[1], sent[1]})
+			if pgErr(err).Message != "Baris PO terkirim 2 kali. Muat ulang halaman." {
 				return fmt.Sprintf("repeated id allowed: %v", err)
 			}
 			return ""
@@ -315,7 +315,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			// The PO held another price.
 			_, err = sp.Exec(ctx, `UPDATE purchase_order_items SET cost_price = cost_price + 1 WHERE id = $1`, *sent[1].ID)
 			require.NoError(t, err)
-			if err := ubahPO(t, ctx, sp, po, sent); err != nil {
+			if err := editPO(t, ctx, sp, po, sent); err != nil {
 				return "same price refused: " + err.Error()
 			}
 			var fresh bool
@@ -333,7 +333,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			_, err := sp.Exec(ctx, `UPDATE vendor_products SET last_quoted_at = NOW() - INTERVAL '8 months'
 				WHERE id = $1`, *sent[1].VendorProductID)
 			require.NoError(t, err)
-			if err := ubahPO(t, ctx, sp, po, sent); err != nil {
+			if err := editPO(t, ctx, sp, po, sent); err != nil {
 				return "unrelated save refused: " + err.Error()
 			}
 			var fresh bool
@@ -353,7 +353,7 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			require.NoError(t, err)
 			_, err = sp.Exec(ctx, `UPDATE purchase_order_items SET cost_price = cost_price + 1 WHERE id = $1`, *sent[1].ID)
 			require.NoError(t, err)
-			if err := ubahPO(t, ctx, sp, po, sent); err != nil {
+			if err := editPO(t, ctx, sp, po, sent); err != nil {
 				return "same fresh price refused: " + err.Error()
 			}
 			var kept bool
@@ -374,13 +374,13 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 }
 
 // Ubah PO guards costs.
-func TestUbahPO_CostCases(t *testing.T) {
+func TestEditPO_CostCases(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	assert.Empty(t, ubahCases(t, ctx, tx))
+	assert.Empty(t, editPOCases(t, ctx, tx))
 }
 
 // Each guard mutant is caught.
-func TestMutation_UbahPOCosts(t *testing.T) {
+func TestMutation_EditPOCosts(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	testutil.KillMutants(t, ctx, tx, "fn_update_po_items.sql", []testutil.Mutant{
 		{"no purchase remap",
@@ -395,20 +395,20 @@ func TestMutation_UbahPOCosts(t *testing.T) {
 		{"duplicate guard removed", "HAVING COUNT(*) > 1", "HAVING FALSE"},
 		{"expired price kept", "NOT fn_price_is_fresh(last_quoted_at::date)", "FALSE"},
 		{"unrelated save renews",
-			"(v_old_costs->>(v_link::TEXT))::NUMERIC IS DISTINCT FROM v_cost", "TRUE"},
+			"NOT v_old_costs ? (v_link || ':' || v_cost::NUMERIC(15,2))", "TRUE"},
 		{"fresh price renewed", "NOT fn_price_is_fresh(last_quoted_at::date)", "TRUE"},
 		{"dead purchase link kept",
 			"UPDATE purchase_lines  SET po_item_id = NULL, po_qty = NULL WHERE po_item_id = v_key::BIGINT;", "NULL;"},
-	}, caughtBy(t, ubahCases))
+	}, caughtBy(t, editPOCases))
 	testutil.KillMutants(t, ctx, tx, "fn_po_line_cost_state.sql", []testutil.Mutant{
 		{"qty floor ignores takes", "p.received + m.taken,", "p.received,"},
 		{"qty floor ignores received", "p.received + m.taken,", "m.taken,"},
 		{"qty floor counts ordered", "FILTER (WHERE pu.status = 'received')", ""},
 		{"cancelled purchase live",
 			"pu.status <> 'cancelled' AND pl.po_qty > 0", "pl.po_qty > 0"},
-		{"zero po_qty live",
+		{"po_qty 0 live",
 			"pu.status <> 'cancelled' AND pl.po_qty > 0", "pu.status <> 'cancelled'"},
-	}, caughtBy(t, ubahCases))
+	}, caughtBy(t, editPOCases))
 }
 
 // caughtBy reports a failing case.
@@ -433,7 +433,7 @@ func cancelCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			po, lines, _ := coveredFixture(t, ctx, sp)
 			takeStock(t, ctx, sp, lines[1], "2")
 			_, err := sp.Exec(ctx, `UPDATE purchase_orders SET status = 'UPLOADED',
-				file_url = 'po/uji/1-po.pdf', po_number = 'PO-BIAYA-' || id WHERE id = $1`, po)
+				file_object_key = 'po/uji/1-po.pdf', po_number = 'PO-BIAYA-' || id WHERE id = $1`, po)
 			require.NoError(t, err)
 			for _, to := range []string{"ON_PROGRESS", "UPLOADED", "ON_PROGRESS", "DELIVERED"} {
 				if _, err := sp.Exec(ctx, `SELECT fn_change_po_status($1, $2, 1, NULL)`, po, to); err != nil {
@@ -463,17 +463,17 @@ func TestMutation_CancelPOCosts(t *testing.T) {
 	}, caughtBy(t, cancelCases))
 }
 
-// ubahEdit is random Ubah PO.
-type ubahEdit struct {
+// poEdit is random Ubah PO.
+type poEdit struct {
 	Covers []int // per line cover kind
 	Order  []int // kept lines, permuted
 	Added  int
 	Raise  []bool // raise kept qty
 }
 
-func (ubahEdit) Generate(r *rand.Rand, _ int) reflect.Value {
+func (poEdit) Generate(r *rand.Rand, _ int) reflect.Value {
 	n := 2 + r.Intn(5)
-	e := ubahEdit{Covers: make([]int, n), Added: r.Intn(3), Raise: make([]bool, n)}
+	e := poEdit{Covers: make([]int, n), Added: r.Intn(3), Raise: make([]bool, n)}
 	for i := range e.Covers {
 		e.Covers[i] = r.Intn(5)
 		e.Raise[i] = r.Intn(3) == 0
@@ -500,8 +500,8 @@ func coverOf(ctx context.Context, tx pgx.Tx, poID, lineID int64) (coverState, er
 	return c, err
 }
 
-// checkUbah applies one edit.
-func checkUbah(t *testing.T, ctx context.Context, tx pgx.Tx, e ubahEdit) error {
+// checkEdit applies an edit.
+func checkEdit(t *testing.T, ctx context.Context, tx pgx.Tx, e poEdit) error {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
 		return err
@@ -519,7 +519,7 @@ func checkUbah(t *testing.T, ctx context.Context, tx pgx.Tx, e ubahEdit) error {
 		case 1, 2:
 			status := map[int]string{1: "received", 2: "ordered"}[c]
 			testutil.RecordPurchase(t, ctx, sp, status, []testutil.PurchaseLine{
-				{ItemID: item, Qty: "8", Price: "450", Share: "7", PoItemID: lines[i], PoQty: strconv.Itoa(3 + i)},
+				{ItemID: item, Qty: "8", Price: "450", ShippingShare: "7", PoItemID: lines[i], PoQty: strconv.Itoa(3 + i)},
 			})
 			live[i] = true
 		case 3, 4:
@@ -562,7 +562,7 @@ func checkUbah(t *testing.T, ctx context.Context, tx pgx.Tx, e ubahEdit) error {
 		refuse = refuse || (!kept[i] && live[i])
 	}
 
-	err = ubahPO(t, ctx, sp, po, sent)
+	err = editPO(t, ctx, sp, po, sent)
 	switch {
 	case refuse && err == nil:
 		return errors.New("dropped a covered line")
@@ -573,7 +573,7 @@ func checkUbah(t *testing.T, ctx context.Context, tx pgx.Tx, e ubahEdit) error {
 	became := lines
 	if !refuse {
 		if len(after) != len(sent) {
-			return fmt.Errorf("%d lines, sent %d", len(after), len(sent))
+			return fmt.Errorf("got %d lines, sent %d", len(after), len(sent))
 		}
 		became = make([]int64, len(lines))
 		for j, i := range e.Order {
@@ -598,15 +598,15 @@ func checkUbah(t *testing.T, ctx context.Context, tx pgx.Tx, e ubahEdit) error {
 }
 
 // Ubah PO keeps recorded cost.
-func TestProperty_UbahPOKeepsCoverage(t *testing.T) {
+func TestProperty_EditPOKeepsCoverage(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	seed := int64(20261224)
 	if s := os.Getenv("GNS_PROPERTY_SEED"); s != "" {
 		seed, _ = strconv.ParseInt(s, 10, 64)
 	}
 	cfg := &quick.Config{MaxCount: 30, Rand: rand.New(rand.NewSource(seed))}
-	err := quick.Check(func(e ubahEdit) bool {
-		if err := checkUbah(t, ctx, tx, e); err != nil {
+	err := quick.Check(func(e poEdit) bool {
+		if err := checkEdit(t, ctx, tx, e); err != nil {
 			t.Logf("seed %d: %+v: %v", seed, e, err)
 			return false
 		}

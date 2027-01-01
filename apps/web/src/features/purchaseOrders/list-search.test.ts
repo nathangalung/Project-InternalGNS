@@ -5,10 +5,10 @@ import { PO_FILTERS, poListSchema, validatePoSearch } from "./list-search"
 describe("purchase order list search", () => {
   it("reads a plain URL as no filter", () => {
     expect(readList(poListSchema, {}).filters).toMatchObject({
-      preset: "semua",
+      preset: "all",
       statuses: [],
-      minHarga: "",
-      maxHarga: "",
+      minTotal: "",
+      maxTotal: "",
     })
     expect(poListSchema.writeFilters(PO_FILTERS)).toEqual({})
     expect(validatePoSearch({})).toEqual({})
@@ -18,7 +18,7 @@ describe("purchase order list search", () => {
     const search = {
       q: "10/2026",
       status: "ON_PROGRESS,DELIVERED",
-      preset: "kustom",
+      preset: "custom",
       from: "2026-10-01",
       to: "2026-10-31",
       min: "2000000",
@@ -27,12 +27,12 @@ describe("purchase order list search", () => {
     } as const
     const state = readList(poListSchema, search)
     expect(state.filters).toEqual({
-      preset: "kustom",
+      preset: "custom",
       startDate: "2026-10-01",
       endDate: "2026-10-31",
       statuses: ["ON_PROGRESS", "DELIVERED"],
-      minHarga: "2000000",
-      maxHarga: "",
+      minTotal: "2000000",
+      maxTotal: "",
     })
     expect(writeList(poListSchema, state)).toEqual(search)
   })

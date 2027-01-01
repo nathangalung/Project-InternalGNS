@@ -13,7 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/deps"
 )
 
-// Coretax lines balance per DJP (INV-11).
+// Coretax lines balance per DJP.
 func TestBuildGoodService_LineBalances(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -31,7 +31,7 @@ func TestBuildGoodService_LineBalances(t *testing.T) {
 			balances:  true,
 		},
 		{
-			// Net rounding misses DPP by one cent.
+			// Net rounding misses DPP by 1 cent.
 			name:      "a rounded net price still balances",
 			item:      InvoiceItem{Qty: "3", UnitPrice: "23981.46", GrossUnitPrice: new("26646.07"), Dpp: new("71944.39")},
 			wantPrice: "26646.07",
@@ -94,7 +94,7 @@ func TestBuildCoretaxWorkbook_LineBalances(t *testing.T) {
 		InvoiceDate: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}}
 	items := map[int64][]InvoiceItem{1: {{
 		ItemName: "Ball valve", Qty: "3", UnitPrice: "23981.46", GrossUnitPrice: new("26646.07"),
-		Dpp: new("71944.39"), DppNilaiLain: new("65949.02"), PpnRate: new("12"), PpnAmount: new("7913.88"),
+		Dpp: new("71944.39"), OtherTaxBase: new("65949.02"), PpnRate: new("12"), PpnAmount: new("7913.88"),
 	}}}
 	buyers := map[int64]clients.Client{10: {Name: "PT. Balance Buyer", NPWP: new("0000000000000000"), CountryCode: "IDN"}}
 
@@ -109,7 +109,7 @@ func TestBuildCoretaxWorkbook_LineBalances(t *testing.T) {
 	defer func() { _ = f.Close() }()
 	rows, err := f.GetRows(coretaxSheetDetail)
 	if err != nil || len(rows) != 3 {
-		t.Fatalf("detail rows = %d (%v), want header, one line and END", len(rows), err)
+		t.Fatalf("detail rows = %d (%v), want header, 1 line and END", len(rows), err)
 	}
 	// Columns F through I, price to DPP.
 	line := rows[1]

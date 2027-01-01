@@ -1,5 +1,5 @@
 Feature: Country master
-  Every form that asks for a country or a phone prefix reads one list,
+  Every form that asks for a country or a phone prefix reads the same list,
   sorted by name so the picker reads alphabetically.
 
   Scenario: The country list is complete and sorted by name

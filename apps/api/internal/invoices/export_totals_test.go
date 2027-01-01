@@ -41,7 +41,7 @@ func discountedPOWithInvoice(t *testing.T, tx pgx.Tx) int64 {
 	}, seedUserID)
 	require.NoError(t, err)
 	// Delivery only, so shipping bills.
-	testutil.DeliveryOnly(t, ctx, tx, qid)
+	testutil.MarkItemsAsDelivery(t, ctx, tx, qid)
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "sent", nil, seedUserID))
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "accepted", nil, seedUserID))
 
@@ -64,7 +64,7 @@ func mustF(t *testing.T, s string) float64 {
 	return v
 }
 
-// Total - Diskon Produk equals Sub Total.
+// Total - Product Discount equals Subtotal.
 func TestExport_TotalsBlockBalances(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	invID := discountedPOWithInvoice(t, tx)
@@ -75,7 +75,7 @@ func TestExport_TotalsBlockBalances(t *testing.T) {
 	require.NoError(t, err)
 	items, err := repo.ListItems(ctx, invID)
 	require.NoError(t, err)
-	require.Len(t, items, 2, "want one product line and one shipping line")
+	require.Len(t, items, 2, "want 1 product line and 1 shipping line")
 
 	require.NotNil(t, inv.Dpp)
 	require.NotNil(t, inv.TotalDiscount)
@@ -106,15 +106,15 @@ func TestExport_TotalsBlockBalances(t *testing.T) {
 		sum = pdfgen.BigAdd(sum, pdfgen.BigMul(it.Qty, gross))
 	}
 	assert.Equal(t, 350000.0, mustF(t, sum), "3 x 100000 gross plus 50000 shipping")
-	assert.Equal(t, 30000.0, mustF(t, *inv.TotalDiscount), "10 percent of 300000")
-	assert.Equal(t, 320000.0, mustF(t, *inv.Dpp), "270000 net plus 50000 shipping")
+	assert.Equal(t, 30000.0, mustF(t, *inv.TotalDiscount), "discount of 10 percent of 300000")
+	assert.Equal(t, 320000.0, mustF(t, *inv.Dpp), "net 270000 plus 50000 shipping")
 
 	// The tax identity, on raw numerics.
 	assert.InDelta(t,
 		mustF(t, *inv.Dpp),
 		mustF(t, sum)-mustF(t, *inv.TotalDiscount),
 		0.001,
-		"Total - Diskon must equal DPP",
+		"Total less the discount must equal DPP",
 	)
 
 	// Same figures as wired into the template.
@@ -130,9 +130,9 @@ func TestExport_TotalsBlockBalances(t *testing.T) {
 	assert.Equal(t, "10.00", *det.DiscountPct)
 	totals := h.PDFTotalsForTest(det, items)
 	assert.Equal(t, pdfgen.FormatIDRCents(sum), totals.Total)
-	assert.Equal(t, pdfgen.FormatIDRCents(*inv.TotalDiscount), totals.Diskon)
+	assert.Equal(t, pdfgen.FormatIDRCents(*inv.TotalDiscount), totals.DiscountAmount)
 	assert.Equal(t, pdfgen.FormatIDRCents(*inv.Dpp), totals.Subtotal)
-	assert.True(t, totals.HasDiscount, "a real discount must print a Diskon Produk row")
+	assert.True(t, totals.HasDiscount, "a real discount must print a Product Discount row")
 	assert.Equal(t, "10", totals.DiscountPct)
 
 	// Lines print gross, not net.
@@ -164,9 +164,9 @@ func TestExport_TotalsBlock_NoDiscountHidesRow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, det.DiscountPct, "no discount, no percent")
 	totals := h.PDFTotalsForTest(det, items)
-	assert.False(t, totals.HasDiscount, "zero discount must not print a Diskon Produk row")
+	assert.False(t, totals.HasDiscount, "a 0 discount must not print a Product Discount row")
 	assert.Equal(t, pdfgen.FormatIDRCents(*inv.Dpp), totals.Subtotal)
-	assert.Equal(t, totals.Subtotal, totals.Total, "no discount means the two agree")
+	assert.Equal(t, totals.Subtotal, totals.Total, "no discount means both agree")
 }
 
 // The PDF prints sen, matching Coretax VAT.
@@ -175,7 +175,7 @@ func TestExport_PrintsSen(t *testing.T) {
 	s := func(v string) *string { return &v }
 	inv := invoices.Invoice{
 		Dpp:           s("5000.95"),
-		DppNilaiLain:  s("4584.20"),
+		OtherTaxBase:  s("4584.20"),
 		PpnAmount:     s("550.10"),
 		Total:         s("5551.05"),
 		TotalDiscount: s("0.00"),
@@ -187,7 +187,7 @@ func TestExport_PrintsSen(t *testing.T) {
 	got := newExportHandler(t, tx).PDFTotalsForTest(invoices.InvoiceDetail{Invoice: inv}, items)
 	assert.Equal(t, "Rp5.000,95", got.Total)
 	assert.Equal(t, "Rp5.000,95", got.Subtotal)
-	assert.Equal(t, "Rp4.584,20", got.DPPNilaiLain)
+	assert.Equal(t, "Rp4.584,20", got.OtherTaxBase)
 	assert.Equal(t, "Rp550,10", got.PPN)
 	assert.Equal(t, "Rp5.551,05", got.GrandTotal)
 	assert.Equal(t, []string{"Rp5.000,95"}, got.LineUnitPrices)
@@ -228,11 +228,11 @@ func TestExport_FractionalQtyMatchesDPP(t *testing.T) {
 	items, err := repo.ListItems(ctx, inv.ID)
 	require.NoError(t, err)
 	require.NotNil(t, inv.Dpp)
-	assert.Equal(t, 3086.43, mustF(t, *inv.Dpp), "Postgres rounds half away from zero")
+	assert.Equal(t, 3086.43, mustF(t, *inv.Dpp), "Postgres rounds half away from 0")
 
 	got := newExportHandler(t, tx).PDFTotalsForTest(invoices.InvoiceDetail{Invoice: inv.Invoice}, items)
-	assert.False(t, got.HasDiscount, "no discount, no Diskon Produk row")
+	assert.False(t, got.HasDiscount, "no discount, no Product Discount row")
 	assert.Equal(t, []string{"Rp3.086,43"}, got.LineAmounts)
 	assert.Equal(t, "Rp3.086,43", got.Total)
-	assert.Equal(t, got.Subtotal, got.Total, "Total - Diskon must equal Sub Total")
+	assert.Equal(t, got.Subtotal, got.Total, "Total less the discount must equal Subtotal")
 }

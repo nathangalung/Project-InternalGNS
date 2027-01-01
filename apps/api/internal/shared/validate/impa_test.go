@@ -11,7 +11,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// impaCase is one shared row.
+// impaCase is a shared row.
 type impaCase struct {
 	Input string `json:"input"`
 	Code  string `json:"code"`
@@ -62,9 +62,9 @@ func TestIMPAInText(t *testing.T) {
 		{"line break before", "TALI\nIMPA 211234", "211234"},
 		{"bare digits", "EMBER 591234 GUDANG", ""},
 		{"impact", "IMPACT WRENCH 191234", ""},
-		{"two codes", "IMPA 191234 ATAU IMPA 191235", ""},
+		{"more than 1 code", "IMPA 191234 ATAU IMPA 191235", ""},
 		{"same code twice", "IMPA 191234 (IMPA 191234)", "191234"},
-		{"seven digits", "IMPA 1912345", ""},
+		{"a code of 7 digits", "IMPA 1912345", ""},
 		{"in a model number", "IMPA 191234-B", ""},
 		{"empty", "", ""},
 	}

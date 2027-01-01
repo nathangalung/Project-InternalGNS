@@ -2,7 +2,7 @@ import { act } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
-import { invalidated, renderQueryHook, seed, until } from "@/test/query"
+import { invalidated, renderQueryHook, seed, settle, until } from "@/test/query"
 import type { CashEntryInput } from "@/types/api"
 import * as api from "./api"
 import {
@@ -59,6 +59,22 @@ describe("cash entry writes", () => {
     expect(invalidated(qc, [listKey])).toEqual([listKey])
   })
 
+  it("shows an entry stored before its answer was lost", async () => {
+    const rows: { id: number }[] = []
+    m.list.mockImplementation(async () => ({ rows: [...rows], total: rows.length }) as never)
+    m.create.mockImplementation(async () => {
+      rows.push({ id: 1 })
+      throw new Error("Koneksi terputus.")
+    })
+    const { result } = renderQueryHook(() => ({
+      list: useCashEntries({}),
+      save: useSaveCashEntry(),
+    }))
+    await until(() => expect(result.current.list.data?.total).toBe(0))
+    await settle(() => result.current.save.mutateAsync({ input }))
+    await until(() => expect(result.current.list.data?.rows).toEqual([{ id: 1 }]))
+  })
+
   it("deletes and says so, or says why not", async () => {
     m.remove.mockResolvedValue()
     const { qc, result } = renderQueryHook(() => useDeleteCashEntry())
@@ -67,11 +83,13 @@ describe("cash entry writes", () => {
     expect(toast.success).toHaveBeenCalledWith("Catatan kas dihapus.")
     expect(invalidated(qc, [listKey])).toEqual([listKey])
 
+    seed(qc, [listKey])
     m.remove.mockRejectedValue(new Error("offline"))
     await act(async () => {
       await result.current.mutateAsync(2).catch(() => {})
     })
     expect(toast.error).toHaveBeenCalledWith("offline")
+    expect(invalidated(qc, [listKey])).toEqual([listKey])
   })
 })
 

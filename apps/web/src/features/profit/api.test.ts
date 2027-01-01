@@ -26,7 +26,7 @@ const filterQs =
 describe("profit api", () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it("reads one PO", async () => {
+  it("reads a single PO", async () => {
     await api.poProfit(5)
     expect(apiRequest).toHaveBeenLastCalledWith({ path: "/profit/purchase-orders/5" })
   })
@@ -48,9 +48,12 @@ describe("profit api", () => {
     await api.exportXlsx(filter)
     expect(downloadXlsx).toHaveBeenLastCalledWith(
       `/profit/report/export.xlsx?${filterQs}`,
-      "laporan-laba.xlsx",
+      "profit-report-export.xlsx",
     )
     await api.exportXlsx()
-    expect(downloadXlsx).toHaveBeenLastCalledWith("/profit/report/export.xlsx", "laporan-laba.xlsx")
+    expect(downloadXlsx).toHaveBeenLastCalledWith(
+      "/profit/report/export.xlsx",
+      "profit-report-export.xlsx",
+    )
   })
 })

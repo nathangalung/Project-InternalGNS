@@ -49,7 +49,7 @@ func (s *scenarioState) soldAgo(price int, age string) error {
 	s.cleaner.Client(client)
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name, discount_pct,
-		                        total_produk, total, total_discount, status, created_at, created_by, updated_by)
+		                        product_total, total, total_discount, status, created_at, created_by, updated_by)
 		VALUES ($1, $2, 'PT Harga Lama', 0, 0, 0, 0, 'sent', NOW() - $3::interval, 1, 1) RETURNING id`,
 		"SQ-LAMA-"+tag, client, age).Scan(&qid); err != nil {
 		return fmt.Errorf("insert quotation: %w", err)
@@ -66,7 +66,7 @@ func (s *scenarioState) soldAgo(price int, age string) error {
 func (s *scenarioState) recommendation() (items.Recommendation, error) {
 	var recs []items.Recommendation
 	if err := json.Unmarshal(s.body, &recs); err != nil || len(recs) != 1 {
-		return items.Recommendation{}, fmt.Errorf("want one recommendation, body=%s", s.body)
+		return items.Recommendation{}, fmt.Errorf("want 1 recommendation, body=%s", s.body)
 	}
 	return recs[0], nil
 }
@@ -101,7 +101,7 @@ func registerPriceLimitSteps(sc *godog.ScenarioContext, s *scenarioState) {
 		return s.sendRequest(http.MethodPost, "/items/"+strconv.FormatInt(s.itemID, 10)+"/vendors",
 			map[string]any{"vendorId": v.id, "costPrice": strconv.Itoa(cost)})
 	})
-	sc.Step(`^the recommended harga beli is "([^"]+)"$`, func(want string) error {
+	sc.Step(`^the recommended cost is "([^"]+)"$`, func(want string) error {
 		rec, err := s.recommendation()
 		if err != nil {
 			return err
@@ -115,7 +115,7 @@ func registerPriceLimitSteps(sc *godog.ScenarioContext, s *scenarioState) {
 		}
 		return nil
 	})
-	sc.Step(`^the recommendation names that vendor without a harga beli$`, func() error {
+	sc.Step(`^the recommendation names that vendor without a cost$`, func() error {
 		rec, err := s.recommendation()
 		if err != nil {
 			return err
@@ -125,13 +125,13 @@ func registerPriceLimitSteps(sc *godog.ScenarioContext, s *scenarioState) {
 		}
 		return nil
 	})
-	sc.Step(`^the recommendation dates the expired harga (beli|jual)$`, func(side string) error {
+	sc.Step(`^the recommendation dates the expired (cost|selling price)$`, func(side string) error {
 		rec, err := s.recommendation()
 		if err != nil {
 			return err
 		}
 		on := rec.CostExpiredOn
-		if side == "jual" {
+		if side == "selling price" {
 			on = rec.SellingExpiredOn
 		}
 		if on == nil {
@@ -139,7 +139,7 @@ func registerPriceLimitSteps(sc *godog.ScenarioContext, s *scenarioState) {
 		}
 		return nil
 	})
-	sc.Step(`^the recommendation has no harga jual$`, func() error {
+	sc.Step(`^the recommendation has no selling price$`, func() error {
 		rec, err := s.recommendation()
 		if err != nil {
 			return err

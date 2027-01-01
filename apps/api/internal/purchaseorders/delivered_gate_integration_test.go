@@ -62,7 +62,7 @@ func TestHandler_DeliveredGate_ReopenedGaps(t *testing.T) {
 				WHERE po_id = $1 AND item_type = 'product'`, poID)
 			require.NoError(t, err)
 		}, purchaseorders.GapLineVendor},
-		{"a line loses its harga beli", func(t *testing.T, tx pgx.Tx, _ *httptest.Server, poID int64) {
+		{"a line loses its cost", func(t *testing.T, tx pgx.Tx, _ *httptest.Server, poID int64) {
 			_, err := tx.Exec(context.Background(), `UPDATE purchase_order_items SET cost_price = 0
 				WHERE po_id = $1 AND item_type = 'product'`, poID)
 			require.NoError(t, err)

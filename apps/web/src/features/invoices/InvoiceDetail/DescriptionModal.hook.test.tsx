@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api-client"
-import { button, click, mount, settle, type, unmount } from "@/test/dom"
+import { button, click, mount, rerender, settle, type, unmount } from "@/test/dom"
 import { problem } from "@/test/problem"
 import { testQueryClient } from "@/test/query"
 import type { InvoiceItemRow } from "@/types/api"
@@ -32,18 +32,21 @@ const items = [
   line({ id: 13, lineType: "shipping", itemName: "Pengiriman", unitCode: undefined }),
 ]
 
+const qc = testQueryClient()
+const page = (rowVersion: number) => (
+  <QueryClientProvider client={qc}>
+    <DescriptionModal
+      invoiceId={3}
+      rowVersion={rowVersion}
+      items={items}
+      onDownload={onDownload}
+      onClose={onClose}
+    />
+  </QueryClientProvider>
+)
+
 async function open() {
-  await mount(
-    <QueryClientProvider client={testQueryClient()}>
-      <DescriptionModal
-        invoiceId={3}
-        rowVersion={7}
-        items={items}
-        onDownload={onDownload}
-        onClose={onClose}
-      />
-    </QueryClientProvider>,
-  )
+  await mount(page(7))
   await settle()
 }
 
@@ -127,7 +130,19 @@ describe("DescriptionModal", () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it("closes on Batal", async () => {
+  it("saves against the version it opened with, then its own", async () => {
+    onDownload.mockRejectedValueOnce(new Error("gone"))
+    await open()
+    await type(inputs()[0], "Warna abu")
+    // A colleague saved meanwhile.
+    await rerender(page(20))
+    await click(button("Simpan dan Unduh"))
+    await type(inputs()[0], "Warna biru")
+    await click(button("Simpan dan Unduh"))
+    expect(save.mock.calls.map((c) => c[2])).toEqual([7, 8])
+  })
+
+  it("closes on the cancel button", async () => {
     await open()
     await click(button("Batal"))
     expect(onClose).toHaveBeenCalled()

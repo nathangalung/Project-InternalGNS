@@ -1,8 +1,12 @@
 package auth_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,12 +80,12 @@ func TestService_Refresh_RecentReuseSpareSiblings(t *testing.T) {
 }
 
 // Reuse past grace revokes every session.
-func TestService_Refresh_OldReuseBlastsAllSessions(t *testing.T) {
+func TestService_Refresh_ReplayPastGraceEndsEverySession(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
 	userRepo := users.NewRepo(tx, store)
 	u, err := userRepo.Create(ctx, users.CreateUserRequest{
-		Email: uniqueEmail(t), Name: "Blast IT",
+		Email: uniqueEmail(t), Name: "Refresh IT",
 		Password: "Sup3rSecret!", Role: users.RoleOperational,
 	}, 1)
 	require.NoError(t, err)
@@ -98,9 +102,15 @@ func TestService_Refresh_OldReuseBlastsAllSessions(t *testing.T) {
 		"UPDATE refresh_tokens SET revoked_at = now() - interval '30 seconds' WHERE revoked_at IS NOT NULL")
 	require.NoError(t, err)
 
+	var log bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
 	_, err = svc.Refresh(ctx, first.RefreshToken)
 	assert.ErrorIs(t, err, auth.ErrReusedRefresh)
 	assert.NotErrorIs(t, err, auth.ErrRacedRefresh, "past grace it is a replay, not a race")
+	_, line, _ := strings.Cut(strings.TrimSpace(log.String()), " ")
+	assert.Equal(t, fmt.Sprintf(`level=WARN msg="refresh token replayed" user_id=%d`, u.ID), line)
 
 	// Old replay revokes the rotated token too.
 	_, err = svc.Refresh(ctx, rotated.RefreshToken)
@@ -211,7 +221,7 @@ func TestRefreshRepo_PurgeExpired(t *testing.T) {
 	}, 1)
 	require.NoError(t, err)
 
-	// Count only these three seeded rows.
+	// Count only these 3 seeded rows.
 	seed := func(label string, expiresAt time.Time) {
 		hash := sha256.Sum256([]byte(t.Name() + label))
 		_, err := tx.Exec(ctx, store.Get("auth.refresh_insert"), u.ID, hash[:], expiresAt, 1)
@@ -262,7 +272,7 @@ func TestRefreshToken_HashShape(t *testing.T) {
 	assert.Len(t, sum[:], 32)
 }
 
-// AU-13: admin-revoked replay spares new sessions.
+// Admin-revoked replay spares new sessions.
 func TestService_Refresh_AdminRevokedSparesNewSession(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
@@ -351,7 +361,7 @@ func TestService_Refresh_BoundToSessionVersion(t *testing.T) {
 	fresh, err := svc.Login(ctx, u.Email, "Sup3rSecret!")
 	require.NoError(t, err)
 	rotated, err := svc.Refresh(ctx, fresh.RefreshToken)
-	require.NoError(t, err, "the stale refusal must not blast the newer session")
+	require.NoError(t, err, "the stale refusal must not end the newer session")
 	_, err = svc.Authenticate(ctx, rotated.Token)
 	require.NoError(t, err, "a refreshed access token carries the live version")
 }

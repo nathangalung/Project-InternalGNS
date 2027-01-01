@@ -24,7 +24,7 @@ func TestLoadReferences_InvoiceBucketKeepsProofs(t *testing.T) {
 	var qid, invID int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        created_by, updated_by)
 		VALUES ('SQ-ORPHAN-1', 1, 'PT. IMC Ship Management', 0, 10000, 10000, 0, 1, 1)
 		RETURNING id`).Scan(&qid))

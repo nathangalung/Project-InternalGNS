@@ -1,9 +1,9 @@
-Feature: Editing a Kas Lain entry
+Feature: Editing a cash entry
   An edit replaces the entry and needs If-Match with the rowVersion the
-  editor read. None is a 400, a stale one a 409 version_conflict.
+  editor read. None is a 400, a stale version a 409 version_conflict.
 
   Background:
-    Given the Kas Lain book is empty
+    Given the cash book is empty
     And I act as finance_input
     And I record a Keluar entry of "750000" on "2026-11-03" in "Listrik" noted "Tagihan PLN November"
 
@@ -89,7 +89,7 @@ Feature: Editing a Kas Lain entry
     When I delete the entry
     Then the response status is 404
 
-  Scenario: Racing edits on one version leave exactly one winner
+  Scenario: Racing edits on the same version leave a single winner
     When 4 edits race on the version I saw
     And I act as finance
     And I read the entry history

@@ -48,7 +48,7 @@ func TestRepo_UpdateItems_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 			setInvoiceStatus(t, tx, qID, "paid")
 		}, wantMsg: deliveredLockedMsg},
 		{name: "cancelled invoice opens", arrange: cancelInvoice},
-		{name: "pengganti locks again", arrange: replaceInvoice, wantMsg: deliveredLockedMsg},
+		{name: "replacement locks again", arrange: replaceInvoice, wantMsg: deliveredLockedMsg},
 		{name: "no invoice stays locked", arrange: dropInvoices, wantMsg: deliveredLockedMsg},
 	}
 	for _, tc := range cases {
@@ -83,7 +83,7 @@ func TestRepo_UpdateItems_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 // Reopened lines keep delivery gates.
 func TestRepo_UpdateItems_ReopenedDeliveredKeepsGates(t *testing.T) {
 	const (
-		zeroMsg    = "Jumlah semua baris produk masih 0. Isi jumlah minimal satu baris produk."
+		qtyMsg     = "Jumlah semua baris produk masih 0. Isi jumlah minimal 1 baris produk."
 		addressMsg = "Alamat pengiriman wajib diisi selama ada baris produk tanpa alamat tujuan."
 	)
 	address := "Jl. Pelabuhan 1, Jakarta"
@@ -94,7 +94,7 @@ func TestRepo_UpdateItems_ReopenedDeliveredKeepsGates(t *testing.T) {
 		dest    *string
 		wantMsg string
 	}{
-		{name: "every line at qty 0", qty: "0", address: &address, wantMsg: zeroMsg},
+		{name: "every line at qty 0", qty: "0", address: &address, wantMsg: qtyMsg},
 		{name: "blank address", qty: "2", wantMsg: addressMsg},
 		{name: "blank address, line addressed", qty: "2", dest: &address},
 		{name: "quantity and address", qty: "2", address: &address},

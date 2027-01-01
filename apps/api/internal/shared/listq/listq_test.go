@@ -41,18 +41,18 @@ func TestConditionsPlaceholderNumbering(t *testing.T) {
 	}
 
 	order := OrderBy(whitelist, "", "", pk)
-	dataSQL, dataArgs := c.Data("SELECT * FROM company_client cc WHERE 1=1", order, Page(25, 50))
-	wantData := "SELECT * FROM company_client cc WHERE 1=1" +
+	listSQL, listArgs := c.Select("SELECT * FROM company_client cc WHERE 1=1", order, Page(25, 50))
+	wantList := "SELECT * FROM company_client cc WHERE 1=1" +
 		" AND cc.name ILIKE $1 AND cc.is_active = $2" +
 		" ORDER BY cc.name ASC, cc.id DESC LIMIT $3 OFFSET $4"
-	if dataSQL != wantData {
-		t.Errorf("data SQL = %q, want %q", dataSQL, wantData)
+	if listSQL != wantList {
+		t.Errorf("list SQL = %q, want %q", listSQL, wantList)
 	}
-	if len(dataArgs) != 4 {
-		t.Fatalf("data args = %d, want 4", len(dataArgs))
+	if len(listArgs) != 4 {
+		t.Fatalf("list args = %d, want 4", len(listArgs))
 	}
-	if dataArgs[2] != 25 || dataArgs[3] != 50 {
-		t.Errorf("page args = %v/%v, want 25/50", dataArgs[2], dataArgs[3])
+	if listArgs[2] != 25 || listArgs[3] != 50 {
+		t.Errorf("page args = %v/%v, want 25/50", listArgs[2], listArgs[3])
 	}
 }
 
@@ -62,7 +62,7 @@ func TestConditionsDualRenderIsStable(t *testing.T) {
 	c.And("cc.name ILIKE " + c.Arg("%acme%"))
 
 	firstSQL, firstArgs := c.Count("SELECT COUNT(*) FROM t WHERE 1=1")
-	_, dataArgs := c.Data("SELECT * FROM t WHERE 1=1", OrderBy(whitelist, "", "", pk), Page(0, 0))
+	_, listArgs := c.Select("SELECT * FROM t WHERE 1=1", OrderBy(whitelist, "", "", pk), Page(0, 0))
 	secondSQL, secondArgs := c.Count("SELECT COUNT(*) FROM t WHERE 1=1")
 
 	if firstSQL != secondSQL {
@@ -74,11 +74,11 @@ func TestConditionsDualRenderIsStable(t *testing.T) {
 	if firstArgs[0] != "%acme%" || secondArgs[0] != "%acme%" {
 		t.Errorf("count args mutated: %v then %v", firstArgs, secondArgs)
 	}
-	if len(dataArgs) != 3 {
-		t.Fatalf("data args = %d, want 3", len(dataArgs))
+	if len(listArgs) != 3 {
+		t.Fatalf("list args = %d, want 3", len(listArgs))
 	}
-	// Data writes must not reach count args.
-	dataArgs[0] = "clobbered"
+	// List writes must not reach count args.
+	listArgs[0] = "clobbered"
 	if firstArgs[0] != "%acme%" {
 		t.Errorf("data render aliases count args: %v", firstArgs)
 	}
@@ -155,7 +155,7 @@ func TestPageClamp(t *testing.T) {
 		limit, offset     int
 		wantLim, wantOffs int
 	}{
-		{"zero falls back", 0, 0, DefaultLimit, 0},
+		{"limit 0 falls back", 0, 0, DefaultLimit, 0},
 		{"negative falls back", -5, 10, DefaultLimit, 10},
 		{"in range kept", 25, 100, 25, 100},
 		{"at max kept", paginate.MaxLimit, 0, paginate.MaxLimit, 0},
@@ -181,13 +181,13 @@ func TestNoConditions(t *testing.T) {
 	if countSQL != "SELECT COUNT(*) FROM t WHERE 1=1" || len(countArgs) != 0 {
 		t.Fatalf("count = %q / %v", countSQL, countArgs)
 	}
-	dataSQL, dataArgs := c.Data("SELECT * FROM t WHERE 1=1", OrderBy(whitelist, "", "", pk), Page(10, 0))
+	listSQL, listArgs := c.Select("SELECT * FROM t WHERE 1=1", OrderBy(whitelist, "", "", pk), Page(10, 0))
 	want := "SELECT * FROM t WHERE 1=1 ORDER BY cc.name ASC, cc.id DESC LIMIT $1 OFFSET $2"
-	if dataSQL != want {
-		t.Fatalf("data = %q, want %q", dataSQL, want)
+	if listSQL != want {
+		t.Fatalf("list SQL = %q, want %q", listSQL, want)
 	}
-	if len(dataArgs) != 2 {
-		t.Fatalf("data args = %d, want 2", len(dataArgs))
+	if len(listArgs) != 2 {
+		t.Fatalf("list args = %d, want 2", len(listArgs))
 	}
 }
 
@@ -200,7 +200,7 @@ func TestPage_UnboundedSkipsClampAndLimitClause(t *testing.T) {
 
 	c := New()
 	c.And("status = " + c.Arg("draft"))
-	sql, args := c.Data("SELECT * FROM t WHERE 1=1", OrderBy(
+	sql, args := c.Select("SELECT * FROM t WHERE 1=1", OrderBy(
 		Whitelist{Default: "id", Columns: map[string]Column{"id": {Expr: "id", Dir: Desc}}},
 		"", "", Column{},
 	), p)

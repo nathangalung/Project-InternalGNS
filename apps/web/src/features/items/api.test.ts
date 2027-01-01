@@ -48,14 +48,19 @@ describe("items api", () => {
     ],
     [
       "advanced search pages with an offset",
-      () => api.searchAdvanced("baut", { minScore: 0.2, limit: 10, offset: 20, isActive: true }),
-      { path: "/items/search-advanced?q=baut&minScore=0.2&limit=10&offset=20&isActive=true" },
+      () =>
+        api.searchItems("baut", {
+          minScore: 0.2,
+          limit: 10,
+          offset: 20,
+          isActive: true,
+          unitId: 8,
+        }),
+      {
+        path: "/items/search?q=baut&minScore=0.2&limit=10&offset=20&isActive=true&unitId=8",
+      },
     ],
-    [
-      "advanced search bare",
-      () => api.searchAdvanced("baut"),
-      { path: "/items/search-advanced?q=baut" },
-    ],
+    ["advanced search bare", () => api.searchItems("baut"), { path: "/items/search?q=baut" }],
     [
       "match rows",
       () =>
@@ -68,6 +73,17 @@ describe("items api", () => {
           minScore: undefined,
           autoCreate: true,
         },
+        savesNothing: false,
+      },
+    ],
+    [
+      "match rows without adding",
+      () => api.matchRows([{ impaCode: "", name: "Baut", qty: 2, unit: "PCS" }]),
+      {
+        path: "/items/match-rows",
+        method: "POST",
+        body: { rows: [{ impaCode: "", name: "Baut", qty: 2, unit: "PCS" }] },
+        savesNothing: true,
       },
     ],
     ["list vendors", () => api.listVendors(9), { path: "/items/9/vendors" }],
@@ -120,7 +136,7 @@ describe("items api", () => {
       { path: "/items/recommendations?itemIds=3%2C4&clientId=7" },
     ],
     [
-      "recommend for one unit",
+      "recommend for a single unit",
       () => api.recommend([3, 4], undefined, 21),
       { path: "/items/recommendations?itemIds=3%2C4&unitIds=21%2C21" },
     ],

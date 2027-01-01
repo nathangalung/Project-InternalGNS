@@ -108,7 +108,7 @@ func (s *scenarioState) sendLinesInOrder(names string) error {
 	return s.sendLines(lines)
 }
 
-// editLines changes one named line.
+// editLines changes a named line.
 func (s *scenarioState) editLines(name string, edit func(*purchaseorders.UpdateItemsLine, []purchaseorders.UpdateItemsLine)) error {
 	lines, err := s.costLines()
 	if err != nil {

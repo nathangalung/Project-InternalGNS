@@ -205,7 +205,7 @@ func TestHandler_Refresh_RotatesCookie(t *testing.T) {
 	assert.Equal(t, http.StatusOK, again.StatusCode)
 }
 
-// 25 page loads a minute all refresh.
+// All 25 page loads a minute refresh.
 func TestHandler_Refresh_ManyPageLoads(t *testing.T) {
 	srv, u := mkAuthServerWithRefresh(t)
 	token := loginCookie(t, srv, u.Email)

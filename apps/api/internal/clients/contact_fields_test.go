@@ -16,7 +16,7 @@ import (
 
 // Bad contact fields are a field 422.
 func TestHandler_ContactFields_FieldLevel422(t *testing.T) {
-	const sixteen = "8123456789012345"
+	const tooLong = "8123456789012345"
 	srv := newSrv(t)
 	clientID := newClient(t)
 	seeded := seedContact(t, clientID)
@@ -38,7 +38,7 @@ func TestHandler_ContactFields_FieldLevel422(t *testing.T) {
 			map[string]any{"name": "PT Surel Salah", "email": "tata usaha@x.id", "isActive": true},
 			map[string]string{"email": validate.EmailMessage}},
 		{"create contact 16 digit phone", http.MethodPost, contacts,
-			map[string]any{"name": "Kontak", "phone": sixteen},
+			map[string]any{"name": "Kontak", "phone": tooLong},
 			map[string]string{"phone": validate.PhoneMessage}},
 		{"create contact 8 digit phone", http.MethodPost, contacts,
 			map[string]any{"name": "Kontak", "phone": "81234567"},
@@ -50,10 +50,10 @@ func TestHandler_ContactFields_FieldLevel422(t *testing.T) {
 			map[string]any{"name": "Kontak", "email": "kontak@x"},
 			map[string]string{"email": validate.EmailMessage}},
 		{"create contact both bad", http.MethodPost, contacts,
-			map[string]any{"name": "Kontak", "phone": sixteen, "email": "kontak@x"},
+			map[string]any{"name": "Kontak", "phone": tooLong, "email": "kontak@x"},
 			map[string]string{"phone": validate.PhoneMessage, "email": validate.EmailMessage}},
 		{"patch contact 16 digit phone", http.MethodPatch, patch,
-			map[string]any{"name": "Kontak", "phone": sixteen},
+			map[string]any{"name": "Kontak", "phone": tooLong},
 			map[string]string{"phone": validate.PhoneMessage}},
 		{"patch contact bad email", http.MethodPatch, patch,
 			map[string]any{"name": "Kontak", "email": "kontak@x"},

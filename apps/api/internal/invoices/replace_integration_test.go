@@ -31,8 +31,8 @@ func TestRepo_Replace_CancelledInvoice(t *testing.T) {
 	require.NotNil(t, det.PoID)
 	assert.Equal(t, poID, *det.PoID)
 	assert.Equal(t, invoices.StatusDraft, det.Status)
-	require.NotNil(t, det.FakturType)
-	assert.Equal(t, "Pengganti", *det.FakturType)
+	require.NotNil(t, det.TaxInvoiceType)
+	assert.Equal(t, "Pengganti", *det.TaxInvoiceType)
 	require.NotNil(t, det.ReplacesInvoiceID)
 	assert.Equal(t, oldID, *det.ReplacesInvoiceID)
 	require.NotNil(t, det.ReplacesInvoiceNo)
@@ -98,8 +98,8 @@ func TestRepo_Replace_NotFound(t *testing.T) {
 	assert.ErrorIs(t, err, invoices.ErrNotFound)
 }
 
-// Schema allows one live invoice per PO.
-func TestSchema_OneLiveInvoicePerPO(t *testing.T) {
+// Schema allows 1 live invoice per PO.
+func TestSchema_SingleLiveInvoicePerPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, poID, invID := deliveredPOWithInvoice(t, tx)
 

@@ -18,7 +18,7 @@ import (
 // kgUnitID is Kilogram.
 const kgUnitID int16 = 3
 
-// Filters narrow one token's items.
+// Filters narrow the token's items.
 func TestHandler_List_Filters(t *testing.T) {
 	token := uniqueItemName("SARING")
 	inactive := false

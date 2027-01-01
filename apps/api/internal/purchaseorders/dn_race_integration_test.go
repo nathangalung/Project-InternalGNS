@@ -60,14 +60,14 @@ func raceOnPO(t *testing.T, pool *pgxpool.Pool, poID int64, first, second string
 	}
 }
 
-// One note however the calls interleave.
-func TestDeliveryNote_ConcurrentCallsIssueOneNumber(t *testing.T) {
+// A single note however the calls interleave.
+func TestDeliveryNote_ConcurrentCallsIssueSameNumber(t *testing.T) {
 	cases := []struct {
 		name          string
 		first, second string
 		delivered     bool
 	}{
-		{"two downloads", issueSQL, issueSQL, false},
+		{"concurrent downloads", issueSQL, issueSQL, false},
 		{"download then delivery", issueSQL, deliverSQL, true},
 		{"delivery then download", deliverSQL, issueSQL, true},
 	}
@@ -104,7 +104,7 @@ func TestDeliveryNote_ConcurrentCallsIssueOneNumber(t *testing.T) {
 				SELECT count(*) FROM po_status_history
 				WHERE po_id = $1 AND note LIKE 'Nomor Surat Jalan %'`, poID).Scan(&notes))
 			if !tc.delivered {
-				assert.Equal(t, 1, notes, "one issue in the history")
+				assert.Equal(t, 1, notes, "a single issue in the history")
 				return
 			}
 			var invoiceNo string

@@ -87,7 +87,7 @@ func TestUnprocessable_DetailKeepsFieldMessages(t *testing.T) {
 }
 
 func TestUnprocessable_DetailIsStableAcrossRuns(t *testing.T) {
-	fields := map[string]string{"a": "satu", "b": "dua", "c": "tiga", "d": "empat"}
+	fields := map[string]string{"a": "nama", "b": "email", "c": "telepon", "d": "alamat"}
 	want := Unprocessable(fields).Detail
 	for range 50 {
 		assert.Equal(t, want, Unprocessable(fields).Detail)
@@ -183,7 +183,7 @@ func TestFromDBErr_Fallback(t *testing.T) {
 	got := FromDBErr(errors.New("plain"))
 	assert.Equal(t, http.StatusInternalServerError, got.Status)
 	// Raw error text never reaches the client.
-	assert.Equal(t, "internal server error", got.Detail)
+	assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", got.Detail)
 	assert.NotContains(t, got.Detail, "plain")
 }
 
@@ -193,9 +193,9 @@ func TestFromDBErr_UnknownPgCode(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, got.Status)
 }
 
-func TestRenderDBErrCtx_Conflict(t *testing.T) {
+func TestRenderDBErr_Conflict(t *testing.T) {
 	rec := httptest.NewRecorder()
-	RenderDBErrCtx(context.Background(), rec, &pgconn.PgError{Code: "23505", Message: "dup"})
+	RenderDBErr(context.Background(), rec, &pgconn.PgError{Code: "23505", Message: "dup"})
 	res := rec.Result()
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusConflict, res.StatusCode)
@@ -220,7 +220,7 @@ func (h *ctxCapture) Enabled(context.Context, slog.Level) bool { return true }
 
 type ctxProbeKey struct{}
 
-func TestRenderDBErrCtx_LogsWithRequestContext(t *testing.T) {
+func TestRenderDBErr_LogsWithRequestContext(t *testing.T) {
 	cases := []struct {
 		name       string
 		err        error
@@ -243,12 +243,12 @@ func TestRenderDBErrCtx_LogsWithRequestContext(t *testing.T) {
 
 			ctx := context.WithValue(context.Background(), ctxProbeKey{}, "req-1")
 			rec := httptest.NewRecorder()
-			RenderDBErrCtx(ctx, rec, c.err)
+			RenderDBErr(ctx, rec, c.err)
 
 			res := rec.Result()
 			defer res.Body.Close()
 			assert.Equal(t, c.wantStatus, res.StatusCode)
-			require.Len(t, cap.seen, 1, "expected exactly one log record")
+			require.Len(t, cap.seen, 1, "expected exactly 1 log record")
 			assert.Equal(t, c.wantLevel, cap.levels[0])
 			assert.Equal(t, c.wantMsg, cap.msgs[0])
 			assert.Equal(t, "req-1", cap.seen[0].Value(ctxProbeKey{}),
@@ -322,7 +322,7 @@ func TestFromDBErr_DataExceptionsAreClientErrors(t *testing.T) {
 		{"string data right truncation", "22001",
 			"Isian terlalu panjang. Persingkat isian lalu simpan kembali."},
 		{"invalid datetime format", "22007",
-			"Format tanggal tidak dikenali. Gunakan format TTTT-BB-HH."},
+			"Tanggal tidak dikenali. Pilih tanggal dari kalender."},
 		{"datetime field overflow", "22008",
 			"Tanggal di luar rentang yang diizinkan. Periksa kembali tanggalnya."},
 	}
@@ -336,7 +336,7 @@ func TestFromDBErr_DataExceptionsAreClientErrors(t *testing.T) {
 	}
 }
 
-// Constraint refusals read in Indonesian (AU-12).
+// Constraint refusals read in Indonesian.
 func TestFromDBErr_ConstraintDetailsIndonesian(t *testing.T) {
 	cases := []struct {
 		code   string
@@ -419,7 +419,7 @@ func TestUnprocessable_DetailJoinsSentences(t *testing.T) {
 	}{
 		{"shared message once", map[string]string{"email": "Isi email atau nomor telepon.", "phone": "Isi email atau nomor telepon."},
 			"Isi email atau nomor telepon."},
-		{"bare messages get a stop", map[string]string{"a": "satu", "b": "dua"}, "satu. dua."},
+		{"bare messages get a stop", map[string]string{"a": "nama", "b": "email"}, "nama. email."},
 		{"single bare message kept", map[string]string{"a": "required"}, "required"},
 	}
 	for _, c := range cases {
@@ -438,9 +438,9 @@ func TestInUse(t *testing.T) {
 		uses []string
 		want string
 	}{
-		{"one use", []string{"3 quotation"}, "Klien ini sudah dipakai di 3 quotation. Nonaktifkan saja."},
-		{"two uses", []string{"2 quotation", "1 PO"}, "Klien ini sudah dipakai di 2 quotation dan 1 PO. Nonaktifkan saja."},
-		{"three uses", []string{"3 quotation", "2 PO", "1 invoice"},
+		{"single use", []string{"3 quotation"}, "Klien ini sudah dipakai di 3 quotation. Nonaktifkan saja."},
+		{"uses joined by dan", []string{"2 quotation", "1 PO"}, "Klien ini sudah dipakai di 2 quotation dan 1 PO. Nonaktifkan saja."},
+		{"uses joined by comma and dan", []string{"3 quotation", "2 PO", "1 invoice"},
 			"Klien ini sudah dipakai di 3 quotation, 2 PO dan 1 invoice. Nonaktifkan saja."},
 	}
 	for _, tc := range cases {
@@ -454,12 +454,17 @@ func TestInUse(t *testing.T) {
 	}
 }
 
-// A held NOWAIT lock is retryable 409.
-func TestFromDBErr_LockNotAvailable(t *testing.T) {
-	got := FromDBErr(&pgconn.PgError{Code: "55P03", Message: "could not obtain lock on row"})
-	assert.Equal(t, http.StatusConflict, got.Status)
-	assert.Equal(t, "Data ini sedang dipakai pengguna lain. Coba lagi sebentar lagi.", got.Detail)
-	assert.Equal(t, "55P03", db.SQLStateLockNotAvailable)
+// Lock conflicts are retryable.
+func TestFromDBErr_LockConflicts(t *testing.T) {
+	for code, name := range map[string]string{
+		"55P03": db.SQLStateLockNotAvailable,
+		"40P01": db.SQLStateDeadlockDetected,
+	} {
+		assert.Equal(t, code, name)
+		got := FromDBErr(&pgconn.PgError{Code: code, Message: "deadlock detected"})
+		assert.Equal(t, http.StatusConflict, got.Status, code)
+		assert.Equal(t, "Data ini sedang dipakai pengguna lain. Coba lagi sebentar lagi.", got.Detail, code)
+	}
 }
 
 func TestRenderLookup(t *testing.T) {

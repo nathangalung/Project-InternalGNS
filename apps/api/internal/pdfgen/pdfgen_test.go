@@ -4,18 +4,20 @@ import "testing"
 
 func TestLatexEscape(t *testing.T) {
 	cases := map[string]string{
-		"a & b": `a \& b`,
-		"100%":  `100\%`,
-		"x_y":   `x\_y`,
-		"#1":    `\#1`,
-		"a$b":   `a\$b`,
-		"{x}":   `\{x\}`,
-		"a~b":   `a\textasciitilde{}b`,
-		"a^b":   `a\textasciicircum{}b`,
-		"<x>":   `\textless{}x\textgreater{}`,
-		"a|b":   `a\textbar{}b`,
-		`a\b`:   `a\textbackslash{}b`,
-		"safe":  "safe",
+		"a & b":   `a \& b`,
+		"100%":    `100\%`,
+		"x_y":     `x\_y`,
+		"#1":      `\#1`,
+		"a$b":     `a\$b`,
+		"{x}":     `\{x\}`,
+		"a~b":     `a\textasciitilde{}b`,
+		"a^b":     `a\textasciicircum{}b`,
+		"<x>":     `\textless{}x\textgreater{}`,
+		"a|b":     `a\textbar{}b`,
+		`a\b`:     `a\textbackslash{}b`,
+		"safe":    "safe",
+		"（ID 40）": "(ID 40)",
+		"a\x07b":  "a b",
 	}
 	for in, want := range cases {
 		if got := LatexEscape(in); got != want {

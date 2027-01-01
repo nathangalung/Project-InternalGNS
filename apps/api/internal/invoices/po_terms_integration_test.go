@@ -34,7 +34,7 @@ func TestInvoice_TermsRefFromPO(t *testing.T) {
 	assert.Equal(t, str("7 days"), det.PaymentTerms)
 	assert.Equal(t, str("RFQ-Q"), det.ClientRefNo, "the client card shows the reference")
 
-	edit := oneLine("1")
+	edit := singleLine("1")
 	edit.PaymentTerms, edit.ClientRefNo, edit.PPNEnabled = str("Net 45"), str("PO-REF"), new(bool)
 	// A live invoice locks the PO.
 	sp, err := tx.Begin(ctx)
@@ -56,10 +56,10 @@ func TestInvoice_TermsRefFromPO(t *testing.T) {
 	assert.Equal(t, str("RFQ-Q"), old.ClientRefNo, "a filed invoice keeps its reference")
 	assert.True(t, old.PPNEnabled)
 
-	pengganti, err := repo.Replace(ctx, invID, seedUserID)
+	replacement, err := repo.Replace(ctx, invID, seedUserID)
 	require.NoError(t, err)
-	assert.Equal(t, str("Net 45"), pengganti.PaymentTerms)
-	assert.Equal(t, 45, dueAfter(t, pengganti))
-	assert.Equal(t, str("PO-REF"), pengganti.ClientRefNo)
-	assert.False(t, pengganti.PPNEnabled)
+	assert.Equal(t, str("Net 45"), replacement.PaymentTerms)
+	assert.Equal(t, 45, dueAfter(t, replacement))
+	assert.Equal(t, str("PO-REF"), replacement.ClientRefNo)
+	assert.False(t, replacement.PPNEnabled)
 }

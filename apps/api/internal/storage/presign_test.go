@@ -16,7 +16,7 @@ func TestPresign_ReturnsProxyPath(t *testing.T) {
 	if u != want {
 		t.Fatalf("PresignPut = %q, want %q", u, want)
 	}
-	// Uploads and downloads share one proxy route.
+	// Uploads and downloads share a proxy route.
 	g := c.PresignGet(context.Background(), BucketPODocs, "po/1/scan.pdf", time.Minute)
 	if g != want {
 		t.Fatalf("PresignGet = %q, want %q", g, want)

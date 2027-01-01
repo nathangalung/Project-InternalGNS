@@ -18,11 +18,10 @@ import (
 // Suffix every resettable database carries.
 const testDBSuffix = "test"
 
-const missingDSNHint = "TEST_DATABASE_URL is not set; run `make test-api-ci` for a throwaway database"
+const missingDSNHint = "TEST_DATABASE_URL is not set; run `make test-api` for a throwaway database"
 
 var (
 	poolOnce     sync.Once
-	poolSkipErr  error
 	poolFatalErr error
 	sharedPool   *pgxpool.Pool
 )
@@ -55,11 +54,11 @@ func Pool(t testing.TB) *pgxpool.Pool {
 		cfg.MaxConns = 8
 		p, err := pgxpool.NewWithConfig(ctx, cfg)
 		if err != nil {
-			poolSkipErr = err
+			poolFatalErr = err
 			return
 		}
 		if err := p.Ping(ctx); err != nil {
-			poolSkipErr = err
+			poolFatalErr = err
 			return
 		}
 		if err := dbmig.RunMigrations(ctx, p); err != nil {
@@ -74,9 +73,6 @@ func Pool(t testing.TB) *pgxpool.Pool {
 	})
 	if poolFatalErr != nil {
 		t.Fatalf("test database setup: %v", poolFatalErr)
-	}
-	if poolSkipErr != nil {
-		t.Skipf("test postgres unavailable: %v", poolSkipErr)
 	}
 	return sharedPool
 }

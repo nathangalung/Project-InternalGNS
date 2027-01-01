@@ -42,7 +42,7 @@ func TestHandler_DetailByRole(t *testing.T) {
 	id, _ := liveDraftOver(t, srv)
 	path := "/quotations/" + strconv.FormatInt(id, 10)
 
-	selling := []string{"discountPct", "totalProduk", "total", "totalDiscount", "subtotal", "dppNilaiLain", "ppnAmount", "grandTotal"}
+	selling := []string{"discountPct", "productTotal", "total", "totalDiscount", "subtotal", "otherTaxBase", "ppnAmount", "grandTotal"}
 	lineSelling := []string{"sellingPrice", "discountPct", "totalSelling", "discountAmount", "subtotal"}
 
 	in := getMap(t, srv, path, roles.OperationalInput)
@@ -86,7 +86,7 @@ func TestHandler_ListByRole(t *testing.T) {
 		assert.NotContains(t, row, "grandTotal")
 		assert.NotContains(t, row, "subtotal")
 		assert.NotContains(t, row, "totalDiscount")
-		assert.Contains(t, row, "totalHargaBeli")
+		assert.Contains(t, row, "totalCost")
 	}
 
 	for _, q := range []string{"?minTotal=1", "?maxTotal=1", "?sortBy=grandTotal", "?sortBy=total"} {

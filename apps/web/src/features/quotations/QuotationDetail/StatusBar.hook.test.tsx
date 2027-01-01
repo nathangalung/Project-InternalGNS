@@ -24,7 +24,7 @@ function mountBar(props: { moves?: QuotationTransition[]; onPick?: () => void } 
 }
 
 describe("quotation StatusBar menu", () => {
-  it("lists the allowed moves under Ubah ke", async () => {
+  it("lists the allowed moves under the menu heading", async () => {
     await mountBar()
     await click(button("Status Dikirim, ubah status"))
     const [menu] = byRole("menu")

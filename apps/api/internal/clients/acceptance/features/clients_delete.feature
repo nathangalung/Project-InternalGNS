@@ -1,6 +1,6 @@
 Feature: Deleting a client for good
   A client entered by mistake goes for good only while no quotation,
-  PO or invoice uses it or names one of its contacts.
+  PO or invoice uses it or names any of its contacts.
 
   Background:
     Given an authenticated user with id 1
@@ -144,14 +144,14 @@ Feature: Deleting a client for good
       | finance_input     | carries |
       | operational_input | omits   |
 
-  Scenario: Quotation Terakhir lists the five newest that reached the client
+  Scenario: Recent quotations list the newest 5 that reached the client
     Given an existing client
     And the client has quotations in order "draft, cancelled, sent, accepted, rejected, revision, sent, accepted"
     When the user lists the client's recent quotations
     Then the response status is 200
     And the recent quotations read "accepted, sent, revision, rejected, accepted"
 
-  Scenario Outline: Quotation Terakhir hides the grand total from operational input
+  Scenario Outline: Recent quotations hide the grand total from operational input
     Given an existing client
     And the client has quotations in order "sent"
     When <role> lists the client's recent quotations
@@ -163,13 +163,6 @@ Feature: Deleting a client for good
       | finance_input     | carries |
       | operational_input | omits   |
 
-  Scenario: Quotation Terakhir of a missing client is not found
+  Scenario: Recent quotations of a missing client are not found
     When the user sends GET "/clients/999999999/quotations"
     Then the response status is 404
-
-  Scenario: The client summary splits the month at WIB midnight
-    Given the client summary is noted
-    When a client is created 30 minutes before this WIB month began
-    And a client is created 30 minutes after this WIB month began
-    And the user reads client summary
-    Then the summary grew by 2 clients, 1 of them new this month

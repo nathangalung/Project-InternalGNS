@@ -26,7 +26,7 @@
     { "note": "blank code moves too", "name": "Lampu Tangan 60W - IMPA 791234", "code": "  ", "move": true, "want_name": "Lampu Tangan 60W", "want_code": "791234" },
     { "note": "a copy never moves", "name": "SARUNG TANGAN KATUN IMPA 191234", "code": null, "move": false, "want_name": "SARUNG TANGAN KATUN IMPA 191234", "want_code": null },
     { "note": "bare digits are not moved", "name": "EMBER 591234 GUDANG", "code": null, "move": true, "want_name": "EMBER 591234 GUDANG", "want_code": null },
-    { "note": "two marked codes are not moved", "name": "IMPA 191234 ATAU IMPA 191235", "code": null, "move": true, "want_name": "IMPA 191234 ATAU IMPA 191235", "want_code": null },
+    { "note": "a text with 2 marked codes moves none", "name": "IMPA 191234 ATAU IMPA 191235", "code": null, "move": true, "want_name": "IMPA 191234 ATAU IMPA 191235", "want_code": null },
     { "note": "impact is a word", "name": "IMPACT WRENCH 1/2 INCI", "code": "611234", "move": true, "want_name": "IMPACT WRENCH 1/2 INCI", "want_code": "611234" },
     { "note": "impact is never a marker", "name": "IMPACT 191234 KUNCI", "code": null, "move": true, "want_name": "IMPACT 191234 KUNCI", "want_code": null },
     { "note": "another code stays", "name": "ADAPTOR UNTUK 191235", "code": "191234", "move": true, "want_name": "ADAPTOR UNTUK 191235", "want_code": "191234" },

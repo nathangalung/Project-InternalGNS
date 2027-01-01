@@ -10,7 +10,7 @@
       ]
     },
     {
-      "name": "one line takes all ongkir",
+      "name": "a single line takes all ongkir",
       "shippingCost": "5000",
       "lines": [{ "qty": "4", "unitPrice": "2500", "poQty": "4" }],
       "expect": [
@@ -76,7 +76,7 @@
       ]
     },
     {
-      "name": "partial and zero poQty",
+      "name": "partial poQty and poQty 0",
       "shippingCost": "0",
       "lines": [
         { "qty": "3", "unitPrice": "100", "poQty": "1" },

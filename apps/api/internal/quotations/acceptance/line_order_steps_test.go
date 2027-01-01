@@ -112,5 +112,5 @@ func registerLineOrderSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the user deletes line "([^"]+)"$`, s.deleteCalled)
 	sc.Step(`^the lines read "([^"]+)"$`, s.linesRead)
 	sc.Step(`^the field "([^"]+)" is refused with "([^"]+)"$`, s.fieldRefused)
-	sc.Step(`^the user creates a quotation with a Note Internal of (\d+) characters$`, s.createWithNote)
+	sc.Step(`^the user creates a quotation with an internal note of (\d+) characters$`, s.createWithNote)
 }

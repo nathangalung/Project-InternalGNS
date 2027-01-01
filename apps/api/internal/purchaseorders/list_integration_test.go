@@ -23,7 +23,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Totals disagree in order across sources (PO-06).
+// Totals disagree in order across sources.
 type listFixture struct {
 	client string
 	a, b   purchaseorders.PurchaseOrder
@@ -82,7 +82,7 @@ func probeClient(t *testing.T, tx pgx.Tx, name string) (int64, string) {
 	return id, name
 }
 
-// itemsAt is one product, qty 2.
+// itemsAt is a product, qty 2.
 func itemsAt(price string) purchaseorders.UpdateItemsRequest {
 	return purchaseorders.UpdateItemsRequest{
 		DiscountPct: "0",
@@ -126,17 +126,17 @@ func TestRepo_List_Filters(t *testing.T) {
 			func(fx listFixture) []int64 { return []int64{fx.b.ID, fx.a.ID} },
 		},
 		{
-			"po number matches one",
+			"po number matches a single PO",
 			func(fx listFixture) purchaseorders.ListFilter { return purchaseorders.ListFilter{Q: *fx.a.PoNumber} },
 			func(fx listFixture) []int64 { return []int64{fx.a.ID} },
 		},
 		{
-			"quotation number matches one",
+			"quotation number matches a single PO",
 			func(fx listFixture) purchaseorders.ListFilter { return purchaseorders.ListFilter{Q: fx.b.QuotationNo} },
 			func(fx listFixture) []int64 { return []int64{fx.b.ID} },
 		},
 		{
-			"one status",
+			"single status",
 			func(fx listFixture) purchaseorders.ListFilter {
 				return purchaseorders.ListFilter{Q: fx.client, Statuses: []string{"UPLOADED"}}
 			},
@@ -164,14 +164,14 @@ func TestRepo_List_Filters(t *testing.T) {
 			func(fx listFixture) []int64 { return []int64{fx.a.ID} },
 		},
 		{
-			"min total uses the PO total (PO-06)",
+			"min total uses the PO total",
 			func(fx listFixture) purchaseorders.ListFilter {
 				return purchaseorders.ListFilter{Q: fx.client, MinTotal: amount("400000")}
 			},
 			func(fx listFixture) []int64 { return []int64{fx.a.ID} },
 		},
 		{
-			"max total uses the PO total (PO-06)",
+			"max total uses the PO total",
 			func(fx listFixture) purchaseorders.ListFilter {
 				return purchaseorders.ListFilter{Q: fx.client, MaxTotal: amount("400000")}
 			},
@@ -185,14 +185,14 @@ func TestRepo_List_Filters(t *testing.T) {
 			func(fx listFixture) []int64 { return []int64{fx.b.ID} },
 		},
 		{
-			"sort by total descending uses the PO total (PO-06)",
+			"sort by total descending uses the PO total",
 			func(fx listFixture) purchaseorders.ListFilter {
 				return purchaseorders.ListFilter{Q: fx.client, SortBy: "total", SortDir: "desc"}
 			},
 			func(fx listFixture) []int64 { return []int64{fx.a.ID, fx.b.ID} },
 		},
 		{
-			"sort by total ascending uses the PO total (PO-06)",
+			"sort by total ascending uses the PO total",
 			func(fx listFixture) purchaseorders.ListFilter {
 				return purchaseorders.ListFilter{Q: fx.client, SortBy: "total", SortDir: "asc"}
 			},
@@ -315,7 +315,7 @@ func TestHandler_List_ParsesFilters(t *testing.T) {
 	assert.Equal(t, "555000.00", rows[0].PoGrandTotal)
 }
 
-// Export matches the list (PO-06).
+// Export matches the list.
 func TestHandler_Export_MatchesList(t *testing.T) {
 	_, tx, srv := txServer(t)
 	fx := newListFixture(t, tx)
@@ -346,7 +346,7 @@ func exportRows(t *testing.T, srv *httptest.Server, q url.Values) [][]string {
 	return rows
 }
 
-// Register follows the PDF (PO-14).
+// Register follows the PDF.
 func TestHandler_Export_DeliveryNoteFollowsIssuance(t *testing.T) {
 	tests := []struct {
 		name   string

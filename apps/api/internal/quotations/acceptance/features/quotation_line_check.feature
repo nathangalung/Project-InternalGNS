@@ -1,6 +1,6 @@
-Feature: Sudah Dicek on every product line
+Feature: Check on every product line
   A person confirms each product line before the quotation reaches the
-  client. Sending waits for every product line, Tidak Ditawarkan
+  client. Sending waits for every product line, no-offer lines
   included, after the incomplete lines. The toggle follows the offer
   toggle: draft only, the line free, the row version bumped.
 
@@ -8,22 +8,22 @@ Feature: Sudah Dicek on every product line
     Given an authenticated user with id 1
     And the quotation domain is empty
 
-  Scenario: Sending counts every unchecked product line, Tidak Ditawarkan included
-    Given a draft with a checked line, an unchecked line and an unchecked Tidak Ditawarkan line
+  Scenario: Sending counts every unchecked product line, no-offer lines included
+    Given a draft with a checked line, an unchecked line and an unchecked no-offer line
     When the user sends the quotation
     Then the response status is 422
-    And the problem detail mentions "2 produk belum dicek."
+    And the problem detail mentions "Ada 2 produk belum dicek."
     And the quotation status is still "draft"
     When the user checks product line 2
     And the user checks product line 3
     And the user sends the quotation
     Then the response status is 204
 
-  Scenario: Incomplete lines are refused before unchecked ones
+  Scenario: Incomplete lines are refused before unchecked lines
     Given a draft whose second line is unpriced and unchecked
     When the user sends the quotation
     Then the response status is 422
-    And the problem detail mentions "1 baris produk belum lengkap"
+    And the problem detail mentions "Ada 1 baris produk belum lengkap"
     And the problem detail does not mention "belum dicek"
 
   Scenario: Unchecking a line again holds the send back
@@ -33,7 +33,7 @@ Feature: Sudah Dicek on every product line
     And product line 1 is unchecked
     When the user sends the quotation
     Then the response status is 422
-    And the problem detail mentions "1 produk belum dicek."
+    And the problem detail mentions "Ada 1 produk belum dicek."
 
   Scenario: The shipping line is never a check
     Given a draft quotation with shipping
@@ -50,7 +50,7 @@ Feature: Sudah Dicek on every product line
     And the other draft's line is still checked
 
   Scenario: A line someone else holds waits until their claim runs out
-    Given a draft with one unchecked line
+    Given a draft with 1 unchecked line
     And a "operational" user claims product line 1
     When the user checks product line 1
     Then the response status is 409
@@ -63,7 +63,7 @@ Feature: Sudah Dicek on every product line
     And product line 1 is checked
 
   Scenario: The holder checks the line it holds
-    Given a draft with one unchecked line
+    Given a draft with 1 unchecked line
     And a "operational" user claims product line 1
     When a "operational" user checks product line 1
     Then the response status is 204
@@ -78,7 +78,7 @@ Feature: Sudah Dicek on every product line
     And product line 1 is checked
 
   Scenario Outline: Every draft writer checks a line
-    Given a draft with one unchecked line
+    Given a draft with 1 unchecked line
     When a "<role>" user checks product line 1
     Then the response status is <code>
     And product line 1 is <state>
@@ -92,7 +92,7 @@ Feature: Sudah Dicek on every product line
       | finance_input     | 403  | unchecked |
 
   Scenario: A check bumps the row version, so a send at the version seen before is stale
-    Given a draft with one unchecked line
+    Given a draft with 1 unchecked line
     And the user notes the quotation version
     When the user checks product line 1
     And the user sends the quotation at the noted version
@@ -115,7 +115,7 @@ Feature: Sudah Dicek on every product line
       | operational_input |
 
   Scenario: A line save keeps the flag it does not send
-    Given a draft with one unchecked line
+    Given a draft with 1 unchecked line
     And the user claims product line 1
     When the user saves product line 1 without a check
     Then the response status is 204
@@ -124,17 +124,17 @@ Feature: Sudah Dicek on every product line
     Then the response status is 204
     And product line 1 is checked
 
-  Scenario: Tidak Ditawarkan leaves the line waiting for its check
-    Given a draft with two unchecked lines
-    When the user marks product line 2 Tidak Ditawarkan
+  Scenario: Marking no offer leaves the line waiting for its check
+    Given a draft with 2 unchecked lines
+    When the user marks product line 2 as no offer
     Then the response status is 204
     And product line 2 is unchecked
     When the user checks product line 1
     And the user sends the quotation
     Then the response status is 422
-    And the problem detail mentions "1 produk belum dicek."
+    And the problem detail mentions "Ada 1 produk belum dicek."
 
-  Scenario: Buat Revisi copies the checks and the revision waits for its own
+  Scenario: Revising copies the checks and the revision waits for its own
     Given an existing draft quotation
     And the user transitions the quotation through "sent"
     When the user revises the quotation
@@ -143,4 +143,4 @@ Feature: Sudah Dicek on every product line
     When the user unchecks product line 1
     And the user sends the quotation
     Then the response status is 422
-    And the problem detail mentions "1 produk belum dicek."
+    And the problem detail mentions "Ada 1 produk belum dicek."

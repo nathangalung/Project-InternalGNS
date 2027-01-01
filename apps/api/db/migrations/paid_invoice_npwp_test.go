@@ -13,7 +13,7 @@ import (
 
 const paidNPWPMigration = "00123_paid_invoice_buyer_npwp.sql"
 
-// npwpClient adds one client.
+// npwpClient adds a client.
 func npwpClient(ctx context.Context, t *testing.T, tx pgx.Tx, name string, npwp *string, country string) int64 {
 	t.Helper()
 	var id int64
@@ -23,7 +23,7 @@ func npwpClient(ctx context.Context, t *testing.T, tx pgx.Tx, name string, npwp 
 	return id
 }
 
-// npwpInvoice adds one invoice.
+// npwpInvoice adds an invoice.
 func npwpInvoice(ctx context.Context, t *testing.T, tx pgx.Tx, no string, quotation, client int64, buyer, status string, npwp *string) int64 {
 	t.Helper()
 	var id int64

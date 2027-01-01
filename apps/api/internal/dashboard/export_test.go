@@ -3,6 +3,7 @@ package dashboard
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,9 +21,9 @@ func TestParseRange_DefaultWindowFollowsWIB(t *testing.T) {
 		now      time.Time
 		from, to string
 	}{
-		{"00:30 WIB on the 1st", wibFirstOfMonth, "2025-11-01", "2026-11-01"},
+		{"first day at 00:30 WIB", wibFirstOfMonth, "2025-11-01", "2026-11-01"},
 		{"same instant read in UTC", wibFirstOfMonth.UTC(), "2025-11-01", "2026-11-01"},
-		{"23:59 WIB on the last day", time.Date(2026, 9, 30, 23, 59, 0, 0, tz.Jakarta()), "2025-10-01", "2026-10-01"},
+		{"last day at 23:59 WIB", time.Date(2026, 9, 30, 23, 59, 0, 0, tz.Jakarta()), "2025-10-01", "2026-10-01"},
 		{"December rolls the year", time.Date(2026, 12, 15, 9, 0, 0, 0, tz.Jakarta()), "2026-01-01", "2027-01-01"},
 	}
 	for _, tc := range cases {
@@ -85,7 +86,7 @@ func TestMonthLabels(t *testing.T) {
 	}{
 		{"a calendar year", time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), "2025-01", "2025-12", 12},
 		{"a window across years", time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), "2025-11", "2026-10", 12},
-		{"one month", time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), "2026-02", "2026-02", 1},
+		{"single month", time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), "2026-02", "2026-02", 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -123,11 +124,17 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 	}
 	defer func() { _ = f.Close() }()
 
-	if v, _ := f.GetCellValue("Ringkasan", "A2"); v != "Total Pendapatan" {
-		t.Errorf("Ringkasan A2 = %q, want Total Pendapatan", v)
+	if k, _ := f.GetCellValue("Ringkasan", "A2"); k != "Periode" {
+		t.Errorf("Ringkasan A2 = %q, want Periode", k)
 	}
-	if v, _ := f.GetCellValue("Ringkasan", "B2"); v != "1500000" {
-		t.Errorf("Ringkasan B2 = %q, want 1500000", v)
+	if v, _ := f.GetCellValue("Ringkasan", "B2"); v != "2026-01 sampai 2026-02" {
+		t.Errorf("Ringkasan B2 = %q, want the months covered", v)
+	}
+	if v, _ := f.GetCellValue("Ringkasan", "A3"); v != "Total Pendapatan" {
+		t.Errorf("Ringkasan A3 = %q, want Total Pendapatan", v)
+	}
+	if v, _ := f.GetCellValue("Ringkasan", "B3"); v != "1500000" {
+		t.Errorf("Ringkasan B3 = %q, want 1500000", v)
 	}
 	rows, _ := f.GetRows("Bulanan")
 	if len(rows) != 3 { // header + 2 months
@@ -136,8 +143,8 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 	if rows[0][0] != "Bulan" || rows[0][1] != "Quotation" {
 		t.Errorf("Bulanan header = %v", rows[0])
 	}
-	if v, _ := f.GetCellValue("Ringkasan", "A12"); v != "Invoice Terlambat" {
-		t.Errorf("Ringkasan A12 = %q, want Invoice Terlambat", v)
+	if v, _ := f.GetCellValue("Ringkasan", "A13"); v != "Invoice Terlambat" {
+		t.Errorf("Ringkasan A13 = %q, want Invoice Terlambat", v)
 	}
 	// Missing metric month falls back to 0.
 	if v, _ := f.GetCellValue("Bulanan", "F2"); v != "0" { // ppn 2026-01 absent
@@ -148,8 +155,8 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 		t.Errorf("Bulanan Pengeluaran = %q %q", rows[0][6], rows[1][6])
 	}
 	// Delivered POs ride beside paid.
-	if rows[0][7] != "Laba Bersih + PO Terkirim" || rows[1][7] != "0" || rows[2][7] != "450000" {
-		t.Errorf("Bulanan Laba Bersih + PO Terkirim = %q %q %q", rows[0][7], rows[1][7], rows[2][7])
+	if rows[0][7] != "Laba Bersih + PO Dikirim" || rows[1][7] != "0" || rows[2][7] != "450000" {
+		t.Errorf("Bulanan Laba Bersih + PO Dikirim = %q %q %q", rows[0][7], rows[1][7], rows[2][7])
 	}
 }
 
@@ -167,7 +174,7 @@ func TestBuildDashboardWorkbook_CellsCentred(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	cells := map[string][]string{
-		"Ringkasan": {"A1", "B1", "A2", "B2", "A12", "B12"},
+		"Ringkasan": {"A1", "B1", "A2", "B2", "A13", "B13"},
 		"Bulanan":   {"A1", "F1", "A2", "D2", "A3", "F3"},
 	}
 	for sheet, list := range cells {
@@ -184,8 +191,9 @@ func TestBuildDashboardWorkbook_CellsCentred(t *testing.T) {
 				t.Errorf("%s %s alignment = %+v, want vertical center", sheet, cell, s.Alignment)
 				continue
 			}
-			if s.Alignment.Horizontal != "" || s.Alignment.WrapText {
-				t.Errorf("%s %s alignment = %+v, want only vertical center", sheet, cell, s.Alignment)
+			// Only the headers centre across.
+			if across := strings.HasSuffix(cell, "1") && len(cell) == 2; (s.Alignment.Horizontal == "center") != across || s.Alignment.WrapText {
+				t.Errorf("%s %s alignment = %+v, want centred headers only", sheet, cell, s.Alignment)
 			}
 		}
 	}

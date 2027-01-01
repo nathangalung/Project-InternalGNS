@@ -110,7 +110,7 @@ describe("statTiles order", () => {
     expect(statTiles(rows)).toEqual({ total: 5, tiles: rows })
   })
 
-  // Unknown counts, not zero.
+  // Unknown counts, not 0.
   it("shows every tile without a count before data", () => {
     const { total, tiles } = statTiles(undefined)
     expect(total).toBeUndefined()

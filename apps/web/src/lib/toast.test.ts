@@ -45,10 +45,19 @@ describe("toast", () => {
     ])
   })
 
-  it("keeps only the four newest", async () => {
+  it("keeps only the newest 4", async () => {
     const { mod, seen } = await load()
     for (const n of [1, 2, 3, 4, 5]) mod.toast.info(`#${n}`)
     expect(last(seen).map((t) => t.message)).toEqual(["#2", "#3", "#4", "#5"])
+  })
+
+  it("keeps an error for 12 seconds", async () => {
+    const { mod, seen } = await load()
+    mod.toast.error("PO ditolak.")
+    vi.advanceTimersByTime(11_999)
+    expect(last(seen)).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    expect(last(seen)).toEqual([])
   })
 
   it("dismisses itself after 4.5 seconds", async () => {

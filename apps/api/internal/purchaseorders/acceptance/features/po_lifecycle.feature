@@ -49,7 +49,7 @@ Feature: Purchase order lifecycle
     And the PO status is "UPLOADED"
     And the PO file name is "po.pdf"
 
-  Scenario Outline: PATCH file rejects a bad name, size or key (PO-09)
+  Scenario Outline: PATCH file rejects a bad name, size or key
     Given an accepted quotation
     When the user attaches "<fileName>" of <size> bytes under the key "<key>"
     Then the response status is 422

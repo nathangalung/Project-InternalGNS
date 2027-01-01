@@ -60,21 +60,21 @@ func TestLatexExports_DocumentHead(t *testing.T) {
 		want, never               []string
 	}{
 		{"quotation", "quotation/Quotation.tex.tmpl", "QUOTATION", "Q-26400393/GNS/IV/2026",
-			quotationData(sampleItems(2)),
-			[]string{"To", "Attn", "Your Ref No."},
+			quotationFixture(sampleItems(2)),
+			[]string{"To", "Attn", "Your Ref No.", "PAYMENT TERMS"},
 			[]string{"We are pleased", "quote as follow"}},
 		{"quotation long", "quotation/Quotation.tex.tmpl", "QUOTATION", "Q-26400393/GNS/IV/2026",
-			quotationData(sampleItems(9)), nil, nil},
+			quotationFixture(sampleItems(9)), nil, nil},
 		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "DELIVERY", "DN-26778001/GNS/IV/2026",
-			deliveryNoteData(sampleItems(2)),
-			[]string{"To", "Address", "PO No"},
+			deliveryNoteFixture(sampleItems(2)),
+			[]string{"To", "Address", "PO No."},
 			[]string{"Vessel", "Attn", "Mohon diterima", "barang-barang berikut"}},
 		{"invoice", "invoice/Invoice.tex.tmpl", "INVOICE", "INV-26400393/GNS/IV/2026",
-			invoiceData(sampleItems(2)),
-			[]string{"Client", "NPWP", "Address", "PO No"},
+			invoiceFixture(sampleItems(2)),
+			[]string{"Client", "NPWP", "Address", "PO No."},
 			[]string{"Vessel", "MV Global Star", "To :"}},
 		{"invoice long", "invoice/Invoice.tex.tmpl", "INVOICE", "INV-26400393/GNS/IV/2026",
-			invoiceData(sampleItems(9)), nil, nil},
+			invoiceFixture(sampleItems(9)), nil, nil},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {
@@ -117,7 +117,7 @@ func TestLatexExports_DocumentHead(t *testing.T) {
 			}
 			number, ok := topmost(words, d.number)
 			if !ok {
-				t.Fatalf("number %q not one word on page 1", d.number)
+				t.Fatalf("number %q not a single word on page 1", d.number)
 			}
 			if number.yMin <= title.yMin {
 				t.Errorf("number at y=%.1f is not under the title at y=%.1f", number.yMin, title.yMin)
@@ -148,7 +148,7 @@ func pageWidth(words []pdfWord) float64 {
 
 // Missing channels print a dash.
 func TestLatexExports_EmptyContactPrintsDash(t *testing.T) {
-	data := quotationData(sampleItems(1))
+	data := quotationFixture(sampleItems(1))
 	data["AttnEmail"], data["AttnPhone"] = "", ""
 	log, dir := compileDir(t, "quotation/Quotation.tex.tmpl", data)
 	if !producedOutput(log) {

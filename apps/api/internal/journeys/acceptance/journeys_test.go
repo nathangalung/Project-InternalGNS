@@ -39,8 +39,8 @@ func (w *world) quotationIs(alias, status string) error {
 	return nil
 }
 
-func (w *world) notaIs(alias, label string) error {
-	n, err := w.nota(alias)
+func (w *world) purchaseIs(alias, label string) error {
+	n, err := w.purchase(alias)
 	if err == nil && n.StatusLabel != label {
 		err = fmt.Errorf("%s is %s", alias, n.StatusLabel)
 	}
@@ -80,7 +80,7 @@ func (w *world) profitIs(alias, state, profit string) error {
 	if err := w.get(fmt.Sprintf("/profit/purchase-orders/%d", o.po), &p); err != nil {
 		return err
 	}
-	if p.IsActual != (state == "Aktual") {
+	if p.IsActual != (state == "actual") {
 		return fmt.Errorf("%s: actual %t", alias, p.IsActual)
 	}
 	return same("profit", p.Profit, profit)
@@ -93,7 +93,7 @@ func (w *world) owes(alias, total, due string) error {
 		return err
 	}
 	var left string
-	if err := w.sql(`SELECT (total - fn_invoice_settled(id))::text FROM invoices WHERE id = $1`, []any{i.ID}, &left); err != nil {
+	if err := w.sql(`SELECT (total - fn_invoice_settled_amount(id))::text FROM invoices WHERE id = $1`, []any{i.ID}, &left); err != nil {
 		return err
 	}
 	return errors.Join(same("total", i.Total, total), same("due", left, due))
@@ -115,19 +115,19 @@ func (w *world) bills(alias, client string) error {
 	return err
 }
 
-func (w *world) notaOwes(alias, due string) error {
+func (w *world) purchaseOwes(alias, due string) error {
 	var total, left string
-	if err := w.sql(`SELECT total::text, due::text FROM fn_purchase_balance($1)`, []any{w.notas[alias]}, &total, &left); err != nil {
+	if err := w.sql(`SELECT total::text, due::text FROM fn_purchase_balance($1)`, []any{w.purchases[alias]}, &total, &left); err != nil {
 		return err
 	}
-	n, err := w.nota(alias)
+	n, err := w.purchase(alias)
 	if err != nil {
 		return err
 	}
-	if err := same("nota page total", n.Total, total); err != nil {
+	if err := same("purchase page total", n.Total, total); err != nil {
 		return err
 	}
-	return same("nota due", left, due)
+	return same("purchase due", left, due)
 }
 
 func (w *world) cashMoved(by string) error {
@@ -183,7 +183,7 @@ func (w *world) lineNamed(item, alias, name string) error {
 
 func (w *world) actAs(role string) { w.role = role }
 
-// together sends two moves at once.
+// together sends 2 moves at once.
 func (w *world) together(winners int, a, b func() (reply, error)) error {
 	var wg sync.WaitGroup
 	var got [2]reply
@@ -239,7 +239,7 @@ func (w *world) payWhileCancelled(amount, alias string) error {
 }
 
 func (w *world) arriveWhileCancelled(alias string) error {
-	n, err := w.nota(alias)
+	n, err := w.purchase(alias)
 	if err != nil {
 		return err
 	}
@@ -258,7 +258,7 @@ func (w *world) arriveWhileCancelled(alias string) error {
 func (w *world) bothArrive(a, b string) error {
 	arrive := func(alias string) func() (reply, error) {
 		return func() (reply, error) {
-			n, err := w.nota(alias)
+			n, err := w.purchase(alias)
 			if err == nil {
 				n, err = w.withFile(n)
 			}
@@ -268,25 +268,25 @@ func (w *world) bothArrive(a, b string) error {
 			return w.call(w.role, http.MethodPatch, fmt.Sprintf("/purchases/%d/status", n.ID), obj{"to": "received"}, n.RowVersion)
 		}
 	}
-	w.trail = append(w.trail, "two arrivals at once")
+	w.trail = append(w.trail, "both arrivals at once")
 	return w.together(2, arrive(a), arrive(b))
 }
 
-// taxed reads one party's Rekap Pajak.
-func (w *world) taxed(kind, amount, alias string) error {
-	column, id := "purchaseId", w.notas[alias]
-	if kind == "Keluaran" {
+// taxed reads a party's Rekap Pajak.
+func (w *world) taxed(kind, amount, alias, from, to string) error {
+	column, id := "purchaseId", w.purchases[alias]
+	if kind == "output" {
 		column, id = "quotationId", w.orders[alias].quotation
 	}
 	var recap struct {
 		Documents []obj `json:"documents"`
 	}
-	if err := w.get("/tax-recap?from="+today()+"&to="+today(), &recap); err != nil {
+	if err := w.get("/tax-recap?dateFrom="+from+"&dateTo="+to, &recap); err != nil {
 		return err
 	}
 	total := new(big.Rat)
 	for _, d := range recap.Documents {
-		if ref, _ := d[column].(float64); int64(ref) == id && d["kind"] == map[string]string{"Keluaran": "output", "Masukan": "input"}[kind] {
+		if ref, _ := d[column].(float64); int64(ref) == id && d["kind"] == kind {
 			part, _ := new(big.Rat).SetString(d["amount"].(string))
 			total.Add(total, part)
 		}
@@ -303,17 +303,22 @@ func steps(sc *godog.ScenarioContext, w func() *world) {
 	}
 	// Bound late, world is per scenario.
 	for _, d := range []def{
-		{`an? (draft|sent|accepted|working|delivered|billed) order ` + name + ` from ` + name + `(?: with ongkir (\d+))?:`,
+		{`an? (draft|sent|accepted|working|delivered|billed) order ` + name + ` from ` + name + `(?: with shipping (\d+))?:`,
 			func(a, b, c, d string, t *godog.Table) error { return w().givenOrder(a, b, c, d, t) }},
-		{`an (ordered|arrived) nota ` + name + ` from ` + name + `(?: with ongkir (\d+))?:`,
-			func(a, b, c, d string, t *godog.Table) error { return w().givenNota(a, b, c, d, t) }},
-		{`nota ` + name + ` is ordered from ` + name + `(?: with ongkir (\d+))?:`,
-			func(a, b, c string, t *godog.Table) error { return w().orderNota(a, b, c, t) }},
+		{`an (ordered|arrived) purchase ` + name + ` from ` + name + `(?: with shipping (\d+))?:`,
+			func(a, b, c, d string, t *godog.Table) error { return w().givenPurchase(a, b, c, d, t) }},
+		{`purchase ` + name + ` is ordered from ` + name + `(?: with shipping (\d+))?:`,
+			func(a, b, c string, t *godog.Table) error { return w().orderPurchase(a, b, c, t) }},
 		{`the (client|vendor|item) ` + name + ` is deactivated`, func(a, b string) error { return w().retire(a, b) }},
 		{`the (client|vendor|item) ` + name + ` is renamed ` + name, func(a, b, c string) error { return w().rename(a, b, c) }},
+		{`item ` + name + ` becomes a (goods|service|delivery) product`, func(a, b string) error { return w().changeKind(a, b) }},
 		{`I am (\w+)`, func(a string) { w().actAs(a) }},
 		{`it is refused because ` + name, func(a string) error { return w().isRefused(a) }},
 
+		{`the RFQ of ` + name + ` for (\d+) ` + name + ` is drafted as ` + name, func(a, b, c, d string) error { return w().draftRFQ(a, b, c, d) }},
+		{name + ` of ` + name + ` costs (\d+) from ` + name, func(a, b, c, d string) error { return w().fillLine(a, b, "costPrice", c, d) }},
+		{name + ` of ` + name + ` sells at (\d+)`, func(a, b, c string) error { return w().fillLine(a, b, "sellingPrice", c, "") }},
+		{name + ` of ` + name + ` is checked`, func(a, b string) error { return w().checkLine(a, b) }},
 		{name + ` is sent`, func(a string) error { return w().send(a) }},
 		{name + ` is accepted`, func(a string) error { return w().accept(a) }},
 		{name + ` is revised as ` + name, func(a, b string) error { return w().revise(a, b) }},
@@ -322,32 +327,32 @@ func steps(sc *godog.ScenarioContext, w func() *world) {
 		{name + ` moves to client ` + name, func(a, b string) error { return w().toClient(a, b) }},
 		{`work starts on ` + name, func(a string) error { return w().start(a) }},
 		{name + ` is delivered`, func(a string) error { return w().deliver(a) }},
-		{name + ` goes back to PO Diunggah`, func(a string) error { return w().back(a) }},
+		{name + ` goes back to uploaded`, func(a string) error { return w().back(a) }},
 		{`delivered PO ` + name + ` is cancelled`, func(a string) error { return w().cancelDelivered(a, nil) }},
 		{`delivered PO ` + name + ` is cancelled and ` + name + ` goes back to the vendor for (\d+)`,
 			func(a, b, c string) error { return w().cancelDelivered(a, map[string]string{b: c}) }},
 		{`(\d+) is returned to the client of ` + name, func(a, b string) error { return w().refundClient(a, b) }},
-		{`the total of the invoice of ` + name + ` is corrected to (\d+)`, func(a, b string) error { return w().round(a, b) }},
+		{`the total of the invoice of ` + name + ` is corrected to (\d+)`, func(a, b string) error { return w().roundInvoiceTotal(a, b) }},
 		{`PO ` + name + ` is cancelled`, func(a string) error { return w().cancelPO(a) }},
-		{`Ubah PO ` + name + ` sets the (qty|harga beli|harga jual) of ` + name + ` to (\d+)`,
+		{`the edit of PO ` + name + ` sets the (qty|cost|selling price) of ` + name + ` to (\d+)`,
 			func(a, b, c, d string) error { return w().editLine(a, b, c, d) }},
-		{`Ubah PO ` + name + ` drops ` + name, func(a, b string) error { return w().dropLine(a, b) }},
-		{`Ubah PO ` + name + ` adds (\d+) ` + name + ` at (\d+) from ` + name,
+		{`the edit of PO ` + name + ` drops ` + name, func(a, b string) error { return w().dropLine(a, b) }},
+		{`the edit of PO ` + name + ` adds (\d+) ` + name + ` at (\d+) from ` + name,
 			func(a, b, c, d, e string) error { return w().addLine(a, b, c, d, e) }},
-		{`Ubah PO ` + name + ` turns PPN off`, func(a string) error { return w().noPPN(a) }},
+		{`the edit of PO ` + name + ` turns PPN off`, func(a string) error { return w().noPPN(a) }},
 
-		{`nota ` + name + ` arrives`, func(a string) error { return w().arrive(a) }},
-		{`nota ` + name + ` is on its way`, func(a string) error { return w().ship(a) }},
-		{`nota ` + name + ` is cancelled`, func(a string) error { return w().cancelNota(a) }},
-		{`nota ` + name + ` is changed to (\d+) ` + name + ` at (\d+)`, func(a, b, c, d string) error { return w().notaQty(a, c, b, d) }},
-		{`nota ` + name + ` moves to vendor ` + name, func(a, b string) error { return w().notaVendor(a, b) }},
-		{`(\d+) ` + name + ` of nota ` + name + ` move to stock`, func(a, b, c string) error { return w().moveToStock(a, b, c) }},
-		{`(\d+) is paid for nota ` + name, func(a, b string) error { return w().payNota(a, b) }},
-		{`the vendor returns (\d+) for nota ` + name, func(a, b string) error { return w().refundNota(a, b) }},
-		{`faktur ` + name + ` of (\d+) is set on nota ` + name, func(a, b, c string) error { return w().faktur(a, b, c) }},
-		{`the faktur of nota ` + name + ` is cleared`, func(a string) error { return w().noFaktur(a) }},
+		{`purchase ` + name + ` arrives`, func(a string) error { return w().arrive(a) }},
+		{`purchase ` + name + ` is on its way`, func(a string) error { return w().ship(a) }},
+		{`purchase ` + name + ` is cancelled`, func(a string) error { return w().cancelPurchase(a) }},
+		{`purchase ` + name + ` is changed to (\d+) ` + name + ` at (\d+)`, func(a, b, c, d string) error { return w().purchaseQty(a, c, b, d) }},
+		{`purchase ` + name + ` moves to vendor ` + name, func(a, b string) error { return w().purchaseVendor(a, b) }},
+		{`(\d+) ` + name + ` of purchase ` + name + ` move to stock`, func(a, b, c string) error { return w().moveToStock(a, b, c) }},
+		{`(\d+) is paid for purchase ` + name, func(a, b string) error { return w().payPurchase(a, b) }},
+		{`the vendor returns (\d+) for purchase ` + name, func(a, b string) error { return w().refundPurchase(a, b) }},
+		{`tax invoice ` + name + ` of (\d+) is set on purchase ` + name, func(a, b, c string) error { return w().taxInvoice(a, b, c) }},
+		{`the tax invoice of purchase ` + name + ` is cleared`, func(a string) error { return w().clearTaxInvoice(a) }},
 
-		{`stok awal is (\d+) ` + name + ` at (\d+)`, func(a, b, c string) error { return w().opening(a, b, c) }},
+		{`opening stock is (\d+) ` + name + ` at (\d+)`, func(a, b, c string) error { return w().opening(a, b, c) }},
 		{name + ` takes (\d+) ` + name + ` from stock`, func(a, b, c string) error { return w().take(a, b, c) }},
 		{name + ` returns (\d+) ` + name + ` to stock`, func(a, b, c string) error { return w().giveBack(a, b, c) }},
 		{name + ` is counted as (\d+)`, func(a, b string) error { return w().count(a, b) }},
@@ -355,34 +360,43 @@ func steps(sc *godog.ScenarioContext, w func() *world) {
 		{`the invoice of ` + name + ` is sent`, func(a string) error { return w().sendInvoice(a) }},
 		{`the invoice of ` + name + ` is cancelled`, func(a string) error { return w().cancelInvoice(a) }},
 		{`the invoice of ` + name + ` is marked paid`, func(a string) error { return w().settle(a) }},
-		{`a Pengganti is issued for ` + name, func(a string) error { return w().replaceInvoice(a) }},
+		{`a replacement is issued for ` + name, func(a string) error { return w().replaceInvoice(a) }},
 		{`the client pays (\d+) for ` + name + `(?: less PPh (\d+))?`, func(a, b, c string) error { return w().pay(a, b, c) }},
 		{`the newest payment of ` + name + ` is deleted`, func(a string) error { return w().undo(a) }},
-		{`the first payment of nota ` + name + ` is deleted`, func(a string) error { return w().undoFirst(a) }},
-		{`bukti potong ` + name + ` is filled in for ` + name, func(a, b string) error { return w().slip(a, b) }},
+		{`the first payment of purchase ` + name + ` is deleted`, func(a string) error { return w().undoFirst(a) }},
+		{`withholding slip ` + name + ` is filled in for ` + name, func(a, b string) error { return w().slip(a, b) }},
 
 		{name + ` and ` + name + ` both take the last (\d+) ` + name + ` at once`,
 			func(a, b, c, d string) error { return w().bothTake(a, b, c, d) }},
 		{`the client pays (\d+) for ` + name + ` while its invoice is cancelled`, func(a, b string) error { return w().payWhileCancelled(a, b) }},
-		{`nota ` + name + ` arrives while it is cancelled`, func(a string) error { return w().arriveWhileCancelled(a) }},
+		{`purchase ` + name + ` arrives while it is cancelled`, func(a string) error { return w().arriveWhileCancelled(a) }},
 
-		{`notas ` + name + ` and ` + name + ` arrive at once`, func(a, b string) error { return w().bothArrive(a, b) }},
+		{`purchases ` + name + ` and ` + name + ` arrive at once`, func(a, b string) error { return w().bothArrive(a, b) }},
 		{`account ` + name + ` is opened`, func(a string) error { return w().openAccount(a) }},
 		{`account ` + name + ` is retired`, func(a string) error { return w().retireAccount(a) }},
 		{`the client pays (\d+) for ` + name + ` into ` + name, func(a, b, c string) error { return w().payInto(a, b, c) }},
 
-		{`Rekap Pajak counts PPN (Keluaran|Masukan) ([\d.]+) for ` + name, func(a, b, c string) error { return w().taxed(a, b, c) }},
+		{`the tax recap counts (output|input) PPN ([\d.]+) for ` + name, func(a, b, c string) error { return w().taxed(a, b, c, today(), today()) }},
+		{`the December tax recap counts (output|input) PPN ([\d.]+) for ` + name, func(a, b, c string) error {
+			return w().taxed(a, b, c, fmt.Sprintf("%d-12-01", lastYear()), fmt.Sprintf("%d-12-31", lastYear()))
+		}},
+		{`the year turns`, func() error { return w().yearTurns() }},
+		{`(last|this) year's revenue grew by (\d+)`, func(a, b string) error { return w().revenueOf(a, b) }},
+		{`the (quotation|purchase|delivery note|invoice) number of ` + name + ` is from (December|this month)( Rev\.\d+)?`,
+			func(a, b, c, d string) error { return w().numberedIn(a, b, c, d) }},
+		{`the delivery note of ` + name + ` is numbered`, func(a string) error { return w().numberNote(a) }},
+		{`every change is sent twice at once`, func() { w().doubleClick() }},
 		{`PO ` + name + ` is (UPLOADED|ON_PROGRESS|DELIVERED|CANCELLED)`, func(a, b string) error { return w().orderIs(a, b) }},
 		{`quotation ` + name + ` is (sent|revision|draft)`, func(a, b string) error { return w().quotationIs(a, b) }},
-		{`nota ` + name + ` reads (\w+)`, func(a, b string) error { return w().notaIs(a, b) }},
+		{`purchase ` + name + ` reads (\w+)`, func(a, b string) error { return w().purchaseIs(a, b) }},
 		{name + ` of ` + name + ` has (\d+) arrived, (\d+) from stock, (\d+) on the way and (\d+) open`,
 			func(a, b, c, d, e, f string) error { return w().covered(a, b, c, d, e, f) }},
 		{`stock holds (\d+) ` + name + ` worth ([\d.]+)`, func(a, b, c string) error { return w().stockIs(b, a, c) }},
-		{`the profit of ` + name + ` is (Aktual|Estimasi) (-?[\d.]+)`, func(a, b, c string) error { return w().profitIs(a, b, c) }},
+		{`the profit of ` + name + ` is (actual|estimated) (-?[\d.]+)`, func(a, b, c string) error { return w().profitIs(a, b, c) }},
 		{`the invoice of ` + name + ` totals ([\d.]+) with ([\d.]+) unpaid`, func(a, b, c string) error { return w().owes(a, b, c) }},
 		{`the invoice of ` + name + ` is (draft|sent|paid|cancelled) now`, func(a, b string) error { return w().invoiceIs(a, b) }},
 		{`the invoice of ` + name + ` bills ` + name, func(a, b string) error { return w().bills(a, b) }},
-		{`nota ` + name + ` owes (-?[\d.]+)`, func(a, b string) error { return w().notaOwes(a, b) }},
+		{`purchase ` + name + ` owes (-?[\d.]+)`, func(a, b string) error { return w().purchaseOwes(a, b) }},
 		{`cash moved by (-?[\d.]+)`, func(a string) error { return w().cashMoved(a) }},
 		{name + ` still needs (\d+) ` + name, func(a, b, c string) error { return w().needs(a, c, b) }},
 		{name + ` needs nothing more`, func(a string) error { return w().needsNothing(a) }},
@@ -464,6 +478,9 @@ func TestJourneys(t *testing.T) {
 				trails[sn.Name] = w.trail
 				if err == nil && w.refused {
 					err = fmt.Errorf("unexpected refusal: %s", w.reason())
+				}
+				if err == nil {
+					err = w.reported()
 				}
 				return ctx, err
 			})

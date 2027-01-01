@@ -13,7 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// badScanExec corrupts one query's scan.
+// badScanExec corrupts a query's scan.
 type badScanExec struct {
 	inner quotations.Executor
 	at    int

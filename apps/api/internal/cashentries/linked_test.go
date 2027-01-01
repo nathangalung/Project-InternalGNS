@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"testing"
 
@@ -24,10 +25,10 @@ func vendorPayment(t *testing.T, tx pgx.Tx) int64 {
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO items (name, default_unit_id, kind, created_by, updated_by)
 		VALUES ('Barang Kas ' || clock_timestamp(), $1, 'goods', 1, 1) RETURNING id`, testutil.FixtureUnitID).Scan(&item))
-	nota := testutil.RecordPurchase(t, ctx, tx, "ordered", []testutil.PurchaseLine{{ItemID: item, Qty: "1", Price: "90000"}})
+	purchase := testutil.RecordPurchase(t, ctx, tx, "ordered", []testutil.PurchaseLine{{ItemID: item, Qty: "1", Price: "90000"}})
 	var id int64
 	require.NoError(t, tx.QueryRow(ctx,
-		`SELECT fn_purchase_pay($1, 0, NULL, CURRENT_DATE, 'out', 90000, 'Bayar Uji Tertaut', 1)`, nota).Scan(&id))
+		`SELECT fn_purchase_pay($1, 0, NULL, CURRENT_DATE, 'out', 90000, 'Bayar Uji Tertaut', 1)`, purchase).Scan(&id))
 	return id
 }
 
@@ -116,4 +117,48 @@ func TestRepo_ProofKey(t *testing.T) {
 	require.ErrorIs(t, err, cashentries.ErrNotFound)
 	_, err = cashentries.NewRepo(testutil.FakeExec{}, testutil.Store(t)).ProofKey(ctx, id)
 	require.ErrorIs(t, err, testutil.ErrFake)
+}
+
+// Documents find their noted payments.
+func TestHandler_List_SearchFindsNotedPayment(t *testing.T) {
+	staff, tx := server(t, roles.FinanceInput)
+	head := httptest.NewServer(headRouter(t, tx))
+	t.Cleanup(head.Close)
+	ctx := t.Context()
+	purchase := vendorPayment(t, tx)
+	var purchaseNo, vendor string
+	require.NoError(t, tx.QueryRow(ctx, `
+		UPDATE purchases p SET receipt_no = 'NOTA-UJI-CARI' FROM cash_entries c, vendors v
+		WHERE c.id = $1 AND p.id = c.purchase_id AND v.id = p.vendor_id RETURNING p.purchase_no, v.name`, purchase).
+		Scan(&purchaseNo, &vendor))
+	var bill, paid int64
+	require.NoError(t, tx.QueryRow(ctx,
+		`SELECT fn_opening_invoice_create(1, 'INV-UJI-CARI', CURRENT_DATE, NULL, 90000, 1)`).Scan(&bill))
+	_, err := tx.Exec(ctx, `UPDATE invoices SET legacy_no = 'LAMA-UJI-CARI', buyer_name = 'PT Pembeli Cari' WHERE id = $1`, bill)
+	require.NoError(t, err)
+	require.NoError(t, tx.QueryRow(ctx, `
+		SELECT fn_invoice_pay($1, (SELECT row_version FROM invoices WHERE id = $1), NULL, CURRENT_DATE, 40000, 0, NULL, NULL, 'Transfer termin 2', 1)`,
+		bill).Scan(&paid))
+
+	find := func(srv *httptest.Server, q string) (ids []int64) {
+		code, raw, _ := call(t, srv, http.MethodGet, "/cash-entries/?limit=500&q="+url.QueryEscape(q), nil, nil)
+		require.Equal(t, http.StatusOK, code)
+		var rows []cashentries.Entry
+		require.NoError(t, json.Unmarshal(raw, &rows))
+		for _, r := range rows {
+			ids = append(ids, r.ID)
+		}
+		return ids
+	}
+	for _, q := range []string{"inv-uji-cari", "lama-uji-cari", "pembeli cari"} {
+		assert.Equal(t, []int64{paid}, find(staff, q), q)
+	}
+	for _, q := range []string{purchaseNo, "nota-uji-cari", vendor} {
+		assert.Contains(t, find(head, q), purchase, q)
+		assert.NotContains(t, find(staff, q), purchase, "vendor money stays with the head")
+	}
+	_, raw, _ := call(t, staff, http.MethodGet, "/cash-entries/summary?q=INV-UJI-CARI", nil, nil)
+	var s cashentries.Summary
+	require.NoError(t, json.Unmarshal(raw, &s))
+	assert.Equal(t, "40000.00", s.TotalIn)
 }

@@ -22,8 +22,6 @@ import {
 
 const ALL: Section[] = [
   "dashboard",
-  "dashboard-financial",
-  "dashboard-operational",
   "quotation",
   "purchase-orders",
   "invoices",
@@ -36,7 +34,7 @@ const ALL: Section[] = [
   "vendors",
   "products",
   "purchases",
-  "purchase-notas",
+  "purchase-receipts",
   "purchase-needs",
   "stock",
   "profit-report",
@@ -44,40 +42,31 @@ const ALL: Section[] = [
 
 const ROLES: Role[] = ["superadmin", "operational", "operational_input", "finance", "finance_input"]
 
-const PURCHASING: Section[] = ["purchases", "purchase-notas", "purchase-needs", "stock"]
+const PURCHASING_SECTIONS: Section[] = ["purchases", "purchase-receipts", "purchase-needs", "stock"]
 
-const MONEY: Section[] = ["receivables", "payables", "tax-recap"]
+const BILL_AND_TAX_SECTIONS: Section[] = ["receivables", "payables", "tax-recap"]
 
-// Sections beyond the common four, per role.
-const EXTRA: Record<Role, Section[]> = {
+// Sections beyond the common 4, per role.
+const ROLE_SECTIONS: Record<Role, Section[]> = {
   superadmin: [
-    "dashboard-financial",
-    "dashboard-operational",
     "quotation",
     "purchase-orders",
     "invoices",
     "cash-entries",
-    ...MONEY,
+    ...BILL_AND_TAX_SECTIONS,
     "users",
-    ...PURCHASING,
+    ...PURCHASING_SECTIONS,
     "profit-report",
   ],
-  operational: [
-    "dashboard-operational",
-    "quotation",
-    "purchase-orders",
-    ...PURCHASING,
-    "profit-report",
-  ],
-  operational_input: ["dashboard-operational", "quotation", "purchase-orders", ...PURCHASING],
+  operational: ["quotation", "purchase-orders", ...PURCHASING_SECTIONS, "profit-report"],
+  operational_input: ["quotation", "purchase-orders", ...PURCHASING_SECTIONS],
   finance: [
-    "dashboard-financial",
     "quotation",
     "purchase-orders",
     "invoices",
     "cash-entries",
-    ...MONEY,
-    "purchase-notas",
+    ...BILL_AND_TAX_SECTIONS,
+    "purchase-receipts",
     "stock",
     "profit-report",
   ],
@@ -89,12 +78,12 @@ describe("roleCanAccess", () => {
     it(`${role} reaches its sections and no other`, () => {
       for (const s of ALL) {
         const common = ["dashboard", "clients", "vendors", "products"].includes(s)
-        expect(roleCanAccess(role, s), s).toBe(common || EXTRA[role].includes(s))
+        expect(roleCanAccess(role, s), s).toBe(common || ROLE_SECTIONS[role].includes(s))
       }
     })
   }
 
-  it("unknown role sees only common sections", () => {
+  it("unknown role sees only the sections every role has", () => {
     expect(roleCanAccess(undefined, "clients")).toBe(true)
     expect(roleCanAccess(undefined, "invoices")).toBe(false)
   })
@@ -154,7 +143,7 @@ describe("roleCanOpen", () => {
     ["finance", "/purchase-needs", false],
     ["finance", "/purchases/po/7", false],
     ["finance", "/purchases", false],
-    ["finance", "/purchases/notas", true],
+    ["finance", "/purchases/receipts", true],
     ["operational", "/purchases/po/7", true],
     ["finance_input", "/purchase-needs", false],
     ["finance_input", "/stock", false],
@@ -165,8 +154,6 @@ describe("roleCanOpen", () => {
 
 describe("sectionFromPathname every section", () => {
   it.each<[string, Section]>([
-    ["/dashboard-financial", "dashboard-financial"],
-    ["/dashboard-operational", "dashboard-operational"],
     ["/quotations/new", "quotation"],
     ["/quotations/12/edit", "quotation"],
     ["/purchase-orders/9/edit", "purchase-orders"],
@@ -181,9 +168,9 @@ describe("sectionFromPathname every section", () => {
     ["/products/5", "products"],
     ["/purchases", "purchases"],
     ["/purchases/po/7", "purchases"],
-    ["/purchases/notas", "purchase-notas"],
-    ["/purchases/7", "purchase-notas"],
-    ["/purchases/7/edit", "purchase-notas"],
+    ["/purchases/receipts", "purchase-receipts"],
+    ["/purchases/7", "purchase-receipts"],
+    ["/purchases/7/edit", "purchase-receipts"],
     ["/purchases/add", "purchase-needs"],
     ["/purchase-needs", "purchase-needs"],
     ["/stock/4/19", "stock"],

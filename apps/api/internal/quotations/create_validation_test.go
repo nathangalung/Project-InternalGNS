@@ -23,7 +23,7 @@ type createBody struct {
 	Items           []quotations.CreateItem `json:"items"`
 }
 
-func oneLine(qty string) []quotations.CreateItem {
+func singleLine(qty string) []quotations.CreateItem {
 	return []quotations.CreateItem{{
 		RequestedName: "PUNCHING TOOL SET",
 		Qty:           qty,
@@ -63,7 +63,7 @@ func TestHandler_Create_RejectsNonDraftStatus(t *testing.T) {
 				CompanyClientID: seedCompanyID,
 				DiscountPct:     "0",
 				Status:          tc.status,
-				Items:           oneLine("1"),
+				Items:           singleLine("1"),
 			})
 			defer res.Body.Close()
 			assert.Equal(t, tc.want, res.StatusCode)
@@ -85,7 +85,7 @@ func TestHandler_Create_RejectsNonDraftStatus(t *testing.T) {
 }
 
 // Nonpositive quantity lines are refused.
-func TestHandler_Create_RejectsZeroQtyLine(t *testing.T) {
+func TestHandler_Create_RejectsQty0Line(t *testing.T) {
 	srv, _ := resetServer(t)
 
 	cases := []struct {
@@ -93,8 +93,8 @@ func TestHandler_Create_RejectsZeroQtyLine(t *testing.T) {
 		qty  string
 		want int
 	}{
-		{"zero", "0", http.StatusUnprocessableEntity},
-		{"zero with decimals", "0.00", http.StatusUnprocessableEntity},
+		{"qty 0", "0", http.StatusUnprocessableEntity},
+		{"qty 0 with decimals", "0.00", http.StatusUnprocessableEntity},
 		{"negative", "-1", http.StatusUnprocessableEntity},
 		{"blank", "", http.StatusUnprocessableEntity},
 		{"positive", "1", http.StatusCreated},
@@ -105,7 +105,7 @@ func TestHandler_Create_RejectsZeroQtyLine(t *testing.T) {
 			res := doJSON(t, srv, http.MethodPost, "/quotations/", createBody{
 				CompanyClientID: seedCompanyID,
 				DiscountPct:     "0",
-				Items:           oneLine(tc.qty),
+				Items:           singleLine(tc.qty),
 			})
 			defer res.Body.Close()
 			assert.Equal(t, tc.want, res.StatusCode)
@@ -116,13 +116,13 @@ func TestHandler_Create_RejectsZeroQtyLine(t *testing.T) {
 	}
 }
 
-// Database refuses zero quantity too.
+// Database refuses quantity 0 too.
 func TestQuotationItems_QtyCheckConstraint(t *testing.T) {
 	srv, ctx := resetServer(t)
 	res := doJSON(t, srv, http.MethodPost, "/quotations/", createBody{
 		CompanyClientID: seedCompanyID,
 		DiscountPct:     "0",
-		Items:           oneLine("1"),
+		Items:           singleLine("1"),
 	})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusCreated, res.StatusCode)
@@ -151,7 +151,7 @@ func readDetail(t *testing.T, srv *httptest.Server, id int64) quotations.Quotati
 func TestHandler_Create_InternalNoteLimit(t *testing.T) {
 	srv, _ := resetServer(t)
 	for n, want := range map[int]int{500: http.StatusCreated, 501: http.StatusUnprocessableEntity} {
-		items := oneLine("1")
+		items := singleLine("1")
 		items[0].InternalNote = new(strings.Repeat("é", n))
 		res := doJSON(t, srv, http.MethodPost, "/quotations/",
 			createBody{CompanyClientID: seedCompanyID, DiscountPct: "0", Items: items})

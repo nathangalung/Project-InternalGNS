@@ -21,12 +21,12 @@ func TestMigration00141_DropUnusedViewsIndex(t *testing.T) {
 		   AND indexname = 'idx_vendor_products_vendor')`
 	var n int
 	require.NoError(t, tx.QueryRow(ctx, count).Scan(&n))
-	assert.Zero(t, n, "up drops all three")
+	assert.Zero(t, n, "up drops all 3")
 
 	_, err := tx.Exec(ctx, downSQL(t, dropUnusedMigration))
 	require.NoError(t, err)
 	require.NoError(t, tx.QueryRow(ctx, count).Scan(&n))
-	assert.Equal(t, 3, n, "down restores all three")
+	assert.Equal(t, 3, n, "down restores all 3")
 	_, err = tx.Exec(ctx, `SELECT * FROM v_items_with_cheapest_vendor, v_quotation_request_audit LIMIT 1`)
 	require.NoError(t, err)
 

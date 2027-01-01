@@ -65,13 +65,11 @@ func TestNewRenderer_Defaults(t *testing.T) {
 	}
 }
 
-func TestTruncate(t *testing.T) {
-	if got := truncate("short", 100); got != "short" {
+func TestLogTail(t *testing.T) {
+	if got := logTail("short", 100); got != "short" {
 		t.Errorf("got %q", got)
 	}
-	got := truncate("0123456789", 4)
-	want := "0123...(truncated)"
-	if got != want {
+	if got, want := logTail("0123456789", 4), "(truncated)...6789"; got != want {
 		t.Errorf("got %q want %q", got, want)
 	}
 }
@@ -85,18 +83,8 @@ func TestJakartaDateLine(t *testing.T) {
 	}
 }
 
-func TestFuncMap(t *testing.T) {
-	m := funcMap()
-	if _, ok := m["esc"]; !ok {
-		t.Error("missing esc")
-	}
-	if _, ok := m["idr"]; !ok {
-		t.Error("missing idr")
-	}
-}
-
 func TestRender_HappyPath(t *testing.T) {
-	root, name := writeTemplate(t, `[[esc .Name]] [[idr .Amount]]`)
+	root, name := writeTemplate(t, `[[.Name]] [[.Amount]]`)
 	bin := writeStub(t, stubBinary)
 
 	r := NewRenderer(root)

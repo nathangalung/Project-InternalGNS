@@ -88,7 +88,7 @@ func TestRepo_CreateAndGetDetail(t *testing.T) {
 	assert.Equal(t, id, d.ID)
 	assert.Equal(t, quotations.StatusDraft, d.Status)
 	assert.Equal(t, "10.00", d.DiscountPct)
-	require.Len(t, d.Items, 2, "1 product + 1 shipping")
+	require.Len(t, d.Items, 2, "want 1 product and 1 shipping")
 	assert.Equal(t, "product", d.Items[0].ItemType)
 	assert.Equal(t, "shipping", d.Items[1].ItemType)
 }
@@ -99,7 +99,7 @@ func TestRepo_Create_RejectsEmptyItems(t *testing.T) {
 	req.Items = nil
 	_, err := repo.Create(ctx, req, seedUserID)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Quotation harus memiliki minimal satu baris.")
+	assert.Contains(t, err.Error(), "Quotation harus memiliki minimal 1 baris.")
 }
 
 func TestRepo_Create_RejectsBadDiscount(t *testing.T) {
@@ -388,8 +388,8 @@ func TestRepo_List_TotalAndDateBounds(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, res.Rows)
 
-	zeroMax := "0"
-	resHigh, err := repo.List(ctx, quotations.ListFilter{MaxTotal: &zeroMax, Limit: 10})
+	max0 := "0"
+	resHigh, err := repo.List(ctx, quotations.ListFilter{MaxTotal: &max0, Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, resHigh.Rows)
 }
@@ -446,11 +446,11 @@ func TestRepo_ListRevisions_WalksChain(t *testing.T) {
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, version, parent_id,
 			company_client_id, company_client_name, status,
-			discount_pct, total_produk, total, total_discount,
+			discount_pct, product_total, total, total_discount,
 			created_by, updated_by)
 		SELECT quotation_no || '-r2', 2, $1,
 			company_client_id, company_client_name, 'draft',
-			discount_pct, total_produk, total, total_discount,
+			discount_pct, product_total, total, total_discount,
 			created_by, updated_by
 		FROM quotations WHERE id = $1
 		RETURNING id`, root).Scan(&childID))
@@ -572,8 +572,8 @@ func TestRepo_List_ProductCount(t *testing.T) {
 		name     string
 		products int
 	}{
-		{"one product and shipping", 1},
-		{"three products and shipping", 3},
+		{"a single product and shipping", 1},
+		{"many products and shipping", 3},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

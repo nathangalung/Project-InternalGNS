@@ -13,7 +13,7 @@ import (
 )
 
 // renderQuotation returns text, pages, log.
-func renderQuotation(t *testing.T, data exportData) (text string, pages int, latexLog string) {
+func renderQuotation(t *testing.T, data pdfDocument) (text string, pages int, latexLog string) {
 	t.Helper()
 	for _, bin := range []string{"lualatex", "pdftotext", "pdfinfo"} {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -88,7 +88,7 @@ func renderQuotation(t *testing.T, data exportData) (text string, pages int, lat
 }
 
 // sampleExport builds a discounted quotation with shipping.
-func sampleExport(productLines int) exportData {
+func sampleExport(productLines int) pdfDocument {
 	items := make([]QuotationItem, 0, productLines+1)
 	for i := range productLines {
 		it := productLine(int16(i+1), "PUNCHING TOOL SET DIES & TABLE", "2.00", "1000.50", "2001.00")
@@ -109,7 +109,7 @@ func sampleExport(productLines int) exportData {
 	validity := 14
 	d.ValidityDays = &validity
 	d.ContactName = new("Bapak Riza Chair")
-	return buildExportData(d, qUnits, "riza@example.com", "0811-000-000", "Director", exportNow)
+	return buildPDFDocument(d, qUnits, "riza@example.com", "0811-000-000", "Director", exportNow)
 }
 
 // badBoxes lists overfull, underfull and warning lines.
@@ -127,17 +127,17 @@ func badBoxes(log string) []string {
 // Both lengths print the stored totals.
 func TestQuotationPDF_PrintsStoredTotals(t *testing.T) {
 	cases := []struct {
-		name    string
-		lines   int
-		onePage bool
+		name       string
+		lines      int
+		singlePage bool
 	}{
-		{"one line", 1, true},
-		{"eight lines", 8, false},
+		{"sheet of 1 line", 1, true},
+		{"sheet of 8 lines", 8, false},
 	}
 	wants := []struct{ label, amount string }{
 		{"Total", "Rp2.151,25"},
-		{"Diskon Produk 10%", "-Rp200,10"},
-		{"Sub Total", "Rp1.951,15"},
+		{"Product Discount 10%", "-Rp200,10"},
+		{"Subtotal", "Rp1.951,15"},
 		{"DPP Nilai Lain", "Rp1.788,55"},
 		{"PPN 12%", "Rp214,63"},
 		{"Grand Total", "Rp2.165,78"},
@@ -164,7 +164,7 @@ func TestQuotationPDF_PrintsStoredTotals(t *testing.T) {
 			if !strings.Contains(flat, "613801 PUNCHING TOOL SET") {
 				t.Error("the request code must print in its own column before the request")
 			}
-			if tc.onePage && pages != 1 {
+			if tc.singlePage && pages != 1 {
 				t.Errorf("pages = %d, want 1", pages)
 			}
 			for _, ln := range badBoxes(log) {
@@ -187,15 +187,15 @@ func TestQuotationPDF_WithoutPPN(t *testing.T) {
 		}
 	}
 	if !strings.Contains(flat, "Grand Total Rp1.951,15") {
-		t.Error("Grand Total must equal Sub Total")
+		t.Error("Grand Total must equal Subtotal")
 	}
 	for _, ln := range badBoxes(log) {
 		t.Errorf("latex: %s", ln)
 	}
 }
 
-// Five lines fit one A4 sheet.
-func TestQuotationPDF_OneSheetFitsFiveLines(t *testing.T) {
+// All 5 lines fit an A4 sheet.
+func TestQuotationPDF_SheetFits5Lines(t *testing.T) {
 	const longRequest = "MARINE RADIO HANDHELD VHF INTRINSICALLY SAFE WITH SPARE BATTERY AND CHARGER"
 	const longOffer = "370021~- ENTEL HT844 VHF PORTABLE RADIO, ATEX CERTIFIED, LI-ION 2500MAH BATTERY"
 	cases := []struct {
@@ -203,10 +203,10 @@ func TestQuotationPDF_OneSheetFitsFiveLines(t *testing.T) {
 		lines int
 		long  bool
 	}{
-		{"1 line", 1, false},
-		{"3 lines", 3, false},
-		{"5 lines", 5, false},
-		{"5 wrapped lines", 5, true},
+		{"sheet of 1 line", 1, false},
+		{"sheet of 3 lines", 3, false},
+		{"sheet of 5 lines", 5, false},
+		{"sheet of 5 wrapped lines", 5, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -234,13 +234,13 @@ func TestQuotationPDF_OneSheetFitsFiveLines(t *testing.T) {
 	}
 }
 
-// Q-16: long part numbers wrap.
+// Long part numbers wrap.
 func TestQuotationPDF_LongPartNumberWraps(t *testing.T) {
 	const part = "HYDRAULICPUMPSEALKITVICKERSV201P13P1C11OEMGENUINE"
 	cases := []struct {
 		name  string
 		lines int
-	}{{"one line", 1}, {"eight lines", 8}}
+	}{{"sheet of 1 line", 1}, {"sheet of 8 lines", 8}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			items := make([]QuotationItem, 0, tc.lines)
@@ -254,7 +254,7 @@ func TestQuotationPDF_LongPartNumberWraps(t *testing.T) {
 				Quotation: header("1000.00", "1000.00", "0.00", "1000.00", "916.67", "110.00", "1110.00"),
 				Items:     items,
 			}
-			data := buildExportData(d, qUnits, "", "", "Director", exportNow)
+			data := buildPDFDocument(d, qUnits, "", "", "Director", exportNow)
 			if !strings.Contains(data.Items[0].Request, `\allowbreak{}`) {
 				t.Fatalf("Request %q has no break points", data.Items[0].Request)
 			}

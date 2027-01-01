@@ -23,7 +23,7 @@ func downSQL(t *testing.T, name string) string {
 	require.NoError(t, err)
 	_, down, found := strings.Cut(string(raw), "-- +goose Down")
 	require.True(t, found, "%s has no Down section", name)
-	return down
+	return currentNames.Replace(down)
 }
 
 // Expired quotations become sent.

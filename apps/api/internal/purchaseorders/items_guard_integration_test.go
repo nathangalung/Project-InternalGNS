@@ -30,7 +30,7 @@ func TestHandler_UpdateItems_RequiresPricedProduct(t *testing.T) {
 		{
 			name:   "no lines",
 			req:    purchaseorders.UpdateItemsRequest{DiscountPct: "0", Items: []purchaseorders.UpdateItemsLine{}},
-			detail: "PO harus memiliki minimal satu baris produk.",
+			detail: "PO harus memiliki minimal 1 baris produk.",
 		},
 		{
 			name: "shipping only",
@@ -38,7 +38,7 @@ func TestHandler_UpdateItems_RequiresPricedProduct(t *testing.T) {
 				DiscountPct: "0", ShippingAddress: &addr, ShippingCost: &cost,
 				Items: []purchaseorders.UpdateItemsLine{},
 			},
-			detail: "PO harus memiliki minimal satu baris produk.",
+			detail: "PO harus memiliki minimal 1 baris produk.",
 		},
 		{name: "blank price", req: priced(""), detail: "Semua baris produk harus memiliki harga jual."},
 		// Bad prices stop at the handler.
@@ -61,7 +61,7 @@ func TestHandler_UpdateItems_RequiresPricedProduct(t *testing.T) {
 
 // Work needs a priced product.
 func TestRepo_ChangeStatus_RequiresPricedProduct(t *testing.T) {
-	const msg = "PO harus memiliki minimal satu baris produk dan setiap baris produk harus memiliki harga jual. Lengkapi melalui Ubah PO."
+	const msg = "PO harus memiliki minimal 1 baris produk dan setiap baris produk harus memiliki harga jual. Lengkapi melalui Ubah PO."
 	lines := []struct {
 		name string
 		sql  string
@@ -93,7 +93,7 @@ func TestRepo_ChangeStatus_RequiresPricedProduct(t *testing.T) {
 
 // Work needs a nonzero quantity.
 func TestRepo_ChangeStatus_RequiresQuantity(t *testing.T) {
-	const msg = "Jumlah semua baris produk masih 0. Isi jumlah minimal satu baris produk melalui Ubah PO."
+	const msg = "Jumlah semua baris produk masih 0. Isi jumlah minimal 1 baris produk melalui Ubah PO."
 	moves := []struct {
 		from, to purchaseorders.Status
 	}{
@@ -101,7 +101,7 @@ func TestRepo_ChangeStatus_RequiresQuantity(t *testing.T) {
 		{purchaseorders.StatusOnProgress, purchaseorders.StatusDelivered},
 	}
 	for _, mv := range moves {
-		t.Run("every line zero to "+string(mv.to), func(t *testing.T) {
+		t.Run("every line 0 to "+string(mv.to), func(t *testing.T) {
 			ctx, tx := testutil.BeginTx(t)
 			_, poID := poAt(t, tx, mv.from)
 			_, err := tx.Exec(ctx, `UPDATE purchase_order_items SET qty = 0 WHERE po_id = $1 AND item_type = 'product'`, poID)
@@ -113,14 +113,14 @@ func TestRepo_ChangeStatus_RequiresQuantity(t *testing.T) {
 		})
 	}
 
-	t.Run("one zero line still delivers", func(t *testing.T) {
+	t.Run("a line at 0 still delivers", func(t *testing.T) {
 		ctx, tx := testutil.BeginTx(t)
 		_, poID := poAt(t, tx, purchaseorders.StatusOnProgress)
 		repo := purchaseorders.NewRepo(tx, testutil.Store(t))
 		req := itemsWith(sourced(purchaseorders.UpdateItemsLine{ShipDestination: new("Kapal Uji")}, "500"))
-		zero := req.Items[0]
-		zero.Qty = "0"
-		req.Items = append(req.Items, zero)
+		qty0 := req.Items[0]
+		qty0.Qty = "0"
+		req.Items = append(req.Items, qty0)
 		_, err := repo.UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, repo, poID))
 		require.NoError(t, err)
 
@@ -140,9 +140,9 @@ func TestRepo_ChangeStatus_RequiresQuantity(t *testing.T) {
 func TestRepo_ChangeStatus_RequiresVendorAndCost(t *testing.T) {
 	const msg = "Setiap baris produk harus memiliki vendor dan harga beli. Lengkapi melalui Ubah PO."
 	spoils := map[string]string{
-		"no vendor":     `UPDATE purchase_order_items SET vendor_product_id = NULL WHERE po_id = $1 AND item_type = 'product'`,
-		"no harga beli": `UPDATE purchase_order_items SET cost_price = NULL WHERE po_id = $1 AND item_type = 'product'`,
-		"harga beli 0":  `UPDATE purchase_order_items SET cost_price = 0 WHERE po_id = $1 AND item_type = 'product'`,
+		"no vendor": `UPDATE purchase_order_items SET vendor_product_id = NULL WHERE po_id = $1 AND item_type = 'product'`,
+		"no cost":   `UPDATE purchase_order_items SET cost_price = NULL WHERE po_id = $1 AND item_type = 'product'`,
+		"cost 0":    `UPDATE purchase_order_items SET cost_price = 0 WHERE po_id = $1 AND item_type = 'product'`,
 	}
 	for name, spoil := range spoils {
 		for _, from := range []purchaseorders.Status{purchaseorders.StatusUploaded, purchaseorders.StatusOnProgress} {
@@ -165,7 +165,7 @@ func TestRepo_ChangeStatus_RequiresVendorAndCost(t *testing.T) {
 }
 
 // Only Pengiriman may cost nothing.
-func TestRepo_DeliveryLineMayCostZero(t *testing.T) {
+func TestRepo_DeliveryLineMayCost0(t *testing.T) {
 	cases := []struct {
 		kind string
 		cost *string
@@ -206,7 +206,7 @@ func TestRepo_DeliveryLineMayCostZero(t *testing.T) {
 }
 
 // Ubah PO past the gate, same rule.
-func TestRepo_UpdateItems_ZeroCostOnlyForDelivery(t *testing.T) {
+func TestRepo_UpdateItems_Cost0OnlyForDelivery(t *testing.T) {
 	for kind, pass := range map[string]bool{"delivery": true, "service": false, "goods": false} {
 		t.Run(kind, func(t *testing.T) {
 			ctx, tx := testutil.BeginTx(t)

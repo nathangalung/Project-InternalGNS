@@ -39,7 +39,7 @@ func TestRepo_UpdateItems_ShippingPPN(t *testing.T) {
 		t.Helper()
 		po, err := repo.GetByID(ctx, poID)
 		require.NoError(t, err)
-		return totals{po.ShippingPPN, po.PoDppNilaiLain, po.PoPpnAmount, po.PoGrandTotal}, po.RowVersion
+		return totals{po.ShippingPPN, po.PoOtherTaxBase, po.PoPpnAmount, po.PoGrandTotal}, po.RowVersion
 	}
 	taxed := totals{true, "229166.66", "27500.00", "277500.00"}
 	untaxed := totals{false, "183333.33", "22000.00", "272000.00"}

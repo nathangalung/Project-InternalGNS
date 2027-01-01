@@ -36,7 +36,7 @@ func TestRepo_Timeseries_AllMetrics(t *testing.T) {
 			t.Run(m+"/"+interval, func(t *testing.T) {
 				ctx, tx := testutil.BeginTx(t)
 				repo := dashboard.NewRepo(tx, testutil.Store(t))
-				// Three args prove the $3::text binding.
+				// All 3 args prove the $3::text binding.
 				points, err := repo.Timeseries(ctx, m, from, to, interval)
 				require.NoError(t, err)
 				for _, p := range points {

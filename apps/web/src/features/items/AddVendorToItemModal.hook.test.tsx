@@ -75,7 +75,7 @@ describe("AddVendorToItemModal", () => {
     expect(document.body.textContent).not.toContain("tidak ditemukan")
     expect(vendorInput().getAttribute("aria-expanded")).toBe("false")
 
-    // One Escape per modal.
+    // An Escape per modal.
     await press("Escape")
     expect(dialogTitles()).toEqual(["Tambah Vendor Terkait"])
     expect(document.activeElement).toBe(vendorInput())

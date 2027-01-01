@@ -1,8 +1,9 @@
 import type { Page } from "@playwright/test"
 import { test as base, expect, savedTokens } from "./fixtures"
 import { call, generatePassword } from "./support/api"
-import { createUser, resetPassword, type SeedUser, setUser, uniqueTag } from "./support/finance"
 import { signedInContext, submitLogin } from "./support/session"
+import { uniqueTag } from "./support/unique-tag"
+import { createUser, resetPassword, type SeedUser, setUser } from "./support/users"
 
 // A reset revokes every token of the user.
 
@@ -82,7 +83,7 @@ test("another user starts at the dashboard and saves nothing", async ({ tab, adm
     await login(tab).getByLabel("Email").fill(other.email)
     await login(tab).getByLabel("Kata Sandi", { exact: true }).fill(other.password)
     await login(tab).getByRole("button", { name: "Masuk", exact: true }).click()
-    await expect(tab.getByRole("heading", { name: "Dashboard Utama" })).toBeVisible()
+    await expect(tab.getByRole("heading", { name: "Dashboard" })).toBeVisible()
     await expect(tab).toHaveURL(/\/$/)
     await expect(tab.getByText(other.name, { exact: true })).toBeVisible()
     await expect(tab.getByRole("link", { name: "Cash & Bank", includeHidden: true })).toHaveCount(0)
@@ -99,11 +100,11 @@ test("leaving goes to the login page and saves nothing", async ({ tab, admin, us
   await leave(tab).getByRole("button", { name: "Keluar" }).click()
   await expect(tab).toHaveURL(/\/login$/)
   expect((await submitLogin(tab, user.email, fresh)).status()).toBe(200)
-  await expect(tab.getByRole("heading", { name: "Dashboard Utama" })).toBeVisible()
+  await expect(tab.getByRole("heading", { name: "Dashboard" })).toBeVisible()
   expect(await storedNotes(admin, note)).toBe(0)
 })
 
-test("a login in one tab resumes the other", async ({ tab, admin, user }) => {
+test("a login in another tab resumes the page", async ({ tab, admin, user }) => {
   const second = await tab.context().newPage()
   await second.goto("/clients")
   await expect(second.getByRole("heading", { name: "Daftar Klien" })).toBeVisible()

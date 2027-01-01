@@ -17,7 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// raceReply is one concurrent answer.
+// raceReply is a concurrent answer.
 type raceReply struct {
 	status int
 	body   []byte
@@ -116,13 +116,13 @@ func (s *scenarioState) editorsSaveAtOnce(n int) error {
 		want = append(want, http.StatusConflict)
 	}
 	if fmt.Sprint(codes) != fmt.Sprint(want) {
-		return fmt.Errorf("want one 200 and the rest 409, got %v", codes)
+		return fmt.Errorf("want a single 200 and the rest 409, got %v", codes)
 	}
 	return nil
 }
 
-// Two product lines, no shipping line.
-func (s *scenarioState) acceptedQuotationTwoDestinations(a, b string) error {
+// Has 2 product lines, no shipping line.
+func (s *scenarioState) acceptedQuotationOf2Destinations(a, b string) error {
 	return s.acceptedQuotationFrom(quotations.CreateRequest{
 		ValidityDays: testutil.Validity(), CompanyClientID: defaultCompany, DiscountPct: "0",
 		Items: []quotations.CreateItem{
@@ -136,9 +136,9 @@ func registerRaceSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^(\d+) users ask for the delivery note number at once$`, s.usersAskNumberAtOnce)
 	sc.Step(`^(\d+) editors save the same version at once$`, s.editorsSaveAtOnce)
 	sc.Step(`^(\d+) users move the PO to "([^"]+)" at once$`, s.usersMoveAtOnce)
-	sc.Step(`^(\d+) users issue the Pengganti at once$`, s.usersReplaceAtOnce)
+	sc.Step(`^(\d+) users issue the replacement at once$`, s.usersReplaceAtOnce)
 	sc.Step(`^the PO has (\d+) live invoices? of (\d+)$`, s.poInvoiceCounts)
-	sc.Step(`^an accepted quotation with two lines going to "([^"]+)" and "([^"]+)"$`, s.acceptedQuotationTwoDestinations)
+	sc.Step(`^an accepted quotation with 2 lines going to "([^"]+)" and "([^"]+)"$`, s.acceptedQuotationOf2Destinations)
 }
 
 // raceCodes sorts the statuses.
@@ -184,7 +184,7 @@ func (s *scenarioState) usersReplaceAtOnce(n int) error {
 		}
 	}
 	if created != 1 {
-		return fmt.Errorf("want one Pengganti created got %s", raceCodes(replies))
+		return fmt.Errorf("want 1 Pengganti created got %s", raceCodes(replies))
 	}
 	return nil
 }

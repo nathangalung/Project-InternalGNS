@@ -32,7 +32,7 @@ func TestWrite(t *testing.T) {
 			f, err := excelize.OpenReader(bytes.NewReader(raw))
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = f.Close() })
-			assert.Equal(t, []string{c.wantSheet}, f.GetSheetList(), "exactly one sheet")
+			assert.Equal(t, []string{c.wantSheet}, f.GetSheetList(), "exactly 1 sheet")
 
 			got, err := f.GetRows(c.wantSheet)
 			require.NoError(t, err)
@@ -55,7 +55,7 @@ func TestWrite(t *testing.T) {
 	}
 }
 
-// Leading zeros and formulas stay text.
+// Leading 0 digits and formulas stay text.
 func TestWrite_KeepsCellsAsText(t *testing.T) {
 	raw, err := Write("Data", []string{"NPWP", "Catatan"}, [][]string{{"0012345678901234", "=SUM(A1:A2)"}})
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errSink }
 
 // A refusing writer fails the export.
 func TestWrite_SinkFailure(t *testing.T) {
-	err := write(failingWriter{}, "Data", []string{"a"}, [][]string{{"1"}})
+	err := write(failingWriter{}, "Data", []string{"a"}, [][]string{{"1"}}, nil)
 	require.ErrorIs(t, err, errSink)
 	assert.Contains(t, err.Error(), "write xlsx")
 }
@@ -127,8 +127,8 @@ func TestWrite_MoneyColumnsAreNumbers(t *testing.T) {
 		"other columns stay text")
 }
 
-// Every cell centres vertically.
-func TestWrite_CellsCentredVertically(t *testing.T) {
+// Headers centre, every cell sits mid-row.
+func TestWrite_HeadersCentred(t *testing.T) {
 	raw, err := Write("Data", []string{"No", "Total"}, [][]string{{"Q-1", "1234567.89"}, {"Q-2", "n/a"}}, 1)
 	require.NoError(t, err)
 	f, err := excelize.OpenReader(bytes.NewReader(raw))
@@ -146,7 +146,11 @@ func TestWrite_CellsCentredVertically(t *testing.T) {
 		s := style(cell)
 		require.NotNil(t, s.Alignment, cell)
 		assert.Equal(t, "center", s.Alignment.Vertical, cell)
-		assert.Empty(t, s.Alignment.Horizontal, "%s keeps its horizontal alignment", cell)
+		want := ""
+		if cell[1] == '1' {
+			want = "center"
+		}
+		assert.Equal(t, want, s.Alignment.Horizontal, cell)
 		assert.False(t, s.Alignment.WrapText, "%s keeps its wrap", cell)
 	}
 	require.NotNil(t, style("A1").Font)
@@ -155,4 +159,21 @@ func TestWrite_CellsCentredVertically(t *testing.T) {
 	assert.Equal(t, "#,##0.00", *style("B2").CustomNumFmt)
 	assert.Nil(t, style("A2").CustomNumFmt, "text carries no number format")
 	assert.False(t, style("A2").Font != nil && style("A2").Font.Bold, "records are not bold")
+}
+
+// Counts are numbers without decimals.
+func TestWriteCounts(t *testing.T) {
+	raw, err := WriteCounts("Invoice", []string{"Sisa", "Hari"}, [][]string{{"1500.5", "62"}, {"", ""}}, []int{1}, 0)
+	require.NoError(t, err)
+	f, err := excelize.OpenReader(bytes.NewReader(raw))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = f.Close() })
+	for cell, want := range map[string]string{"A2": "1,500.50", "B2": "62", "B3": ""} {
+		got, err := f.GetCellValue("Invoice", cell)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, cell)
+	}
+	kind, err := f.GetCellType("Invoice", "B2")
+	require.NoError(t, err)
+	assert.NotContains(t, []excelize.CellType{excelize.CellTypeSharedString, excelize.CellTypeInlineString}, kind)
 }

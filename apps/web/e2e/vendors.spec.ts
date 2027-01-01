@@ -13,7 +13,7 @@ type Vendor = {
   storeUrl?: string
 }
 
-test("Tambah Vendor creates an active vendor the list finds", async ({ page, seed }) => {
+test("the add vendor form creates an active vendor the list finds", async ({ page, seed }) => {
   const name = seed.name("Vendor Baru")
   await page.goto("/vendors")
   await page.getByRole("button", { name: "Tambah Vendor" }).click()
@@ -21,7 +21,7 @@ test("Tambah Vendor creates an active vendor the list finds", async ({ page, see
   const save = modal.getByRole("button", { name: "Simpan Vendor" })
   await modal.getByLabel("Nama Vendor *").fill(name)
   await modal.getByLabel("Nama Narahubung (Opsional)").fill("Budi Santoso")
-  // One reach way needed.
+  // Some reach way needed.
   await expect(modal.getByText("Isi nomor telepon, email, Link Toko atau alamat.")).toBeVisible()
   await expect(save).toBeDisabled()
   // The address alone is enough.
@@ -37,16 +37,16 @@ test("Tambah Vendor creates an active vendor the list finds", async ({ page, see
   await expect(modal).toBeHidden()
   const id = await seed.adopt("vendor", name)
 
-  await page.getByPlaceholder("Cari nama, negara asal vendor...").fill(seed.prefix)
+  await page.getByPlaceholder("Cari nama atau alamat vendor...").fill(seed.prefix)
   const row = page.getByRole("row", { name: new RegExp(name) })
-  await expect(row).toContainText("AKTIF")
+  await expect(row).toContainText("Aktif")
   await expect(
     row.getByRole("link", { name: "Buka toko toko.example di tab baru" }),
   ).toHaveAttribute("href", "https://toko.example/vendor-baru")
   const link = row.getByRole("link", { name, exact: true })
   await expect(link).toHaveAttribute("href", `/vendors/${id}`)
   await link.click()
-  await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible()
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
   await expect(page.getByLabel("Email")).toHaveValue(`${seed.prefix.toLowerCase()}@vendor.example`)
   await expect(page.getByLabel("Nama Narahubung")).toHaveValue("Budi Santoso")
 })
@@ -59,7 +59,7 @@ test("a vendor's email and phone can be cleared", async ({ page, seed }) => {
   await page.getByLabel("Nomor Telepon").fill("")
   await page.getByRole("button", { name: "Simpan Perubahan" }).click()
 
-  // MD-05: emptied fields are dropped.
+  // Emptied fields are dropped.
   await expect
     .poll(async () => {
       const v = await api<Vendor>("GET", `/vendors/${vendor.id}`)
@@ -83,20 +83,20 @@ test("the vendor's product list links to each product", async ({ page, seed }) =
   const vendor = await seed.vendor()
   const item = await seed.item({ vendor, cost: 42_500 })
   await page.goto(`/vendors/${vendor.id}`)
-  await expect(page.getByRole("heading", { name: "Daftar Produk Vendor (1)" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Daftar Produk Vendor" })).toBeVisible()
   const row = page.getByRole("row", { name: new RegExp(item.name) })
   await expect(row).toContainText("Rp42.500")
   const link = row.getByRole("link", { name: item.name })
   await expect(link).toHaveAttribute("href", `/products/${item.id}`)
   await link.click()
-  await expect(page.getByRole("heading", { name: item.name, level: 2 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: item.name, level: 1 })).toBeVisible()
   // And back from the product's vendors.
   await page.getByRole("link", { name: vendor.name, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/vendors/${vendor.id}$`))
 })
 
 // Hapus Permanen keeps a used vendor.
-test("Hapus Permanen deletes an unused vendor and keeps its product", async ({ page, seed }) => {
+test("permanent delete removes an unused vendor and keeps its product", async ({ page, seed }) => {
   const vendor = await seed.vendor()
   const item = await seed.item({ vendor })
   await page.goto(`/vendors/${vendor.id}`)
@@ -117,7 +117,7 @@ test("Hapus Permanen deletes an unused vendor and keeps its product", async ({ p
   expect(offers.map((o) => o.vendorId)).not.toContain(vendor.id)
 })
 
-test("Hapus Permanen keeps a quoted vendor and says why", async ({ page, seed }) => {
+test("permanent delete keeps a quoted vendor and says why", async ({ page, seed }) => {
   const vendor = await seed.vendor()
   const item = await seed.item({ vendor })
   await seed.quotation({ client: await seed.client(), lines: [{ item, qty: 1, price: 150_000 }] })
@@ -157,9 +157,8 @@ test("a vendor with many products pages its list", async ({ page, seed }) => {
   const vendor = await seed.vendor()
   for (let i = 0; i < 12; i++) await seed.item({ vendor, cost: 1_000 + i })
   await page.goto(`/vendors/${vendor.id}`)
-  // MD-12: heading counts every product.
-  await expect(page.getByRole("heading", { name: "Daftar Produk Vendor (12)" })).toBeVisible()
-  const table = page.getByRole("heading", { name: "Daftar Produk Vendor (12)" }).locator("xpath=..")
+  await expect(page.getByRole("heading", { name: "Daftar Produk Vendor" })).toBeVisible()
+  const table = page.getByRole("heading", { name: "Daftar Produk Vendor" }).locator("xpath=..")
   await expect(page.getByText("Menampilkan 1-10 dari 12 Produk")).toBeVisible()
   await expect(table.getByRole("row", { name: new RegExp(seed.prefix) })).toHaveCount(10)
   await page.getByRole("button", { name: "Halaman berikutnya" }).last().click()
@@ -170,7 +169,7 @@ test("a vendor with many products pages its list", async ({ page, seed }) => {
 // Phone takes 9-15 digits.
 const PHONE_ERROR = "Nomor telepon harus 9 sampai 15 digit angka."
 
-test("Tambah Vendor refuses a 16-digit phone inline", async ({ page, seed }) => {
+test("the add vendor form refuses a 16-digit phone inline", async ({ page, seed }) => {
   await page.goto("/vendors")
   await page.getByRole("button", { name: "Tambah Vendor" }).click()
   const modal = page.getByRole("dialog", { name: "Tambah Vendor Baru" })

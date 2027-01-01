@@ -27,7 +27,7 @@ func stepsPO(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
 	qrepo := quotations.NewRepo(tx, testutil.Store(t))
 	qid, err := qrepo.Create(ctx, quotations.CreateRequest{
 		ValidityDays: testutil.Validity(), CompanyClientID: seedCompanyID,
-		DiscountPct: "0", DiscountSteps: tenThenNominal(),
+		DiscountPct: "0", DiscountSteps: percentThenNominal(),
 		Items: testutil.OfferLines(t, ctx, tx, []quotations.CreateItem{
 			{RequestedName: "TALI TAMBAT", Qty: "1.5", UnitID: seedUnitID, SellingPrice: "3333.33", ShipDestination: new("Kapal Uji")},
 			{RequestedName: "BAUT M12", Qty: "1", UnitID: seedUnitID, SellingPrice: "9999", IsAvailable: &off},
@@ -92,20 +92,20 @@ func TestDiscountSteps_POCreateAndEdit(t *testing.T) {
 
 	// Qty 0 takes no share.
 	lines := editLines(t, ctx, repo, poID)
-	zero := lines[1]
-	zero.ID, zero.QuotationItemID, zero.Qty, zero.SellingPrice = nil, nil, "0", "7000"
-	lines = append(lines, zero)
+	qty0 := lines[1]
+	qty0.ID, qty0.QuotationItemID, qty0.Qty, qty0.SellingPrice = nil, nil, "0", "7000"
+	lines = append(lines, qty0)
 	save := func(req purchaseorders.UpdateItemsRequest) error {
 		_, err := repo.UpdateItems(ctx, poID, req, seedUserID, poVersion(t, ctx, repo, poID))
 		return err
 	}
-	require.NoError(t, save(purchaseorders.UpdateItemsRequest{DiscountPct: "0", DiscountSteps: tenThenNominal(), Items: lines}))
+	require.NoError(t, save(purchaseorders.UpdateItemsRequest{DiscountPct: "0", DiscountSteps: percentThenNominal(), Items: lines}))
 	assert.Equal(t, []string{"4449.99", "4450.00", "0.00"}, subtotals(t, ctx, repo, poID))
 
 	// Repriced spread follows lines.
 	lines = editLines(t, ctx, repo, poID)
 	lines[1].SellingPrice = "5000"
-	require.NoError(t, save(purchaseorders.UpdateItemsRequest{DiscountPct: "0", DiscountSteps: tenThenNominal(), Items: lines}))
+	require.NoError(t, save(purchaseorders.UpdateItemsRequest{DiscountPct: "0", DiscountSteps: percentThenNominal(), Items: lines}))
 	assert.Equal(t, []string{"4466.66", "8933.33", "0.00"}, subtotals(t, ctx, repo, poID))
 
 	// Over the gross is refused.
@@ -160,12 +160,12 @@ func TestHandler_POInputKeepsSteps(t *testing.T) {
 	assert.Equal(t, validate.MsgDiscountNominal, p.Fields["discountSteps[1].value"])
 }
 
-// tenThenNominal is 10% then 100.01.
-func tenThenNominal() []validate.DiscountStep {
+// percentThenNominal is 10% then 100.01.
+func percentThenNominal() []validate.DiscountStep {
 	return []validate.DiscountStep{{Kind: "pct", Value: "10"}, {Kind: "nominal", Value: "100.01"}}
 }
 
-// One pct step: percent mode.
+// A single pct step: percent mode.
 func TestHandler_POSinglePctStepIsPercent(t *testing.T) {
 	ctx, tx, srv := txServer(t)
 	poID := stepsPO(t, ctx, tx)

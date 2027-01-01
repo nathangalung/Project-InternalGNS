@@ -202,22 +202,26 @@ describe("useInvoiceFiled", () => {
 
 describe("useChangePoStatus", () => {
   // A cancel changes Total Pembelian.
-  it("refreshes POs, invoices, dashboard and the client and vendor totals", async () => {
+  it("refreshes POs, invoices, dashboard, totals, purchases and profit", async () => {
     m.changeStatus.mockResolvedValue(undefined)
     const { qc, result } = renderQueryHook(() => useChangePoStatus())
     const clientList = queryKeys.clients.list()
     const vendorList = queryKeys.vendors.list()
-    const keys = [poDetail, invList, dash, clientList, vendorList, quotations]
+    const buying = [
+      ["purchases", "needs", {}],
+      ["profit", "report"],
+    ]
+    const keys = [poDetail, invList, dash, clientList, vendorList, ...buying, quotations]
     seed(qc, keys)
     await settle(() => result.current.mutateAsync({ id: 3, status: "CANCELLED", note: "Batal" }))
     expect(m.changeStatus).toHaveBeenCalledWith(3, "CANCELLED", "Batal")
-    expect(invalidated(qc, keys)).toEqual([poDetail, invList, dash, clientList, vendorList])
+    expect(invalidated(qc, keys)).toEqual(keys.slice(0, -1))
   })
 
   it("leaves the completeness 422 to its modal", async () => {
     const message = "Data klien PT A belum lengkap: NPWP"
     const body: PoIncompleteProblem = {
-      ...problem(422, { code: "po_incomplete", detail: message, fields: { "klien:1": message } }),
+      ...problem(422, { code: "po_incomplete", detail: message, fields: { "client:1": message } }),
       issues: [
         {
           kind: "client",
@@ -242,19 +246,30 @@ describe("useChangePoStatus", () => {
     await settle(() => result.current.mutateAsync({ id: 3, status: "CANCELLED" }))
     expect(toast.error).toHaveBeenCalledWith("Gagal mengubah status PO.")
   })
+
+  it("reloads the PO when a colleague moved it first", async () => {
+    m.changeStatus.mockRejectedValue(
+      new ApiError(422, problem(422), "Perubahan status PO ini tidak diizinkan."),
+    )
+    const { qc, result } = renderQueryHook(() => useChangePoStatus())
+    seed(qc, [poDetail])
+    await settle(() => result.current.mutateAsync({ id: 3, status: "CANCELLED", note: "Batal" }))
+    await until(() => expect(invalidated(qc, [poDetail])).toEqual([poDetail]))
+  })
 })
 
 describe("PO writes", () => {
-  // Invoice shows No. PO and Tanggal PO.
-  it("details save with the row version and refresh POs and invoices", async () => {
+  // All show number or date.
+  it("details save with the row version and refresh every view of them", async () => {
     m.updateDetails.mockResolvedValue(undefined)
     const { qc, result } = renderQueryHook(() => useUpdatePoDetails())
-    seed(qc, [poDetail, dash, invList])
+    const keys = [poDetail, dash, invList, ["purchases", "po-progress", {}], ["profit", "report"]]
+    seed(qc, [...keys, quotations])
     await settle(() =>
       result.current.mutateAsync({ id: 3, poNumber: "PO-1", poDate: "2026-09-24", rowVersion: 4 }),
     )
     expect(m.updateDetails).toHaveBeenCalledWith(3, { poNumber: "PO-1", poDate: "2026-09-24" }, 4)
-    expect(invalidated(qc, [poDetail, dash, invList])).toEqual([poDetail, invList])
+    expect(invalidated(qc, [...keys, quotations])).toEqual(keys)
   })
 
   // Modal shows field refusals.
@@ -363,7 +378,7 @@ describe("PO writes", () => {
     ["download", true],
     ["failed download", false],
   ])(
-    "a first Surat Jalan %s is named after its new number and reloads the PO",
+    "a first delivery note %s is named after its issued number and reloads the PO",
     async (_name, ok) => {
       m.deliveryNoteNumber.mockResolvedValue({ deliveryNoteNumber: "DN-00108/GNS/XI/2026" })
       if (ok) m.downloadDeliveryNote.mockResolvedValue()
@@ -480,8 +495,9 @@ describe("usePoUpload", () => {
     status: "UPLOADED",
     rowVersion: 4,
   }
-  const same = { poNumber: "PO-1", poDate: "2026-09-01" }
-  const changed = { poNumber: "PO-2", poDate: "2026-09-02" }
+  // The dialog opened at 2.
+  const same = { poNumber: "PO-1", poDate: "2026-09-01", rowVersion: 2 }
+  const changed = { ...same, poNumber: "PO-2", poDate: "2026-09-02" }
 
   beforeEach(() => {
     m.updateDetails.mockResolvedValue(undefined)
@@ -510,7 +526,7 @@ describe("usePoUpload", () => {
     const { ok } = await save(row, pdf(), changed)
     expect(ok).toBe(true)
     expect(order).toEqual(["details", "file"])
-    expect(m.updateDetails).toHaveBeenCalledWith(3, changed, 4)
+    expect(m.updateDetails).toHaveBeenCalledWith(3, { poNumber: "PO-2", poDate: "2026-09-02" }, 2)
   })
 
   it("skips the details write when nothing changed", async () => {
@@ -571,10 +587,10 @@ describe("usePoUpload", () => {
   })
 
   // Numberless PO sends typed number.
-  it("saves a first number on a PO without one", async () => {
+  it("saves a first number on a PO without a number", async () => {
     const { ok } = await save({ ...row, poNumber: undefined }, null, { ...same, poNumber: "PO-9" })
     expect(ok).toBe(true)
-    expect(m.updateDetails).toHaveBeenCalledWith(3, { poNumber: "PO-9", poDate: "2026-09-01" }, 4)
+    expect(m.updateDetails).toHaveBeenCalledWith(3, { poNumber: "PO-9", poDate: "2026-09-01" }, 2)
   })
 
   it("locks the details of a delivered PO once its invoice is filed", async () => {

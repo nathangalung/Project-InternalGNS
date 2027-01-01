@@ -23,8 +23,8 @@ func TestFormatPct(t *testing.T) {
 	}
 }
 
-// Zero amounts print no row.
-func TestIsZero(t *testing.T) {
+// Amounts of 0 print no row.
+func TestIs0(t *testing.T) {
 	cases := []struct {
 		in   string
 		want bool
@@ -33,8 +33,8 @@ func TestIsZero(t *testing.T) {
 		{"0.01", false}, {"888000.00", false}, {"-1", false},
 	}
 	for _, c := range cases {
-		if got := IsZero(c.in); got != c.want {
-			t.Errorf("IsZero(%q) = %v, want %v", c.in, got, c.want)
+		if got := Is0(c.in); got != c.want {
+			t.Errorf("Is0(%q) = %v, want %v", c.in, got, c.want)
 		}
 	}
 }

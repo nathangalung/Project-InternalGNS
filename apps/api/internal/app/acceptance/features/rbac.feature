@@ -1,7 +1,7 @@
 Feature: Role gates at the router mounts
   Quotations belong to superadmin and the operational roles, read by the
   finance head; purchase orders are read by every role and changed by the
-  operational ones. Invoices belong to superadmin and the finance roles,
+  operational roles. Invoices belong to superadmin and the finance roles,
   and user management to superadmin alone. The finance roles read the
   catalog and vendors but do not change them. Operational input never
   exports selling totals, only superadmin moves a quotation, and finance input records
@@ -160,12 +160,12 @@ Feature: Role gates at the router mounts
       | operational_input | /api/v1/clients/?minTotal=1                         |
       | operational_input | /api/v1/clients/?sortBy=totalPurchase               |
 
-    Examples: finance input never filters or sorts by harga beli
+    Examples: finance input never filters or sorts by cost
       | role          | path                                   |
       | finance_input | /api/v1/vendors/?minTotal=1            |
       | finance_input | /api/v1/vendors/?sortBy=total_purchase |
 
-    Examples: harga jual history and line defaults stay with the roles that see them
+    Examples: selling price history and line defaults stay with the roles that see them
       | role              | path                                   |
       | operational_input | /api/v1/items/999999/price-history     |
       | finance_input     | /api/v1/items/999999/price-history     |
@@ -197,7 +197,7 @@ Feature: Role gates at the router mounts
       | /api/v1/quotations/?minTotal=                |
       | /api/v1/purchase-orders/?sortBy=poDate       |
 
-  Scenario Outline: A hidden figure is left out of a quotation, never zeroed
+  Scenario Outline: A hidden figure is left out of a quotation, never sent as 0
     Given a priced quotation accepted into a PO
     And I am signed in as "<role>"
     When I read the quotation
@@ -207,7 +207,7 @@ Feature: Role gates at the router mounts
 
     Examples:
       | role              | omits                                                           | keeps                  | lineOmits                                   | lineKeeps              |
-      | operational_input | grandTotal,total,subtotal,totalProduk,ppnAmount,dppNilaiLain    | id,status              | sellingPrice,totalSelling,subtotal          | costPrice,qty          |
+      | operational_input | grandTotal,total,subtotal,productTotal,ppnAmount,otherTaxBase    | id,status              | sellingPrice,totalSelling,subtotal          | costPrice,qty          |
       | finance           | -                                                               | grandTotal,subtotal    | -                                           | sellingPrice,costPrice |
 
   Scenario Outline: A hidden figure is left out of the quotation list row
@@ -218,8 +218,8 @@ Feature: Role gates at the router mounts
 
     Examples:
       | role              | omits                 | keeps                     |
-      | operational_input | grandTotal,subtotal   | totalHargaBeli            |
-      | operational       | -                     | grandTotal,totalHargaBeli |
+      | operational_input | grandTotal,subtotal   | totalCost            |
+      | operational       | -                     | grandTotal,totalCost |
 
   Scenario Outline: A hidden figure is left out of a purchase order and its lines
     Given a priced quotation accepted into a PO

@@ -26,10 +26,36 @@ func upSQL(t *testing.T, name string) string {
 	require.NoError(t, err)
 	up, _, found := strings.Cut(string(raw), "-- +goose Down")
 	require.True(t, found, "%s has no Down section", name)
-	return up
+	return currentNames.Replace(up)
 }
 
-// contactRow is one seeded contact.
+// currentNames maps names before 00164.
+var currentNames = strings.NewReplacer(
+	"total_produk", "product_total",
+	"purchases_faktur_shape", "purchases_tax_invoice_shape",
+	"ck_qir_request_impa", "ck_item_request_impa",
+	"uq_qir_", "uq_item_request_",
+	"ck_qir_", "ck_item_request_",
+	"idx_qir_", "idx_item_request_",
+	"trg_qir_", "trg_item_request_",
+	"trg_fn_qir_", "trg_fn_item_request_",
+	"dpp_nilai_lain", "other_tax_base",
+	"faktur_type", "tax_invoice_type",
+	"faktur_no", "tax_invoice_no",
+	"faktur_date", "tax_invoice_date",
+	"fakturNo", "taxInvoiceNo",
+	"fakturDate", "taxInvoiceDate",
+	"file_url", "file_object_key",
+	"fn_payment_slip", "fn_set_withholding_slip",
+	"fn_invoice_settled", "fn_invoice_settled_amount",
+	"fn_invoice_held", "fn_invoice_held_amount",
+	"fn_price_in_unit", "fn_item_sold_in_unit",
+	"fn_quotation_line_of", "fn_quotation_require_line",
+	"fn_quotation_part_held", "fn_quotation_require_part_held",
+	"fn_quotation_part_free", "fn_quotation_require_part_free",
+)
+
+// contactRow is a seeded contact.
 type contactRow struct {
 	email  string
 	active bool
@@ -77,7 +103,7 @@ func TestMigration00075_StripsTrailingComma(t *testing.T) {
 		// An active twin already holds the address.
 		{"kembar@kantor.id", true, "kembar@kantor.id"},
 		{"KEMBAR@kantor.id,", true, "KEMBAR@kantor.id,"},
-		// Two active rows would share one address.
+		// Both active rows would share the address.
 		{"sama@kantor.id,", true, "sama@kantor.id,"},
 		{"sama@kantor.id ,", true, "sama@kantor.id ,"},
 	}
@@ -98,8 +124,8 @@ func TestMigration00075_StripsTrailingComma(t *testing.T) {
 	assert.Equal(t, want, storedEmails(ctx, t, tx, ids))
 }
 
-// goFix strips one trailing comma.
-var goFix = regexp.MustCompile(`\s*,\s*$`)
+// trailingComma strips a trailing comma.
+var trailingComma = regexp.MustCompile(`\s*,\s*$`)
 
 // The SQL rule matches Go.
 func TestMigration00075_FollowsSharedEmailRule(t *testing.T) {
@@ -117,7 +143,7 @@ func TestMigration00075_FollowsSharedEmailRule(t *testing.T) {
 	rows := make([]contactRow, len(table.Email))
 	for i, c := range table.Email {
 		seeded := c.Input + ","
-		fixed := goFix.ReplaceAllString(seeded, "")
+		fixed := trailingComma.ReplaceAllString(seeded, "")
 		want := seeded
 		if validate.Email(fixed) == "" {
 			want = fixed

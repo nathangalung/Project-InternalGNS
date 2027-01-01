@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { DiscountStep } from "@/types/api"
 import {
   discountButtonLabel,
+  discountLabel,
   filedLines,
   fromApiSteps,
   linesTotal,
@@ -36,7 +37,7 @@ describe("stepValueError", () => {
 })
 
 describe("normalizeSteps", () => {
-  it("keeps no discount and one percent in percent mode", () => {
+  it("keeps no discount and a single percent in percent mode", () => {
     expect(normalizeSteps([])).toEqual({ discountPct: 0, discountSteps: null })
     expect(normalizeSteps([{ kind: "pct", value: 2.5 }])).toEqual({
       discountPct: 2.5,
@@ -45,13 +46,13 @@ describe("normalizeSteps", () => {
   })
 
   it("keeps a nominal or a stack as steps", () => {
-    const one = [{ kind: "nominal" as const, value: 1000 }]
-    expect(normalizeSteps(one)).toEqual({ discountPct: 0, discountSteps: one })
-    const two = [
+    const nominalStep = [{ kind: "nominal" as const, value: 1000 }]
+    expect(normalizeSteps(nominalStep)).toEqual({ discountPct: 0, discountSteps: nominalStep })
+    const mixedSteps = [
       { kind: "pct" as const, value: 5 },
       { kind: "pct" as const, value: 5 },
     ]
-    expect(normalizeSteps(two)).toEqual({ discountPct: 0, discountSteps: two })
+    expect(normalizeSteps(mixedSteps)).toEqual({ discountPct: 0, discountSteps: mixedSteps })
   })
 })
 
@@ -89,7 +90,7 @@ describe("discount rows", () => {
     expect(linesTotal(lines)).toBe(9750)
   })
 
-  it("reads filed steps and the legacy percent", () => {
+  it("reads filed steps and a stored single percent", () => {
     expect(
       filedLines(0, 3000000, [
         { kind: "pct", value: "10.00", amount: "2000000.00" },
@@ -167,5 +168,16 @@ describe("shared discount steps table", () => {
     )
     expect(lines.map((l) => l.amount)).toEqual(c.amounts?.map(Number))
     expect(linesTotal(lines)).toBe(Number(c.total))
+  })
+})
+
+describe("discountLabel", () => {
+  it.each<[string, number | undefined, string]>([
+    ["whole percent", 5, "Diskon Produk 5%"],
+    ["decimal comma", 2.5, "Diskon Produk 2,5%"],
+    ["no percent known", 0, "Diskon Produk"],
+    ["percent omitted", undefined, "Diskon Produk"],
+  ])("%s", (_name, pct, want) => {
+    expect(discountLabel(pct)).toBe(want)
   })
 })

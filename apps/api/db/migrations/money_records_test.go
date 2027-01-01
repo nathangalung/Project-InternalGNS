@@ -44,8 +44,8 @@ func TestMigration00151_MoneyRecords(t *testing.T) {
 // Undoing it never drops a payment.
 func TestMigration00151_DownKeepsPayments(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	nota := testutil.RecordPurchase(t, ctx, tx, "ordered", nil)
-	_, err := tx.Exec(ctx, `SELECT fn_cash_record(NULL, CURRENT_DATE, 'out', 'Uji', 1, 'Uji', NULL, $1, 0, NULL, NULL, 1)`, nota)
+	purchase := testutil.RecordPurchase(t, ctx, tx, "ordered", nil)
+	_, err := tx.Exec(ctx, `SELECT fn_cash_record(NULL, CURRENT_DATE, 'out', 'Uji', 1, 'Uji', NULL, $1, 0, NULL, NULL, 1)`, purchase)
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, moneyMigration))
 	assert.ErrorContains(t, err, "recorded payments")

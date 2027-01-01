@@ -67,3 +67,34 @@ func TestHandler_UpdateItems_SyncsCatalogPrice(t *testing.T) {
 	cost, _ = catalog()
 	assert.Equal(t, "43000.00", cost, "an unchanged PO price leaves a newer catalog price")
 }
+
+// An unchanged save dates no price.
+func TestUpdateItems_SameProductAtTwoCostsKeepsCatalogPrice(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	po, lines := testutil.AcceptedPO(t, ctx, tx, []testutil.POLine{
+		{Name: "Tali Uji Dua Harga", Qty: "1", Price: "9000", Cost: "1000"},
+		{Name: "Tali Uji Dua Harga Lain", Qty: "1", Price: "9000", Cost: "1200"}}, "")
+	_, err := tx.Exec(ctx, `UPDATE purchase_order_items b
+		SET offered_item_id = a.offered_item_id, vendor_product_id = a.vendor_product_id
+		FROM purchase_order_items a WHERE a.id = $1 AND b.id = $2`, lines[0], lines[1])
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE vendor_products SET cost_price = 900, last_quoted_at = '2026-12-01'
+		WHERE id = (SELECT vendor_product_id FROM purchase_order_items WHERE id = $1)`, lines[0])
+	require.NoError(t, err)
+
+	for _, tc := range []struct{ name, second, want string }{
+		{"nothing changed", "1200", "900.00"},
+		{"a changed price", "1300", "1300.00"},
+	} {
+		_, err = tx.Exec(ctx, `SELECT fn_update_po_items($1, 1, 0, NULL, 'Gudang Uji', NULL, 0,
+			(SELECT jsonb_agg(jsonb_build_object('id', id, 'offeredItemId', offered_item_id, 'unitId', unit_id,
+				'vendorProductId', vendor_product_id, 'itemName', item_name, 'qty', qty, 'sellingPrice', selling_price,
+				'costPrice', CASE line_number WHEN 2 THEN $2::numeric ELSE cost_price END) ORDER BY line_number)
+			FROM purchase_order_items WHERE po_id = $1 AND item_type = 'product'))`, po, tc.second)
+		require.NoError(t, err, tc.name)
+		var got string
+		require.NoError(t, tx.QueryRow(ctx, `SELECT v.cost_price::text FROM vendor_products v
+			JOIN purchase_order_items i ON i.vendor_product_id = v.id WHERE i.po_id = $1 AND i.line_number = 1`, po).Scan(&got))
+		assert.Equal(t, tc.want, got, tc.name)
+	}
+}

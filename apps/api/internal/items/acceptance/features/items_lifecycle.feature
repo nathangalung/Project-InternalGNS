@@ -79,12 +79,12 @@ Feature: Item lifecycle
     And the imported row matched the seeded item by IMPA code
     And the imported request text no longer names the code
 
-  Scenario: An import row with a code that is not six digits is refused
+  Scenario: An import row with a code that is not 6 digits is refused
     When the user imports a row with the IMPA code "ABC"
     Then the response status is 422
     And the problem field "rows[0].impaCode" says "Baris 1. Kode IMPA harus 6 digit angka, misalnya 190105. Kosongkan bila tidak ada."
 
-  Scenario Outline: A product code that is not six digits is refused
+  Scenario Outline: A product code that is not 6 digits is refused
     When the user creates an item with the IMPA code "<code>"
     Then the response status is 422
     And the problem field "impaCode" says "Kode IMPA harus 6 digit angka, misalnya 190105. Kosongkan bila tidak ada."
@@ -171,12 +171,12 @@ Feature: Item lifecycle
     When the user attaches an image stored under another item
     Then the response status is 422
 
-  Scenario: The Katalog search total equals the server match count
+  Scenario: The catalog search total equals the server match count
     Given 7 items share a new search token
-    When the user searches the Katalog for the token with "limit=4"
+    When the user searches the catalog for the token with "limit=4"
     Then the response status is 200
     And the page holds 4 hits of 7
-    When the user searches the Katalog for the token with "limit=4&offset=4"
+    When the user searches the catalog for the token with "limit=4&offset=4"
     Then the response status is 200
     And the page holds 3 hits of 7
     And the pages together hold every token item
@@ -204,4 +204,4 @@ Feature: Item lifecycle
     Given the catalog stocks a bearing by part number and brand
     When the user imports an RFQ with auto-create asking twice for another part number
     Then the response status is 200
-    And both rows take one new product, not the stocked bearing
+    And both rows take the same new product, not the stocked bearing

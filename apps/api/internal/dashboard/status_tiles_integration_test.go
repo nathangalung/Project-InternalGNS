@@ -2,6 +2,8 @@ package dashboard_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -36,7 +38,7 @@ func insertQuotation(ctx context.Context, t *testing.T, tx pgx.Tx, no, status st
 	var id int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        status, created_by, updated_by)
 		VALUES ($1, 1, 'PT. IMC Ship Management', 0, 10000, 10000, 0, $2, 1, 1)
 		RETURNING id`, no, status).Scan(&id))
@@ -103,7 +105,7 @@ func TestRepo_Summary_OverdueIsDerived(t *testing.T) {
 	assert.Equal(t, int64(0), a["sent"]-b["sent"])
 }
 
-// Terlambat and due soon share one rule.
+// Terlambat and due soon share a rule.
 func TestRepo_Summary_OverdueMatchesTile(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -190,5 +192,49 @@ func TestRepo_Summary_PeriodCutsTiles(t *testing.T) {
 			require.NoError(t, err)
 			assert.Less(t, s.TotalInvoices, all.TotalInvoices)
 		})
+	}
+}
+
+// Each card matches its list.
+func TestSummary_CardsMatchTheirLists(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	// Both year edges, then 2032.
+	for i, at := range []string{"2031-01-01 00:00+07", "2031-06-15 10:00+07", "2031-12-31 23:30+07", "2032-01-01 00:00+07"} {
+		for _, s := range []struct{ quotation, po, invoice string }{
+			{"draft", "PENDING", "draft"}, {"sent", "UPLOADED", "sent"}, {"revision", "ON_PROGRESS", "overdue"},
+			{"accepted", "DELIVERED", "paid"}, {"rejected", "CANCELLED", "cancelled"}, {"cancelled", "CANCELLED", "cancelled"},
+		} {
+			qid := insertQuotation(ctx, t, tx, fmt.Sprintf("SQ-CARD-%d-%s", i, s.quotation), s.quotation)
+			_, err := tx.Exec(ctx, `UPDATE quotations SET created_at = $2::text::timestamptz WHERE id = $1`, qid, at)
+			require.NoError(t, err)
+			_, err = tx.Exec(ctx, `
+				INSERT INTO purchase_orders (quotation_id, company_client_id, po_date, status, file_object_key, created_by, updated_by)
+				VALUES ($1, 1, left($2, 10)::date, $3::text, CASE WHEN $3::text <> 'PENDING' THEN 'po/uji.pdf' END, 1, 1)`, qid, at, s.po)
+			require.NoError(t, err)
+			_, err = tx.Exec(ctx, `
+				INSERT INTO invoices (invoice_no, quotation_id, company_client_id, buyer_name, invoice_date, due_date,
+				                      total, status, created_by)
+				VALUES ($1, $2, 1, 'PT Uji', left($3, 10)::date, '2032-06-30', 11100, $4, 1)`,
+				fmt.Sprintf("INV-CARD-%d-%s", i, s.quotation), qid, at, s.invoice)
+			require.NoError(t, err)
+		}
+	}
+	get := openPages(t, tx)
+	var s dashboard.Summary
+	require.NoError(t, json.Unmarshal(get("/dashboard/summary?from=2031-01-01&to=2032-01-01").Body.Bytes(), &s))
+	open := func(list, status string) int64 {
+		return listed(t, get("/"+list+"?dateFrom=2031-01-01&dateTo=2031-12-31&status="+status))
+	}
+	assert.Equal(t, []int64{18, 12, 3}, []int64{s.TotalQuotations, s.TotalPo, s.TotalInvoicesPaid})
+	assert.Equal(t, s.TotalQuotations, open("quotations", ""))
+	assert.Equal(t, s.TotalPo, open("purchase-orders", "PENDING,UPLOADED,ON_PROGRESS,DELIVERED"))
+	assert.Equal(t, s.TotalInvoicesPaid, open("invoices", "paid"))
+	for list, tiles := range map[string][]dashboard.StatusCount{
+		"quotations": s.QuotationStatuses, "purchase-orders": s.PoStatuses, "invoices": s.InvoiceStatuses,
+	} {
+		for _, tile := range tiles {
+			assert.Positive(t, tile.Count, "%s %s", list, tile.Status)
+			assert.Equal(t, tile.Count, open(list, tile.Status), "%s %s", list, tile.Status)
+		}
 	}
 }

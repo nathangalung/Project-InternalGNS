@@ -40,7 +40,7 @@ func contactPath(clientID, contactID int64) string {
 	return "/clients/" + strconv.FormatInt(clientID, 10) + "/contacts/" + strconv.FormatInt(contactID, 10)
 }
 
-// PATCH clears null, keeps absent (MD-06).
+// PATCH clears null, keeps absent.
 func TestHandler_UpdateContact_ClearsEmailAndTitle(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -83,7 +83,7 @@ func TestHandler_UpdateContact_ClearsEmailAndTitle(t *testing.T) {
 	}
 }
 
-// Deleted contacts reject edits (MD-07).
+// Deleted contacts reject edits.
 func TestHandler_UpdateContact_DeletedIsNotFound(t *testing.T) {
 	srv := newSrv(t)
 	clientID := newClient(t)
@@ -99,7 +99,7 @@ func TestHandler_UpdateContact_DeletedIsNotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 }
 
-// Deleted contacts free their email (MD-08).
+// Deleted contacts free their email.
 func TestHandler_CreateContact_ReusesDeletedEmail(t *testing.T) {
 	srv := newSrv(t)
 	clientID := newClient(t)

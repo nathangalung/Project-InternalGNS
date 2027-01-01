@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -227,7 +228,7 @@ func TestRevise_OriginalIsFrozen(t *testing.T) {
 	assert.Contains(t, err.Error(), "Hanya quotation berstatus Draf yang dapat diubah. Status saat ini Revisi.")
 }
 
-// learnedMatch reads one cache row.
+// learnedMatch reads a cache row.
 func learnedMatch(t *testing.T, ctx context.Context, tx pgx.Tx, text string) (int, int64) {
 	t.Helper()
 	var count int
@@ -300,6 +301,28 @@ func TestRevise_NumbersFollowTheChain(t *testing.T) {
 	revs, err := repo.ListRevisions(ctx, orig)
 	require.NoError(t, err)
 	assert.Len(t, revs, 3)
+}
+
+// January revises a December quotation.
+func TestRevise_KeepsLastYearsNumber(t *testing.T) {
+	ctx, repo, tx := newRepo(t)
+	year := thisYear(t, ctx, tx)
+	setCounter(t, ctx, tx, "Q", year-1, 134)
+	id, err := repo.Create(ctx, sampleCreate(), seedUserID)
+	require.NoError(t, err)
+	december := "Q-00134/GNS/XII/" + strconv.Itoa(year-1)
+	_, err = tx.Exec(ctx, `UPDATE quotations SET quotation_no = $2 WHERE id = $1`, id, december)
+	require.NoError(t, err)
+	require.NoError(t, repo.ChangeStatus(ctx, id, quotations.StatusSent, nil, seedUserID))
+	before := counterOf(t, ctx, tx, "Q", year)
+
+	rev, err := repo.Revise(ctx, id, nil, seedUserID)
+	require.NoError(t, err)
+	d, err := repo.GetDetail(ctx, rev)
+	require.NoError(t, err)
+	assert.Equal(t, december+" Rev.1", d.QuotationNo)
+	assert.Equal(t, before, counterOf(t, ctx, tx, "Q", year), "a revision uses up no number")
+	assert.Equal(t, 134, counterOf(t, ctx, tx, "Q", year-1))
 }
 
 func TestRevise_RefusesOtherStatuses(t *testing.T) {

@@ -4,9 +4,9 @@ import {
   compact,
   csvOf,
   isoDay,
+  knownValue,
   type ListSchema,
   listSearchValidator,
-  oneOf,
   positiveInt,
   readList,
   readRange,
@@ -24,7 +24,7 @@ const schema: ListSchema<Filters, SortKey> = {
   sortKeys: ["name", "createdAt"],
   sort: { key: "createdAt", dir: "desc" },
   readFilters: (raw) => ({
-    status: oneOf(raw.status, ["active", "inactive"]) ?? "all",
+    status: knownValue(raw.status, ["active", "inactive"]) ?? "all",
     tags: csvOf(raw.tags, ["a", "b", "c"]),
   }),
   writeFilters: (f) => ({
@@ -77,9 +77,9 @@ describe("field parsers", () => {
   })
 
   it("keeps only allowed values", () => {
-    expect(oneOf("b", ["a", "b"])).toBe("b")
-    expect(oneOf("z", ["a", "b"])).toBeUndefined()
-    expect(oneOf(1, ["a", "b"])).toBeUndefined()
+    expect(knownValue("b", ["a", "b"])).toBe("b")
+    expect(knownValue("z", ["a", "b"])).toBeUndefined()
+    expect(knownValue(1, ["a", "b"])).toBeUndefined()
   })
 
   it.each<[unknown, string[]]>([
@@ -128,7 +128,7 @@ describe("field parsers", () => {
 describe("date range", () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    // 10:00 WIB on 12 October 2026.
+    // At 10:00 WIB on 12 October 2026.
     vi.setSystemTime(new Date("2026-10-12T03:00:00Z"))
   })
   afterEach(() => vi.useRealTimers())
@@ -140,62 +140,62 @@ describe("date range", () => {
       undefined,
       undefined,
       {
-        preset: "semua",
+        preset: "all",
         start: "2026-09-12",
         end: "2026-10-12",
       },
     ],
     [
       "a preset takes today's bounds",
-      "7-hari",
+      "last-7-days",
       "2020-01-01",
       undefined,
       {
-        preset: "7-hari",
+        preset: "last-7-days",
         start: "2026-10-05",
         end: "2026-10-12",
       },
     ],
     [
-      "kustom keeps its days",
-      "kustom",
+      "custom keeps its days",
+      "custom",
       "2026-01-01",
       "2026-01-31",
       {
-        preset: "kustom",
+        preset: "custom",
         start: "2026-01-01",
         end: "2026-01-31",
       },
     ],
     [
-      "kustom with one day",
-      "kustom",
+      "custom with a single day",
+      "custom",
       "bad",
       "2026-01-31",
       {
-        preset: "kustom",
+        preset: "custom",
         start: "",
         end: "2026-01-31",
       },
     ],
     [
-      "kustom with no valid day is semua",
-      "kustom",
+      "custom with no valid day is all",
+      "custom",
       "x",
       "y",
       {
-        preset: "semua",
+        preset: "all",
         start: "2026-09-12",
         end: "2026-10-12",
       },
     ],
     [
-      "an unknown preset is semua",
+      "an unknown preset is all",
       "kemarin",
       undefined,
       undefined,
       {
-        preset: "semua",
+        preset: "all",
         start: "2026-09-12",
         end: "2026-10-12",
       },
@@ -205,17 +205,20 @@ describe("date range", () => {
   })
 
   it.each<[ReturnType<typeof readRange>, ReturnType<typeof writeRange>]>([
-    [{ preset: "semua", start: "2026-09-12", end: "2026-10-12" }, {}],
-    [{ preset: "30-hari", start: "2026-09-12", end: "2026-10-12" }, { preset: "30-hari" }],
+    [{ preset: "all", start: "2026-09-12", end: "2026-10-12" }, {}],
     [
-      { preset: "kustom", start: "2026-01-01", end: "2026-01-31" },
-      { preset: "kustom", from: "2026-01-01", to: "2026-01-31" },
+      { preset: "last-30-days", start: "2026-09-12", end: "2026-10-12" },
+      { preset: "last-30-days" },
     ],
     [
-      { preset: "kustom", start: "", end: "2026-01-31" },
-      { preset: "kustom", to: "2026-01-31" },
+      { preset: "custom", start: "2026-01-01", end: "2026-01-31" },
+      { preset: "custom", from: "2026-01-01", to: "2026-01-31" },
     ],
-    [{ preset: "kustom", start: "", end: "" }, {}],
+    [
+      { preset: "custom", start: "", end: "2026-01-31" },
+      { preset: "custom", to: "2026-01-31" },
+    ],
+    [{ preset: "custom", start: "", end: "" }, {}],
   ])("writes %j as %j", (range, want) => {
     expect(writeRange(range)).toEqual(want)
   })

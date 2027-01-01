@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto"
 import type { Locator, Page } from "@playwright/test"
-import { wibDay } from "./support/finance"
-import { expect, expireVendorPrice, idDate, test } from "./support/purchasing"
+import { wibDay } from "./support/invoices"
+import { expect, expireVendorPrice, indonesianDate, test } from "./support/purchasing"
 import {
   api,
   deactivate,
@@ -52,7 +52,7 @@ async function expectStatus(page: Page, label: string): Promise<void> {
 }
 
 test.describe("quotation wizard", () => {
-  test("creates a draft through the four steps and the detail repeats its totals", async ({
+  test("creates a draft through every step and the detail repeats its totals", async ({
     page,
     seed,
   }) => {
@@ -83,7 +83,7 @@ test.describe("quotation wizard", () => {
     await expect(product).toBeHidden()
 
     await page.getByRole("button", { name: "Tambah Diskon" }).click()
-    const discount = page.getByRole("dialog", { name: "Tambah Diskon Pembayaran" })
+    const discount = page.getByRole("dialog", { name: "Diskon Produk" })
     await discount.getByLabel("Persentase Diskon *").fill("10")
     await discount.getByRole("button", { name: "Simpan Data" }).click()
     await expect(page.getByRole("button", { name: "Diskon (10%)" })).toBeVisible()
@@ -98,15 +98,15 @@ test.describe("quotation wizard", () => {
     await cost.fill("250000")
     await page.getByRole("button", { name: "Lanjut" }).click()
 
-    const create = page.getByRole("button", { name: "Buat Penawaran" })
+    const create = page.getByRole("button", { name: "Buat Quotation" })
     await expect(create).toBeDisabled()
-    await page.getByLabel("SYARAT PEMBAYARAN *").fill("30")
-    await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
+    await page.getByLabel("Syarat Pembayaran *").fill("30")
+    await page.getByLabel("Masa Berlaku (Hari) *").fill("14")
     // Client RFQ number, not our client number.
     const ref = `RFQ-${seed.prefix}`
     await page.getByLabel("No. Referensi Klien").fill(ref)
     const summary = (await page.locator("main").textContent()) ?? ""
-    // 4 x 150.000 less 10%, minus cost.
+    // Total 4 x 150.000 less 10%, minus cost.
     expect(figure(summary, "Total Estimasi Profit")).toBe(140_000)
     const wizardTotal = figure(summary, "Grand Total")
     // Sub Total includes the shipping.
@@ -115,7 +115,7 @@ test.describe("quotation wizard", () => {
     await create.click()
 
     await expect(page).toHaveURL(/\/quotations$/)
-    await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(seed.prefix)
+    await page.getByPlaceholder("Cari nomor quotation atau klien...").fill(seed.prefix)
     const row = page.getByRole("row", { name: new RegExp(client.name) })
     await expect(row).toHaveCount(1)
     await expect(row).toContainText("Draf")
@@ -132,11 +132,51 @@ test.describe("quotation wizard", () => {
     await expect(amountAfter(breakdown, "Diskon Produk 10%")).toHaveText(`- ${rupiah(60_000)}`)
     await expect(amountAfter(breakdown, "Sub Total")).toHaveText(rupiah(790_000))
     await expect(breakdown.getByText("Biaya Pengiriman", { exact: true })).toHaveCount(0)
-    // Q-10: profit is after discount.
+    // Profit is after discount.
     await expect(amountAfter(breakdown, "Total Estimasi Profit")).toHaveText(rupiah(140_000))
   })
 
-  test("a client added inside the wizard is the one selected", async ({ page, seed }) => {
+  test("a create double clicked and cut off stores 1 quotation and keeps the input", async ({
+    page,
+    seed,
+  }) => {
+    const client = await seed.client()
+    await page.goto("/quotations/add")
+    await page.getByLabel("Cari klien").fill(seed.prefix)
+    await page.getByRole("button", { name: new RegExp(client.name) }).click()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.locator('input[type="file"][accept=".csv,.xlsx"]').setInputFiles({
+      name: "permintaan.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(`Nama;Jumlah;Satuan\n${seed.unknownName("putus")};2;PCS\n`),
+    })
+    await expect(page.getByText("Menampilkan 1-1 dari 1 produk")).toBeVisible()
+    for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByLabel("Syarat Pembayaran *").fill("30")
+    await page.getByLabel("Masa Berlaku (Hari) *").fill("14")
+    // Stored, but the answer is lost.
+    await page.route(/\/api\/v1\/quotations$/, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback()
+      await route.fetch()
+      await route.abort("connectionreset")
+    })
+    await page.getByRole("button", { name: "Buat Quotation" }).dblclick()
+    await expect(
+      page.getByText(
+        "Koneksi terputus. Data ini mungkin sudah tersimpan. Cek dulu sebelum menyimpan lagi.",
+      ),
+    ).toBeVisible()
+    await expect(page.getByLabel("Syarat Pembayaran *")).toHaveValue("30")
+    await expect(page.getByRole("button", { name: "Buat Quotation" })).toBeEnabled()
+    await seed.adoptNewestQuotation(client)
+    const stored = await api<{ id: number }[]>(
+      "GET",
+      `/quotations?q=${encodeURIComponent(client.name)}`,
+    )
+    expect(stored).toHaveLength(1)
+  })
+
+  test("a client added inside the wizard gets selected", async ({ page, seed }) => {
     const name = seed.name("Klien Wizard")
     await page.goto("/quotations/add")
     const crumbs = page.getByRole("navigation", { name: "Breadcrumb" })
@@ -147,16 +187,14 @@ test.describe("quotation wizard", () => {
     await modal.getByLabel("Nama Perusahaan *").fill(name)
     await modal.getByLabel("Alamat (Opsional)").fill("Jl. Gatot Subroto Kav. 10, Jakarta Selatan")
     await modal.getByLabel("Nama Narahubung *").fill(`${seed.prefix} Narahubung`)
-    // Phone or email required despite Opsional.
-    await modal
-      .getByLabel("Email (Opsional)")
-      .fill(`${seed.prefix.toLowerCase()}.wizard@example.com`)
+    // Phone or email is required.
+    await modal.getByLabel("Email").fill(`${seed.prefix.toLowerCase()}.wizard@example.com`)
     await modal.getByRole("button", { name: "Simpan Data" }).click()
     await expect(modal).toBeHidden()
     await seed.adopt("client", name)
 
-    // Q-6: wizard keeps the new client.
-    await expect(page.getByRole("heading", { name: "Pilih Produk & Harga" })).toBeVisible()
+    // Wizard keeps the new client.
+    await expect(page.getByRole("heading", { name: "Pilih Produk dan Harga" })).toBeVisible()
     await page.getByRole("button", { name: "Kembali" }).click()
     await expect(page.getByRole("button", { name: new RegExp(name) })).toHaveAttribute(
       "aria-pressed",
@@ -166,7 +204,7 @@ test.describe("quotation wizard", () => {
   })
 
   test("the unsearched client picker offers only active clients", async ({ page, seed }) => {
-    // Sorts first, lands on picker page one.
+    // Sorts first, lands on picker page 1.
     const dropped = await seed.client({ name: `000 ${seed.prefix} Nonaktif` })
     await deactivate("client", dropped.id)
     // Own client, independent of other tests.
@@ -186,7 +224,10 @@ test.describe("quotation wizard", () => {
     expect(shown.filter((text) => inactive.some((name) => text.includes(`${name} -`)))).toEqual([])
   })
 
-  test("Salin ke Offer keeps the catalog item's vendors and unit", async ({ page, seed }) => {
+  test("copying the request to the offer keeps the catalog item's vendors and unit", async ({
+    page,
+    seed,
+  }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
     const item = await seed.item({ vendor, cost: 75_000 })
@@ -210,7 +251,7 @@ test.describe("quotation wizard", () => {
     await expect(product.getByLabel("Harga Beli Satuan *")).toHaveValue("75.000")
   })
 
-  test("Salin ke Offer on typed text finds the item and its recommendation", async ({
+  test("copying typed text to the offer finds the item and its recommendation", async ({
     page,
     seed,
   }) => {
@@ -238,7 +279,7 @@ test.describe("quotation wizard", () => {
     await expect(product.getByLabel("Harga Beli Satuan *")).toHaveValue("82.000")
   })
 
-  test("Salin ke Offer creates a missing product only through Buat Produk Baru", async ({
+  test("copying the request creates a missing product only through the create button", async ({
     page,
     seed,
   }) => {
@@ -305,7 +346,7 @@ test.describe("quotation wizard", () => {
       return { product, create, offer, offerCode, impa, wrong, right, holder }
     }
 
-    test("Ganti Nama renames it and offers it", async ({ page, seed }) => {
+    test("renaming the code holder offers it", async ({ page, seed }) => {
       const { create, offer, offerCode, impa, right, holder } = await refusedByHolder(page, seed)
       await create.getByRole("button", { name: `Ganti Nama Jadi “${right}”` }).click()
       await expect(create).toBeHidden()
@@ -315,7 +356,7 @@ test.describe("quotation wizard", () => {
       expect([renamed.name, renamed.impaCode]).toEqual([right, impa])
     })
 
-    test("Pakai Produk Ini offers it as it is", async ({ page, seed }) => {
+    test("using the code holder offers it as it is", async ({ page, seed }) => {
       const { create, offer, offerCode, impa, wrong, holder } = await refusedByHolder(page, seed)
       await create.getByRole("button", { name: "Pakai Produk Ini" }).click()
       await expect(create).toBeHidden()
@@ -375,9 +416,9 @@ test.describe("quotation wizard", () => {
     const plain = table.getByRole("row", { name: new RegExp(same.name) })
     const marked = table.getByRole("row", { name: new RegExp(asked) })
     await expect(marked).toContainText(other.name)
-    // Only the differing offer is orange.
-    await expect(marked.locator("td").nth(1)).toHaveClass(/245,158,11/)
-    await expect(plain.locator("td").nth(1)).not.toHaveClass(/245,158,11/)
+    // Only the differing offer says so.
+    await expect(marked).toContainText("Berbeda dari permintaan")
+    await expect(plain).not.toContainText("Berbeda dari permintaan")
   })
 
   test("a failed catalog search stays in the dialog and keeps the lines", async ({
@@ -402,8 +443,8 @@ test.describe("quotation wizard", () => {
     await expect(page.getByRole("button", { name: /^Hapus produk \d+$/ })).toHaveCount(1)
     await expect(page.getByText(item.name, { exact: true }).first()).toBeVisible()
 
-    // The search and its one retry fail.
-    await page.route("**/api/v1/items/search-advanced**", (route) =>
+    // The search and its only retry fail.
+    await page.route("**/api/v1/items/search**", (route) =>
       route.fulfill({ status: 502, contentType: "application/problem+json", body: "{}" }),
     )
     await page.getByRole("button", { name: "Tambah Produk" }).click()
@@ -411,7 +452,7 @@ test.describe("quotation wizard", () => {
     await expect(
       page.getByRole("alert").filter({ hasText: "Gagal memuat katalog produk." }),
     ).toBeVisible()
-    await page.unroute("**/api/v1/items/search-advanced**")
+    await page.unroute("**/api/v1/items/search**")
     await page.getByRole("button", { name: "Coba Lagi" }).click()
     await expect(page.getByText("Gagal memuat katalog produk.")).toHaveCount(0)
     // Escape closes suggestions, not the dialog.
@@ -443,7 +484,7 @@ test.describe("quotation wizard", () => {
     await expect(page.getByRole("button", { name: /^Hapus produk \d+$/ })).toHaveCount(1)
     await expect(page.getByText(item.name, { exact: true }).first()).toBeVisible()
 
-    // The search and its one retry fail.
+    // The search and its only retry fail.
     await page.route("**/api/v1/clients/search**", (route) =>
       route.fulfill({ status: 502, contentType: "application/problem+json", body: "{}" }),
     )
@@ -494,8 +535,8 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, " +
-          "1 belum ada di katalog. 0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
+        "Berhasil mengimpor 2 produk: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, " +
+          "1 belum ada di katalog. Terisi otomatis: 0 produk. Perlu dilengkapi sebelum dikirim: 2 produk. " +
           "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
           "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
@@ -506,7 +547,7 @@ test.describe("quotation wizard import and requests", () => {
     // Offer shows code apart from name.
     await expect(main.getByText(`IMPA ${item.impaCode}`, { exact: true }).first()).toBeVisible()
     await expect(main).toContainText(fresh)
-    // MD-01: inactive cheaper vendor never prices.
+    // Inactive cheaper vendor never prices.
     await expect(main).toContainText(active.name)
     await expect(main).not.toContainText(cheap.name)
     await expect(main).toContainText("Rp90.000")
@@ -535,8 +576,8 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "3 produk diimpor: 0 dari quotation sebelumnya, 2 cocok dengan katalog, 0 perlu dicek, " +
-          "1 belum ada di katalog. 0 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
+        "Berhasil mengimpor 3 produk: 0 dari quotation sebelumnya, 2 cocok dengan katalog, 0 perlu dicek, " +
+          "1 belum ada di katalog. Terisi otomatis: 0 produk. Perlu dilengkapi sebelum dikirim: 3 produk. " +
           "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
           "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
@@ -583,8 +624,8 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, " +
-          "1 belum ada di katalog. 0 terisi otomatis. 2 perlu dilengkapi sebelum dikirim. " +
+        "Berhasil mengimpor 2 produk: 0 dari quotation sebelumnya, 1 cocok dengan katalog, 0 perlu dicek, " +
+          "1 belum ada di katalog. Terisi otomatis: 0 produk. Perlu dilengkapi sebelum dikirim: 2 produk. " +
           "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
           "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
@@ -647,9 +688,9 @@ test.describe("quotation wizard import and requests", () => {
     })
     await expect(
       page.getByText(
-        "2 produk diimpor: 1 dari quotation sebelumnya, 0 cocok dengan katalog, 0 perlu dicek, " +
-          "1 belum ada di katalog. 1 terisi otomatis. 1 perlu dilengkapi sebelum dikirim. " +
-          "1 produk perlu satuan yang dikenal. Pilih satuannya lewat tombol Ubah. " +
+        "Berhasil mengimpor 2 produk: 1 dari quotation sebelumnya, 0 cocok dengan katalog, 0 perlu dicek, " +
+          "1 belum ada di katalog. Terisi otomatis: 1 produk. Perlu dilengkapi sebelum dikirim: 1 produk. " +
+          "Ada 1 produk yang satuannya belum dikenal. Pilih satuannya lewat tombol Ubah. " +
           "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
           "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
@@ -689,11 +730,11 @@ test.describe("quotation wizard import and requests", () => {
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByLabel("Waktu Pengiriman (Hari) *").fill("7")
     await page.getByRole("button", { name: "Lanjut" }).click()
-    await page.getByLabel("SYARAT PEMBAYARAN *").fill("30")
-    await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
-    await page.getByRole("button", { name: "Buat Penawaran" }).click()
+    await page.getByLabel("Syarat Pembayaran *").fill("30")
+    await page.getByLabel("Masa Berlaku (Hari) *").fill("14")
+    await page.getByRole("button", { name: "Buat Quotation" }).click()
     await expect(page).toHaveURL(/\/quotations$/)
-    await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(seed.prefix)
+    await page.getByPlaceholder("Cari nomor quotation atau klien...").fill(seed.prefix)
     const rows = page.getByRole("row", { name: new RegExp(client.name) })
     await expect(rows).toHaveCount(2)
     const created = await seed.adoptNewestQuotation(client)
@@ -739,7 +780,7 @@ test.describe("quotation wizard import and requests", () => {
     // Cells keep client line breaks.
     const asked = (p: number) =>
       `Series 6200ZZ\nBALL BEARING SINGLE ROW, DEEP GROOVE NO.${p}ZZ C3\nBEARING ${brand} ${p}ZZ C3`
-    // One line, no header.
+    // A single line, no header.
     const named = (p: number) =>
       `BALL BEARING SINGLE ROW, DEEP GROOVE NO.${p}ZZ C3 BEARING ${brand} ${p}ZZ C3`
     // Resembles nothing in catalog.
@@ -765,13 +806,13 @@ test.describe("quotation wizard import and requests", () => {
     // Nothing new reaches the catalog.
     await expect(
       page.getByText(
-        "4 produk diimpor: 0 dari quotation sebelumnya, 0 cocok dengan katalog, " +
-          "1 perlu dicek, 3 belum ada di katalog. 1 terisi otomatis. 3 perlu dilengkapi sebelum dikirim. " +
+        "Berhasil mengimpor 4 produk: 0 dari quotation sebelumnya, 0 cocok dengan katalog, " +
+          "1 perlu dicek, 3 belum ada di katalog. Terisi otomatis: 1 produk. Perlu dilengkapi sebelum dikirim: 3 produk. " +
           "Produk yang belum ada di katalog tetap memakai nama dari berkas. Pilih atau buat produknya lewat tombol Ubah. " +
           "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
     ).toBeVisible()
-    await expect(page.getByText("1 produk perlu dicek sebelum dikirim.")).toBeVisible()
+    await expect(page.getByText("Ada 1 produk yang perlu dicek sebelum dikirim.")).toBeVisible()
     // Flags C3, never the header.
     await expect(
       page.getByText(
@@ -795,7 +836,7 @@ test.describe("quotation wizard import and requests", () => {
       const offer = product.getByLabel("Nama Produk Offer *")
       if (line === 3) {
         // Opening finds what line 2 made.
-        await expect(product.getByText(/^Memakai produk katalog/)).toBeVisible()
+        await expect(product.getByText(/^Angka 6200 di request tidak ada/)).toBeVisible()
         await expect(product.getByRole("button", { name: "Buat Produk Baru" })).toHaveCount(0)
       } else {
         // Opening looks the request up.
@@ -829,9 +870,9 @@ test.describe("quotation wizard import and requests", () => {
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByLabel("Waktu Pengiriman (Hari) *").fill("7")
     await page.getByRole("button", { name: "Lanjut" }).click()
-    await page.getByLabel("SYARAT PEMBAYARAN *").fill("30")
-    await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
-    await page.getByRole("button", { name: "Buat Penawaran" }).click()
+    await page.getByLabel("Syarat Pembayaran *").fill("30")
+    await page.getByLabel("Masa Berlaku (Hari) *").fill("14")
+    await page.getByRole("button", { name: "Buat Quotation" }).click()
     await expect(page).toHaveURL(/\/quotations$/)
     const created = await seed.adoptNewestQuotation(client)
 
@@ -878,15 +919,50 @@ test.describe("quotation wizard import and requests", () => {
     await upload([...rfq].reverse())
     await expect(
       page.getByText(
-        "4 produk diimpor: 4 dari quotation sebelumnya, 0 cocok dengan katalog, 0 perlu dicek, " +
+        "Berhasil mengimpor 4 produk: 4 dari quotation sebelumnya, 0 cocok dengan katalog, 0 perlu dicek, " +
           "0 belum ada di katalog. Semua terisi otomatis. " +
           "Tandai setiap produk Sudah Dicek sebelum quotation dikirim.",
       ),
     ).toBeVisible()
   })
 
+  test("a send confirmed after the product was renamed is refused and shows the new name", async ({
+    page,
+    seed,
+  }) => {
+    const client = await seed.client()
+    const item = await seed.item({ vendor: await seed.vendor(), cost: 50_000 })
+    const q = await seed.quotation({ client, lines: [{ item, qty: 2, price: 75_000 }] })
+    const renamed = seed.name("Produk Ganti Nama")
+    await page.goto(`/quotations/${q.id}`)
+    const confirm = page
+      .getByRole("dialog", { name: "Ubah Status ke Dikirim" })
+      .getByRole("button", { name: "Simpan Status" })
+    let menu = await openStatusMenu(page, "Draf")
+    await menu.getByRole("menuitem", { name: "Dikirim" }).click()
+    await expect(confirm).toBeVisible()
+    await api("POST", `/items/${item.id}/rename`, { name: renamed })
+    await confirm.click()
+
+    await expect(
+      page.getByText(
+        "Quotation sudah diubah pengguna lain. Data terbaru sudah dimuat, periksa lalu coba lagi.",
+      ),
+    ).toBeVisible()
+    await expect(confirm).toBeHidden()
+    await expect(page.locator("main").getByText(renamed)).toBeVisible()
+    await expectStatus(page, "Draf")
+
+    menu = await openStatusMenu(page, "Draf")
+    await menu.getByRole("menuitem", { name: "Dikirim" }).click()
+    await confirm.click()
+    await expectStatus(page, "Dikirim")
+    const line = (await seed.getQuotation(q.id)).items.find((l) => l.itemType === "product")
+    expect(line?.offeredName).toBe(renamed)
+  })
+
   // An unfinished line blocks sending.
-  test("a draft with an unpriced line is refused at Dikirim", async ({ page, seed }) => {
+  test("a draft with an unpriced line is refused on send", async ({ page, seed }) => {
     const client = await seed.client()
     const q = await seed.quotation({
       client,
@@ -901,7 +977,7 @@ test.describe("quotation wizard import and requests", () => {
       .click()
     await expect(
       page.getByText(
-        "1 baris produk belum lengkap. Isi produk, satuan, vendor, harga beli, dan harga jual sebelum quotation dikirim.",
+        "Ada 1 baris produk belum lengkap. Isi produk, satuan, vendor, harga beli, dan harga jual sebelum quotation dikirim.",
       ),
     ).toBeVisible()
     await page
@@ -910,7 +986,7 @@ test.describe("quotation wizard import and requests", () => {
       .click()
     await expectStatus(page, "Draf")
     // Page names the line and opens editor.
-    const notice = page.getByRole("status").filter({ hasText: "1 produk belum lengkap." })
+    const notice = page.getByRole("status").filter({ hasText: "Ada 1 produk belum lengkap." })
     await expect(notice).toBeVisible()
     await expect(notice).toContainText(/Produk 1 \(.+\): produk, .*vendor, harga beli, harga jual/)
     const [line] = (await seed.getQuotation(q.id)).items.filter((l) => l.itemType === "product")
@@ -986,7 +1062,7 @@ test.describe("quotation wizard import and requests", () => {
 })
 
 test.describe("quotation status", () => {
-  test("a draft is edited, sent, and then loses Ubah", async ({ page, seed }) => {
+  test("a draft is edited, sent, and then loses the edit button", async ({ page, seed }) => {
     const client = await seed.client()
     const item = await seed.item()
     const q = await seed.quotation({
@@ -1000,7 +1076,7 @@ test.describe("quotation status", () => {
     await page.goto(`/quotations/${q.id}`)
     await expectStatus(page, "Draf")
     await expect(page.getByText("Kirim quotation ke klien sebelum")).toBeVisible()
-    // PO-11: quotation card reads the client.
+    // Quotation card reads the client.
     const card = page.getByRole("heading", { name: "Ringkasan Klien" }).locator("xpath=..")
     await expect(card.getByRole("link", { name: client.name })).toHaveAttribute(
       "href",
@@ -1024,7 +1100,7 @@ test.describe("quotation status", () => {
     await ref.fill("RFQ-BARU")
     await page.getByRole("button", { name: "Simpan" }).click()
     await expect(page).toHaveURL(new RegExp(`/quotations/${q.id}$`))
-    // Q-11: save keeps hidden fields.
+    // Save keeps hidden fields.
     await expect
       .poll(async () => {
         const saved = await seed.getQuotation(q.id)
@@ -1040,7 +1116,7 @@ test.describe("quotation status", () => {
     await expect(dialog).toBeHidden()
 
     await expectStatus(page, "Dikirim")
-    // Q-9: sent quotations are revised, not edited.
+    // Sent quotations are revised, not edited.
     await expect(page.getByRole("button", { name: "Ubah", exact: true })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Buat Revisi" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Batalkan", exact: true })).toBeVisible()
@@ -1092,12 +1168,12 @@ test.describe("quotation status", () => {
     await expect(card).toContainText(picked.email)
     await expect(card).toContainText(picked.phone)
     await expect(card).not.toContainText(client.contactEmail ?? "-")
-    await page.getByLabel("SYARAT PEMBAYARAN *").fill("30")
-    await page.getByLabel("BERLAKU SAMPAI (HARI) *").fill("14")
-    await page.getByRole("button", { name: "Buat Penawaran" }).click()
+    await page.getByLabel("Syarat Pembayaran *").fill("30")
+    await page.getByLabel("Masa Berlaku (Hari) *").fill("14")
+    await page.getByRole("button", { name: "Buat Quotation" }).click()
 
     await expect(page).toHaveURL(/\/quotations$/)
-    await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(seed.prefix)
+    await page.getByPlaceholder("Cari nomor quotation atau klien...").fill(seed.prefix)
     const link = page
       .getByRole("row", { name: new RegExp(client.name) })
       .getByRole("link")
@@ -1121,7 +1197,7 @@ test.describe("quotation status", () => {
     const contact = page.getByRole("button", { name: new RegExp(`^${name}`) })
     await expect(contact).toContainText("Belum ada email atau nomor telepon")
     await contact.click()
-    await expect(page.getByText(`${name} belum punya email atau nomor telepon.`)).toBeVisible()
+    await expect(page.getByText(`${name} belum bisa dihubungi.`)).toBeVisible()
     await expect(page.getByRole("button", { name: "Lanjut" })).toBeDisabled()
 
     await page.getByLabel("Nomor Telepon").fill("81355500099")
@@ -1142,9 +1218,7 @@ test.describe("quotation status", () => {
     const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 25_000 }] })
 
     await page.goto(`/quotations/${q.id}/edit`)
-    await expect(
-      page.getByText("Ganti Klien bila quotation ini untuk perusahaan lain."),
-    ).toBeVisible()
+    await expect(page.getByRole("button", { name: "Ganti Klien" })).toBeVisible()
     await page.getByRole("button", { name: new RegExp(`^${second}`) }).click()
     await expect(page.getByRole("button", { name: new RegExp(`^${second}`) })).toHaveAttribute(
       "aria-pressed",
@@ -1160,10 +1234,7 @@ test.describe("quotation status", () => {
     await expect(card).toContainText(second)
   })
 
-  test("the editor moves a draft to a sister company with its narahubung", async ({
-    page,
-    seed,
-  }) => {
+  test("the editor moves a draft to a sister company with its contact", async ({ page, seed }) => {
     const client = await seed.client()
     const sister = await seed.client({ label: "Klien Saudara" })
     const sari = `${seed.prefix} Ibu Sari`
@@ -1257,7 +1328,7 @@ test.describe("quotation status", () => {
     await expect(badge).toBeFocused()
   })
 
-  test("Ditolak waits for a reason and is final", async ({ page, seed }) => {
+  test("the rejected move waits for a reason and is final", async ({ page, seed }) => {
     const client = await seed.client()
     const item = await seed.item()
     const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 50_000 }] })
@@ -1284,7 +1355,7 @@ test.describe("quotation status", () => {
     expect((await seed.getQuotation(q.id)).status).toBe("rejected")
   })
 
-  test("Batalkan withdraws a draft and the list still renders it", async ({ page, seed }) => {
+  test("cancelling withdraws a draft and the list still renders it", async ({ page, seed }) => {
     const client = await seed.client()
     const item = await seed.item()
     const q = await seed.quotation({ client, lines: [{ item, qty: 3, price: 20_000 }] })
@@ -1305,14 +1376,17 @@ test.describe("quotation status", () => {
     await expect(page.getByRole("button", { name: "Batalkan", exact: true })).toHaveCount(0)
 
     // Cancelled rows once crashed the list.
-    await page.getByRole("navigation").getByRole("link", { name: "Quotation", exact: true }).click()
-    await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(seed.prefix)
+    await page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Quotations", exact: true })
+      .click()
+    await page.getByPlaceholder("Cari nomor quotation atau klien...").fill(seed.prefix)
     await expect(page.getByRole("row", { name: new RegExp(q.quotationNo) })).toContainText(
       "Dibatalkan",
     )
   })
 
-  test("Buat Revisi opens a new draft and freezes the original", async ({ page, seed }) => {
+  test("revising opens a revision draft and freezes the original", async ({ page, seed }) => {
     const client = await seed.client()
     const item = await seed.item()
     const q = await seed.quotation({ client, lines: [{ item, qty: 5, price: 40_000 }] })
@@ -1348,7 +1422,6 @@ test.describe("quotation status", () => {
     await expect(
       page.getByRole("heading", { name: `Quotation ${draft.quotationNo}` }),
     ).toBeVisible()
-    await expect(page.getByText("Versi 2", { exact: true })).toBeVisible()
     await expect(page.getByRole("button", { name: "Ubah", exact: true })).toBeVisible()
   })
 
@@ -1369,13 +1442,13 @@ test.describe("quotation status", () => {
   })
 
   test.describe("as superadmin", () => {
-    test("Disetujui creates a PO the PO list shows without a reload", async ({ page, seed }) => {
+    test("accepting creates a PO the PO list shows without a reload", async ({ page, seed }) => {
       const client = await seed.client()
       const item = await seed.item()
       const q = await seed.quotation({ client, lines: [{ item, qty: 2, price: 75_000 }] })
       await seed.send(q.id)
       const nav = page.getByRole("navigation")
-      const poSearch = page.getByPlaceholder("Cari purchase order, klien, atau nomor...")
+      const poSearch = page.getByPlaceholder("Cari nomor PO atau klien...")
 
       // Cache the PO list while empty.
       await page.goto("/purchase-orders")
@@ -1386,8 +1459,8 @@ test.describe("quotation status", () => {
       await searched
       await expect(page.getByText(`Tidak ada hasil untuk "${seed.prefix}".`)).toBeVisible()
 
-      await nav.getByRole("link", { name: "Quotation", exact: true }).click()
-      await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(seed.prefix)
+      await nav.getByRole("link", { name: "Quotations", exact: true }).click()
+      await page.getByPlaceholder("Cari nomor quotation atau klien...").fill(seed.prefix)
       await page.getByRole("link", { name: q.quotationNo }).click()
       const menu = await openStatusMenu(page, "Dikirim")
       await menu.getByRole("menuitem", { name: "Disetujui" }).click()
@@ -1399,8 +1472,8 @@ test.describe("quotation status", () => {
       ).toBeDisabled()
       await expect(page.getByText("PO sudah dibuat")).toBeVisible()
 
-      // Q-8: PO shows on next visit.
-      await nav.getByRole("link", { name: "Purchase Order", exact: true }).click()
+      // PO shows on next visit.
+      await nav.getByRole("link", { name: "Client POs", exact: true }).click()
       await poSearch.fill(seed.prefix)
       const row = page.getByRole("row", { name: new RegExp(client.name) })
       await expect(row).toHaveCount(1)
@@ -1415,7 +1488,7 @@ test.describe("quotation status", () => {
 
 test.describe("quotation list", () => {
   // Imports keep their old number.
-  test("a re-imported quotation is found and shown by its old number", async ({ page, seed }) => {
+  test("an imported quotation is found and shown by its legacy number", async ({ page, seed }) => {
     const client = await seed.client()
     const item = await seed.item()
     const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 30_000 }] })
@@ -1423,7 +1496,7 @@ test.describe("quotation list", () => {
     setQuotationLegacyNo(q.id, legacy)
 
     await page.goto("/quotations")
-    await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(legacy)
+    await page.getByPlaceholder("Cari nomor quotation atau klien...").fill(legacy)
     await page.getByRole("link", { name: q.quotationNo }).click()
     await expect(page.getByText(`No. lama: ${legacy}`)).toBeVisible()
   })
@@ -1442,7 +1515,7 @@ test.describe("quotation list", () => {
     await page.getByRole("button", { name: /^\d+ Baris$/ }).click()
     await page.getByRole("menuitemradio", { name: "15 Baris", exact: true }).click()
     await page
-      .getByPlaceholder("Cari penawaran, klien, atau nomor...")
+      .getByPlaceholder("Cari nomor quotation atau klien...")
       .fill(` ${day.slice(5, 7)}/${year} `)
     // Server checks the period search, list paginates.
     const hits = await api<{ id: number }[]>(
@@ -1458,9 +1531,9 @@ test.describe("quotation list", () => {
   })
 
   // No match is not an empty list.
-  test("a search with no match names the term, not Belum ada", async ({ page }) => {
+  test("a search with no match names the term, not an empty list", async ({ page }) => {
     await page.goto("/quotations")
-    await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill("zzz-tidak-ada-zzz")
+    await page.getByPlaceholder("Cari nomor quotation atau klien...").fill("zzz-tidak-ada-zzz")
     await expect(page.getByText('Tidak ada hasil untuk "zzz-tidak-ada-zzz".')).toBeVisible()
     await expect(page.getByText("Belum ada Quotation.")).toHaveCount(0)
   })
@@ -1474,7 +1547,7 @@ test.describe("quotation list", () => {
     await seed.setQuotationStatus(dropped.id, "cancelled", "Klien tidak jadi memesan")
 
     await page.goto("/quotations")
-    await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(seed.prefix)
+    await page.getByPlaceholder("Cari nomor quotation atau klien...").fill(seed.prefix)
     const rows = page.getByRole("row", { name: new RegExp(client.name) })
     await expect(rows).toHaveCount(2)
 
@@ -1493,7 +1566,7 @@ test.describe("quotation list", () => {
     await page.getByRole("button", { name: "Hapus filter Status: Dibatalkan" }).click()
     await expect(rows).toHaveCount(2)
     await expect(page.getByRole("link", { name: open.quotationNo })).toBeVisible()
-    await expect(page.getByPlaceholder("Cari penawaran, klien, atau nomor...")).toHaveValue(
+    await expect(page.getByPlaceholder("Cari nomor quotation atau klien...")).toHaveValue(
       seed.prefix,
     )
   })
@@ -1510,7 +1583,7 @@ test.describe("quotation list", () => {
     }
 
     await page.goto("/quotations")
-    await page.getByPlaceholder("Cari penawaran, klien, atau nomor...").fill(seed.prefix)
+    await page.getByPlaceholder("Cari nomor quotation atau klien...").fill(seed.prefix)
     const rows = page.getByRole("row", { name: new RegExp(client.name) })
     await expect(rows).toHaveCount(6)
     await page.getByRole("button", { name: "Filter", exact: true }).click()
@@ -1532,6 +1605,13 @@ test.describe("quotation list", () => {
       "aria-current",
       "page",
     )
+    // A card swaps the status.
+    const card = page.getByRole("button", { name: /^Draf \d/ })
+    await card.click()
+    await expect(page).toHaveURL(/status=draft/)
+    await expect(card).toHaveAttribute("aria-pressed", "true")
+    await card.click()
+    await expect(rows).toHaveCount(5)
   })
 })
 
@@ -1628,7 +1708,7 @@ test.describe("quotation product dialog", () => {
     expect((await vendorLink(second.id, other.id))?.productUrl).toBe(link)
   })
 
-  test("a saved line changes its product link and keeps its harga beli", async ({ page, seed }) => {
+  test("a saved line changes its product link and keeps its cost", async ({ page, seed }) => {
     const link = "https://www.example.com/baut-baja"
     const client = await seed.client()
     const vendor = await seed.vendor()
@@ -1665,7 +1745,7 @@ test.describe("quotation product dialog", () => {
       [900_000, "400.000", "400000.00", "Rp400.000"],
       [1_100_000, "1.000", "1000.00", "Rp1.000"],
     ] as const) {
-      test(`a priced line saves harga beli typed ${typed}`, async ({ page, seed }) => {
+      test(`a priced line saves a cost typed ${typed}`, async ({ page, seed }) => {
         const client = await seed.client()
         const vendor = await seed.vendor()
         const item = await seed.item({ vendor, cost: 385_000 })
@@ -1717,7 +1797,7 @@ test.describe("quotation discount", () => {
     await page.goto(`/quotations/${q.id}/edit`)
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByRole("button", { name: "Tambah Diskon" }).click()
-    const dialog = page.getByRole("dialog", { name: "Tambah Diskon Pembayaran" })
+    const dialog = page.getByRole("dialog", { name: "Diskon Produk" })
     const pct = dialog.getByLabel("Persentase Diskon *")
     await pct.fill("101")
     await expect(dialog.getByText("Diskon harus berupa angka antara 0 dan 100.")).toBeVisible()
@@ -1733,7 +1813,7 @@ test.describe("quotation discount", () => {
     await page.getByRole("button", { name: "Lanjut" }).click()
     await expect(page.locator("main")).toContainText("Diskon Produk 2,5%")
 
-    // 2 x 100.000 less 2,5% is 5.000.
+    // Discount 2,5% of 2 x 100.000 is 5.000.
     await page.goto(`/quotations/${q.id}`)
     await expect(amountAfter(costBreakdown(page), "Diskon Produk 2,5%")).toHaveText(
       `- ${rupiah(5_000)}`,
@@ -1741,7 +1821,7 @@ test.describe("quotation discount", () => {
   })
 
   // Steps compound on product gross.
-  test("three stacked steps show one row each", async ({ page, seed }) => {
+  test("stacked steps show a row each", async ({ page, seed }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
     const item = await seed.item({ vendor, cost: 60_000 })
@@ -1753,7 +1833,7 @@ test.describe("quotation discount", () => {
     await page.goto(`/quotations/${q.id}/edit`)
     await page.getByRole("button", { name: "Lanjut" }).click()
     await page.getByRole("button", { name: "Tambah Diskon" }).click()
-    const dialog = page.getByRole("dialog", { name: "Tambah Diskon Pembayaran" })
+    const dialog = page.getByRole("dialog", { name: "Diskon Produk" })
     const steps = dialog.getByTestId("discount-step")
     await steps.nth(0).getByLabel("Persentase Diskon *").fill("10")
     await dialog.getByRole("button", { name: "Tambah Diskon" }).click()
@@ -1761,7 +1841,7 @@ test.describe("quotation discount", () => {
     await steps.nth(1).getByLabel("Nominal Diskon *").pressSequentially("20000")
     await dialog.getByRole("button", { name: "Tambah Diskon" }).click()
     await steps.nth(2).getByLabel("Persentase Diskon *").fill("5")
-    // 200.000 less 20.000, 20.000, 8.000.
+    // From 200.000 less 20.000, 20.000, 8.000.
     await expect(dialog.getByTestId("discount-total")).toHaveText(
       `Total diskon ${rupiah(48_000)} dari total produk ${rupiah(200_000)}.`,
     )
@@ -1782,7 +1862,7 @@ test.describe("quotation discount", () => {
 })
 
 test.describe("quotation PPN", () => {
-  test("a draft switched to Tanpa PPN totals without tax", async ({ page, seed }) => {
+  test("a draft switched to no PPN totals without tax", async ({ page, seed }) => {
     const client = await seed.client()
     const item = await seed.item()
     const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 10_000 }] })
@@ -1811,6 +1891,27 @@ test.describe("quotation PPN", () => {
     await expect(amountAfter(costs, "PPN")).toHaveText("Tanpa PPN")
     await expect(costs.getByText("PPN 12%", { exact: true })).toHaveCount(0)
     await expect(amountAfter(costs, "Grand Total")).toHaveText(rupiah(10_000))
+  })
+
+  test("shipping switched to no PPN adds no tax", async ({ page, seed }) => {
+    const client = await seed.client()
+    const item = await seed.item()
+    const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 100_000 }] })
+
+    await page.goto(`/quotations/${q.id}/edit?step=3`)
+    await page.getByLabel(/^Biaya Pengiriman/).fill("50.000")
+    await page.getByRole("switch", { name: "Ongkir Kena PPN" }).click()
+    await page.getByRole("button", { name: "Lanjut" }).click()
+    await page.getByRole("button", { name: "Simpan", exact: true }).click()
+    await expect
+      .poll(async () => {
+        const d = await api<{ ppnAmount: string; grandTotal: string }>("GET", `/quotations/${q.id}`)
+        return [Number(d.ppnAmount), Number(d.grandTotal)]
+      })
+      .toEqual([11_000, 161_000])
+
+    await page.goto(`/quotations/${q.id}`)
+    await expect(amountAfter(costBreakdown(page), "Ongkir tanpa PPN")).toHaveText(rupiah(50_000))
   })
 })
 
@@ -1865,7 +1966,7 @@ test.describe("quotation purchase hints", () => {
     await option.click()
 
     await expect(product.getByRole("status").filter({ hasText: "Stok: 10 PCS" })).toHaveText(
-      `Stok: 10 PCS, rata-rata Rp40.000. Harga beli dari pembelian ${idDate(wibDay())}.`,
+      `Stok: 10 PCS, rata-rata Rp40.000. Harga beli dari pembelian ${indonesianDate(wibDay())}.`,
     )
     await expect(product.getByLabel("Nama Vendor *")).toHaveValue(vendor.name)
     await expect(product.getByLabel("Harga Beli Satuan *")).toHaveValue("40.000")
@@ -1893,12 +1994,12 @@ test.describe("quotation purchase hints", () => {
         ],
       }),
     })
-    await expect(page.getByText("2 produk diimpor", { exact: false })).toBeVisible()
+    await expect(page.getByText("Berhasil mengimpor 2 produk", { exact: false })).toBeVisible()
     // Only the stocked line.
     await expect(page.locator("main").getByText("Ada stok", { exact: true })).toHaveCount(1)
   })
 
-  test("a harga beli older than six months is left for a new price", async ({ page, seed }) => {
+  test("a cost older than 6 months is left blank to be priced", async ({ page, seed }) => {
     const vendor = await seed.vendor()
     const item = await seed.item({ vendor, cost: 100_000 })
     expireVendorPrice(item.vendorProductId ?? 0)

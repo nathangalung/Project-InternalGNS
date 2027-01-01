@@ -1,27 +1,31 @@
+import { act, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import * as itemsApi from "@/features/items/api"
 import { unitIndex } from "@/features/units/match"
 import { formatRupiah } from "@/lib/format"
-import { button, byRole, click, mount, type, unmount } from "@/test/dom"
+import { button, byRole, click, mount, settle, type, unmount } from "@/test/dom"
+import type { MatchRowsResponse } from "@/types/api"
+import * as quotationsApi from "./api"
 import { PO_QTY_ERROR, QTY_ERROR } from "./lines"
 import Step2Product from "./Step2Product"
-import type { ProductItem } from "./wizard"
+import { nextLineId, type ProductItem } from "./wizard"
 
 vi.mock("@/features/items/api")
 vi.mock("./api")
 
-const line = (jumlah: number): ProductItem => ({
+const line = (qty: number): ProductItem => ({
   id: 1,
   itemId: 5,
   vendorId: 7,
-  nama: "Rope",
-  kodeImpa: "123456",
-  requestedNama: "Rope",
-  requestedKodeImpa: "123456",
+  name: "Rope",
+  impaCode: "123456",
+  requestedName: "Rope",
+  requestedImpa: "123456",
   vendor: "PT Laut",
-  jumlah,
-  satuan: "PCS",
-  hargaBeli: 60,
-  hargaJual: 100,
+  qty,
+  unit: "PCS",
+  costPrice: 60,
+  sellingPrice: 100,
 })
 
 const base = {
@@ -32,12 +36,10 @@ const base = {
   setProdPageSize: vi.fn(),
   prodPage: 1,
   setProdPage: vi.fn(),
-  isRowDropdownOpen: false,
-  setIsRowDropdownOpen: vi.fn(),
   setShowDiscountModal: vi.fn(),
   discountPct: 0,
   formatRp: formatRupiah,
-  summaryTotalHargaBeli: 0,
+  summaryTotalCost: 0,
   summaryTotal: 0,
   discounts: [],
   summarySubTotal: 0,
@@ -63,7 +65,7 @@ describe("Step2Product qty", () => {
 
   // PO lines may stay at qty 0.
   it("keeps a qty 0 PO line quiet", async () => {
-    await mount(<Step2Product {...base} products={[line(0)]} allowZeroQty />)
+    await mount(<Step2Product {...base} products={[line(0)]} allowQty0 />)
     expect(alerts()).toEqual([])
   })
 
@@ -77,7 +79,7 @@ describe("Step2Product qty", () => {
 
   it("names an unknown unit and opens its line", async () => {
     const editProduct = vi.fn()
-    const flagged = { ...line(1), satuan: "drum" }
+    const flagged = { ...line(1), unit: "drum" }
     await mount(<Step2Product {...base} products={[flagged]} editProduct={editProduct} />)
     expect(alerts()).toEqual(['Satuan "drum" tidak dikenal. Ubah Produk'])
     await click(button("Ubah Produk"))
@@ -85,18 +87,16 @@ describe("Step2Product qty", () => {
   })
 
   it("still flags a negative PO line", async () => {
-    await mount(<Step2Product {...base} products={[line(-1)]} allowZeroQty />)
+    await mount(<Step2Product {...base} products={[line(-1)]} allowQty0 />)
     expect(alerts()).toEqual([`${PO_QTY_ERROR} Ubah Produk`])
   })
 })
 
 // Rincian Biaya row labels.
 function costLabels(): string[] {
-  const title = [...document.querySelectorAll("div")].find((d) => d.textContent === "Rincian Biaya")
-  const rows = title?.parentElement?.querySelectorAll(
-    ":scope > div:nth-child(2) > div > span:first-child",
-  )
-  return [...(rows ?? [])].map((s) => s.textContent ?? "")
+  const title = [...document.querySelectorAll("h2")].find((h) => h.textContent === "Rincian Biaya")
+  const rows = title?.parentElement?.querySelectorAll("dt") ?? []
+  return [...rows].map((dt) => dt.firstChild?.textContent ?? "")
 }
 
 describe("Step2Product cost rows", () => {
@@ -114,14 +114,14 @@ describe("Step2Product cost rows", () => {
       />,
     )
     expect(costLabels()).toEqual([
-      "Jumlah Produk",
-      "Total Harga Beli",
       "Total",
       "Diskon Produk 5%",
       "Sub Total",
-      "Dengan PPN 12%",
       "DPP Nilai Lain",
       "PPN 12%",
+      "Grand Total",
+      "Total Harga Beli",
+      "Total Estimasi Profit",
     ])
     expect(document.body.textContent).toContain("Rp212,80")
   })
@@ -129,16 +129,18 @@ describe("Step2Product cost rows", () => {
   it("drops the discount row at 0 and the tax rows without PPN", async () => {
     await mount(<Step2Product {...base} products={[line(2)]} withPPN={false} />)
     expect(costLabels()).toEqual([
-      "Jumlah Produk",
-      "Total Harga Beli",
       "Total",
       "Sub Total",
-      "Tanpa PPN",
+      "PPN",
+      "Grand Total",
+      "Total Harga Beli",
+      "Total Estimasi Profit",
     ])
+    expect(document.body.textContent).toContain("Tanpa PPN")
   })
 })
 
-describe("Step2Product Sudah Dicek", () => {
+describe("Step2Product line check", () => {
   const box = (n: number) =>
     document.querySelector(`input[aria-label="Sudah Dicek produk ${n}"]`) as HTMLInputElement | null
 
@@ -168,15 +170,51 @@ describe("Step2Product Sudah Dicek", () => {
   })
 })
 
+describe("Step2Product RFQ import", () => {
+  it("never shares an id with a line added meanwhile", async () => {
+    let lines: ProductItem[] = []
+    let add: () => void = () => undefined
+    function Page() {
+      const [products, setProducts] = useState<ProductItem[]>([])
+      lines = products
+      add = () => setProducts((p) => [...p, { ...line(1), id: nextLineId(p) }])
+      return (
+        <Step2Product
+          {...base}
+          products={products}
+          onImportProducts={(added) => setProducts((p) => [...p, ...added])}
+        />
+      )
+    }
+    const row = { impaCode: "", name: "Tali tambat", qty: 3, unit: "PCS" }
+    let answer: (v: MatchRowsResponse) => void = () => undefined
+    vi.mocked(quotationsApi.parseRfq).mockResolvedValue([row])
+    vi.mocked(itemsApi.matchRows).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await mount(<Page />)
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!input) throw new Error("no file input")
+    Object.defineProperty(input, "files", { value: [new File(["x"], "rfq.csv")] })
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })))
+    await settle()
+    await act(async () => add())
+    await act(async () =>
+      answer({ rows: [{ index: 0, requested: row, source: "NONE", confidence: 0 }] }),
+    )
+    await settle()
+    expect(lines.map((p) => p.requestedName)).toEqual(["Rope", "Tali tambat"])
+    expect(new Set(lines.map((p) => p.id)).size).toBe(2)
+  })
+})
+
 describe("Step2Product order, note and authors", () => {
-  const five = [1, 2, 3].map((id) => ({ ...line(1), id, nama: `Barang ${id}` }))
+  const lines = [1, 2, 3].map((id) => ({ ...line(1), id, name: `Barang ${id}` }))
 
   it("inserts, moves and shows who touched the line", async () => {
     const insertProduct = vi.fn()
     const moveProduct = vi.fn()
     const setProdPage = vi.fn()
-    five[1] = {
-      ...five[1],
+    lines[1] = {
+      ...lines[1],
       internalNote: "Cek ukuran",
       createdBy: { name: "Budi Santoso", at: "2026-12-30T03:00:00Z" },
     }
@@ -184,7 +222,7 @@ describe("Step2Product order, note and authors", () => {
       <Step2Product
         {...base}
         prodPageSize={2}
-        products={five}
+        products={lines}
         insertProduct={insertProduct}
         moveProduct={moveProduct}
         setProdPage={setProdPage}
@@ -202,7 +240,6 @@ describe("Step2Product order, note and authors", () => {
     expect(moveProduct).toHaveBeenCalledWith(1, 3)
     // Follows the line's new page.
     expect(setProdPage).toHaveBeenCalledWith(2)
-    // Pager above and below.
-    expect(document.querySelectorAll('[aria-label="Halaman berikutnya"]')).toHaveLength(2)
+    expect(document.querySelectorAll('[aria-label="Halaman berikutnya"]')).toHaveLength(1)
   })
 })

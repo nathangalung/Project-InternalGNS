@@ -209,4 +209,21 @@ describe("useNavTrail", () => {
     expect(path(router)).toBe("/vendors/2")
     expect(seen.nav.crumbs.map((c) => c.path)).toEqual(["/products", "/quotations/12"])
   })
+
+  // A slow save answers later.
+  it("never moves the reader once its page has closed", async () => {
+    const router = setup("/products")
+    await open(router)
+    await follow(router, "/quotations/12")
+    const closed = seen.nav
+    await follow(router, "/vendors/2")
+    for (const leave of [
+      () => closed.leaveTo(pageCrumb("/products/7", "Produk Tali Tambat")),
+      closed.back,
+    ]) {
+      await act(async () => leave())
+      await settle()
+      expect(path(router)).toBe("/vendors/2")
+    }
+  })
 })

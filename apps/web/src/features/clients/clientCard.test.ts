@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { ClientRow, ContactRow } from "@/types/api"
-import { clientCardInfo, documentContact, pickedContact } from "./clientCard"
+import { clientCardFields, documentContact, pickedContact } from "./clientCard"
 
 const client: ClientRow = {
   id: 7,
@@ -35,13 +35,13 @@ const contact = (id: number, over: Partial<ContactRow> = {}): ContactRow => ({
 })
 
 const legal = {
-  nomorTKU: "0123456789012345000000",
+  tkuId: "0123456789012345000000",
   npwp: "0123456789012345",
-  lokasi: "Jl. Pelabuhan Raya No. 12",
+  address: "Jl. Pelabuhan Raya No. 12",
   country: "IDN",
 }
 
-describe("clientCardInfo", () => {
+describe("clientCardFields", () => {
   it.each([
     {
       name: "the chosen contact gives name, phone and email",
@@ -49,41 +49,41 @@ describe("clientCardInfo", () => {
       picked: { name: "Sari", phone: "81299999999", email: "sari@samudra.co.id" },
       want: {
         referenceNumber: "REF-9",
-        narahubung: "Sari",
+        contactName: "Sari",
         phone: "81299999999",
         email: "sari@samudra.co.id",
       },
     },
     {
       name: "a contact without email never shows the company email",
-      base: { narahubung: "Sari" },
+      base: { contactName: "Sari" },
       picked: { phone: "81299999999" },
-      want: { narahubung: "Sari", phone: "81299999999", email: undefined },
+      want: { contactName: "Sari", phone: "81299999999", email: undefined },
     },
     {
       name: "no chosen contact shows none, never the client's first contact",
       base: {},
       picked: undefined,
-      want: { narahubung: undefined, phone: undefined, email: undefined },
+      want: { contactName: undefined, phone: undefined, email: undefined },
     },
     {
       name: "the payload name wins over the contact row",
-      base: { narahubung: "Sari Lama" },
+      base: { contactName: "Sari Lama" },
       picked: { name: "Sari Baru", email: "sari@samudra.co.id" },
-      want: { narahubung: "Sari Lama", phone: undefined, email: "sari@samudra.co.id" },
+      want: { contactName: "Sari Lama", phone: undefined, email: "sari@samudra.co.id" },
     },
   ])("$name", ({ base, picked, want }) => {
-    expect(clientCardInfo(base, client, picked)).toEqual({ ...want, ...legal })
+    expect(clientCardFields(base, client, picked)).toEqual({ ...want, ...legal })
   })
 
   it("keeps the payload while the client is still loading", () => {
-    expect(clientCardInfo({ narahubung: "Sari" }, undefined, undefined)).toEqual({
-      narahubung: "Sari",
+    expect(clientCardFields({ contactName: "Sari" }, undefined, undefined)).toEqual({
+      contactName: "Sari",
       phone: undefined,
       email: undefined,
-      nomorTKU: undefined,
+      tkuId: undefined,
       npwp: undefined,
-      lokasi: undefined,
+      address: undefined,
       country: undefined,
     })
   })

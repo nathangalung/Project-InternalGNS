@@ -42,8 +42,8 @@ func TestRepo_MatchRows_AddedRowsAcrossChunks(t *testing.T) {
 	}
 }
 
-// Clipped twins share one product.
-func TestRepo_MatchRows_ClippedNamesShareOneProduct(t *testing.T) {
+// Clipped twins share a product.
+func TestRepo_MatchRows_ClippedNamesShareProduct(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 	head := strings.Repeat(fmt.Sprintf("Kawat%d ", time.Now().UnixNano()), 30)

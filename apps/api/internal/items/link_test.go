@@ -26,7 +26,7 @@ func listVendors(t *testing.T, itemID int64) []items.VendorForItem {
 	return rows
 }
 
-// Relinking updates the one offer.
+// Relinking updates the only offer.
 func TestHandler_AddVendor_RelinkUpdatesInPlace(t *testing.T) {
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("RELINK")})
 	vendorID := createVendor(t, true)
@@ -52,7 +52,7 @@ func TestHandler_AddVendor_RelinkUpdatesInPlace(t *testing.T) {
 	require.NotNil(t, got.VendorSKU)
 	assert.Equal(t, "SKU-2", *got.VendorSKU)
 	require.NotNil(t, got.CostPrice)
-	assert.Equal(t, "0.00", *got.CostPrice, "a blank cost is stored as zero")
+	assert.Equal(t, "0.00", *got.CostPrice, "a blank cost is stored as 0")
 	assert.Nil(t, got.ProductURL, "a blank URL clears it")
 
 	third := link(map[string]any{"vendorSku": nil, "costPrice": "0"})
@@ -144,8 +144,8 @@ func TestHandler_Update_RewritesItem(t *testing.T) {
 	assert.False(t, got.IsActive)
 }
 
-// Query knobs gate the hits.
-func TestHandler_SearchAdvanced_QueryKnobs(t *testing.T) {
+// Threshold and status gate hits.
+func TestHandler_Search_ThresholdAndActiveFilter(t *testing.T) {
 	name := uniqueItemName("AMBANG")
 	it := createItem(t, items.CreateItemRequest{Name: name})
 	cases := []struct {
@@ -160,10 +160,10 @@ func TestHandler_SearchAdvanced_QueryKnobs(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := doJSON(t, newSrv(t), http.MethodGet, "/items/search-advanced?q="+url.QueryEscape(name)+c.query, nil)
+			res := doJSON(t, newSrv(t), http.MethodGet, "/items/search?q="+url.QueryEscape(name)+c.query, nil)
 			defer res.Body.Close()
 			require.Equal(t, http.StatusOK, res.StatusCode)
-			var out items.AdvancedSearchResponse
+			var out items.ItemSearchResponse
 			require.NoError(t, json.NewDecoder(res.Body).Decode(&out))
 			found := false
 			for _, h := range out.Hits {

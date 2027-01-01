@@ -51,8 +51,8 @@ func dropClients(t *testing.T, ids ...int64) {
 	}
 }
 
-// Client numbers are four digits.
-func TestCompanyClientNumber_FixedFourDigits(t *testing.T) {
+// Client numbers are 4 digits.
+func TestCompanyClientNumber_Fixed4Digits(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
 	t.Cleanup(func() { dropClients(t, docNoClientA, docNoClientB) })
@@ -62,8 +62,8 @@ func TestCompanyClientNumber_FixedFourDigits(t *testing.T) {
 		number  any
 		wantErr bool
 	}{
-		{"four digits", "0901", false},
-		{"leading zeroes", "0001", false},
+		{"client number of 4 digits", "0901", false},
+		{"leading 0 digits", "0001", false},
 		{"letters", "SQA", true},
 		{"letters with digit", "SQA1", true},
 		{"too short", "901", true},
@@ -95,10 +95,10 @@ func TestCompanyClientNumber_FixedFourDigits(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT COUNT(*) FROM company_client WHERE number IS NULL OR number !~ '^[0-9]{4}$'`,
 	).Scan(&n))
-	assert.Zero(t, n, "every existing client must carry a four digit number after the backfill")
+	assert.Zero(t, n, "every existing client must carry a 4 digit number after the backfill")
 }
 
-// nextDocNo draws one number.
+// nextDocNo draws a number.
 func nextDocNo(t *testing.T, ctx context.Context, tx pgx.Tx, docType string) string {
 	t.Helper()
 	var no string
@@ -146,7 +146,7 @@ func TestMonthToRoman(t *testing.T) {
 	}
 }
 
-// One counter per document type.
+// Each document type has a counter.
 func TestNextDocNo_CountersPerType(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	dn := seqOf(t, nextDocNo(t, ctx, tx, "DN"))
@@ -157,7 +157,7 @@ func TestNextDocNo_CountersPerType(t *testing.T) {
 	assert.Equal(t, dn+1, seqOf(t, nextDocNo(t, ctx, tx, "DN")))
 }
 
-// setCounter sets one year's counter.
+// setCounter sets a year's counter.
 func setCounter(t *testing.T, ctx context.Context, tx pgx.Tx, docType string, year, last int) {
 	t.Helper()
 	_, err := tx.Exec(ctx, `
@@ -186,7 +186,7 @@ func thisYear(t *testing.T, ctx context.Context, tx pgx.Tx) int {
 }
 
 // New years start at 00001.
-func TestNextDocNo_NewYearStartsAtOne(t *testing.T) {
+func TestNextDocNo_NewYearStartsAt1(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	year := thisYear(t, ctx, tx)
 	setCounter(t, ctx, tx, "Q", year-1, 777)
@@ -220,7 +220,7 @@ func TestNextDocNo_CounterPerYear(t *testing.T) {
 }
 
 // Past 99999 the number grows.
-func TestNextDocNo_GrowsPastFiveDigits(t *testing.T) {
+func TestNextDocNo_GrowsPast5Digits(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	setCounter(t, ctx, tx, "DN", thisYear(t, ctx, tx), 99998)
 
@@ -349,7 +349,7 @@ func TestNextDocNo_FirstOfYearQueuesWithoutGap(t *testing.T) {
 }
 
 // Quotations share the year's counter.
-func TestQuotationNo_OneCounterAcrossClients(t *testing.T) {
+func TestQuotationNo_SharedCounterAcrossClients(t *testing.T) {
 	srv, ctx := resetServer(t)
 	t.Cleanup(func() { dropClients(t, docNoClientA, docNoClientB) })
 
@@ -363,13 +363,13 @@ func TestQuotationNo_OneCounterAcrossClients(t *testing.T) {
 	assert.Equal(t, seqOf(t, noA)+1, seqOf(t, noB))
 }
 
-// createQuotationFor posts a one-line draft.
+// createQuotationFor posts a single-line draft.
 func createQuotationFor(t *testing.T, srv *httptest.Server, clientID int64) string {
 	t.Helper()
 	res := doJSON(t, srv, http.MethodPost, "/quotations/", createBody{
 		CompanyClientID: clientID,
 		DiscountPct:     "0",
-		Items:           oneLine("1"),
+		Items:           singleLine("1"),
 	})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusCreated, res.StatusCode)

@@ -20,11 +20,13 @@ func walkMoves(w *world, r *rand.Rand) []func() error {
 		func() error { return w.deliver(a) }, func() error { return w.deliver(a) }, func() error { return w.cancelPO(a) },
 		func() error { return w.toClient(a, pick("Bahari", "Samudra")) },
 		func() error { return w.editLine(a, "qty", item, n(15)) },
-		func() error { return w.editLine(a, "harga jual", item, n(9)+"3333") },
-		func() error { return w.editLine(a, "harga beli", item, n(9)+"7777") },
+		func() error { return w.editLine(a, "selling price", item, n(9)+"3333") },
+		func() error { return w.editLine(a, "cost", item, n(9)+"7777") },
 		func() error { return w.dropLine(a, item) },
 		func() error { return w.addLine(a, n(5), item, "45000", vendor) },
 		func() error { return w.noPPN(a) },
+		func() error { return w.numberNote(a) },
+		func() error { return w.changeKind("Las", pick("service", "delivery")) }, func() error { return w.rename("item", item, item) },
 		func() error { return w.retire("vendor", vendor) }, func() error { return w.retire("item", item) },
 		func() error { return w.opening(n(9), item, n(9)+"1111") },
 		func() error { return w.take(a, n(6), item) }, func() error { return w.take(a, n(6), item) },
@@ -39,21 +41,24 @@ func walkMoves(w *world, r *rand.Rand) []func() error {
 			func() error { return w.replaceInvoice(a) }, func() error { return w.replaceInvoice(a) },
 			func() error { return w.pay(money, a, "") }, func() error { return w.pay(money, a, "20000") },
 			func() error { return w.undoAny(a) })
-		moves = append(moves, func() error { return w.round(a, pick("1110001", "1109400", "555300")) },
+		moves = append(moves, func() error { return w.roundInvoiceTotal(a, pick("1110001", "1109400", "555300")) },
 			func() error { return w.cancelDelivered(a, nil) }, func() error { return w.cancelDelivered(a, map[string]string{item: n(9) + "0000"}) })
 	}
 	if p, err := w.po(a); err == nil && p.Status == "CANCELLED" {
-		moves = append(moves, func() error { return w.refundClient(money, a) }, func() error { return w.undoAny(a) })
+		// Undelivered POs have no invoice.
+		if _, err := w.invoice(a); err == nil {
+			moves = append(moves, func() error { return w.refundClient(money, a) }, func() error { return w.undoAny(a) })
+		}
 	}
-	if len(w.notas) > 0 {
-		nota := fmt.Sprintf("N%d", r.IntN(len(w.notas)))
+	if len(w.purchases) > 0 {
+		purchase := fmt.Sprintf("N%d", r.IntN(len(w.purchases)))
 		moves = append(moves,
-			func() error { return w.arrive(nota) }, func() error { return w.arrive(nota) }, func() error { return w.ship(nota) },
-			func() error { return w.cancelNota(nota) }, func() error { return w.moveAny(n(6), nota) },
-			func() error { return w.notaQty(nota, item, n(15), n(9)+"2345") }, func() error { return w.notaVendor(nota, vendor) },
-			func() error { return w.payNota(money, nota) }, func() error { return w.payNota(money, nota) },
-			func() error { return w.refundNota(money, nota) }, func() error { return w.undoAny(nota) },
-			func() error { return w.faktur("0400-"+nota, n(9)+"000", nota) }, func() error { return w.noFaktur(nota) })
+			func() error { return w.arrive(purchase) }, func() error { return w.arrive(purchase) }, func() error { return w.ship(purchase) },
+			func() error { return w.cancelPurchase(purchase) }, func() error { return w.moveAny(n(6), purchase) },
+			func() error { return w.purchaseQty(purchase, item, n(15), n(9)+"2345") }, func() error { return w.purchaseVendor(purchase, vendor) },
+			func() error { return w.payPurchase(money, purchase) }, func() error { return w.payPurchase(money, purchase) },
+			func() error { return w.refundPurchase(money, purchase) }, func() error { return w.undoAny(purchase) },
+			func() error { return w.taxInvoice("0400-"+purchase, n(9)+"000", purchase) }, func() error { return w.clearTaxInvoice(purchase) })
 	}
 	return moves
 }
@@ -65,9 +70,9 @@ func (w *world) has(alias, item string) bool {
 
 // buyAny mixes orders and stock.
 func (w *world) buyAny(r *rand.Rand, first, vendor string) error {
-	lines := make([]notaLine, 0, 1+r.IntN(3))
+	lines := make([]purchaseLine, 0, 1+r.IntN(3))
 	for range cap(lines) {
-		l := notaLine{[]string{"Tali", "Cat"}[r.IntN(2)], strconv.Itoa(1 + r.IntN(12)), fmt.Sprintf("%d1357", 1+r.IntN(8)), "stok"}
+		l := purchaseLine{[]string{"Tali", "Cat"}[r.IntN(2)], strconv.Itoa(1 + r.IntN(12)), fmt.Sprintf("%d1357", 1+r.IntN(8)), "stock"}
 		for _, a := range []string{first, "B", "A"} {
 			if r.IntN(3) > 0 && w.has(a, l.item) {
 				l.order = a
@@ -76,11 +81,11 @@ func (w *world) buyAny(r *rand.Rand, first, vendor string) error {
 		}
 		lines = append(lines, l)
 	}
-	return w.buy(fmt.Sprintf("N%d", len(w.notas)), vendor, strconv.Itoa(r.IntN(4)*33333), lines)
+	return w.buy(fmt.Sprintf("N%d", len(w.purchases)), vendor, strconv.Itoa(r.IntN(4)*33333), lines)
 }
 
-func (w *world) moveAny(qty, nota string) error {
-	n, err := w.nota(nota)
+func (w *world) moveAny(qty, purchase string) error {
+	n, err := w.purchase(purchase)
 	if err != nil {
 		return err
 	}
@@ -100,16 +105,28 @@ func (w *world) undoAny(alias string) error {
 	return nil
 }
 
-// TestProperty_RandomWalk mixes every flow at random.
-func TestProperty_RandomWalk(t *testing.T) {
-	s := newSuite(t)
-	walks, seed := 4, uint64(20261231)
+// walkLines are what every walk sells.
+var walkLines = []saleLine{
+	{"Tali", "goods", "10", "60000", "100000", "Jaya"}, {"Cat", "goods", "5", "20000", "50000", "Murah"},
+	{"Las", "service", "1", "10000", "70000", "Jaya"},
+}
+
+// walkSettings reads GNS_WALKS and GNS_PROPERTY_SEED.
+func walkSettings(walks int) (int, uint64) {
+	seed := uint64(20261231)
 	if v, err := strconv.Atoi(os.Getenv("GNS_WALKS")); err == nil {
 		walks = v
 	}
 	if v, err := strconv.ParseUint(os.Getenv("GNS_PROPERTY_SEED"), 10, 64); err == nil {
 		seed = v
 	}
+	return walks, seed
+}
+
+// TestProperty_RandomWalk mixes every flow at random.
+func TestProperty_RandomWalk(t *testing.T) {
+	s := newSuite(t)
+	walks, seed := walkSettings(4)
 	seen := map[string]bool{}
 	for i := range walks {
 		r := rand.New(rand.NewPCG(seed, uint64(i)))
@@ -117,9 +134,8 @@ func TestProperty_RandomWalk(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lines := []saleLine{{"Tali", "goods", "10", "60000", "100000", "Jaya"}, {"Cat", "goods", "5", "20000", "50000", "Murah"}}
-		for alias, client := range map[string]string{"A": "Bahari", "B": "Samudra"} {
-			if err := w.sell("accepted", alias, client, []string{"", "45000"}[r.IntN(2)], lines); err != nil {
+		for _, order := range [][2]string{{"A", "Bahari"}, {"B", "Samudra"}} {
+			if err := w.sell("accepted", order[0], order[1], []string{"", "45000"}[r.IntN(2)], walkLines); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -141,11 +157,14 @@ func TestProperty_RandomWalk(t *testing.T) {
 				t.Fatalf("walk %d of seed %d: %s is stuck: %v\n%s", i, seed, alias, err, strings.Join(w.trail, "\n"))
 			}
 		}
+		if err := w.reported(); err != nil {
+			t.Fatalf("walk %d of seed %d: %v\n%s", i, seed, err, strings.Join(w.trail, "\n"))
+		}
 		for _, j := range joins(w.trail) {
 			seen[j] = true
 		}
 	}
-	t.Logf("%d walks joined %d different pairs of moves", walks, len(seen))
+	t.Logf("all %d walks joined %d different pairs of moves", walks, len(seen))
 	if len(seen) < walks*8 {
 		t.Fatalf("walks hardly mixed: %d pairs", len(seen))
 	}
@@ -171,11 +190,11 @@ func (w *world) finish(alias string) error {
 		if open == "0" {
 			continue
 		}
-		nota := fmt.Sprintf("N%d", len(w.notas))
-		if err := w.buy(nota, "Penutup", "0", []notaLine{{item, open, "10000", alias}}); err != nil || w.refused {
+		purchase := fmt.Sprintf("N%d", len(w.purchases))
+		if err := w.buy(purchase, "Penutup", "0", []purchaseLine{{item, open, "10000", alias}}); err != nil || w.refused {
 			return w.through(err)
 		}
-		if err := w.through(w.arrive(nota)); err != nil {
+		if err := w.through(w.arrive(purchase)); err != nil {
 			return err
 		}
 	}

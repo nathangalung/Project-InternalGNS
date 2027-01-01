@@ -97,11 +97,11 @@ func TestRepo_ListVendorsForItem(t *testing.T) {
 	_ = rows
 }
 
-func TestRepo_SuggestSellingPrices(t *testing.T) {
+func TestRepo_PriceHistory(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 
-	hist, err := repo.SuggestSellingPrices(ctx, seedItemID, 5)
+	hist, err := repo.PriceHistory(ctx, seedItemID, 5)
 	require.NoError(t, err)
 	_ = hist
 }
@@ -116,7 +116,7 @@ func TestRepo_SearchVendorOffers(t *testing.T) {
 }
 
 // Deactivated offer hits read inactive.
-func TestRepo_ItemMetaByIDs(t *testing.T) {
+func TestRepo_CatalogEntriesByIDs(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 
@@ -129,7 +129,7 @@ func TestRepo_ItemMetaByIDs(t *testing.T) {
 	on, err := repo.Create(ctx, items.CreateItemRequest{Name: "FLAG TEST ACTIVE"}, seedUserID)
 	require.NoError(t, err)
 
-	meta, err := repo.ItemMetaByIDs(ctx, []int64{on.ID, off.ID, 99999999})
+	meta, err := repo.CatalogEntriesByIDs(ctx, []int64{on.ID, off.ID, 99999999})
 	require.NoError(t, err)
 	assert.True(t, meta[on.ID].Active)
 	assert.False(t, meta[off.ID].Active)
@@ -139,7 +139,7 @@ func TestRepo_ItemMetaByIDs(t *testing.T) {
 	key := "items/" + strconv.FormatInt(on.ID, 10) + "/foto.webp"
 	_, err = repo.AddImage(ctx, on.ID, key, seedUserID)
 	require.NoError(t, err)
-	meta, err = repo.ItemMetaByIDs(ctx, []int64{on.ID})
+	meta, err = repo.CatalogEntriesByIDs(ctx, []int64{on.ID})
 	require.NoError(t, err)
 	require.NotNil(t, meta[on.ID].ImageObjectKey)
 	assert.Equal(t, key, *meta[on.ID].ImageObjectKey, "meta must carry the image key")
@@ -176,18 +176,18 @@ func TestRepo_SearchVendorOffers_SurfacesInactiveItem(t *testing.T) {
 	}
 	require.True(t, found, "vendor-offer layer must surface the deactivated item")
 
-	meta, err := repo.ItemMetaByIDs(ctx, []int64{it.ID})
+	meta, err := repo.CatalogEntriesByIDs(ctx, []int64{it.ID})
 	require.NoError(t, err)
 	assert.False(t, meta[it.ID].Active, "enrichment must report the item as inactive")
 	assert.Equal(t, "DEACTIVATED VENDOR OFFER ITEM", meta[it.ID].Name,
 		"enrichment must backfill the name for a vendor-offer-only hit")
 }
 
-func TestRepo_ItemMetaByIDs_Empty(t *testing.T) {
+func TestRepo_CatalogEntriesByIDs_Empty(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 
-	meta, err := repo.ItemMetaByIDs(ctx, nil)
+	meta, err := repo.CatalogEntriesByIDs(ctx, nil)
 	require.NoError(t, err)
 	assert.Empty(t, meta)
 }

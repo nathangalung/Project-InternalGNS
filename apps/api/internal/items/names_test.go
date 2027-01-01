@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestOneLine(t *testing.T) {
-	assert.Equal(t, "BALL BEARING 6205 ZZ", oneLine("  BALL\r\nBEARING \t 6205\n\nZZ "))
-	assert.Empty(t, oneLine(" \n "))
+func TestSingleLine(t *testing.T) {
+	assert.Equal(t, "BALL BEARING 6205 ZZ", singleLine("  BALL\r\nBEARING \t 6205\n\nZZ "))
+	assert.Empty(t, singleLine(" \n "))
 }
 
 func TestClipName(t *testing.T) {
@@ -64,4 +64,21 @@ func TestInSeries(t *testing.T) {
 	assert.False(t, inSeries("6200", "6200"))
 	assert.False(t, inSeries("100", "150"))
 	assert.False(t, inSeries("6205", "6206"))
+}
+
+// Import dedup keys.
+func TestAutoCreateKey(t *testing.T) {
+	cases := []struct {
+		name, impa, row, want string
+	}{
+		{"impa wins over name", "ZT1", "Baut", "impa:ZT1"},
+		{"name folds case", "", "Baut Besi", "name:baut besi"},
+		{"name folds spacing", "", "  Baut \t Besi  ", "name:baut besi"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, autoCreateKey(c.impa, c.row))
+		})
+	}
+	assert.Equal(t, autoCreateKey("", "BAUT  besi"), autoCreateKey("", "baut besi"))
 }

@@ -44,7 +44,7 @@ func TestHandler_ExportReminderFaults(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := serve(coretaxRouter(t, tc.exec, coretaxSettings, ""), "/invoices/export.xlsx")
 			require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
-			assert.Equal(t, "internal server error", problemDetail(t, rec))
+			assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", problemDetail(t, rec))
 		})
 	}
 }
@@ -58,7 +58,7 @@ func TestCoretaxXLSX_MissingBuyer(t *testing.T) {
 
 	rec := serve(coretaxRouter(t, exec, coretaxSettings, templatesRoot(t)), "/invoices/coretax.xlsx")
 	require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
-	assert.Equal(t, "internal server error", problemDetail(t, rec))
+	assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", problemDetail(t, rec))
 }
 
 // Reminder reads surface failures.

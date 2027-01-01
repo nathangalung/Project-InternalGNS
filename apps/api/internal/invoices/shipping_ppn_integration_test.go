@@ -38,14 +38,14 @@ func TestShippingPPN_FollowsQuotationToInvoice(t *testing.T) {
 	}, seedUserID)
 	require.NoError(t, err)
 	// Delivery only, so shipping bills.
-	testutil.DeliveryOnly(t, ctx, tx, qid)
+	testutil.MarkItemsAsDelivery(t, ctx, tx, qid)
 
 	// Products 180.000 net, shipping 50.000 untaxed.
 	d, err := qrepo.GetDetail(ctx, qid)
 	require.NoError(t, err)
 	assert.True(t, d.PPNEnabled)
 	assert.False(t, d.ShippingPPN)
-	assert.Equal(t, "165000.00", d.DppNilaiLain)
+	assert.Equal(t, "165000.00", d.OtherTaxBase)
 	assert.Equal(t, "19800.00", d.PpnAmount)
 	assert.Equal(t, "249800.00", d.GrandTotal)
 
@@ -63,7 +63,7 @@ func TestShippingPPN_FollowsQuotationToInvoice(t *testing.T) {
 	po, err := porepo.GetByQuotation(ctx, revID)
 	require.NoError(t, err)
 	assert.False(t, po.ShippingPPN)
-	assert.Equal(t, "165000.00", po.PoDppNilaiLain)
+	assert.Equal(t, "165000.00", po.PoOtherTaxBase)
 	assert.Equal(t, "19800.00", po.PoPpnAmount)
 	assert.Equal(t, "249800.00", po.PoGrandTotal)
 
@@ -77,7 +77,7 @@ func TestShippingPPN_FollowsQuotationToInvoice(t *testing.T) {
 		t.Helper()
 		assert.False(t, inv.ShippingPPN)
 		assert.Equal(t, "230000.00", *inv.Dpp, "the sub total keeps shipping")
-		assert.Equal(t, "165000.00", *inv.DppNilaiLain)
+		assert.Equal(t, "165000.00", *inv.OtherTaxBase)
 		assert.Equal(t, "19800.00", *inv.PpnAmount)
 		assert.Equal(t, "249800.00", *inv.Total)
 		items, err := irepo.ListItems(ctx, inv.ID)
@@ -97,7 +97,7 @@ func TestShippingPPN_FollowsQuotationToInvoice(t *testing.T) {
 	require.NoError(t, err)
 	h := invoices.NewExportHandler(irepo, pdfgen.NewRenderer(t.TempDir()), deps.PdfSettings{})
 	totals := h.PDFTotalsForTest(inv, items)
-	assert.Equal(t, "Rp165.000", totals.DPPNilaiLain)
+	assert.Equal(t, "Rp165.000", totals.OtherTaxBase)
 	assert.Equal(t, "Rp249.800", totals.GrandTotal)
 	assert.Equal(t, "SHIPPING - Gudang Uji"+pdfgen.UntaxedShipping, totals.LineNames[len(totals.LineNames)-1])
 
@@ -141,7 +141,7 @@ func TestShippingPPN_HeaderToggles(t *testing.T) {
 		if !d.ShippingPPN {
 			on = "untaxed"
 		}
-		return []string{on, d.DppNilaiLain, d.PpnAmount, d.GrandTotal}
+		return []string{on, d.OtherTaxBase, d.PpnAmount, d.GrandTotal}
 	}
 	header := func(ppn, ship *bool) {
 		t.Helper()
@@ -177,10 +177,10 @@ func TestShippingPPN_InsertTaxDefault(t *testing.T) {
 		var dpp, tax, grand string
 		err := tx.QueryRow(ctx, `
 			INSERT INTO quotations (quotation_no, version, company_client_id, company_client_name,
-				status, discount_pct, total_produk, total, total_discount,
+				status, discount_pct, product_total, total, total_discount,
 				ppn_enabled, shipping_ppn, created_by, updated_by)
 			VALUES ('Q-UJI-' || gen_random_uuid(), 1, $1, 'Uji', 'draft', 0, 120000, 170000, 0, $2, $3, $4, $4)
-			RETURNING dpp_nilai_lain::text, ppn_amount::text, grand_total::text`,
+			RETURNING other_tax_base::text, ppn_amount::text, grand_total::text`,
 			seedCompanyID, tc.ppn, tc.ship, seedUserID).Scan(&dpp, &tax, &grand)
 		require.NoError(t, err)
 		assert.Equal(t, []string{tc.dpp, tc.tax, tc.grand}, []string{dpp, tax, grand}, "ppn %v ship %v", tc.ppn, tc.ship)

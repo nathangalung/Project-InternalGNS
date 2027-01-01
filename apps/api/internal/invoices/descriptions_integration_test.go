@@ -23,11 +23,11 @@ import (
 
 const descDest = "Gudang Cakung Blok C7"
 
-// twoLineInvoice has two products, one addressed.
-func twoLineInvoice(t *testing.T, tx pgx.Tx) int64 {
+// invoiceOf2Lines has 2 products, only 1 addressed.
+func invoiceOf2Lines(t *testing.T, tx pgx.Tx) int64 {
 	t.Helper()
 	dest := descDest
-	req := oneLineQuotation()
+	req := singleLineQuotation()
 	req.Items = []quotations.CreateItem{
 		{RequestedName: "Tali Tambat", Qty: "2", UnitID: seedUnitID, SellingPrice: "100000", ShipDestination: &dest},
 		{RequestedName: "Cat Kapal", Qty: "1", UnitID: seedUnitID, SellingPrice: "50000"},
@@ -86,7 +86,7 @@ func lines(ls ...invoices.LineDescription) invoices.UpdateDescriptionsRequest {
 // Saved, cleared and default descriptions print right.
 func TestHandler_UpdateDescriptions_RoundTrip(t *testing.T) {
 	_, tx := testutil.BeginTx(t)
-	invID := twoLineInvoice(t, tx)
+	invID := invoiceOf2Lines(t, tx)
 	before := invoiceLines(t, tx, invID)
 	assert.Nil(t, before[0].Description, "a new invoice has no saved description")
 	assert.Equal(t, []string{printed(descDest), ""},
@@ -168,8 +168,8 @@ func TestHandler_UpdateDescriptions_Refusals(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, tx := testutil.BeginTx(t)
-			invID := twoLineInvoice(t, tx)
-			foreign := invoiceLines(t, tx, twoLineInvoice(t, tx))[0].ID
+			invID := invoiceOf2Lines(t, tx)
+			foreign := invoiceLines(t, tx, invoiceOf2Lines(t, tx))[0].ID
 			repo := invoices.NewRepo(tx, testutil.Store(t))
 			for _, s := range tc.status {
 				require.NoError(t, repo.ChangeStatus(ctx, invID, move(s), seedUserID))

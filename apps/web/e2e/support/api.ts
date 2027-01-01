@@ -102,3 +102,25 @@ export async function deactivateUser(admin: string, email: string): Promise<void
     `deactivate ${email}`,
   )
 }
+
+export async function json<T>(res: Promise<Response>, what: string): Promise<T> {
+  return (await (await expectOk(await res, what)).json()) as T
+}
+
+export async function send(
+  token: string,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers?: Record<string, string>,
+) {
+  return expectOk(
+    await call(path, {
+      method,
+      token,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+    `${method} ${path}`,
+  )
+}

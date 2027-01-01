@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,7 +34,7 @@ func TestHandler_List(t *testing.T) {
 	var itemName string
 	require.NoError(t, tx.QueryRow(ctx, `SELECT name FROM items WHERE id = $1`, item).Scan(&itemName))
 	mk := func(date, receipt, price string, receive bool) purchases.Purchase {
-		in := nota(vendor, date, "0", line(item, "1", price, 0))
+		in := purchaseInput(vendor, date, "0", line(item, "1", price, 0))
 		in.ReceiptNo = &receipt
 		var p purchases.Purchase
 		code, prob := call(t, srv, http.MethodPost, "/purchases", in, nil, &p)
@@ -113,7 +114,7 @@ func needsOf(t *testing.T, srv *httptest.Server, query string) ([]purchases.Need
 	return needs, res.Header.Get("X-Total-Count")
 }
 
-// kindOf reads one line's kind.
+// kindOf reads a line's kind.
 func kindOf(t *testing.T, srv *httptest.Server, po, line int64) string {
 	t.Helper()
 	var cov purchases.PoCoverage
@@ -146,10 +147,10 @@ func TestHandler_Needs(t *testing.T) {
 		testutil.POLine{Name: "Pesan Penuh Uji", Qty: "3", Price: "2000", Cost: "1000"},
 		testutil.POLine{Name: "Ongkir Butuh Uji", Kind: "delivery", Qty: "1", Price: "500", Cost: "100"})
 	r := repoOf(t, tx)
-	_, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, "2026-12-01", "0",
+	_, err := r.Save(ctx, 0, 0, purchaseInput(testutil.SeedVendorID, "2026-12-01", "0",
 		line(f.items[0], "4", "1000", f.lines[0]), line(f.items[2], "3", "1000", f.lines[2])), seedUser)
 	require.NoError(t, err)
-	in := nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "3", "1000", f.lines[0]))
+	in := purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "3", "1000", f.lines[0]))
 	_, err = saveReceived(ctx, r, tx, in)
 	require.NoError(t, err)
 	amount := "5000"
@@ -176,7 +177,7 @@ func TestHandler_Needs(t *testing.T) {
 	needs, _ = needsOf(t, srv, fmt.Sprintf("q=790269&poId=%d", f.po))
 	assert.Equal(t, []int64{f.lines[0]}, needIDs(needs))
 
-	// One product and unit only.
+	// A single product and unit.
 	needs, _ = needsOf(t, srv, fmt.Sprintf("itemId=%d", f.items[0]))
 	assert.Equal(t, []int64{f.lines[0]}, needIDs(needs))
 	assert.Equal(t, "goods", kindOf(t, srv, f.po, f.lines[0]))
@@ -230,12 +231,12 @@ func TestHandler_ByPO(t *testing.T) {
 		testutil.POLine{Name: "Sumber Dua Uji", Qty: "1", Price: "2000", Cost: "1000"})
 	var today string
 	require.NoError(t, tx.QueryRow(ctx, `SELECT CURRENT_DATE::text`).Scan(&today))
-	in := nota(testutil.SeedVendorID, today, "0", line(f.items[0], "6", "1100", f.lines[0]))
+	in := purchaseInput(testutil.SeedVendorID, today, "0", line(f.items[0], "6", "1100", f.lines[0]))
 	r := repoOf(t, tx)
 	id, err := saveReceived(ctx, r, tx, in)
 	require.NoError(t, err)
 	// Cancelled notas are no source.
-	gone, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[1], "1", "900", f.lines[1])), seedUser)
+	gone, err := r.Save(ctx, 0, 0, purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[1], "1", "900", f.lines[1])), seedUser)
 	require.NoError(t, err)
 	reason := "Batal"
 	err = r.ChangeStatus(ctx, gone, 0, purchases.StatusInput{To: purchases.StatusCancelled, Reason: &reason}, seedUser)
@@ -273,14 +274,14 @@ func decode(res *http.Response, out any) error { return json.NewDecoder(res.Body
 func urlQuery(s string) string { return url.QueryEscape(s) }
 
 // Ongkir never enters a nota price.
-func TestRegression_NeedPriceLeavesOngkirOut(t *testing.T) {
+func TestHandler_Needs_PriceExcludesShipping(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	srv := server(t, tx)
 	f := newPO(t, ctx, tx, testutil.POLine{Name: "Ongkir Ganda Uji", Qty: "10", Price: "20000", Cost: "1"})
 	r := repoOf(t, tx)
 	vendor := newVendor(t, ctx, tx, "Toko Ongkir")
 	for _, price := range []string{"9000", "10000"} {
-		_, err := r.Save(ctx, 0, 0, nota(vendor, "2026-12-01", "6000", line(f.items[0], "4", price, 0)), seedUser)
+		_, err := r.Save(ctx, 0, 0, purchaseInput(vendor, time.Now().Format(time.DateOnly), "6000", line(f.items[0], "4", price, 0)), seedUser)
 		require.NoError(t, err)
 	}
 	// The PO names its own first.
@@ -296,4 +297,111 @@ func TestRegression_NeedPriceLeavesOngkirOut(t *testing.T) {
 	require.NotNil(t, needs[0].UnitCost)
 	assert.Equal(t, vendor, *needs[0].VendorID)
 	assert.True(t, sameDec(*needs[0].UnitCost, "10000"), *needs[0].UnitCost)
+}
+
+// Prices keep to their unit.
+func TestHandler_Needs_PriceKeepsToItsUnit(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx)
+	f := newPO(t, ctx, tx, testutil.POLine{Name: "Beda Satuan Uji", Qty: "10", Price: "20000", Cost: "12000"})
+	vendor := newVendor(t, ctx, tx, "Toko Satuan")
+	_, err := repoOf(t, tx).Save(ctx, 0, 0, purchaseInput(vendor, time.Now().Format(time.DateOnly), "0", line(f.items[0], "4", "120000", 0)), seedUser)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE purchase_order_items SET vendor_product_id = NULL, unit_id = unit_id + 1 WHERE id = $1`, f.lines[0])
+	require.NoError(t, err)
+	needs, _ := needsOf(t, srv, fmt.Sprintf("poId=%d", f.po))
+	require.Len(t, needs, 1)
+	assert.Equal(t, vendor, *needs[0].VendorID)
+	assert.Nil(t, needs[0].UnitCost, "another unit's price")
+}
+
+// Totals sort as shown.
+func TestHandler_List_SortsByShownTotal(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx)
+	vendor, item := newVendor(t, ctx, tx, "Toko Retur"), newItem(t, ctx, tx, "goods")
+	r := repoOf(t, tx)
+	for _, price := range []string{"9000", "5000"} {
+		_, err := r.Save(ctx, 0, 0, purchaseInput(vendor, "2026-12-01", "0", line(item, "1", price, 0)), seedUser)
+		require.NoError(t, err)
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO purchase_returns (purchase_line_id, qty, refund_amount, created_by)
+		SELECT pl.id, 1, 8000, 1 FROM purchase_lines pl JOIN purchases p ON p.id = pl.purchase_id
+		WHERE p.vendor_id = $1 AND pl.unit_price = 9000`, vendor)
+	require.NoError(t, err)
+	var rows []purchases.Purchase
+	code, _ := call(t, srv, http.MethodGet, fmt.Sprintf("/purchases?vendorId=%d&sortBy=total&sortDir=desc", vendor), nil, nil, &rows)
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, rows, 2)
+	assert.Equal(t, []string{"5000.00", "1000.00"}, []string{rows[0].Total, rows[1].Total})
+}
+
+// An old price stays blank.
+func TestHandler_Needs_ExpiredPriceIsBlank(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx)
+	f := newPO(t, ctx, tx, testutil.POLine{Name: "Harga Lama Uji", Qty: "10", Price: "20000", Cost: "1"})
+	vendor := newVendor(t, ctx, tx, "Toko Harga Lama")
+	r := repoOf(t, tx)
+	_, err := tx.Exec(ctx, `UPDATE purchase_order_items SET vendor_product_id = NULL WHERE id = $1`, f.lines[0])
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE vendor_products SET last_quoted_at = NOW() - INTERVAL '8 months' WHERE item_id = $1`, f.items[0])
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		age, price string
+		cost       *string
+	}{
+		{"INTERVAL '6 months' + INTERVAL '1 day'", "9000", nil},
+		{"INTERVAL '6 months'", "9500", new("9500.00")},
+	} {
+		var day string
+		require.NoError(t, tx.QueryRow(ctx, `SELECT (CURRENT_DATE - (`+tc.age+`))::date::text`).Scan(&day))
+		_, err := r.Save(ctx, 0, 0, purchaseInput(vendor, day, "0", line(f.items[0], "1", tc.price, 0)), seedUser)
+		require.NoError(t, err)
+		needs, _ := needsOf(t, srv, fmt.Sprintf("poId=%d", f.po))
+		require.Len(t, needs, 1)
+		assert.Equal(t, vendor, *needs[0].VendorID, "the last vendor is still named")
+		assert.Equal(t, tc.cost, needs[0].UnitCost, tc.age)
+	}
+}
+
+// January restarts the count.
+func TestHandler_List_NumbersAcrossNewYear(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	srv := server(t, tx)
+	f := newPO(t, ctx, tx, testutil.POLine{Name: "Tahun Baru Uji", Qty: "10", Price: "2000", Cost: "1000"})
+	vendor := newVendor(t, ctx, tx, "Toko Tahun Baru")
+	r := repoOf(t, tx)
+	order := func(qty string) int64 {
+		t.Helper()
+		id, err := r.Save(ctx, 0, 0, purchaseInput(vendor, "2026-12-01", "0", line(f.items[0], qty, "1000", f.lines[0])), seedUser)
+		require.NoError(t, err)
+		return id
+	}
+	var year int
+	require.NoError(t, tx.QueryRow(ctx, `SELECT EXTRACT(YEAR FROM CURRENT_DATE)::int`).Scan(&year))
+	december := order("4")
+	last := fmt.Sprintf("PB-00150/GNS/XII/%d", year-1)
+	_, err := tx.Exec(ctx, `UPDATE purchases SET purchase_no = $2 WHERE id = $1`, december, last)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `DELETE FROM doc_counters WHERE doc_type = 'PB' AND year >= $1 - 1`, year)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `INSERT INTO doc_counters (doc_type, year, last_seq) VALUES ('PB', $1 - 1, 150)`, year)
+	require.NoError(t, err)
+
+	order("6")
+	// Arriving later keeps the old number.
+	require.NoError(t, receive(ctx, r, tx, december))
+	var rows []purchases.Purchase
+	code, _ := call(t, srv, http.MethodGet, fmt.Sprintf("/purchases?vendorId=%d&sortBy=no&sortDir=asc", vendor), nil, nil, &rows)
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, rows, 2)
+	assert.Equal(t, last, rows[0].PurchaseNo)
+	assert.Regexp(t, fmt.Sprintf(`^PB-00001/GNS/[IVX]+/%d$`, year), rows[1].PurchaseNo)
+
+	code, _ = call(t, srv, http.MethodGet, fmt.Sprintf("/purchases?vendorId=%d&q=%s", vendor, urlQuery(fmt.Sprintf("12/%d", year-1))), nil, nil, &rows)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, []string{last}, nos(rows))
 }

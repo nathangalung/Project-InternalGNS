@@ -1,6 +1,6 @@
 Feature: Delivery note Address and Notes
   The delivery note's Address says where the goods go, so no row repeats
-  it. Its Notes column carries one note per product row, saved when the
+  it. Its Notes column carries a note per product row, saved when the
   note is downloaded, so a reprint prints the same notes. A row going
   somewhere else starts with where it goes.
 
@@ -13,7 +13,7 @@ Feature: Delivery note Address and Notes
     And the PO has reached "ON_PROGRESS"
     When the user lists PO items
     Then product line 1 starts with no note
-    And product line 2 starts with the note "Kirim ke: Gudang Cakung"
+    And product line 2 starts with the note "Deliver to: Gudang Cakung"
     When the user saves the note "Serahkan ke mualim" on product line 1
     Then the response status is 200
     When the user lists PO items
@@ -21,7 +21,7 @@ Feature: Delivery note Address and Notes
     When the user downloads the delivery note
     Then the delivery note prints the Address "Dermaga Koja Utara" once
     And the delivery note prints "Serahkan ke mualim"
-    And the delivery note prints "Kirim ke:" once
+    And the delivery note prints "Deliver to:" once
     When the user downloads the delivery note
     Then the delivery note prints "Serahkan ke mualim"
 

@@ -64,7 +64,7 @@ describe("descriptionChanges", () => {
     expect(descriptionChanges(rows, ["Gudang", " Hati hati "])).toBeNull()
   })
 
-  it("sends every row once one changed, so the reprint matches the dialog", () => {
+  it("sends every row once any changed, so the reprint matches the dialog", () => {
     expect(descriptionChanges(rows, ["Gudang", "Taruh di dek"])).toEqual([
       { lineId: 1, description: "Gudang" },
       { lineId: 2, description: "Taruh di dek" },

@@ -13,7 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// historyFixture is one past quotation.
+// historyFixture is a past quotation.
 type historyFixture struct {
 	clientID int64
 	requests []string
@@ -21,7 +21,7 @@ type historyFixture struct {
 	at       []int
 }
 
-// Seeds a sent quotation, one line per request.
+// Seeds a sent quotation, a line per request.
 func (s *scenarioState) seedPastQuotation(n int) error {
 	ctx := context.Background()
 	pool := testutil.Pool(s.t)
@@ -37,7 +37,7 @@ func (s *scenarioState) seedPastQuotation(n int) error {
 	var qid int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name, discount_pct,
-		                        total_produk, total, total_discount, status, created_by, updated_by)
+		                        product_total, total, total_discount, status, created_by, updated_by)
 		VALUES ($1, $2, 'PT Riwayat RFQ', 0, 0, 0, 0, 'sent', 1, 1) RETURNING id`,
 		"SQ-RFQ-"+tag, s.hist.clientID).Scan(&qid); err != nil {
 		return fmt.Errorf("insert quotation: %w", err)

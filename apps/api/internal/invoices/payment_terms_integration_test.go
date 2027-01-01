@@ -58,8 +58,8 @@ func TestInvoice_PaymentTermsSnapshot(t *testing.T) {
 		// Terms named no count, 30 used.
 		defaulted bool
 	}{
-		{"seven days", str("7 days"), str("7 days"), 7, false},
-		{"one day", str("1 days"), str("1 days"), 1, false},
+		{"terms of 7 days", str("7 days"), str("7 days"), 7, false},
+		{"terms of 1 day", str("1 days"), str("1 days"), 1, false},
 		{"net with a capital", str("Net 45 Days"), str("Net 45 Days"), 45, false},
 		{"indonesian", str("14 hari"), str("14 hari"), 14, false},
 		{"trimmed", str("  30 Days  "), str("30 Days"), 30, false},
@@ -86,7 +86,7 @@ func TestInvoice_PaymentTermsSnapshot(t *testing.T) {
 }
 
 // Pengganti copies terms, due from its date.
-func TestInvoice_PaymentTermsPengganti(t *testing.T) {
+func TestInvoice_PaymentTermsReplacement(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	terms := "7 days"
 	_, _, oldID := deliverWithTerms(t, tx, &terms)
@@ -96,11 +96,11 @@ func TestInvoice_PaymentTermsPengganti(t *testing.T) {
 		Status: invoices.StatusCancelled, Note: &reason,
 	}, seedUserID))
 
-	pengganti, err := repo.Replace(ctx, oldID, seedUserID)
+	replacement, err := repo.Replace(ctx, oldID, seedUserID)
 	require.NoError(t, err)
-	require.NotNil(t, pengganti.PaymentTerms)
-	assert.Equal(t, terms, *pengganti.PaymentTerms)
-	assert.Equal(t, 7, dueAfter(t, pengganti))
+	require.NotNil(t, replacement.PaymentTerms)
+	assert.Equal(t, terms, *replacement.PaymentTerms)
+	assert.Equal(t, 7, dueAfter(t, replacement))
 }
 
 // Pre-snapshot invoices print the configured terms.
@@ -138,7 +138,7 @@ func TestExport_PDF_PaymentTerms(t *testing.T) {
 				t.Skip("lualatex not installed; the PDF text is not checked")
 			}
 			require.Equal(t, http.StatusOK, res.StatusCode, string(body))
-			// A wrapped value reads as one line.
+			// A wrapped value reads as a single line.
 			text := strings.Join(strings.Fields(invoicePDFText(t, body)), " ")
 			assert.Contains(t, text, tc.want)
 			assert.NotContains(t, text, tc.absent)

@@ -73,7 +73,7 @@ function parts(sheet: XlsxSheet): [string, string][] {
   ]
 }
 
-// Workbook bytes for one sheet.
+// Workbook bytes for a single sheet.
 export function xlsx(sheet: XlsxSheet): Buffer {
   const local: Buffer[] = []
   const central: Buffer[] = []

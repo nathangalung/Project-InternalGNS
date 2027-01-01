@@ -6,7 +6,7 @@ import { adminCredentials, authDir, authFile, e2eUsers } from "./support/env"
 
 // Contexts sign in themselves, see fixtures.ts.
 setup("sign in every role", async () => {
-  // Room for one throttled login.
+  // Room for a throttled login.
   setup.setTimeout(150_000)
   const admin = adminCredentials()
   const adminTokens = await login(admin.email, admin.password)

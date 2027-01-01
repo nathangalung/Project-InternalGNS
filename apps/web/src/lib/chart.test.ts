@@ -80,7 +80,7 @@ describe("yearRange / monthRange", () => {
   })
 })
 
-describe("buildDailySeries edges", () => {
+describe("buildDailySeries with missing or malformed points", () => {
   it("returns a zeroed month when there are no points", () => {
     expect(buildDailySeries(undefined, 2026, 1)).toEqual(new Array(28).fill(0))
   })
@@ -98,7 +98,7 @@ describe("buildDailySeries edges", () => {
     expect(s.every((v) => v === 0)).toBe(true)
   })
 
-  it("reads a non-numeric value as zero", () => {
+  it("reads a non-numeric value as 0", () => {
     expect(buildDailySeries([{ month: "2026-04-02", value: "abc" }], 2026, 3)[1]).toBe(0)
   })
 })

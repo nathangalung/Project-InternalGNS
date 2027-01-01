@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fileNameFromKey, previewKind } from "./file-preview"
+import { fileNameFromKey, fileNameFromUrl, previewKind } from "./file-preview"
 
 describe("previewKind", () => {
   it.each([
@@ -28,5 +28,18 @@ describe("fileNameFromKey", () => {
     [undefined, ""],
   ])("%s", (key, want) => {
     expect(fileNameFromKey(key)).toBe(want)
+  })
+})
+
+describe("fileNameFromUrl", () => {
+  it.each<[string | undefined, string]>([
+    [
+      "/storage/object?bucket=invoices&key=invoices%2F12%2Fpayment%2F17-bukti+bayar.pdf",
+      "bukti bayar.pdf",
+    ],
+    ["/storage/object", ""],
+    [undefined, ""],
+  ])("%s", (url, want) => {
+    expect(fileNameFromUrl(url)).toBe(want)
   })
 })

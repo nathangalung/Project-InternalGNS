@@ -94,7 +94,7 @@ func TestHandler_VendorReach_Required(t *testing.T) {
 	assert.Equal(t, reachRefused, p.Fields)
 	assert.False(t, getVendor(t, srv, id).IsActive)
 
-	// Any one of the four is enough.
+	// Any of the 4 is enough.
 	res := doJSON(t, srv, http.MethodPost, "/vendors/", vendors.CreateVendorRequest{
 		Name: "CV Toko Minimal", StoreURL: "https://minimal.example",
 	})
@@ -165,7 +165,7 @@ func TestHandler_StoreURL_Refused(t *testing.T) {
 	assert.Equal(t, map[string]string{
 		"email":    validate.EmailMessage,
 		"storeUrl": validate.StoreURLMessage,
-	}, p.Fields, "one answer names every bad field")
+	}, p.Fields, "a single answer names every bad field")
 
 	assert.Equal(t, new("https://tetap.example"), getVendor(t, srv, id).StoreURL)
 }

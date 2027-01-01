@@ -1,6 +1,6 @@
 Feature: Quotation status model
   Ditolak means the client declined and Dibatalkan means we withdrew;
-  both need a reason. Buat Revisi clones a sent quotation into the next
+  both need a reason. Revising clones a sent quotation into the next
   draft version. Nothing expires on its own: a sent quotation stays sent
   until a user moves it. The API returns the allowed moves so the screen
   never hardcodes them.
@@ -72,7 +72,7 @@ Feature: Quotation status model
       | sent,accepted | none                       | no     |
       | cancelled     | none                       | no     |
 
-  Scenario: Buat Revisi clones a sent quotation into the next draft
+  Scenario: Revising clones a sent quotation into the next draft
     Given an existing draft quotation
     And the user transitions the quotation through "sent" giving a reason
     When the user revises the quotation

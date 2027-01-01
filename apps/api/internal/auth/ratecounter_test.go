@@ -36,7 +36,7 @@ func TestMonotonicCounter(t *testing.T) {
 		{name: "next window weighs the last fully", before: 5, advance: window, getWall: wall, want: 5},
 		{name: "half a window later weighs half", before: 5, advance: window + window/2, getWall: wall, want: 3},
 		{name: "increments after a roll add up", before: 5, advance: window + window/2, after: 1, getWall: wall, want: 4},
-		{name: "two windows later forgets", before: 5, advance: 2 * window, getWall: wall, want: 0},
+		{name: "forgets 2 windows later", before: 5, advance: 2 * window, getWall: wall, want: 0},
 		{name: "increment after a gap starts fresh", before: 5, advance: 5 * window, after: 2, getWall: wall, want: 2},
 	}
 	for _, tc := range cases {

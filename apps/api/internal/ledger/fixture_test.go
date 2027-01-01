@@ -44,8 +44,8 @@ func invoiceFixture(t testing.TB, ctx context.Context, exec db.Executor) int64 {
 	return id
 }
 
-// notaFixture is a received nota of 500.000.
-func notaFixture(t testing.TB, ctx context.Context, exec db.Executor, status string) int64 {
+// purchaseFixture is a received nota of 500.000.
+func purchaseFixture(t testing.TB, ctx context.Context, exec db.Executor, status string) int64 {
 	t.Helper()
 	var item int64
 	require.NoError(t, exec.QueryRow(ctx, `
@@ -122,7 +122,7 @@ func (r savedRow) Scan(dest ...any) error {
 	return r.sp.Commit(r.ctx)
 }
 
-// server mounts the slice on one transaction.
+// server mounts the slice on a transaction.
 func server(t testing.TB, tx pgx.Tx, role string, proofs deps.ObjectStore) *httptest.Server {
 	t.Helper()
 	d := deps.Deps{Pool: savepointed{tx}, Queries: testutil.Store(t), Objects: proofs}

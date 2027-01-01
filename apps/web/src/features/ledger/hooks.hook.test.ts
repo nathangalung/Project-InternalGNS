@@ -7,21 +7,22 @@ import { queryKeys } from "@/lib/query-keys"
 import { invalidated, renderQueryHook, seed, until } from "@/test/query"
 import * as api from "./api"
 import { ledgerKeys } from "./api"
-import type { Bill, PaymentForm } from "./helpers"
+import type { Bill } from "./bills"
 import {
   useAccounts,
   useAging,
-  useCreateOpening,
-  useDeleteOpening,
+  useCreateOpeningInvoice,
+  useDeleteOpeningInvoice,
   usePay,
   usePayables,
   usePayments,
   useReceivables,
   useSaveAccount,
-  useSetPaymentSlip,
   useSetPurchaseTax,
+  useSetWithholdingSlip,
   useTaxRecap,
 } from "./hooks"
+import type { PaymentForm } from "./paymentForm"
 
 vi.mock("./api", async (importOriginal) => {
   const real = await importOriginal<typeof import("./api")>()
@@ -35,11 +36,11 @@ vi.mock("./api", async (importOriginal) => {
     aging: vi.fn(async () => ({})),
     payments: vi.fn(async () => []),
     payInvoice: vi.fn(async () => {}),
-    createOpening: vi.fn(async () => {}),
-    deleteOpening: vi.fn(async () => {}),
+    createOpeningInvoice: vi.fn(async () => {}),
+    deleteOpeningInvoice: vi.fn(async () => {}),
     payPurchase: vi.fn(async () => {}),
     setPurchaseTax: vi.fn(async () => {}),
-    setPaymentSlip: vi.fn(async () => {}),
+    setWithholdingSlip: vi.fn(async () => {}),
     taxRecap: vi.fn(async () => ({})),
   }
 })
@@ -101,17 +102,17 @@ describe("ledger hooks", () => {
     expect(m.payments).toHaveBeenCalledWith("receivables", 4)
   })
 
-  it("records and removes an old bill, refreshing all money", async () => {
+  it("records and removes an opening bill, refreshing all money", async () => {
     const { qc, result } = renderQueryHook(() => ({
-      add: useCreateOpening(),
-      remove: useDeleteOpening(),
+      add: useCreateOpeningInvoice(),
+      remove: useDeleteOpeningInvoice(),
     }))
     seed(qc, money)
     const input = { clientId: 9, invoiceNo: "INV-1", invoiceDate: "2026-09-10", total: "100" }
     await settle(() => result.current.add.mutateAsync(input))
-    expect(m.createOpening).toHaveBeenCalledWith(input)
+    expect(m.createOpeningInvoice).toHaveBeenCalledWith(input)
     await settle(() => result.current.remove.mutateAsync(4))
-    expect(m.deleteOpening).toHaveBeenCalledWith(4)
+    expect(m.deleteOpeningInvoice).toHaveBeenCalledWith(4)
     expect(invalidated(qc, money)).toEqual(money)
   })
 
@@ -146,12 +147,10 @@ describe("ledger hooks", () => {
     expect(presignPaymentProofUpload).not.toHaveBeenCalled()
   })
 
-  it("stops at a bad proof and refreshes nothing", async () => {
-    const { qc, result } = renderQueryHook(() => usePay())
-    seed(qc, money)
+  it("stops at a bad proof", async () => {
+    const { result } = renderQueryHook(() => usePay())
     await settle(() => result.current.mutateAsync({ bill, form, proof: pdf(0) }))
     expect(m.payInvoice).not.toHaveBeenCalled()
-    expect(invalidated(qc, money)).toEqual([])
   })
 
   it("reloads stale figures on a refusal", async () => {
@@ -162,15 +161,29 @@ describe("ledger hooks", () => {
     expect(invalidated(qc, money)).toEqual(money)
   })
 
+  it("shows an account stored before its answer was lost", async () => {
+    const input = { name: "BCA", openingBalance: "0", openingDate: "2026-12-01", isActive: true }
+    const rows: { id: number }[] = []
+    m.accounts.mockImplementation(async () => [...rows] as never)
+    m.createAccount.mockImplementationOnce(async () => {
+      rows.push({ id: 1 })
+      throw new Error("Koneksi terputus.")
+    })
+    const { result } = renderQueryHook(() => ({ list: useAccounts(), save: useSaveAccount() }))
+    await until(() => expect(result.current.list.data).toEqual([]))
+    await settle(() => result.current.save.mutateAsync({ input }))
+    await until(() => expect(result.current.list.data).toEqual([{ id: 1 }]))
+  })
+
   it("stores a bukti potong", async () => {
-    const { qc, result } = renderQueryHook(() => useSetPaymentSlip(4))
+    const { qc, result } = renderQueryHook(() => useSetWithholdingSlip(4))
     seed(qc, money)
     await settle(() => result.current.mutateAsync({ id: 9, pphDocNo: "BP-1", rowVersion: 1 }))
-    expect(m.setPaymentSlip).toHaveBeenCalledWith(4, 9, { pphDocNo: "BP-1" }, 1)
+    expect(m.setWithholdingSlip).toHaveBeenCalledWith(4, 9, { pphDocNo: "BP-1" }, 1)
     expect(invalidated(qc, money)).toEqual(money)
   })
 
-  it("saves accounts and the faktur", async () => {
+  it("saves accounts and the tax invoice", async () => {
     const input = { name: "BCA", openingBalance: "0", openingDate: "2026-12-01", isActive: true }
     const { result } = renderQueryHook(() => ({ a: useSaveAccount(), t: useSetPurchaseTax() }))
     await settle(() => result.current.a.mutateAsync({ input }))

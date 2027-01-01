@@ -71,7 +71,7 @@ func TestParseThresholds(t *testing.T) {
 			in:   "# note\n\ninternal/auth 98\nexclude cmd/...\n",
 			want: thresholds{min: map[string]float64{"internal/auth": 98}, excludes: []string{"cmd/..."}},
 		},
-		{name: "one field", in: "internal/auth\n", wantErr: true},
+		{name: "single field", in: "internal/auth\n", wantErr: true},
 		{name: "not a number", in: "internal/auth high\n", wantErr: true},
 		{name: "above 100", in: "internal/auth 101\n", wantErr: true},
 		{name: "duplicate package", in: "internal/auth 98\ninternal/auth 90\n", wantErr: true},

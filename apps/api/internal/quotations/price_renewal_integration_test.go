@@ -16,7 +16,7 @@ import (
 )
 
 // Only newly entered prices renew.
-func TestRegression_UnrelatedSaveKeepsPriceExpired(t *testing.T) {
+func TestPriceRenewal_UnrelatedSaveKeepsPriceExpired(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	q := newLiveDraft(t, ctx, repo)
 	_, err := repo.Lock(ctx, q.id, part(q.lines[0]), seedUserID)
@@ -51,8 +51,8 @@ func TestRegression_UnrelatedSaveKeepsPriceExpired(t *testing.T) {
 	assert.True(t, fresh(), "a typed price confirms it")
 }
 
-// Two renewals never cross locks.
-func TestRegression_RenewalLocksLinksInOrder(t *testing.T) {
+// Parallel renewals never cross locks.
+func TestPriceRenewal_LocksVendorLinksInOrder(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
 	clean := testutil.NewCleaner(t)
@@ -90,7 +90,7 @@ func TestRegression_RenewalLocksLinksInOrder(t *testing.T) {
 	require.NoError(t, second, "the later link waits its turn")
 }
 
-// holdLink locks one vendor link.
+// holdLink locks a vendor link.
 func holdLink(t *testing.T, pool *pgxpool.Pool, id int64) (pgx.Tx, int32) {
 	t.Helper()
 	ctx := context.Background()

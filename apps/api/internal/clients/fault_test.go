@@ -22,7 +22,6 @@ func TestHandler_DBFailureIsGenericProblem(t *testing.T) {
 		path   string
 		body   any
 	}{
-		{"summary", http.MethodGet, "/clients/summary", nil},
 		{"update", http.MethodPut, "/clients/1",
 			clients.UpdateClientRequest{Name: "PT Gagal", CountryCode: "IDN", IsActive: true}},
 		{"update stored country", http.MethodPut, "/clients/1",
@@ -67,7 +66,7 @@ func TestHandler_SecondQueryFailure(t *testing.T) {
 }
 
 // Repo surfaces executor failures.
-func TestRepo_MoreErrorPaths(t *testing.T) {
+func TestRepo_WriteErrorPaths(t *testing.T) {
 	r := clients.NewRepo(testutil.FakeExec{}, testutil.Store(t))
 	ctx := context.Background()
 	cases := []struct {
@@ -78,7 +77,6 @@ func TestRepo_MoreErrorPaths(t *testing.T) {
 			_, err := r.Update(ctx, 1, clients.UpdateClientRequest{Name: "x"}, 1)
 			return err
 		}},
-		{"summary", func() error { _, err := r.Summary(ctx); return err }},
 		{"get by ids", func() error { _, err := r.GetByIDs(ctx, []int64{1}); return err }},
 		{"update logo", func() error { return r.UpdateLogo(ctx, 1, "clients/1/a.png", 1) }},
 		{"update contact", func() error {

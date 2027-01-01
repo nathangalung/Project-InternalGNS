@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { readList, writeList } from "@/lib/list-search"
-import { BILL_FILTERS, billListSchema, validateBillSearch, validateTaxSearch } from "./list-search"
+import {
+  BILL_FILTERS,
+  billListSchema,
+  currentMonthRange,
+  validateBillSearch,
+  validateTaxSearch,
+} from "./list-search"
 
 describe("bill list search", () => {
   it("opens on what is not settled, oldest due first", () => {
@@ -32,4 +38,9 @@ describe("tax period", () => {
   ])("%j reads as %j", (raw, want) => {
     expect(validateTaxSearch(raw)).toEqual(want)
   })
+})
+
+it("covers whole months", () => {
+  expect(currentMonthRange("2026-12-30")).toEqual({ from: "2026-12-01", to: "2026-12-31" })
+  expect(currentMonthRange("2028-02-05")).toEqual({ from: "2028-02-01", to: "2028-02-29" })
 })
