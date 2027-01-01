@@ -301,9 +301,9 @@ Feature: Matching RFQ rows to the catalog
 
   Scenario: Ties go to the product a vendor sells
     Given the catalog holds "KUAS CAT {T} 3 INCH"
-    And the catalog holds "KUAS CAT {T} 3 INCH" sold by a vendor
+    And the catalog holds "KUAS CAT {T} 3 IN" sold by a vendor
     When the user matches the row "KUAS CAT {T} 3 INCH"
-    Then row 1 takes "KUAS CAT {T} 3 INCH"
+    Then row 1 takes "KUAS CAT {T} 3 IN"
 
   Scenario Outline: A minimum score outside zero to one is refused
     Given the import asks a minimum score of <score>

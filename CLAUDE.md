@@ -1058,6 +1058,14 @@ mirrors it from the product's `kind`. A stored 0 on any other kind shows as
 blank, and the product dialog refuses a typed 0 with the reason under the
 field. Harga jual stays above 0 on every offered line, Pengiriman included.
 
+A product is its name and unit. Create, `PUT /items/{id}` and the rename
+refuse an active product whose name (case and spaces aside) and default
+unit another active one has, a missing unit matching any, unless both hold
+different IMPA codes (`items.name_twin`, a 422 on `name`). So a size or a
+pack is part of the name, as "(per pasang)" and "(per lusin, 12 pasang)". A
+pair stored before the rule still saves while its name and unit stay, and
+the import, which reuses a matching name first, is not checked.
+
 One IMPA code belongs to one active product (`uq_items_impa_code_active`).
 The import and Salin ke Offer match the code first, so a row whose code an
 active product holds reuses it whatever its name, and only an unknown code

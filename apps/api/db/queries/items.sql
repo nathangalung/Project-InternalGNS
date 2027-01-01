@@ -50,6 +50,22 @@ WHERE UPPER(i.impa_code) = UPPER(BTRIM($1::text)) AND i.is_active AND i.id <> $2
 ORDER BY i.id
 LIMIT 1;
 
+-- name: items.name_twin
+-- Same name and unit, no differing code.
+SELECT EXISTS (
+  SELECT 1
+  FROM items i
+  LEFT JOIN items me ON me.id = $4::bigint
+  WHERE i.is_active AND i.id <> $4::bigint
+    AND regexp_replace(LOWER(i.name), '\s', '', 'g') = regexp_replace(LOWER($1::text), '\s', '', 'g')
+    AND (i.default_unit_id = $3::smallint OR i.default_unit_id IS NULL OR $3::smallint IS NULL)
+    AND (i.impa_code = BTRIM($2::text) OR i.impa_code IS NULL OR $2::text IS NULL)
+    -- An unchanged twin still saves.
+    AND NOT COALESCE(me.is_active
+      AND regexp_replace(LOWER(me.name), '\s', '', 'g') = regexp_replace(LOWER($1::text), '\s', '', 'g')
+      AND me.default_unit_id IS NOT DISTINCT FROM $3::smallint, FALSE)
+);
+
 -- name: items.rename
 -- Name only, documents past draft keep theirs.
 UPDATE items i

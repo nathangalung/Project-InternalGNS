@@ -93,6 +93,7 @@ var RequiredKeys = []string{
 	"items.image_set_cover",
 	"items.images",
 	"items.impa_holder",
+	"items.name_twin",
 	"items.list_base",
 	"items.list_count_base",
 	"items.list_vendors_for_item",

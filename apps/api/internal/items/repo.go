@@ -134,6 +134,15 @@ func (r *Repo) IMPAHolder(ctx context.Context, code string, self int64) (IMPAHol
 	return h, err
 }
 
+// HasNameTwin finds the same name and unit.
+func (r *Repo) HasNameTwin(ctx context.Context, name string, code *string, unitID *int16, self int64) (bool, error) {
+	var found bool
+	if err := r.db.QueryRow(ctx, r.store.Get("items.name_twin"), name, code, unitID, self).Scan(&found); err != nil {
+		return false, fmt.Errorf("name twin: %w", err)
+	}
+	return found, nil
+}
+
 // Rename changes the name only.
 func (r *Repo) Rename(ctx context.Context, id int64, name string, userID int64) (Item, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("items.rename"), id, name, userID)
