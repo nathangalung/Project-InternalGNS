@@ -88,7 +88,7 @@ func TestRepo_BrokenStreams(t *testing.T) {
 		{"stock scan", func() error { _, err := broken(1).StockByIDs(ctx, []int64{1}); return err }},
 		{"stock stream", func() error { _, err := broken(0).StockByIDs(ctx, []int64{1}); return err }},
 		{"recommend", func() error {
-			_, err := items.NewRepo(testutil.FakeExec{}, store).Recommend(ctx, nil, []int64{1})
+			_, err := items.NewRepo(testutil.FakeExec{}, store).Recommend(ctx, nil, []int64{1}, make([]*int16, 1))
 			return err
 		}},
 	}

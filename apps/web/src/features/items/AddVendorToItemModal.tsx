@@ -4,7 +4,8 @@ import Modal from "@/components/shared/Modal"
 import MoneyInput from "@/components/shared/MoneyInput"
 import SearchCombobox from "@/components/shared/SearchCombobox"
 import { addVendorError } from "@/features/items/helpers"
-import { useActiveVendorOptions, useAddVendorToItem } from "@/features/items/hooks"
+import { useActiveVendorOptions, useAddVendorToItem, useItemVendors } from "@/features/items/hooks"
+import { costWarning, storedCosts } from "@/features/items/ProductAdd/autofill"
 import VendorAddModal from "@/features/vendors/VendorAddModal"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
 import { formatDate } from "@/lib/format"
@@ -16,6 +17,7 @@ import type { ItemVendorRow, VendorRow } from "@/types/api"
 type AddVendorToItemModalProps = {
   open: boolean
   itemId: number
+  unitCode: string
   onOpenChange: (open: boolean) => void
   // Stored link to change
   edit?: ItemVendorRow
@@ -24,6 +26,7 @@ type AddVendorToItemModalProps = {
 export default function AddVendorToItemModal({
   open,
   itemId,
+  unitCode,
   onOpenChange,
   edit,
 }: AddVendorToItemModalProps) {
@@ -50,6 +53,7 @@ export default function AddVendorToItemModal({
   const vendorMatches = vendorSearch.data?.rows ?? []
   const searching = vendorQuery.trim() !== debouncedQuery || vendorSearch.isFetching
   const addVendor = useAddVendorToItem()
+  const oddCost = costWarning(Number(costPrice), storedCosts(useItemVendors(itemId).data), unitCode)
 
   if (!open) return null
 
@@ -259,6 +263,9 @@ export default function AddVendorToItemModal({
                 }}
               />
             </div>
+            <p role="status" className="m-0 text-[12px] text-[#92400E] empty:hidden">
+              {oddCost}
+            </p>
             {edit?.priceExpired && (
               <p className="m-0 text-[12px] text-[#92400E]">
                 Harga ini{edit.lastQuotedAt ? ` dari ${formatDate(edit.lastQuotedAt)}` : ""} sudah

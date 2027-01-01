@@ -1,4 +1,4 @@
--- Canonical current body of fn_prepare_quotation_lines (deployed by migration 00122).
+-- Canonical current body of fn_prepare_quotation_lines (deployed by migration 00155).
 CREATE OR REPLACE FUNCTION public.fn_prepare_quotation_lines(p_items jsonb, p_user_id bigint)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -9,13 +9,34 @@ DECLARE
   v_vendor  BIGINT;
   v_offered BIGINT;
   v_link    BIGINT;
+  v_sent    BIGINT;
+  v_offers  BIGINT[] := '{}';
+  v_i       INT := 0;
 BEGIN
   -- Leave a missing list to the caller's own validation.
   IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' THEN
     RETURN p_items;
   END IF;
 
+  -- Variants before vendor locks.
   FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+    v_sent := NULLIF(v_item->>'offered_item_id', '')::BIGINT;
+    v_offers := v_offers || CASE WHEN (v_item->>'is_available') = 'false' THEN v_sent
+      ELSE fn_item_for_unit(v_sent, NULLIF(v_item->>'unit_id', '')::SMALLINT, p_user_id) END;
+  END LOOP;
+
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+    v_i := v_i + 1;
+    v_sent := NULLIF(v_item->>'offered_item_id', '')::BIGINT;
+    IF v_offers[v_i] IS DISTINCT FROM v_sent THEN
+      v_item := jsonb_set(v_item, '{offered_item_id}', to_jsonb(v_offers[v_i]));
+      -- Same vendor, variant link.
+      SELECT vendor_id INTO v_vendor FROM vendor_products
+      WHERE id = NULLIF(v_item->>'vendor_product_id', '')::BIGINT AND item_id = v_sent;
+      IF FOUND THEN
+        v_item := (v_item - 'vendor_product_id') || jsonb_build_object('vendor_id', v_vendor);
+      END IF;
+    END IF;
     v_vendor := NULLIF(v_item->>'vendor_id', '')::BIGINT;
     IF (v_item->>'is_available') = 'false' THEN
       -- Tidak Ditawarkan: nothing is sold, so nothing is priced.
@@ -28,7 +49,10 @@ BEGIN
           USING ERRCODE = 'P0014';
       END IF;
       v_link := fn_link_vendor_item(
-        v_vendor, v_offered, NULLIF(v_item->>'cost_price', '')::NUMERIC, p_user_id);
+        v_vendor, v_offered,
+        -- Other unit price stays.
+        CASE WHEN fn_price_in_unit(v_offered, NULLIF(v_item->>'unit_id', '')::SMALLINT)
+             THEN NULLIF(v_item->>'cost_price', '')::NUMERIC END, p_user_id);
       v_item := jsonb_set(v_item, '{vendor_product_id}', to_jsonb(v_link));
     ELSIF NULLIF(v_item->>'vendor_product_id', '') IS NOT NULL
       AND NULLIF(v_item->>'offered_item_id', '') IS NOT NULL

@@ -547,6 +547,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
         key={editingVendor?.vendorProductId ?? "new"}
         open={canWrite && (showAddVendor || editingVendor !== null)}
         itemId={product.id}
+        unitCode={units?.find((u) => u.id === product.defaultUnitId)?.code ?? ""}
         edit={editingVendor ?? undefined}
         onOpenChange={(open) => {
           setShowAddVendor(open)

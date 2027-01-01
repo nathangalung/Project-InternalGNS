@@ -1,4 +1,4 @@
--- Canonical current body of fn_recommend_lines (deployed by migration 00146).
+-- Canonical current body of fn_recommend_lines (deployed by migration 00155).
 CREATE OR REPLACE FUNCTION public.fn_recommend_lines(p_client_id bigint, p_item_ids bigint[])
  RETURNS TABLE(item_id bigint, vendor_product_id bigint, vendor_id bigint, vendor_name character varying, cost_price numeric, selling_price numeric, purchased_on date, cost_expired_on date, selling_expired_on date)
  LANGUAGE sql
@@ -12,6 +12,7 @@ AS $function$
     FROM quotation_items qi
     JOIN quotations q ON q.id = qi.quotation_id
     WHERE qi.item_type = 'product'
+      AND fn_price_in_unit(qi.offered_item_id, qi.unit_id)
       AND qi.offered_item_id = ANY(p_item_ids)
       AND q.status IN ('sent', 'accepted')
   ),

@@ -439,7 +439,7 @@ func (sc *scenario) attachUploaded() error {
 }
 
 func (sc *scenario) attachForeign() error {
-	foreign := storage.BuildObjectKey("clients", sc.clientID+1_000_000, "logo.png")
+	foreign := storage.BuildFolderKey(storage.OwnerFolder("clients", sc.clientID+1_000_000, ""), "logo.png")
 	return sc.doJSON(http.MethodPatch, fmt.Sprintf("/api/v1/clients/%d/logo", sc.clientID),
 		map[string]string{"objectKey": foreign})
 }

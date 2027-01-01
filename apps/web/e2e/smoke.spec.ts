@@ -2,48 +2,42 @@ import { expect, openMenu, test } from "./fixtures"
 import { adminCredentials, type Role } from "./support/env"
 
 // Links in menu order, per role.
-const master = ["Produk & Jasa", "Vendor", "Klien"]
-const operations = [
-  "Quotation",
-  "Purchase Order",
-  "Tambah Pembelian",
-  "Monitoring Pembelian",
-  "Stok Barang",
-]
+const master = ["Products & Services", "Vendors", "Clients"]
+const operations = ["Quotation", "Purchase Order", "Add Purchase", "Purchase Monitoring", "Stock"]
 const menu: Record<Role, readonly string[]> = {
   superadmin: [
     "Dashboard",
     ...operations,
-    "Catatan Pembelian",
-    "Catatan Penjualan",
-    "Rekap Pajak",
-    "Kas & Bank",
-    "Piutang & Hutang",
-    "Laporan Laba",
+    "Purchase Records",
+    "Sales Records",
+    "Tax Recap",
+    "Cash & Bank",
+    "Receivables & Payables",
+    "Profit Report",
     ...master,
-    "Manajemen Pengguna",
+    "User Management",
   ],
-  operational: ["Dashboard", ...operations, "Laporan Laba", ...master],
+  operational: ["Dashboard", ...operations, "Profit Report", ...master],
   operational_input: ["Dashboard", ...operations, ...master],
   finance: [
     "Dashboard",
     "Quotation",
     "Purchase Order",
-    "Stok Barang",
-    "Catatan Pembelian",
-    "Catatan Penjualan",
-    "Rekap Pajak",
-    "Kas & Bank",
-    "Piutang & Hutang",
-    "Laporan Laba",
+    "Stock",
+    "Purchase Records",
+    "Sales Records",
+    "Tax Recap",
+    "Cash & Bank",
+    "Receivables & Payables",
+    "Profit Report",
     ...master,
   ],
   finance_input: [
     "Dashboard",
     "Purchase Order",
-    "Catatan Penjualan",
-    "Kas & Bank",
-    "Piutang",
+    "Sales Records",
+    "Cash & Bank",
+    "Receivables",
     ...master,
   ],
 }

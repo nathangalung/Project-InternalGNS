@@ -193,12 +193,12 @@ func (r *Repo) SetCover(ctx context.Context, id, imageID, userID int64) error {
 	return err
 }
 
-// Recommend picks line defaults via fn_recommend_lines.
-func (r *Repo) Recommend(ctx context.Context, clientID *int64, itemIDs []int64) ([]Recommendation, error) {
+// Recommend picks each line default.
+func (r *Repo) Recommend(ctx context.Context, clientID *int64, itemIDs []int64, unitIDs []*int16) ([]Recommendation, error) {
 	if len(itemIDs) == 0 {
 		return []Recommendation{}, nil
 	}
-	rows, err := r.db.Query(ctx, r.store.Get("items.recommend"), clientID, itemIDs)
+	rows, err := r.db.Query(ctx, r.store.Get("items.recommend"), clientID, itemIDs, unitIDs)
 	if err != nil {
 		return nil, fmt.Errorf("recommend lines: %w", err)
 	}

@@ -391,7 +391,7 @@ describe("ProductAdd taken IMPA code", () => {
       "Tambah Produk Baru",
     )
     expect([offerCode(), offer()]).toEqual(["330212", "BAUT BJ"])
-    expect(items.recommend).toHaveBeenCalledWith([1], undefined)
+    expect(items.recommend).toHaveBeenCalledWith([1], undefined, undefined)
     expect(items.rename).not.toHaveBeenCalled()
   })
 
@@ -407,7 +407,7 @@ describe("ProductAdd taken IMPA code", () => {
     await settle()
     expect(items.rename).toHaveBeenCalledWith(1, RENAMED_TO)
     expect([offerCode(), offer()]).toEqual(["330212", RENAMED_TO])
-    expect(items.recommend).toHaveBeenCalledWith([1], undefined)
+    expect(items.recommend).toHaveBeenCalledWith([1], undefined, undefined)
   })
 
   it("keeps the dialog with the reason when the rename fails", async () => {
@@ -499,6 +499,7 @@ describe("ProductAdd unoffered request", () => {
       {
         kind: "goods",
         itemId: 1,
+        offerItemId: 1,
         vendorProductId: 7,
         vendorId: 4,
         vendorName: "PT Tali Jaya",
@@ -539,7 +540,7 @@ describe("ProductAdd unoffered request", () => {
     await settle()
     expect(items.create.mock.calls[0][0]).toMatchObject({ name: "BAUT M10", impaCode: "330299" })
     expect(field("Nama Produk Offer").value).toBe("BAUT M10")
-    expect(items.recommend).toHaveBeenCalledWith([9], 42)
+    expect(items.recommend).toHaveBeenCalledWith([9], 42, undefined)
     expect(document.body.textContent).not.toContain("Produk request belum ada di katalog.")
   })
 

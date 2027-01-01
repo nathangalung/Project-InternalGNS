@@ -520,6 +520,13 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 		}))
 		return
 	}
+	units, ok := parseUnitList(q.Get("unitIds"), len(ids))
+	if !ok {
+		httperr.Render(w, httperr.Unprocessable(map[string]string{
+			"unitIds": "Isi satu satuan untuk setiap produk, dipisah koma.",
+		}))
+		return
+	}
 	var clientID *int64
 	if raw := q.Get("clientId"); raw != "" {
 		id, err := strconv.ParseInt(raw, 10, 64)
@@ -529,7 +536,7 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 		}
 		clientID = &id
 	}
-	recs, err := h.repo.Recommend(r.Context(), clientID, ids)
+	recs, err := h.repo.Recommend(r.Context(), clientID, ids, units)
 	if err != nil {
 		httperr.RenderDBErrCtx(r.Context(), w, err)
 		return
@@ -540,23 +547,42 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, recs)
 }
 
-// parseIDList reads distinct positive comma-separated ids.
+// parseIDList reads positive comma-separated ids.
 func parseIDList(raw string) ([]int64, bool) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, true
 	}
 	parts := strings.Split(raw, ",")
-	seen := make(map[int64]struct{}, len(parts))
-	out := make([]int64, 0, len(parts))
-	for _, p := range parts {
+	out := make([]int64, len(parts))
+	for i, p := range parts {
 		id, err := strconv.ParseInt(strings.TrimSpace(p), 10, 64)
 		if err != nil || id <= 0 {
 			return nil, false
 		}
-		if _, dup := seen[id]; !dup {
-			seen[id] = struct{}{}
-			out = append(out, id)
+		out[i] = id
+	}
+	return out, true
+}
+
+// parseUnitList allows blank units.
+func parseUnitList(raw string, n int) ([]*int16, bool) {
+	out := make([]*int16, n)
+	if raw == "" {
+		return out, true
+	}
+	parts := strings.Split(raw, ",")
+	if len(parts) != n {
+		return nil, false
+	}
+	for i, p := range parts {
+		if p == "" {
+			continue
 		}
+		id, err := strconv.ParseInt(p, 10, 16)
+		if err != nil || id <= 0 {
+			return nil, false
+		}
+		out[i] = new(int16(id))
 	}
 	return out, true
 }

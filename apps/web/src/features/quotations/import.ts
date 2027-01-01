@@ -1,4 +1,5 @@
-import { type UnitIndex, unitCode } from "@/features/units/match"
+import { costWarning } from "@/features/items/ProductAdd/autofill"
+import { resolveUnit, type UnitIndex, unitCode } from "@/features/units/match"
 import type { LineRecommendation, MatchRowResult } from "@/types/api"
 import { isLineComplete, type LineProblem } from "./lines"
 import type { ProductItem } from "./wizard"
@@ -40,6 +41,29 @@ export function importedLines(
       // Stock hint, never sent
       inStock: rec?.stock?.length ? true : undefined,
     }
+  })
+}
+
+// Adds unit and price doubts.
+export function withDoubts(
+  rows: MatchRowResult[],
+  recs: LineRecommendation[],
+  unitByText: UnitIndex,
+): MatchRowResult[] {
+  const byItem = new Map(recs.map((r) => [r.itemId, r]))
+  return rows.map((r) => {
+    if (!r.matched) return r
+    const offered = r.matched.defaultUnitCode
+    const asked = resolveUnit(unitByText, r.requested.unit)?.code
+    const rec = byItem.get(r.matched.itemId)
+    const doubts = [
+      r.review,
+      asked && offered && asked !== offered
+        ? `Klien minta satuan ${asked}, produk ini ${offered}.`
+        : undefined,
+      costWarning(amount(rec?.costPrice), [amount(rec?.usualCost)], offered ?? ""),
+    ].filter(Boolean)
+    return doubts.length ? { ...r, review: doubts.join(" ") } : r
   })
 }
 

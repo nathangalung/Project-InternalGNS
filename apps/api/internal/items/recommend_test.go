@@ -125,7 +125,7 @@ func TestRepo_Recommend(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			recs, err := f.repo.Recommend(ctx, tc.client, []int64{f.item})
+			recs, err := f.repo.Recommend(ctx, tc.client, []int64{f.item}, make([]*int16, 1))
 			require.NoError(t, err)
 			require.Len(t, recs, 1)
 			r := recs[0]
@@ -142,7 +142,7 @@ func TestRepo_Recommend(t *testing.T) {
 // Unsold or unlinked items stay empty.
 func TestRepo_Recommend_Gaps(t *testing.T) {
 	ctx, f := newRecFixture(t)
-	recs, err := f.repo.Recommend(ctx, new(f.clientA), []int64{f.bare, f.unsold, 999999999})
+	recs, err := f.repo.Recommend(ctx, new(f.clientA), []int64{f.bare, f.unsold, 999999999}, make([]*int16, 3))
 	require.NoError(t, err)
 	got := byItem(recs)
 	require.Len(t, got, 2, "an unknown id has no row")
@@ -163,7 +163,7 @@ func TestRepo_Recommend_SkipsInactiveVendor(t *testing.T) {
 	ctx, f := newRecFixture(t)
 	_, err := f.tx.Exec(ctx, `UPDATE vendors SET is_active = FALSE WHERE id = $1`, f.pricey)
 	require.NoError(t, err)
-	recs, err := f.repo.Recommend(ctx, new(f.clientA), []int64{f.item})
+	recs, err := f.repo.Recommend(ctx, new(f.clientA), []int64{f.item}, make([]*int16, 1))
 	require.NoError(t, err)
 	require.Len(t, recs, 1)
 	assert.Equal(t, &f.cheap, recs[0].VendorID, "falls back to the cheapest active vendor")
@@ -173,7 +173,7 @@ func TestRepo_Recommend_SkipsInactiveVendor(t *testing.T) {
 // No ids, no query.
 func TestRepo_Recommend_Empty(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	recs, err := items.NewRepo(tx, testutil.Store(t)).Recommend(ctx, nil, nil)
+	recs, err := items.NewRepo(tx, testutil.Store(t)).Recommend(ctx, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, recs)
 }
@@ -246,7 +246,7 @@ func TestRepo_Recommend_PrefersPricedLinks(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			recs, err := f.repo.Recommend(ctx, tc.client, []int64{f.item})
+			recs, err := f.repo.Recommend(ctx, tc.client, []int64{f.item}, make([]*int16, 1))
 			require.NoError(t, err)
 			require.Len(t, recs, 1)
 			assert.Equal(t, &tc.want, recs[0].VendorID)

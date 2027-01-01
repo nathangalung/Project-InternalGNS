@@ -70,7 +70,7 @@ func TestRegression_ConfirmedSamePriceIsFreshAgain(t *testing.T) {
 	ageLink(t, ctx, tx, row.VendorProductID, "8 months")
 
 	recommend := func() items.Recommendation {
-		recs, err := repo.Recommend(ctx, nil, []int64{it.ID})
+		recs, err := repo.Recommend(ctx, nil, []int64{it.ID}, make([]*int16, 1))
 		require.NoError(t, err)
 		require.Len(t, recs, 1)
 		return recs[0]
@@ -153,7 +153,7 @@ func TestRepo_Recommend_StockHints(t *testing.T) {
 		empty, defaultUnitID)
 	require.NoError(t, err)
 
-	recs, err := items.NewRepo(f.tx, testutil.Store(t)).Recommend(ctx, nil, []int64{it, empty})
+	recs, err := items.NewRepo(f.tx, testutil.Store(t)).Recommend(ctx, nil, []int64{it, empty}, make([]*int16, 2))
 	require.NoError(t, err)
 	got := byItem(recs)
 	require.Len(t, got[it].Stock, 2)
@@ -242,7 +242,7 @@ func TestRenewEnteredPrices_SameAmount(t *testing.T) {
 	prepare(map[string]any{"vendor_product_id": linkB, "cost_price": "1000.00"})
 	assert.True(t, fresh(linkB), "picked by link")
 
-	recs, err := repo.Recommend(ctx, nil, []int64{it.ID})
+	recs, err := repo.Recommend(ctx, nil, []int64{it.ID}, make([]*int16, 1))
 	require.NoError(t, err)
 	require.Len(t, recs, 1)
 	assert.Equal(t, new("1000.00"), recs[0].CostPrice)

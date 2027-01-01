@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-func TestBuildObjectKey_PrefixAndID(t *testing.T) {
-	key := BuildObjectKey("po", 42, "scan.pdf")
+func TestBuildFolderKey_PrefixAndID(t *testing.T) {
+	key := BuildFolderKey(OwnerFolder("po", 42, ""), "scan.pdf")
 	if !strings.HasPrefix(key, "po/42/") {
 		t.Fatalf("expected prefix po/42/, got %q", key)
 	}
@@ -38,8 +38,8 @@ func TestSanitizeFileName_StripPathTraversal(t *testing.T) {
 	}
 }
 
-func TestBuildObjectKey_SanitizesName(t *testing.T) {
-	key := BuildObjectKey("po", 5, "../../../etc/passwd")
+func TestBuildFolderKey_SanitizesName(t *testing.T) {
+	key := BuildFolderKey(OwnerFolder("po", 5, ""), "../../../etc/passwd")
 	if strings.Contains(key, "..") {
 		t.Fatalf("path traversal leaked: %q", key)
 	}

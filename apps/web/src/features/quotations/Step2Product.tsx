@@ -12,7 +12,7 @@ import AuthorMarks from "./AuthorMarks"
 import { parseRfq } from "./api"
 import { type DiscountLine, discountButtonLabel } from "./discount"
 import InternalNote from "./InternalNote"
-import { importedLines, importReview, importSummary } from "./import"
+import { importedLines, importReview, importSummary, withDoubts } from "./import"
 import LineProblemList from "./LineProblemList"
 import { type LineProblem, lineGaps, qtyIssue, requestDiffers, requestedCode } from "./lines"
 import MoveLineModal from "./MoveLineModal"
@@ -188,14 +188,15 @@ export default function Step2Product({
       const itemIds = [...new Set(resp.rows.flatMap((r) => (r.matched ? [r.matched.itemId] : [])))]
       const recs = itemIds.length ? await recommend(itemIds, clientId).catch(() => []) : []
       const baseId = products.reduce((m, p) => Math.max(m, p.id), 0)
-      const built = importedLines(resp.rows, recs, baseId, unitByText)
+      const checked = withDoubts(resp.rows, recs, unitByText)
+      const built = importedLines(checked, recs, baseId, unitByText)
       onImportProducts(built)
       const unknownUnits = unitsReady ? countUnknownUnits(built, unitByText) : 0
       // Stays up, naming lines needing work.
       setImportMsg({
-        text: importSummary(built, resp.rows, unknownUnits, pricing, autoCreate),
+        text: importSummary(built, checked, unknownUnits, pricing, autoCreate),
         ok: true,
-        review: importReview(built, resp.rows, products.length),
+        review: importReview(built, checked, products.length),
       })
     } catch (err) {
       const detail = errorMessage(err, "")

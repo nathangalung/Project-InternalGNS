@@ -34,9 +34,6 @@ type Order struct {
 	clause string
 }
 
-// Clause returns the rendered body.
-func (o Order) Clause() string { return o.clause }
-
 // OrderBy resolves a whitelisted key with tiebreak.
 func OrderBy(w Whitelist, sortBy, sortDir string, tiebreak Column) Order {
 	col, ok := w.Columns[sortBy]

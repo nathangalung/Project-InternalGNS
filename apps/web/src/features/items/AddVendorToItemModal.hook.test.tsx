@@ -29,7 +29,13 @@ function Harness({ edit }: { edit?: ItemVendorRow }) {
   })
   return (
     <QueryClientProvider client={qc}>
-      <AddVendorToItemModal open={open} itemId={1} onOpenChange={setOpen} edit={edit} />
+      <AddVendorToItemModal
+        open={open}
+        itemId={1}
+        unitCode="PCS"
+        onOpenChange={setOpen}
+        edit={edit}
+      />
     </QueryClientProvider>
   )
 }

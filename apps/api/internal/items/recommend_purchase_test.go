@@ -296,7 +296,7 @@ func diffRec(f *buyFixture, got items.Recommendation, want recWant) string {
 
 // readRec reads one item.
 func readRec(ctx context.Context, repo *items.Repo, c builtCase) (items.Recommendation, error) {
-	recs, err := repo.Recommend(ctx, c.client, []int64{c.item})
+	recs, err := repo.Recommend(ctx, c.client, []int64{c.item}, make([]*int16, 1))
 	if err != nil {
 		return items.Recommendation{}, err
 	}

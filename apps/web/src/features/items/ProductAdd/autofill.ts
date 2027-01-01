@@ -92,6 +92,11 @@ export function linkedVendorOption(r: ItemVendorRow): VendorOption {
   }
 }
 
+// Stored vendor prices, expired included.
+export function storedCosts(rows: ItemVendorRow[] | undefined): number[] {
+  return (rows ?? []).map((r) => Number(r.costPrice ?? 0))
+}
+
 // Under an emptied expired price.
 export function expiredNote(on: string): string {
   const when = on ? ` ${formatDate(on)}` : ""
@@ -111,4 +116,36 @@ export function offerHint(rec: LineRecommendation | null | undefined, bought = t
   if (bought && rec?.purchasedOn)
     parts.push(`Harga beli dari pembelian ${formatDate(rec.purchasedOn)}.`)
   return parts.join(" ")
+}
+
+// Looks wrong from here.
+const ODD_RATIO = 3
+
+// One outlier cannot mislead.
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = sorted.length >> 1
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+// Other unit with its prices
+type OtherUnit = { code: string; costs: number[] }
+
+// Warns, never blocks.
+export function costWarning(
+  cost: number,
+  costs: number[],
+  unitCode: string,
+  other?: OtherUnit,
+): string | undefined {
+  if (!(cost > 0)) return undefined
+  if (other?.costs.includes(cost)) {
+    return `Harga ini sama dengan harga per ${other.code}. Pastikan ini harga per ${unitCode}.`
+  }
+  const known = costs.filter((c) => c > 0 && c !== cost)
+  if (known.length === 0) return undefined
+  const usual = median(known)
+  if (cost < usual * ODD_RATIO && usual < cost * ODD_RATIO) return undefined
+  const per = unitCode ? ` per ${unitCode}` : ""
+  return `Harga yang tercatat sekitar ${formatRupiah(usual)}${per}. Pastikan harga dan satuannya benar.`
 }

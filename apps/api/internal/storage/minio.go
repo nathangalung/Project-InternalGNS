@@ -154,11 +154,6 @@ func (c *Client) RemoveObject(ctx context.Context, bucket, key string) error {
 	return nil
 }
 
-// BuildObjectKey stamps a key, po/42/<unix>-scan.pdf.
-func BuildObjectKey(prefix string, id int64, fileName string) string {
-	return BuildFolderKey(OwnerFolder(prefix, id, ""), fileName)
-}
-
 // OwnerFolder is a record's folder, optionally sub.
 func OwnerFolder(prefix string, id int64, sub string) string {
 	return path.Join(prefix, strconv.FormatInt(id, 10), sub) + "/"

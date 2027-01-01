@@ -1287,7 +1287,7 @@ test.describe("purchase order costs", () => {
     const item = await seed.item()
     const q = await seed.quotation({ client, lines: [{ item, qty: 5, price: 15_000 }] })
     await seed.accept(q.id)
-    const menu = page.getByRole("navigation").getByRole("link", { name: "Stok Barang" })
+    const menu = page.getByRole("navigation").getByRole("link", { name: "Stock" })
     await page.goto(`/purchase-orders/${q.id}/edit?step=2`)
     await page.getByLabel(/^Alamat Lengkap/).fill("Dermaga 7, Pelabuhan Contoh")
     await menu.click()

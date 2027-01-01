@@ -399,22 +399,44 @@ LIMIT $2;
 
 -- name: items.recommend
 -- Line defaults, rules in fn_recommend_lines.
-SELECT r.item_id, r.vendor_product_id, r.vendor_id, r.vendor_name,
-       r.cost_price::text, r.selling_price::text,
-       r.purchased_on::text, r.cost_expired_on::text,
-       r.selling_expired_on::text, i.kind, s.stock
-FROM fn_recommend_lines($1, $2) r
-JOIN items i ON i.id = r.item_id
+-- Other units get no price.
+WITH offers AS (
+    SELECT DISTINCT a.item_id, a.unit_id,
+           COALESCE(fn_item_unit_sibling(a.item_id, a.unit_id), a.item_id) AS offer_id
+    FROM unnest($2::bigint[], $3::smallint[]) AS a(item_id, unit_id)
+)
+SELECT o.item_id, o.unit_id, o.offer_id AS offer_item_id,
+       CASE WHEN f.fits OR i.impa_code IS NOT NULL THEN r.vendor_product_id END AS vendor_product_id,
+       r.vendor_id, r.vendor_name,
+       CASE WHEN f.fits THEN r.cost_price::text END AS cost_price,
+       CASE WHEN f.fits THEN r.selling_price::text END AS selling_price,
+       CASE WHEN f.fits THEN r.purchased_on::text END AS purchased_on,
+       CASE WHEN f.fits THEN r.cost_expired_on::text END AS cost_expired_on,
+       CASE WHEN f.fits THEN r.selling_expired_on::text END AS selling_expired_on,
+       CASE WHEN NOT fn_price_in_unit(o.item_id, o.unit_id) THEN u.code END AS product_unit_code,
+       CASE WHEN f.fits THEN (
+           SELECT ROUND((percentile_cont(0.5) WITHIN GROUP (ORDER BY vp.cost_price))::numeric, 2)::text
+           FROM vendor_products vp
+           WHERE vp.item_id = o.offer_id AND vp.is_active AND vp.cost_price > 0
+             AND vp.id IS DISTINCT FROM r.vendor_product_id) END AS usual_cost,
+       i.kind, s.stock
+FROM offers o
+JOIN fn_recommend_lines($1, ARRAY(SELECT DISTINCT offer_id FROM offers)) r ON r.item_id = o.offer_id
+JOIN items i ON i.id = o.offer_id
+JOIN items a ON a.id = o.item_id
+LEFT JOIN units u ON u.id = a.default_unit_id
+CROSS JOIN LATERAL (SELECT fn_price_in_unit(o.offer_id, o.unit_id) AS fits) f
 LEFT JOIN LATERAL (
     -- Held balances, each unit.
     SELECT jsonb_agg(jsonb_build_object(
-               'unitId', b.unit_id, 'unitCode', u.code,
+               'unitId', b.unit_id, 'unitCode', su.code,
                'qty', b.qty::text, 'avgCost', b.avg_cost::text)
              ORDER BY b.unit_id) AS stock
     FROM v_stock_balances b
-    JOIN units u ON u.id = b.unit_id
-    WHERE b.item_id = r.item_id AND b.qty > 0
-) s ON TRUE;
+    JOIN units su ON su.id = b.unit_id
+    WHERE b.item_id = o.offer_id AND b.qty > 0
+) s ON TRUE
+ORDER BY o.item_id, o.unit_id;
 
 -- name: items.stock_by_ids
 -- Held qty per item, unit.
