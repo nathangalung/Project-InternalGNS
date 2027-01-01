@@ -98,7 +98,7 @@ func TestService_ChangeOwnPassword_LosesToAConcurrentDeactivation(t *testing.T) 
 	assert.Equal(t, u.PasswordHash, hash, "the refused change must not write")
 }
 
-// authServerOn mounts routes, zero userID is anonymous.
+// authServerOn mounts routes, userID 0 is anonymous.
 func authServerOn(t *testing.T, store queries.Store, userID func() int64) *httptest.Server {
 	t.Helper()
 	_, tx, u := faultAccount(t)
@@ -159,7 +159,7 @@ func TestHandler_ChangeOwnPassword_Refusals(t *testing.T) {
 		{"account gone", func(t *testing.T) queries.Store { return testutil.Store(t) }, gone,
 			ownChangeBody(t, faultPassword), http.StatusUnauthorized, auth.DetailSessionRevoked, true},
 		{"storage failure", func(t *testing.T) queries.Store { return failing(t, "users.reset_login_attempts") }, nil,
-			ownChangeBody(t, faultPassword), http.StatusInternalServerError, "internal server error", false},
+			ownChangeBody(t, faultPassword), http.StatusInternalServerError, "Server sedang bermasalah. Coba lagi sebentar lagi.", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -205,7 +205,7 @@ func TestHandler_SessionEndpoints_StorageFailure(t *testing.T) {
 			assert.Equal(t, http.StatusInternalServerError, res.StatusCode)
 			// An outage keeps the cookie for retry.
 			assertNoCookie(t, res)
-			assert.Equal(t, "internal server error", problemDetail(t, res))
+			assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", problemDetail(t, res))
 		})
 	}
 }

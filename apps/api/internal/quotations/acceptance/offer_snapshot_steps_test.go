@@ -18,7 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// snapshotState is one renamed product.
+// snapshotState is a renamed product.
 type snapshotState struct {
 	item             int64
 	oldName, oldImpa string
@@ -26,7 +26,7 @@ type snapshotState struct {
 	sent, draft      int64
 }
 
-// createOffering drafts one quotation.
+// createOffering drafts a quotation.
 func (s *scenarioState) createOffering(item, link int64) (int64, error) {
 	cost := "5000"
 	req := s.buildCreate("0", 0)
@@ -87,7 +87,7 @@ func (s *scenarioState) renameProduct() error {
 	return err
 }
 
-// offerOf reads one detail's offer.
+// offerOf reads a detail's offer.
 func (s *scenarioState) offerOf(id int64) (string, string, error) {
 	s.lastID = id
 	if err := s.readDetail(); err != nil {
@@ -105,7 +105,7 @@ func (s *scenarioState) offerOf(id int64) (string, string, error) {
 	return "", "", fmt.Errorf("quotation %d shows no offered product: %s", id, s.body)
 }
 
-// offers compares one detail.
+// offers compares a detail.
 func (s *scenarioState) offers(id int64, name, impa string) error {
 	gotName, gotImpa, err := s.offerOf(id)
 	if err != nil {

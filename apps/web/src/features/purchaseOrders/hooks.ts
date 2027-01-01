@@ -12,7 +12,7 @@ import * as invoicesApi from "@/features/invoices/api"
 import { profitKey } from "@/features/profit/hooks"
 import * as poApi from "@/features/purchaseOrders/api"
 import { purchaseKeys } from "@/features/purchases/api"
-import { invalidatePurchasing, refreshRefused } from "@/features/purchases/hooks"
+import { invalidatePurchasing } from "@/features/purchases/hooks"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { queryKeys } from "@/lib/query-keys"
 import { roleCanAccess } from "@/lib/rbac"
@@ -28,18 +28,13 @@ import type {
   StockTakeInput,
 } from "@/types/api"
 import { detailsChanged } from "./adapters"
-import {
-  completenessIssues,
-  deliveryNoteFileName,
-  isInvoiceFiled,
-  isPoLockRefusal,
-  type PoDetailsErrors,
-  poDetailsErrors,
-  poErrorMessage,
-} from "./PurchaseOrderDetail/helpers"
+import { deliveryNoteFileName } from "./PurchaseOrderDetail/deliveryNote"
+import { type PoDetailsErrors, poDetailsErrors } from "./PurchaseOrderDetail/poEditRules"
+import { completenessIssues, isPoLockRefusal, poErrorMessage } from "./PurchaseOrderDetail/poErrors"
+import { isInvoiceFiled } from "./PurchaseOrderDetail/poStatus"
 import type { PoRow } from "./types"
 
-// Under purchaseOrders.all for one invalidation.
+// Under purchaseOrders.all, invalidated together.
 const historyKey = (id: number) => [...queryKeys.purchaseOrders.all, "history", id] as const
 
 // Toast, and reload a moved-on PO.
@@ -120,18 +115,23 @@ export function useInvoiceFiled(quotationId: number | undefined, enabled: boolea
 // Completeness 422 opens a modal, not toast.
 export function useChangePoStatus() {
   const qc = useQueryClient()
+  const reload = () => {
+    qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })
+    qc.invalidateQueries({ queryKey: queryKeys.invoices.all })
+    qc.invalidateQueries({ queryKey: queryKeys.dashboard.all })
+    qc.invalidateQueries({ queryKey: queryKeys.clients.all })
+    qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
+    // Both read the PO status.
+    qc.invalidateQueries({ queryKey: purchaseKeys.all })
+    qc.invalidateQueries({ queryKey: profitKey })
+  }
   return useMutation({
     mutationFn: ({ id, status, note }: { id: number; status: PoBackendStatus; note?: string }) =>
       poApi.changeStatus(id, status, note),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })
-      qc.invalidateQueries({ queryKey: queryKeys.invoices.all })
-      qc.invalidateQueries({ queryKey: queryKeys.dashboard.all })
-      qc.invalidateQueries({ queryKey: queryKeys.clients.all })
-      qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
-    },
+    onSuccess: reload,
     onError: (err) => {
       if (completenessIssues(err)) return
+      reload()
       toast.error(errorMessage(err, "Gagal mengubah status PO."))
     },
   })
@@ -183,6 +183,10 @@ export function useUpdatePoDetails() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.purchaseOrders.all })
       qc.invalidateQueries({ queryKey: queryKeys.invoices.all })
+      // These show number or date.
+      qc.invalidateQueries({ queryKey: queryKeys.dashboard.all })
+      qc.invalidateQueries({ queryKey: purchaseKeys.all })
+      qc.invalidateQueries({ queryKey: profitKey })
     },
     onError: (err) => {
       if (poDetailsErrors(err)) return
@@ -321,6 +325,9 @@ export function useUpdatePoItems() {
   })
 }
 
+// rowVersion as the dialog opened.
+export type PoDetails = { poNumber: string; poDate: string; rowVersion: number }
+
 // Saved closes, else the details refusal.
 export type PoSaveResult = { saved: boolean; errors: PoDetailsErrors | null }
 
@@ -340,15 +347,12 @@ export function usePoUpload(row: PoRow | undefined) {
     filed.data === true ||
     (row !== undefined && refusedId === row.id)
 
-  async function save(
-    file: File | null,
-    details: { poNumber: string; poDate: string },
-  ): Promise<PoSaveResult> {
+  async function save(file: File | null, details: PoDetails): Promise<PoSaveResult> {
     if (!row) return { saved: false, errors: null }
     let step: "details" | "file" = "details"
     try {
       if (detailsChanged(row, details)) {
-        await updateDetails.mutateAsync({ id: row.id, ...details, rowVersion: row.rowVersion })
+        await updateDetails.mutateAsync({ id: row.id, ...details })
       }
       step = "file"
       if (file) await uploadFile.mutateAsync({ id: row.id, file })
@@ -374,7 +378,6 @@ export function useReturnToStock() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: StockTakeInput) => poApi.returnToStock(input),
-    onSuccess: () => invalidatePurchasing(qc),
-    onError: (err) => refreshRefused(qc, err),
+    onSettled: () => invalidatePurchasing(qc),
   })
 }

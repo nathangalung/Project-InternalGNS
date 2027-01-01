@@ -7,10 +7,6 @@ import {
 } from "@/lib/filter-options"
 import { chip, ui } from "@/lib/ui"
 
-// Keeps the UA input font.
-const amountInputCls =
-  "min-w-0 flex-1 border-0 bg-transparent px-3 text-sm text-dark-900 outline-none placeholder:text-dark-500"
-
 export type VendorStatusFilter = StatusFilterValue
 
 export type VendorFilterValues = {
@@ -104,16 +100,16 @@ export default function VendorFilter({
 
       <div className={ui.modalSection}>
         <label htmlFor={locationId} className={`block ${ui.modalSectionHeading}`}>
-          Lokasi
+          Alamat
         </label>
         <div className={ui.field}>
           <input
             id={locationId}
             type="text"
-            placeholder="Ketik lokasi vendor..."
+            placeholder="Ketik alamat vendor..."
             value={location}
             onChange={(e) => setLocation(e.target.value)}
-            className={`h-11 w-full rounded-md border border-[rgba(204,195,216,0.4)] bg-[#F7F7F8] px-3.5 py-2.5 text-sm text-[#191C1E] outline-none transition ${ui.fieldFocus}`}
+            className={`${ui.fieldInput}`}
           />
         </div>
       </div>
@@ -128,7 +124,7 @@ export default function VendorFilter({
               <span className={ui.prefixLabel}>Rp</span>
               <input
                 id={minTotalId}
-                className={amountInputCls}
+                className={ui.prefixInput}
                 type="text"
                 inputMode="numeric"
                 placeholder="0"

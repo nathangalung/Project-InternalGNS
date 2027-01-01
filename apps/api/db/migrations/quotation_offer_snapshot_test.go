@@ -15,7 +15,7 @@ import (
 
 const offerSnapshotMigration = "00112_quotation_offer_snapshot.sql"
 
-// offerLine is one stored offer.
+// offerLine is a stored offer.
 type offerLine struct {
 	name, impa *string
 	version    int32
@@ -24,7 +24,7 @@ type offerLine struct {
 // Filed quotations keep their offer.
 func TestMigration00112_FreezesFiledOffers(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	// 00113 checks the code columns 00112 adds.
+	// Migration 00113 checks the code columns 00112 adds.
 	_, err := tx.Exec(ctx, downSQL(t, impaMigration))
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, offerSnapshotMigration))

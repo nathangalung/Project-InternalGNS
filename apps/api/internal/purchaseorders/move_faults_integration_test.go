@@ -76,7 +76,7 @@ func TestHandler_ChangeStatus_MoveFaults(t *testing.T) {
 				purchaseorders.ChangeStatusRequest{Status: tc.to, Note: tc.note})
 			defer res.Body.Close()
 			require.Equal(t, http.StatusInternalServerError, res.StatusCode)
-			assert.Equal(t, "internal server error", readProblem(t, res).Detail)
+			assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", readProblem(t, res).Detail)
 
 			po, err := purchaseorders.NewRepo(tx, testutil.Store(t)).GetByID(ctx, poID)
 			require.NoError(t, err)

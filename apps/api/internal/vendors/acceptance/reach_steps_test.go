@@ -11,7 +11,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/vendors"
 )
 
-// reachVia fills one way, or none.
+// reachVia fills a way, or none.
 func reachVia(way string) (phone, email, link string, location *string) {
 	blank := " \t "
 	switch way {
@@ -28,7 +28,7 @@ func reachVia(way string) (phone, email, link string, location *string) {
 	return " ", " ", " ", &blank
 }
 
-// Create or activate with one way.
+// Create or activate with a single way.
 func (s *scenarioState) sendReach(action, way string) error {
 	phone, email, link, location := reachVia(way)
 	if action == "creates a vendor" {
@@ -43,7 +43,7 @@ func (s *scenarioState) sendReach(action, way string) error {
 
 func (s *scenarioState) sendNoReach(action string) error { return s.sendReach(action, "") }
 
-// The 422 names all four fields.
+// The 422 names all 4 fields.
 func (s *scenarioState) reachRefusedOnAll() error {
 	var p struct {
 		Fields map[string]string `json:"fields"`

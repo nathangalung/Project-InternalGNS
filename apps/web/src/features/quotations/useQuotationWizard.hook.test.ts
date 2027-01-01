@@ -1,6 +1,6 @@
 import { act } from "react"
 import { describe, expect, it } from "vitest"
-import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
+import type { ProductAddForm } from "@/features/items/ProductAdd/productAddForm"
 import { ApiError } from "@/lib/api-client"
 import { problem } from "@/test/problem"
 import { renderHook } from "@/test/renderHook"
@@ -8,16 +8,16 @@ import { useQuotationWizard } from "./useQuotationWizard"
 
 const UNITS = [{ id: 1, code: "PCS", isActive: true, aliases: ["PIECES"] }]
 
-const FORM: ProductAddFormData = {
-  requestedKodeImpa: "",
-  requestedNama: "",
-  kodeImpa: "",
-  nama: "LAMP LED",
-  jumlahProduk: "2",
-  satuan: "PCS",
-  namaVendor: "CV Laut",
-  hargaBeli: "60",
-  hargaJual: "100",
+const FORM: ProductAddForm = {
+  requestedImpa: "",
+  requestedName: "",
+  impaCode: "",
+  name: "LAMP LED",
+  qty: "2",
+  unit: "PCS",
+  vendorName: "CV Laut",
+  costPrice: "60",
+  sellingPrice: "100",
 }
 
 function wizard() {
@@ -28,7 +28,7 @@ function wizard() {
 }
 
 describe("useQuotationWizard", () => {
-  it("starts empty on step 1 with Lanjut held", () => {
+  it("starts empty on step 1 with the next button held", () => {
     const { result } = wizard()
     expect(result.current.step).toBe(1)
     expect(result.current.isNextDisabled).toBe(true)
@@ -37,7 +37,7 @@ describe("useQuotationWizard", () => {
     expect(result.current.summary.grandTotal).toBe(0)
   })
 
-  it("releases Lanjut once a client is picked, and only on step 1", () => {
+  it("releases the next button once a client is picked, and only on step 1", () => {
     const { result } = wizard()
     act(() => result.current.setSelectedClient("7"))
     expect(result.current.isNextDisabled).toBe(false)
@@ -57,9 +57,9 @@ describe("useQuotationWizard", () => {
     expect(result.current.unknownUnits).toBe(0)
 
     act(() => result.current.setEditingProduct(result.current.products[0]))
-    act(() => result.current.saveProduct({ ...FORM, jumlahProduk: "5" }))
+    act(() => result.current.saveProduct({ ...FORM, qty: "5" }))
     expect(result.current.products).toHaveLength(1)
-    expect(result.current.products[0].jumlah).toBe(5)
+    expect(result.current.products[0].qty).toBe(5)
     expect(result.current.editingProduct).toBeNull()
 
     act(() => result.current.deleteProduct(result.current.products[0].id))
@@ -105,7 +105,7 @@ describe("useQuotationWizard", () => {
 
   it("flags a unit the catalog does not know", () => {
     const { result, rerender } = wizard()
-    act(() => result.current.saveProduct({ ...FORM, satuan: "BOX" }))
+    act(() => result.current.saveProduct({ ...FORM, unit: "BOX" }))
     expect(result.current.unitsOk).toBe(false)
     expect(result.current.unknownUnits).toBe(1)
     rerender(undefined)
@@ -114,7 +114,7 @@ describe("useQuotationWizard", () => {
 
   it("takes a unit alias as a known unit", () => {
     const { result } = wizard()
-    act(() => result.current.saveProduct({ ...FORM, satuan: "pieces" }))
+    act(() => result.current.saveProduct({ ...FORM, unit: "pieces" }))
     expect(result.current.unitsOk).toBe(true)
     expect(result.current.unknownUnits).toBe(0)
   })
@@ -151,23 +151,21 @@ describe("useQuotationWizard", () => {
     act(() => {
       result.current.setProdPage(2)
       result.current.setProdPageSize(10)
-      result.current.setIsRowDropdownOpen(true)
       result.current.setDiscountPct(15)
       result.current.setShowDiscountModal(true)
       result.current.setSelectedContactId(4)
-      result.current.setJatuhTempo("30")
-      result.current.setBerlakuSampai("14")
+      result.current.setPaymentTerms("30")
+      result.current.setValidityDays("14")
       result.current.setProducts([])
     })
     expect(result.current).toMatchObject({
       prodPage: 2,
       prodPageSize: 10,
-      isRowDropdownOpen: true,
       discountPct: 15,
       showDiscountModal: true,
       selectedContactId: 4,
     })
-    expect(result.current.gates.isTenggatWaktuFilled).toBe(true)
+    expect(result.current.gates.areTermsFilled).toBe(true)
   })
 })
 
@@ -185,8 +183,8 @@ describe("useQuotationWizard seed", () => {
         shippingAddress: "Jl. Pelabuhan No. 1, Jakarta Utara",
         shippingTime: "4",
         shippingCost: "75000",
-        berlakuSampai: "14",
-        jatuhTempo: "30",
+        validityDays: "14",
+        paymentTerms: "30",
         clientRefNo: "RFQ-7",
         ppnEnabled: false,
         shippingPpn: false,
@@ -201,11 +199,11 @@ describe("useQuotationWizard seed", () => {
       prodPage: 1,
       shippingTime: "4",
       shippingCost: "75000",
-      berlakuSampai: "14",
-      jatuhTempo: "30",
+      validityDays: "14",
+      paymentTerms: "30",
       clientRefNo: "RFQ-7",
     })
-    expect(result.current.gates.isWaktuFilled).toBe(true)
+    expect(result.current.gates.isShippingTimeFilled).toBe(true)
   })
 
   it("follows the server and its client without moving the page or the user's header", () => {
@@ -219,44 +217,44 @@ describe("useQuotationWizard seed", () => {
       shippingAddress: "Jl. Pelabuhan No. 1, Jakarta Utara",
       shippingTime: "4",
       shippingCost: "75000",
-      berlakuSampai: "14",
-      jatuhTempo: "30",
+      validityDays: "14",
+      paymentTerms: "30",
       clientRefNo: "RFQ-7",
       ppnEnabled: false,
       shippingPpn: false,
     }
+    act(() => result.current.seed(stored))
     act(() => result.current.saveProduct(FORM))
     act(() => result.current.setProdPage(2))
-    act(() => result.current.setShippingTime("9"))
     act(() => result.current.setClientRefNo("RFQ-8"))
+    const steps = result.current.discountSteps
 
-    // Editing the header: only lines follow.
-    act(() => result.current.syncFromServer(stored, false))
+    // Another user saved meanwhile.
+    act(() =>
+      result.current.syncFromServer({
+        ...stored,
+        selectedClient: "4",
+        discountSteps: [{ kind: "nominal" as const, value: 25000 }],
+        shippingTime: "6",
+        paymentTerms: "60",
+        clientRefNo: "RFQ-9",
+        ppnEnabled: true,
+      }),
+    )
     expect(result.current).toMatchObject({
       products: [],
       prodPage: 2,
-      shippingTime: "9",
-      clientRefNo: "RFQ-8",
-      selectedClient: "3",
-      ppnEnabled: true,
-      shippingPpn: true,
-    })
-
-    act(() => result.current.syncFromServer(stored, true))
-    expect(result.current).toMatchObject({
-      prodPage: 2,
-      selectedClient: "3",
+      selectedClient: "4",
       discountPct: 5,
-      discountSteps: [{ kind: "nominal" as const, value: 25000 }],
-      ppnEnabled: false,
-      shippingPpn: false,
-      shippingAddress: "Jl. Pelabuhan No. 1, Jakarta Utara",
-      shippingTime: "4",
+      shippingTime: "6",
       shippingCost: "75000",
-      berlakuSampai: "14",
-      jatuhTempo: "30",
-      clientRefNo: "RFQ-7",
+      paymentTerms: "60",
+      ppnEnabled: true,
+      // Typed here, so it stays
+      clientRefNo: "RFQ-8",
     })
+    // An open dialog keeps typing.
+    expect(result.current.discountSteps).toBe(steps)
   })
 })
 
@@ -270,8 +268,8 @@ describe("live contact", () => {
     shippingAddress: "",
     shippingTime: "",
     shippingCost: "",
-    berlakuSampai: "",
-    jatuhTempo: "",
+    validityDays: "",
+    paymentTerms: "",
     clientRefNo: "",
     ppnEnabled: true,
     shippingPpn: true,
@@ -280,7 +278,7 @@ describe("live contact", () => {
   it("follows another editor's contact", () => {
     const { result } = wizard()
     act(() => result.current.seed(stored(8)))
-    act(() => result.current.syncFromServer(stored(9), true))
+    act(() => result.current.syncFromServer(stored(9)))
     expect(result.current.selectedContactId).toBe(9)
   })
 
@@ -288,7 +286,7 @@ describe("live contact", () => {
     const { result } = wizard()
     act(() => result.current.seed(stored(8)))
     act(() => result.current.setSelectedContactId(4))
-    act(() => result.current.syncFromServer(stored(8), false))
+    act(() => result.current.syncFromServer(stored(8)))
     expect(result.current.selectedContactId).toBe(4)
   })
 
@@ -296,7 +294,7 @@ describe("live contact", () => {
     const { result } = wizard()
     act(() => result.current.seed(stored(8)))
     act(() => result.current.setSelectedContactId(4))
-    act(() => result.current.syncFromServer(stored(10), true))
+    act(() => result.current.syncFromServer(stored(10)))
     expect(result.current.selectedContactId).toBe(10)
   })
 })
@@ -319,7 +317,7 @@ describe("no-offer lines", () => {
   })
 })
 
-describe("Sudah Dicek", () => {
+describe("line check", () => {
   it("unchecks a line, names it as not ready, and checks it again", () => {
     const { result } = wizard()
     act(() => result.current.saveProduct(FORM))

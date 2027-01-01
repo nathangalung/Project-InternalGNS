@@ -1,12 +1,14 @@
 import { useId, useState } from "react"
+import LoadError from "@/components/shared/LoadError"
 import SearchCombobox, { messageCls } from "@/components/shared/SearchCombobox"
-import { useActiveVendorOptions, useItemSearchAdvanced } from "@/features/items/hooks"
+import { useActiveVendorOptions, useItemSearch } from "@/features/items/hooks"
 import { stockText } from "@/features/items/ProductAdd/autofill"
 import { useUnits } from "@/features/units/hooks"
 import UnitCombobox from "@/features/units/UnitCombobox"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
+import { lookupFailure } from "@/lib/lookup"
 import { INLINE_LOOKUP } from "@/lib/query-client"
-import type { AdvancedSearchHit, VendorRow } from "@/types/api"
+import type { ItemSearchHit, VendorRow } from "@/types/api"
 
 type Aria = {
   inputId?: string
@@ -30,11 +32,12 @@ export function ItemPicker({
 }: Aria & { value: PickedItem | null; onPick: (item: PickedItem | null) => void }) {
   const [query, setQuery] = useState(value?.name ?? "")
   const term = useDebouncedValue(query.trim(), 250)
-  const search = useItemSearchAdvanced(term, { limit: 10, isActive: true }, INLINE_LOOKUP)
+  const search = useItemSearch(term, { limit: 10, isActive: true }, INLINE_LOOKUP)
+  const failure = lookupFailure(search)
   const hits = search.data?.hits ?? []
   const picked = value ? (hits.find((h) => h.id === value.id) ?? asHit(value)) : null
   return (
-    <SearchCombobox<AdvancedSearchHit>
+    <SearchCombobox<ItemSearchHit>
       items={hits}
       value={picked}
       onValueChange={(h) =>
@@ -50,7 +53,7 @@ export function ItemPicker({
         <span className="flex min-w-0 flex-col">
           <span>{h.impaCode ? `${h.impaCode} - ${h.name}` : h.name}</span>
           {(h.stock ?? []).length > 0 && (
-            <span className="text-[12px] font-normal leading-6 text-dark-500">
+            <span className="text-[13px] font-normal leading-6 text-dark-500">
               Stok: {stockText(h.stock)}
             </span>
           )}
@@ -63,9 +66,12 @@ export function ItemPicker({
       aria-describedby={describedBy}
       clearLabel="Bersihkan produk"
       inputClassName={className}
+      status={
+        failure && <LoadError message="Gagal memuat produk." {...failure} className="px-5 py-3" />
+      }
       empty={
         <div className={messageCls}>
-          {search.isFetching ? "Mencari produk…" : "Tidak ada hasil"}
+          {search.isFetching ? "Mencari produk..." : "Tidak ada hasil"}
         </div>
       }
     />
@@ -73,7 +79,7 @@ export function ItemPicker({
 }
 
 // Picked item as hit.
-function asHit(v: PickedItem): AdvancedSearchHit {
+function asHit(v: PickedItem): ItemSearchHit {
   return {
     id: v.id,
     name: v.name,
@@ -154,6 +160,7 @@ export function VendorPicker({
   const [query, setQuery] = useState(value?.name ?? "")
   const term = useDebouncedValue(query.trim(), 250)
   const search = useActiveVendorOptions(term)
+  const failure = lookupFailure(search)
   const rows = search.data?.rows ?? []
   const picked = value ? (rows.find((v) => v.id === value.id) ?? ({ ...value } as VendorRow)) : null
   return (
@@ -174,9 +181,12 @@ export function VendorPicker({
       aria-describedby={describedBy}
       clearLabel="Bersihkan vendor"
       inputClassName={className}
+      status={
+        failure && <LoadError message="Gagal memuat vendor." {...failure} className="px-5 py-3" />
+      }
       empty={
         <div className={messageCls}>
-          {search.isFetching ? "Mencari vendor…" : "Tidak ada hasil"}
+          {search.isFetching ? "Mencari vendor..." : "Tidak ada hasil"}
         </div>
       }
     />

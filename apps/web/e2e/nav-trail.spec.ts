@@ -14,7 +14,7 @@ async function expectTrail(page: Page, labels: string[], current: string) {
   await expect(crumbs(page).locator('[aria-current="page"]')).toHaveText(current)
 }
 
-// Quotation with one offered line.
+// Quotation with an offered line.
 async function quoted(seed: SalesSeed, label?: string) {
   const client = await seed.client()
   const vendor = await seed.vendor()
@@ -31,7 +31,7 @@ function productTable(page: Page) {
   return page.getByRole("heading", { name: "Detail Produk" }).locator("xpath=..")
 }
 
-test("quotation to product and Kembali returns to the quotation", async ({ page, seed }) => {
+test("quotation to product and the back link returns to the quotation", async ({ page, seed }) => {
   const { item, q } = await quoted(seed)
 
   await page.goto(`/quotations/${q.id}`)
@@ -43,12 +43,14 @@ test("quotation to product and Kembali returns to the quotation", async ({ page,
   await page.reload()
   await expectTrail(page, ["Daftar Quotation", `Quotation ${q.quotationNo}`], `Produk ${item.name}`)
 
-  await page.getByRole("button", { name: `Kembali ke Quotation ${q.quotationNo}` }).click()
+  await crumbs(page)
+    .getByRole("link", { name: `Quotation ${q.quotationNo}` })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/quotations/${q.id}$`))
   await expectTrail(page, ["Daftar Quotation"], `Quotation ${q.quotationNo}`)
 })
 
-test("quotation to product to vendor goes back one page at a time", async ({ page, seed }) => {
+test("quotation to product to vendor goes back page by page", async ({ page, seed }) => {
   const { vendor, item, q } = await quoted(seed)
 
   await page.goto(`/quotations/${q.id}`)
@@ -56,7 +58,7 @@ test("quotation to product to vendor goes back one page at a time", async ({ pag
   await expect(page).toHaveURL(new RegExp(`/products/${item.id}$`))
   const vendors = page
     .getByRole("heading", { name: "Daftar Vendor Terkait" })
-    .locator("xpath=../../..")
+    .locator("xpath=../..")
   await vendors.getByRole("link", { name: vendor.name, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/vendors/${vendor.id}$`))
   await expectTrail(
@@ -65,9 +67,13 @@ test("quotation to product to vendor goes back one page at a time", async ({ pag
     `Vendor ${vendor.name}`,
   )
 
-  await page.getByRole("button", { name: `Kembali ke Produk ${item.name}` }).click()
+  await crumbs(page)
+    .getByRole("link", { name: `Produk ${item.name}` })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/products/${item.id}$`))
-  await page.getByRole("button", { name: `Kembali ke Quotation ${q.quotationNo}` }).click()
+  await crumbs(page)
+    .getByRole("link", { name: `Quotation ${q.quotationNo}` })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/quotations/${q.id}$`))
 
   // Back and forth adds no duplicate crumb.
@@ -84,7 +90,7 @@ test("a page opened directly falls back to its list", async ({ page, seed }) => 
 
   await page.goto(`/products/${item.id}`)
   await expectTrail(page, ["Produk & Jasa"], `Produk ${item.name}`)
-  await page.getByRole("button", { name: "Kembali ke Produk & Jasa" }).click()
+  await crumbs(page).getByRole("link", { name: "Produk & Jasa" }).click()
   await expect(page).toHaveURL(/\/products$/)
   await expect(page.getByRole("heading", { name: "Produk & Jasa" })).toBeVisible()
 
@@ -108,7 +114,9 @@ test("saving an editor reached from another page returns along the trail", async
   await expect(dialog).toBeHidden()
   await expect(page).toHaveURL(new RegExp(`/products/${item.id}$`))
   await expectTrail(page, ["Daftar Quotation", `Quotation ${q.quotationNo}`], `Produk ${item.name}`)
-  await page.getByRole("button", { name: `Kembali ke Quotation ${q.quotationNo}` }).click()
+  await crumbs(page)
+    .getByRole("link", { name: `Quotation ${q.quotationNo}` })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/quotations/${q.id}$`))
 
   // Editor saves back to its detail.

@@ -74,7 +74,7 @@ func TestLoadConfig_ProductionRejectsWeakDefaults(t *testing.T) {
 		t.Setenv("MINIO_ACCESS_KEY", "real-access-key")
 		t.Setenv("MINIO_SECRET_KEY", "real-secret-key")
 		t.Setenv("PDF_BANK_ACCOUNT_NO", "1234567890")
-		t.Setenv("PDF_SIGNER_NAME", "Nathan Galung")
+		t.Setenv("PDF_INVOICE_SIGNER_NAME", "Nathan Galung")
 	}
 
 	t.Run("empty superadmin password", func(t *testing.T) {
@@ -261,7 +261,7 @@ func TestConfig_UnknownEnvFailsClosed(t *testing.T) {
 
 // .env fills gaps, never overrides.
 func TestLoadConfig_DotEnv(t *testing.T) {
-	t.Run("fills unset values and keeps set ones", func(t *testing.T) {
+	t.Run("fills unset values and keeps set values", func(t *testing.T) {
 		dir := t.TempDir()
 		require.NoError(t, os.WriteFile(dir+"/.env", []byte(
 			"DATABASE_URL=postgres://from-file\nJWT_SECRET="+testSecret+"\nHTTP_ADDR=:7777\n"), 0o600))
@@ -295,7 +295,7 @@ func TestLoadConfig_DotEnv(t *testing.T) {
 	})
 }
 
-// unsetForTest clears one variable.
+// unsetForTest clears a variable.
 func unsetForTest(t *testing.T, key string) {
 	t.Helper()
 	t.Setenv(key, "")
@@ -318,7 +318,7 @@ func TestConfig_ProductionRefusesPlaceholderSigner(t *testing.T) {
 	require.ErrorContains(t, c.validate(), "PDF_QUOTATION_SIGNER_NAME")
 	c.PdfQuotationSignerName = "Seno"
 	c.PdfSignerName = "CHANGE_ME Director"
-	require.ErrorContains(t, c.validate(), "PDF_SIGNER_NAME")
+	require.ErrorContains(t, c.validate(), "PDF_INVOICE_SIGNER_NAME")
 	// Outside production the same value is tolerated.
 	c.Env = "development"
 	require.NoError(t, c.validate())

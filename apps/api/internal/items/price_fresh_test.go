@@ -19,9 +19,9 @@ var freshCases = []struct {
 }{
 	{"today", "CURRENT_DATE", true},
 	{"yesterday", "CURRENT_DATE - 1", true},
-	{"6 months exactly", "(CURRENT_DATE - INTERVAL '6 months')::date", true},
-	{"6 months and 1 day", "(CURRENT_DATE - INTERVAL '6 months')::date - 1", false},
-	{"7 months", "(CURRENT_DATE - INTERVAL '7 months')::date", false},
+	{"exactly 6 months", "(CURRENT_DATE - INTERVAL '6 months')::date", true},
+	{"a day past 6 months", "(CURRENT_DATE - INTERVAL '6 months')::date - 1", false},
+	{"after 7 months", "(CURRENT_DATE - INTERVAL '7 months')::date", false},
 	{"no date", "NULL::date", false},
 }
 
@@ -57,8 +57,8 @@ func TestMutation_PriceIsFresh(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	testutil.KillMutants(t, ctx, tx, "fn_price_is_fresh.sql", []testutil.Mutant{
 		{"edge day excluded", "p_on >= CURRENT_DATE", "p_on > CURRENT_DATE"},
-		{"7 months", "'6 months'", "'7 months'"},
-		{"5 months", "'6 months'", "'5 months'"},
+		{"after 7 months", "'6 months'", "'7 months'"},
+		{"after 5 months", "'6 months'", "'5 months'"},
 		{"no date counts", "p_on IS NOT NULL AND", "p_on IS NULL OR"},
 	}, func(ctx context.Context, sp pgx.Tx) bool { return freshMismatch(ctx, sp) != "" })
 }

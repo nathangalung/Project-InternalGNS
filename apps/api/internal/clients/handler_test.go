@@ -299,16 +299,6 @@ func TestHandler_Update_NotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, res.StatusCode)
 }
 
-func TestHandler_Summary(t *testing.T) {
-	srv := newSrv(t)
-	res := doJSON(t, srv, http.MethodGet, "/clients/summary", nil)
-	defer res.Body.Close()
-	require.Equal(t, http.StatusOK, res.StatusCode)
-	var s clients.Summary
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&s))
-	assert.GreaterOrEqual(t, s.Total, int64(1))
-}
-
 func TestHandler_PresignLogoUpload_StorageUnavailable(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodGet, "/clients/1/logo/upload-url?fileName=x.png", nil)

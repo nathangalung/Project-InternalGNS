@@ -1,11 +1,11 @@
--- Canonical current body of fn_po_profit (deployed by migration 00143).
+-- Canonical current body of fn_po_profit (deployed by migration 00156).
 CREATE OR REPLACE FUNCTION public.fn_po_profit(p_po_id bigint)
  RETURNS TABLE(sales_value numeric, shipping_value numeric, estimated_cost numeric, actual_cost numeric, cost numeric, estimated_profit numeric, profit numeric, margin_pct numeric, lines_total integer, lines_covered integer, is_actual boolean)
  LANGUAGE sql
  STABLE
 AS $function$
   WITH s AS (
-    SELECT COALESCE(SUM(pi.subtotal), 0) AS sales,
+    SELECT COALESCE(SUM(pi.subtotal) FILTER (WHERE pi.item_type = 'product'), 0) AS sales,
            COALESCE(SUM(pi.subtotal) FILTER (WHERE pi.item_type = 'shipping'), 0) AS ship
     FROM purchase_order_items pi
     JOIN fn_po_billed_lines(p_po_id) b ON b.line_id = pi.id
@@ -13,8 +13,9 @@ AS $function$
     SELECT COALESCE((SELECT purchase_tracked FROM purchase_orders WHERE id = p_po_id), FALSE) AS tracked
   ), l AS (
     -- No offered item is goods.
-    SELECT c.*, COALESCE(it.kind, 'goods') = 'goods' AS goods
+    SELECT c.*, COALESCE(pi.billed_kind, it.kind, 'goods') = 'goods' AS goods
     FROM fn_po_line_coverage(p_po_id) c
+    JOIN purchase_order_items pi ON pi.id = c.line_id
     LEFT JOIN items it ON it.id = c.item_id
     WHERE c.billed AND c.qty > 0
   ), c AS (

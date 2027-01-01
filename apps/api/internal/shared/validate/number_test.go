@@ -24,7 +24,7 @@ func TestNonNegativeAndPositive(t *testing.T) {
 		{"1e3", true, true},
 		{"-1", false, false},
 		{"-0.01", false, false},
-		// 0.004 stores as 0.00, 0.005 as 0.01.
+		// Stores 0.004 as 0.00, 0.005 as 0.01.
 		{"0.004", true, false},
 		{"0.005", true, true},
 		{"NaN", false, false},
@@ -99,9 +99,9 @@ func TestPastDay(t *testing.T) {
 	}
 }
 
-func TestOldDay(t *testing.T) {
+func TestDayFrom2000(t *testing.T) {
 	t.Parallel()
 	first := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-	assert.Empty(t, validate.OldDay(first))
-	assert.Equal(t, "Tanggal terlalu lama. Cek tahunnya.", validate.OldDay(first.AddDate(0, 0, -1)))
+	assert.Empty(t, validate.DayFrom2000(first))
+	assert.Equal(t, "Tanggal terlalu lama. Cek tahunnya.", validate.DayFrom2000(first.AddDate(0, 0, -1)))
 }

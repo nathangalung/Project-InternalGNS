@@ -45,13 +45,14 @@ export default function ReasonModal({
       }
     >
       <div className={ui.modalSection}>
-        <p className="m-0 text-[13px] leading-[1.5] text-[#4A4455]">
-          Status {statusLabel} bersifat final.{" "}
-          {effect ?? "Alasannya tersimpan di riwayat status PO."}
+        <p className="m-0 text-[13px] leading-[1.5] text-dark-600">
+          {effect
+            ? `Setelah ${statusLabel}, hanya Super Admin yang dapat membatalkan PO ini. ${effect}`
+            : `Status ${statusLabel} bersifat final. Alasannya tersimpan di riwayat status PO.`}
         </p>
         <div className={ui.field} hidden={effect !== undefined}>
           <label htmlFor={id} className={ui.fieldLabel}>
-            Alasan <span className="text-[#DC2626]">*</span>
+            Alasan <span className="text-error">*</span>
           </label>
           <textarea
             id={id}

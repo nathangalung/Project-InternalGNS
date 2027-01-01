@@ -13,24 +13,27 @@ function initials(name: string): string {
 
 type EntityLogoProps = {
   name: string
-  // Image URL, initials without one
+  // Image URL, else initials
   src?: string
+  // Detail header size
+  large?: boolean
 }
 
-export default function EntityLogo({ name, src }: EntityLogoProps) {
+export default function EntityLogo({ name, src, large = false }: EntityLogoProps) {
+  const size = large ? "h-14 w-14" : "h-9 w-9"
   if (src) {
     return (
       <img
         src={src}
         alt=""
-        className="h-12 w-12 shrink-0 rounded-md border border-dark-200 bg-white object-cover"
+        className={`${size} shrink-0 rounded-md border border-dark-200 bg-white object-cover`}
       />
     )
   }
   return (
     // Background is hashed per name.
     <div
-      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md font-[Inter,sans-serif] text-[13px] font-bold tracking-[0.5px] text-white"
+      className={`flex ${size} shrink-0 items-center justify-center rounded-md font-semibold text-white ${large ? "text-lg" : "text-caption"}`}
       style={{ background: logoBackground(name) }}
     >
       {initials(name)}

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { FakeChannel, fakeAuthServer, flush, header, installBrowser } from "@/test/tabs"
+import { FakeChannel, fakeAuthServer, flush, header, installBrowser } from "@/test/browser-tabs"
 
 type Session = typeof import("./session")
 
-// One tab: a fresh module instance.
+// A tab: a fresh module instance.
 async function openTab(): Promise<Session> {
   vi.resetModules()
   const tab = await import("./session")
@@ -86,7 +86,7 @@ describe("refresh", () => {
     expect(tab.getAccessToken()).toBe("a2")
   })
 
-  it("shares one refresh between callers in a tab", async () => {
+  it("shares a single refresh between callers in a tab", async () => {
     installBrowser()
     const server = fakeAuthServer()
     const tab = await openTab()
@@ -104,20 +104,34 @@ describe("refresh", () => {
     expect(server.refreshes()).toHaveLength(0)
   })
 
-  it.each([
-    ["refused", () => json401()],
-    ["unreachable", () => Promise.reject(new TypeError("Failed to fetch"))],
-  ])("answers null when the refresh is %s", async (_name, answer) => {
+  it.each([401, 403])("answers null when the refresh is refused with %i", async (status) => {
     installBrowser()
-    vi.stubGlobal("fetch", vi.fn(answer))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status })),
+    )
     const tab = await openTab()
     await expect(tab.refreshSession(null)).resolves.toBeNull()
     expect(tab.isSignedIn()).toBe(false)
   })
 
   it.each([
+    ["a 502", async () => new Response("", { status: 502 })],
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["a second rate limit", async () => json429("0")],
+  ])("keeps the session through %s", async (_name, answer) => {
+    installBrowser()
+    vi.stubGlobal("fetch", vi.fn(answer))
+    const tab = await openTab()
+    tab.signIn("a1")
+    await expect(tab.refreshSession()).rejects.toThrow("Server sedang tidak bisa dihubungi.")
+    expect(tab.getAccessToken()).toBe("a1")
+    expect(tab.isExpired()).toBe(false)
+  })
+
+  it.each([
     ["seconds", "2", 2_000],
-    ["zero", "0", 0],
+    ["no wait", "0", 0],
     ["capped", "3600", 60_000],
     ["missing", null, 1_000],
     ["an HTTP date", "Wed, 21 Oct 2026 07:28:00 GMT", 1_000],
@@ -142,16 +156,6 @@ describe("refresh", () => {
     expect(tab.getAccessToken()).toBe("a5")
   })
 
-  it("answers null when the retry is rate limited too", async () => {
-    installBrowser()
-    const fetchMock = vi.fn(() => Promise.resolve(json429("0")))
-    vi.stubGlobal("fetch", fetchMock)
-    const tab = await openTab()
-    await expect(tab.refreshSession(null)).resolves.toBeNull()
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(tab.isSignedIn()).toBe(false)
-  })
-
   it("defaults to the token the tab holds", async () => {
     installBrowser()
     const server = fakeAuthServer()
@@ -163,7 +167,7 @@ describe("refresh", () => {
 })
 
 describe("across tabs", () => {
-  it("never lets two tabs present the same refresh cookie", async () => {
+  it("never lets several tabs present the same refresh cookie", async () => {
     const locks = installBrowser()
     const server = fakeAuthServer()
     const first = await openTab()
@@ -359,7 +363,7 @@ describe("sign out", () => {
 })
 
 describe("without Web Locks or BroadcastChannel", () => {
-  it("still runs refresh and logout one after the other", async () => {
+  it("still runs refresh and logout in turn", async () => {
     installBrowser({ locks: false, channel: false })
     const server = fakeAuthServer()
     const tab = await openTab()
@@ -402,6 +406,20 @@ describe("restore", () => {
     expect(tab.getAccessToken()).toBe("a2")
   })
 
+  it("asks again after an outage", async () => {
+    installBrowser()
+    fakeAuthServer()
+    const healthy = fetch
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 502 })),
+    )
+    const tab = await openTab()
+    await expect(tab.restoreSession()).rejects.toThrow()
+    vi.stubGlobal("fetch", healthy)
+    await expect(tab.restoreSession()).resolves.toBe(true)
+  })
+
   it("asks once per session change after a refusal", async () => {
     installBrowser()
     const server = fakeAuthServer()
@@ -415,10 +433,6 @@ describe("restore", () => {
     expect(server.refreshes()).toHaveLength(2)
   })
 })
-
-function json401(): Promise<Response> {
-  return Promise.resolve(new Response('{"status":401,"title":"Unauthorized"}', { status: 401 }))
-}
 
 function json429(retryAfter: string | null): Response {
   const headers: Record<string, string> = { "content-type": "application/problem+json" }

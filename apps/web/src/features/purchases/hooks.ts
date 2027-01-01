@@ -9,7 +9,6 @@ import {
 import { ledgerKeys } from "@/features/ledger/api"
 import { profitKey } from "@/features/profit/hooks"
 import { stockKeys } from "@/features/stock/api"
-import { ApiError } from "@/lib/api-client"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { queryKeys } from "@/lib/query-keys"
 import { uploadWithFreshKey } from "@/lib/storage-upload"
@@ -18,9 +17,10 @@ import { validateAsset } from "@/lib/upload-validation"
 import type { PurchaseInput, PurchaseRow, PurchaseStatus, PurchaseStatusInput } from "@/types/api"
 import * as purchasesApi from "./api"
 import { purchaseKeys } from "./api"
-import { REFRESHED_PURCHASE, receivedText } from "./helpers"
+import { formFromPurchase, purchaseInput, REFRESHED_PURCHASE } from "./purchaseInput"
+import { receivedText } from "./purchaseStatus"
 
-// Reads a cost write moves.
+// Reads to reload, even refused.
 export function invalidatePurchasing(qc: QueryClient): Promise<void> {
   return Promise.all(
     [
@@ -33,11 +33,6 @@ export function invalidatePurchasing(qc: QueryClient): Promise<void> {
       ledgerKeys.all,
     ].map((queryKey) => qc.invalidateQueries({ queryKey })),
   ).then(() => undefined)
-}
-
-// A refusal means stale figures.
-export function refreshRefused(qc: QueryClient, err: unknown): Promise<void> | undefined {
-  return err instanceof ApiError ? invalidatePurchasing(qc) : undefined
 }
 
 // Read fresh on open only.
@@ -69,10 +64,10 @@ export function usePurchaseHistory(id: number) {
 }
 
 // Daftar Pembelian per PO.
-export function usePoOrders(params: purchasesApi.OrderParams) {
+export function usePoProgress(params: purchasesApi.PoProgressParams) {
   return useQuery({
-    queryKey: purchaseKeys.orders(params),
-    queryFn: () => purchasesApi.orders(params),
+    queryKey: purchaseKeys.poProgress(params),
+    queryFn: () => purchasesApi.poProgress(params),
     placeholderData: keepPreviousData,
     throwOnError: false,
   })
@@ -97,7 +92,7 @@ export function useNeeds(params: purchasesApi.NeedParams | null) {
   })
 }
 
-// One PO's purchase state.
+// A PO's purchase state.
 export function usePoCoverage(poId: number | undefined) {
   return useQuery({
     queryKey: purchaseKeys.byPo(poId ?? 0),
@@ -118,7 +113,7 @@ export function useSavePurchase() {
       args.id === undefined
         ? purchasesApi.create(args.input)
         : purchasesApi.update(args.id, args.input, args.rowVersion),
-    onSuccess: () => invalidatePurchasing(qc),
+    onSettled: () => invalidatePurchasing(qc),
   })
 }
 
@@ -143,9 +138,7 @@ export function useChangePurchaseStatus() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: changeStatus,
-    onSuccess: () => invalidatePurchasing(qc),
-    // The file may be stored already.
-    onError: (err, { file }) => (file ? invalidatePurchasing(qc) : refreshRefused(qc, err)),
+    onSettled: () => invalidatePurchasing(qc),
   })
 }
 
@@ -154,29 +147,38 @@ export function useMoveToStock() {
   return useMutation({
     mutationFn: (args: { id: number; lineId: number; qty: string; rowVersion: number }) =>
       purchasesApi.moveToStock(args.id, args.lineId, { qty: args.qty }, args.rowVersion),
-    onSuccess: () => invalidatePurchasing(qc),
-    onError: (err) => refreshRefused(qc, err),
+    onSettled: () => invalidatePurchasing(qc),
   })
 }
 
-// The file goes up first.
+// Typed while receiving.
+export type PurchaseFieldEdits = { receiptNo?: string; shippingCost?: string }
+
+// Nota and file go first.
 async function changeStatus({
   p,
   input,
   file,
+  purchaseEdits,
 }: {
   p: Versioned
   input: PurchaseStatusInput
   file?: File
+  purchaseEdits?: PurchaseFieldEdits
 }): Promise<PurchaseRow> {
-  if (!file) return purchasesApi.changeStatus(p.id, input, p.rowVersion)
-  // A stale page never replaces the file.
-  const now = await purchasesApi.get(p.id)
+  if (!file && !purchaseEdits) return purchasesApi.changeStatus(p.id, input, p.rowVersion)
+  // A stale page never replaces anything.
+  let now = await purchasesApi.get(p.id)
   if (now.rowVersion !== p.rowVersion) throw new Error(REFRESHED_PURCHASE)
-  await attachNota(p.id, file)
+  if (purchaseEdits) {
+    const changed = purchaseInput({ ...formFromPurchase(now), ...purchaseEdits })
+    now = await purchasesApi.update(p.id, changed, now.rowVersion)
+  }
+  if (!file) return purchasesApi.changeStatus(p.id, input, now.rowVersion)
+  await uploadReceipt(p.id, file)
   const fresh = await purchasesApi.get(p.id)
   // Someone else changed it meanwhile.
-  if (fresh.rowVersion !== p.rowVersion + 1) throw new Error(REFRESHED_PURCHASE)
+  if (fresh.rowVersion !== now.rowVersion + 1) throw new Error(REFRESHED_PURCHASE)
   return purchasesApi.changeStatus(p.id, input, fresh.rowVersion)
 }
 
@@ -196,9 +198,10 @@ export function usePurchaseMove() {
     file?: File,
     // The nota itself was just saved
     justSaved = false,
+    purchaseEdits?: PurchaseFieldEdits,
   ): Promise<boolean> {
     try {
-      const after = await change.mutateAsync({ p, input: { to }, file })
+      const after = await change.mutateAsync({ p, input: { to }, file, purchaseEdits })
       toast.success(MOVED[to](after))
       return true
     } catch (err) {
@@ -212,7 +215,7 @@ export function usePurchaseMove() {
   return { run, isPending: change.isPending }
 }
 
-async function attachNota(id: number, file: File): Promise<void> {
+async function uploadReceipt(id: number, file: File): Promise<void> {
   validateAsset("purchaseReceipt", file)
   const key = await uploadWithFreshKey(() => purchasesApi.presignReceiptUpload(id, file.name), file)
   await purchasesApi.attachReceipt(id, key)
@@ -222,8 +225,14 @@ async function attachNota(id: number, file: File): Promise<void> {
 export function useUploadReceipt() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, file }: { id: number; file: File }) => attachNota(id, file),
-    onSuccess: () => qc.invalidateQueries({ queryKey: purchaseKeys.all }),
+    mutationFn: ({ id, file }: { id: number; file: File }) => uploadReceipt(id, file),
+    // Bill version and tasks change.
+    onSettled: () =>
+      Promise.all(
+        [purchaseKeys.all, ledgerKeys.all, queryKeys.dashboard.all].map((queryKey) =>
+          qc.invalidateQueries({ queryKey }),
+        ),
+      ),
     onError: (err) => toast.error(errorMessage(err, "Gagal mengunggah berkas nota.")),
   })
 }

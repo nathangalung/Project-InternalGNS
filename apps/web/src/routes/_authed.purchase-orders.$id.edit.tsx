@@ -3,7 +3,7 @@ import LoadingState from "@/components/shared/LoadingState"
 import NotFoundState from "@/components/shared/NotFoundState"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
 import { usePurchaseOrderByQuotation } from "@/features/purchaseOrders/hooks"
-import { poEditLockReason } from "@/features/purchaseOrders/PurchaseOrderDetail/helpers"
+import { poEditLockReason } from "@/features/purchaseOrders/PurchaseOrderDetail/poEditRules"
 import PurchaseOrderEdit from "@/features/purchaseOrders/PurchaseOrderEdit"
 import { isMissing } from "@/lib/errors"
 import { compact, positiveInt } from "@/lib/list-search"
@@ -29,7 +29,7 @@ function PurchaseOrderEditRoute() {
   const { data: po, isLoading, error, refetch } = usePurchaseOrderByQuotation(quotationId)
 
   if (!po) {
-    if (isLoading) return <LoadingState label="Memuat data Purchase Order…" />
+    if (isLoading) return <LoadingState label="Memuat data Purchase Order..." />
     if (error && !isMissing(error)) {
       return <RouteErrorFallback error={error} reset={() => void refetch()} />
     }

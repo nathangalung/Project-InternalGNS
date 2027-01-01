@@ -27,25 +27,25 @@ export default function VendorQuotations({ vendorId }: { vendorId: number }) {
       rowKey={(r) => String(r.lineId)}
       renderRow={(r) => (
         <>
-          <td className={ui.tdCenter}>{formatDate(r.quotationDate)}</td>
-          <td className={`${ui.tdCenter} whitespace-nowrap`}>
+          <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.quotationDate)}</td>
+          <td className={`${ui.td} whitespace-nowrap`}>
             <EntityLink kind="quotation" id={r.quotationId}>
               {r.quotationNo}
             </EntityLink>
           </td>
-          <td className={ui.tdCenter}>
+          <td className={ui.td}>
             <EntityLink kind="client" id={r.clientId} tone="name">
               {r.clientName}
             </EntityLink>
           </td>
-          <td className={ui.tdCenter}>{r.contactName ?? "-"}</td>
-          <td className={ui.tdCenter}>
+          <td className={ui.td}>{r.contactName ?? "-"}</td>
+          <td className={ui.td}>
             <EntityLink kind="product" id={r.itemId} tone="name">
               {r.itemName}
             </EntityLink>
-            <span className="block text-xs text-dark-500">IMPA {impaLabel(r.impaCode)}</span>
+            <span className="block text-[13px] text-dark-500">IMPA {impaLabel(r.impaCode)}</span>
           </td>
-          <td className={ui.tdCenter}>
+          <td className={ui.td}>
             <QuotationStatusBadge status={r.status} />
           </td>
         </>

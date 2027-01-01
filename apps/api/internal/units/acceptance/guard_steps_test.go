@@ -10,7 +10,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// guard tries one master write.
+// guard tries a master write.
 type guard struct {
 	s      *scenarioState
 	err    error
@@ -65,7 +65,7 @@ func (s *scenarioState) noUnitWritten(alias string) error {
 	return nil
 }
 
-// coretaxOnce: one unit per code.
+// coretaxOnce: a unit per code.
 func (s *scenarioState) coretaxOnce(shared string) error {
 	seen := map[string]string{}
 	for _, u := range s.rows {

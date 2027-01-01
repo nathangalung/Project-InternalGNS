@@ -24,12 +24,14 @@ type TransitionModalProps = {
 // A required note blocks submit.
 export default function TransitionModal({
   quotationId,
-  rowVersion,
+  rowVersion: opened,
   current,
   transition,
   belowCost = [],
   onClose,
 }: TransitionModalProps) {
+  // The version the owner saw
+  const [rowVersion] = useState(opened)
   const noteId = useId()
   const errorId = useId()
   const [note, setNote] = useState("")
@@ -72,22 +74,23 @@ export default function TransitionModal({
             onClick={submit}
             disabled={blocked || change.isPending}
           >
-            {change.isPending ? "Menyimpan…" : copy.submit}
+            {change.isPending ? "Menyimpan..." : copy.submit}
           </button>
         </>
       }
     >
       <div className={ui.modalSection}>
-        <p className="text-sm leading-6 text-[#4A4455]">{copy.body}</p>
+        <p className="text-sm leading-6 text-dark-600">{copy.body}</p>
         {transition.to === "sent" && belowCost.length > 0 && (
           <div
             role="alert"
-            className="rounded-lg border border-[rgba(245,158,11,0.4)] bg-[rgba(245,158,11,0.06)] px-4 py-3 text-[#92400E]"
+            className="rounded-lg border border-warning/40 bg-warning/6 px-4 py-3 text-accent-800"
           >
             <p className="m-0 text-sm font-medium">
-              {belowCost.length} produk dijual di bawah harga beli. Periksa lagi sebelum dikirim.
+              Ada {belowCost.length} produk dijual di bawah harga beli. Periksa lagi sebelum
+              dikirim.
             </p>
-            <ul className="m-0 mt-2 list-none p-0 text-xs leading-5">
+            <ul className="m-0 mt-2 list-none p-0 text-[13px] leading-5">
               {belowCost.map((line) => (
                 <li key={line.id}>
                   Produk {line.position} ({line.name}): harga jual {formatRupiah(line.sellingPrice)}
@@ -101,7 +104,7 @@ export default function TransitionModal({
           <label htmlFor={noteId} className={ui.fieldLabel}>
             {transition.requiresNote ? (
               <>
-                Alasan <span className="text-primary-700">*</span>
+                Alasan <span className="text-error">*</span>
               </>
             ) : (
               "Catatan (opsional)"
@@ -120,7 +123,7 @@ export default function TransitionModal({
             className={`${ui.fieldInput} min-h-[96px] resize-y font-sans`}
           />
           {noteErr && (
-            <p id={errorId} className="text-xs text-[#DC2626]">
+            <p id={errorId} className={ui.fieldError}>
               {noteErr}
             </p>
           )}

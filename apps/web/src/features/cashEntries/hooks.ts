@@ -51,7 +51,8 @@ export function useSaveCashEntry() {
       args.id === undefined
         ? cashApi.create(args.input)
         : cashApi.update(args.id, args.input, args.rowVersion),
-    onSuccess: () => invalidateMoney(qc),
+    // May be stored without answer.
+    onSettled: () => invalidateMoney(qc),
   })
 }
 
@@ -59,11 +60,9 @@ export function useDeleteCashEntry() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: cashApi.remove,
-    onSuccess: () => {
-      void invalidateMoney(qc)
-      toast.success("Catatan kas dihapus.")
-    },
+    onSuccess: () => toast.success("Catatan kas dihapus."),
     onError: (err) => toast.error(errorMessage(err, "Gagal menghapus catatan kas.")),
+    onSettled: () => void invalidateMoney(qc),
   })
 }
 
@@ -76,7 +75,7 @@ export function useCashHistory(id: number | undefined) {
   })
 }
 
-// Deleted entries, one page.
+// A page of deleted entries.
 export function useDeletedCashEntries(params: { limit: number; offset: number }) {
   return useQuery({
     queryKey: queryKeys.cashEntries.deleted(params),

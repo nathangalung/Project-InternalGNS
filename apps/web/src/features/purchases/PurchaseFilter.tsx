@@ -4,9 +4,9 @@ import Modal from "@/components/shared/Modal"
 import { rangeError } from "@/lib/date-range"
 import { focusInvalid } from "@/lib/focus-invalid"
 import { chip, ui } from "@/lib/ui"
-import { PURCHASE_STATUS_LABEL } from "./helpers"
 import { PURCHASE_FILTERS, PURCHASE_STATUSES, type PurchaseFilterValues } from "./list-search"
 import { VendorPicker } from "./Pickers"
+import { PURCHASE_STATUS_LABEL } from "./purchaseStatus"
 
 type PurchaseFilterProps = {
   initialValues: PurchaseFilterValues
@@ -94,7 +94,7 @@ export default function PurchaseFilter({
             checked={f.noFile}
             onChange={(e) => setF((p) => ({ ...p, noFile: e.target.checked }))}
           />
-          Hanya yang belum ada nota
+          Hanya yang belum ada berkas nota
         </label>
       </div>
 

@@ -18,7 +18,7 @@ const (
 )
 
 // Rounds up past NUMERIC(18,2).
-var tooBig, _ = new(big.Rat).SetString("9999999999999999.995")
+var amountLimit, _ = new(big.Rat).SetString("9999999999999999.995")
 
 // normalize trims the text fields.
 func normalize(in *EntryInput) {
@@ -43,7 +43,7 @@ func fieldErrors(in EntryInput) map[string]string {
 	}
 	if msg := validate.Positive("Jumlah", in.Amount); msg != "" {
 		f.Add("amount", msg)
-	} else if v, ok := new(big.Rat).SetString(in.Amount); ok && v.Cmp(tooBig) >= 0 {
+	} else if v, ok := new(big.Rat).SetString(in.Amount); ok && v.Cmp(amountLimit) >= 0 {
 		f.Add("amount", "Jumlah terlalu besar.")
 	}
 	switch {

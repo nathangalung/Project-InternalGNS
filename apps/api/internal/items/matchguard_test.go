@@ -70,7 +70,7 @@ func TestChoose(t *testing.T) {
 			wantID: 2, review: msgReviewSimilar, wantSrc: "CATALOG_MATCH",
 		},
 		{
-			name: "a full number match beats a partial one",
+			name: "a full number match beats a partial match",
 			req:  "BOLT M10 X 70MM",
 			cands: []candidate{
 				c(1, "BOLT M12 X 70MM", 0.95, true),
@@ -94,7 +94,22 @@ func TestChoose(t *testing.T) {
 			wantID: 2, review: msgReviewSimilar, wantSrc: "CATALOG_MATCH",
 		},
 		{
-			name: "a weak priced item loses to a strong one",
+			name: "a price counts from a score of 0.8",
+			req:  "Cotton rag",
+			cands: []candidate{
+				c(1, "Cotton rag", 1, false),
+				c(2, "Cotton rags", 0.8, true),
+			},
+			wantID: 2, review: msgReviewSimilar, wantSrc: "CATALOG_MATCH",
+		},
+		{
+			name:   "a score of 0.9 needs no check",
+			req:    "Cotton rag",
+			cands:  []candidate{c(1, "Cotton rags", 0.9, true)},
+			wantID: 1, wantSrc: "CATALOG_MATCH",
+		},
+		{
+			name: "a weak priced item loses to a strong match",
 			req:  "Cotton rag",
 			cands: []candidate{
 				c(1, "Cotton rag", 1, false),

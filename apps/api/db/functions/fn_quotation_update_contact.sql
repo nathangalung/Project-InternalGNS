@@ -17,7 +17,7 @@ BEGIN
     RETURN 'status_locked';
   END IF;
   IF v_status = 'draft' THEN
-    PERFORM fn_quotation_part_free(p_quotation_id, 'header', p_user_id);
+    PERFORM fn_quotation_require_part_free(p_quotation_id, 'header', p_user_id);
   END IF;
 
   SELECT name INTO v_name FROM company_contacts

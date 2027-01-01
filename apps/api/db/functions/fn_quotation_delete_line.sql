@@ -5,11 +5,11 @@ CREATE OR REPLACE FUNCTION public.fn_quotation_delete_line(p_quotation_id bigint
 AS $function$
 BEGIN
   PERFORM fn_quotation_lock_draft(p_quotation_id);
-  PERFORM fn_quotation_line_of(p_quotation_id, p_line_id);
-  PERFORM fn_quotation_part_free(p_quotation_id, 'line:' || p_line_id, p_user_id);
+  PERFORM fn_quotation_require_line(p_quotation_id, p_line_id);
+  PERFORM fn_quotation_require_part_free(p_quotation_id, 'line:' || p_line_id, p_user_id);
   IF (SELECT count(*) FROM quotation_items
       WHERE quotation_id = p_quotation_id AND item_type = 'product') <= 1 THEN
-    RAISE EXCEPTION 'Quotation harus memiliki minimal satu baris.' USING ERRCODE = 'P0014';
+    RAISE EXCEPTION 'Quotation harus memiliki minimal 1 baris.' USING ERRCODE = 'P0014';
   END IF;
 
   DELETE FROM quotation_edit_locks WHERE quotation_id = p_quotation_id AND part = 'line:' || p_line_id;

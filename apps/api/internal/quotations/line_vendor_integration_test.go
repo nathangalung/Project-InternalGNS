@@ -9,7 +9,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/quotations"
 )
 
-// A vendor link names one product.
+// A vendor link names a single product.
 func TestRepo_LineVendorMustMatchProduct(t *testing.T) {
 	const want = "Vendor ini tidak menyediakan produk tersebut. Pilih vendor lain."
 	mismatch := func(other int64) quotations.CreateItem {

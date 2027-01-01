@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
-import { wibDay } from "./support/finance"
-import { expect, idDate, type PurchaseSeed, test } from "./support/purchasing"
+import { wibDay } from "./support/invoices"
+import { expect, indonesianDate, type PurchaseSeed, test } from "./support/purchasing"
 import type { SalesSeed } from "./support/sales"
 
 // Laporan Laba through the UI.
@@ -18,7 +18,7 @@ async function coveredPo(seed: SalesSeed, buy: PurchaseSeed) {
   return { client, q, po }
 }
 
-test("Laporan Laba filters by period and client", async ({ page, seed, buy }) => {
+test("the profit report filters by period and client", async ({ page, seed, buy }) => {
   const { client, q, po } = await coveredPo(seed, buy)
   const today = wibDay()
 
@@ -35,8 +35,8 @@ test("Laporan Laba filters by period and client", async ({ page, seed, buy }) =>
   await expect(filter).toBeHidden()
 
   for (const chip of [
-    `Dari: ${idDate(today)}`,
-    `Sampai: ${idDate(today)}`,
+    `Dari: ${indonesianDate(today)}`,
+    `Sampai: ${indonesianDate(today)}`,
     `Klien: ${client.name}`,
     "Status Laba: Aktual",
   ]) {
@@ -59,7 +59,7 @@ test("Laporan Laba filters by period and client", async ({ page, seed, buy }) =>
   await expect(page.locator("main")).toContainText("Tidak ada hasil")
 })
 
-test("Laporan Laba exports the filtered rows to Excel", async ({ page, seed, buy }) => {
+test("the profit report exports the filtered rows to Excel", async ({ page, seed, buy }) => {
   const { client } = await coveredPo(seed, buy)
   // Headless Chromium lacks save dialog.
   await page.addInitScript(() => {
@@ -73,13 +73,13 @@ test("Laporan Laba exports the filtered rows to Excel", async ({ page, seed, buy
   const download = page.waitForEvent("download")
   await page.getByRole("button", { name: "Ekspor Excel" }).click()
   const file = await download
-  expect(file.suggestedFilename()).toBe("laporan-laba.xlsx")
+  expect(file.suggestedFilename()).toBe("profit-report-export.xlsx")
   expect(await file.failure()).toBeNull()
   // XLSX is a zip.
   expect((await readFile(await file.path())).subarray(0, 2).toString()).toBe("PK")
 })
 
-test("Filter Laba refuses a typed client and reversed dates", async ({ page }) => {
+test("the profit filter refuses a typed client and reversed dates", async ({ page }) => {
   await page.goto("/profit-report")
   await page.getByRole("button", { name: "Filter", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Filter Laporan Laba" })

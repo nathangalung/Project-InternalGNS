@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Restore and verify one snapshot.
+# Restore and verify a snapshot.
 # shellcheck disable=SC2016
 set -euo pipefail
 umask 077
 
-PG_CONTAINER=${PG_CONTAINER:-gns-postgres}
-MINIO_CONTAINER=${MINIO_CONTAINER:-gns-minio}
+PG_CONTAINER=${PG_CONTAINER:-internalgns-postgres}
+MINIO_CONTAINER=${MINIO_CONTAINER:-internalgns-minio}
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/backup-lib.sh

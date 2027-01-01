@@ -94,7 +94,7 @@ export default function DiscountModal({
 
   return (
     <Modal
-      title="Tambah Diskon Pembayaran"
+      title="Diskon Produk"
       onClose={() => onOpenChange(false)}
       className="max-w-[min(560px,92vw)]!"
       footer={
@@ -109,12 +109,11 @@ export default function DiscountModal({
       }
     >
       <div className={ui.modalSection}>
-        <div className={ui.modalSectionHeading}>DISKON</div>
-        <p className="m-0 text-[12px] text-[#6B7280]">
+        <p className="m-0 text-[13px] text-dark-600">
           Diskon dihitung berurutan. Tiap diskon memotong sisa harga setelah diskon sebelumnya.
         </p>
         {rows.length === 0 && (
-          <p className="m-0 text-[12px] text-[#6B7280]">
+          <p className="m-0 text-[13px] text-dark-600">
             Tanpa diskon. Simpan untuk menghapus diskon.
           </p>
         )}
@@ -126,9 +125,11 @@ export default function DiscountModal({
             <fieldset
               key={row.key}
               data-testid="discount-step"
-              className="m-0 flex flex-col gap-2 rounded-md border border-[#E5E7EB] p-3"
+              className="m-0 flex flex-col gap-2 rounded-md border border-dark-200 p-3"
             >
-              <legend className="px-1 text-xs font-semibold text-[#374151]">Diskon {i + 1}</legend>
+              <legend className="px-1 text-[13px] font-semibold text-dark-700">
+                Diskon {i + 1}
+              </legend>
               <div className="flex flex-wrap items-center gap-2">
                 {(
                   [
@@ -138,10 +139,10 @@ export default function DiscountModal({
                 ).map(([kind, label]) => (
                   <label
                     key={kind}
-                    className={`flex flex-1 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-semibold ${
+                    className={`flex flex-1 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium ${
                       row.kind === kind
-                        ? "border-primary-700 bg-primary-50 text-primary-700"
-                        : "border-[#E5E7EB] text-[#4B5563]"
+                        ? "border-primary-700 text-dark-900"
+                        : "border-control text-dark-700"
                     }`}
                   >
                     <input
@@ -167,7 +168,7 @@ export default function DiscountModal({
               <div className={ui.field}>
                 <label htmlFor={id} className={ui.fieldLabel}>
                   {row.kind === "pct" ? "Persentase Diskon" : "Nominal Diskon"}{" "}
-                  <span className="text-primary-700">*</span>
+                  <span className="text-error">*</span>
                 </label>
                 {row.kind === "pct" ? (
                   <input
@@ -194,7 +195,7 @@ export default function DiscountModal({
                 )}
                 <p
                   id={`${id}-note`}
-                  className={`m-0 text-[12px] ${error ? "text-error" : "text-[#6B7280]"}`}
+                  className={`m-0 text-[13px] ${error ? "text-error" : "text-dark-600"}`}
                 >
                   {error ??
                     (allValid ? `Potongan ${formatRupiah(amounts[i])}` : "Lengkapi diskon lain.")}
@@ -205,15 +206,15 @@ export default function DiscountModal({
         })}
         <button
           type="button"
-          className={ui.modalCancel}
+          className={`${ui.btnOutline} self-start`}
           disabled={rows.length >= MAX_DISCOUNT_STEPS}
           onClick={() => setRows((prev) => [...prev, newRow()])}
         >
           Tambah Diskon
         </button>
-        {over && <p className="m-0 text-[12px] text-error">{STEPS_OVER}</p>}
+        {over && <p className="m-0 text-[13px] text-error">{STEPS_OVER}</p>}
         {allValid && !over && rows.length > 0 && (
-          <p data-testid="discount-total" className="m-0 text-[12px] text-[#6B7280]">
+          <p data-testid="discount-total" className="m-0 text-[13px] text-dark-600">
             Total diskon {formatRupiah(totalDiscount)} dari total produk{" "}
             {formatRupiah(productTotal)}.
           </p>

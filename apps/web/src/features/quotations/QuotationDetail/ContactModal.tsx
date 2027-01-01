@@ -58,7 +58,7 @@ export default function ContactModal({
             onClick={submit}
             disabled={choice === undefined || update.isPending}
           >
-            {update.isPending ? "Menyimpan…" : "Simpan"}
+            {update.isPending ? "Menyimpan..." : "Simpan"}
           </button>
         </>
       }
@@ -71,9 +71,9 @@ export default function ContactModal({
             retrying={isFetching}
           />
         ) : isPending ? (
-          <p className="text-sm text-[#4A4455]">Memuat narahubung…</p>
+          <p className="text-sm text-dark-600">Memuat narahubung...</p>
         ) : active.length === 0 ? (
-          <p className="text-sm leading-6 text-[#4A4455]">
+          <p className="text-sm leading-6 text-dark-600">
             Klien ini belum memiliki narahubung aktif. Tambahkan narahubung di{" "}
             <EntityLink kind="client" id={companyId}>
               halaman klien
@@ -90,19 +90,21 @@ export default function ContactModal({
                   type="button"
                   onClick={() => setPicked(c.id)}
                   aria-pressed={selected}
-                  className={`flex w-full flex-col rounded-md border-[1.5px] px-4 py-3 text-left ${ui.focusRing} ${
-                    selected ? "border-primary-700 bg-[#F5F0FF]" : "border-transparent bg-[#F2F4F6]"
+                  className={`flex w-full flex-col rounded-md border bg-white px-4 py-3 text-left ${ui.focusRing} ${
+                    selected
+                      ? "border-primary-700 ring-1 ring-primary-700"
+                      : "border-dark-300 hover:border-dark-400"
                   }`}
                 >
-                  <span className="text-sm font-semibold text-[#191C1E]">
+                  <span className="text-sm font-semibold text-dark-900">
                     {c.name}
                     {c.title && (
-                      <span className="ml-2 text-xs font-normal text-dark-500">{c.title}</span>
+                      <span className="ml-2 text-[13px] font-normal text-dark-600">{c.title}</span>
                     )}
                   </span>
                   {(c.phone || c.email) && (
-                    <span className="mt-0.5 text-xs text-dark-500">
-                      {[formatPhone(c.dialCode, c.phone), c.email].filter(Boolean).join(" · ")}
+                    <span className="mt-0.5 text-[13px] text-dark-600">
+                      {[formatPhone(c.dialCode, c.phone), c.email].filter(Boolean).join(", ")}
                     </span>
                   )}
                 </button>

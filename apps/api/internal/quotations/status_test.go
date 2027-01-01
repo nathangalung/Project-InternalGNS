@@ -53,7 +53,7 @@ func TestNoteRequired(t *testing.T) {
 }
 
 func TestStatusesCoverTransitions(t *testing.T) {
-	require.Len(t, Statuses, len(Transitions), "one ordered entry per status")
+	require.Len(t, Statuses, len(Transitions), "an ordered entry per status")
 	for _, s := range Statuses {
 		_, ok := Transitions[s.Status]
 		assert.True(t, ok, "status %s missing from Transitions", s.Status)

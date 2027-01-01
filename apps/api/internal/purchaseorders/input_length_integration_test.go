@@ -22,7 +22,7 @@ func TestHandler_UpdateItems_ItemCode(t *testing.T) {
 		refused          bool
 	}{
 		{"marked code", "IMPA 611234", "611234", false},
-		{"not six digits", strings.Repeat("C", 21), "", true},
+		{"not 6 digits", strings.Repeat("C", 21), "", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,7 +50,7 @@ func TestHandler_UpdateItems_ItemCode(t *testing.T) {
 	}
 }
 
-// Over-length text is a 422 (PO-08).
+// Over-length text is a 422.
 func TestHandler_OverLengthInputIsUnprocessable(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -104,7 +104,7 @@ func TestHandler_OverLengthInputIsUnprocessable(t *testing.T) {
 	}
 }
 
-// itemsWith builds a one-line edit.
+// itemsWith builds a single-line edit.
 func itemsWith(line purchaseorders.UpdateItemsLine) purchaseorders.UpdateItemsRequest {
 	line.ItemName = "Barang"
 	line.Qty = "1"

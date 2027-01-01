@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { totalLineProfit } from "@/features/quotations/QuotationDetail/lineProfit"
 import type { InvoiceItemRow } from "@/types/api"
 import { invoiceItemsToProducts, invoiceItemsToShipping } from "./adapters"
 
@@ -22,17 +23,30 @@ describe("invoiceItemsToProducts", () => {
     expect(p).toMatchObject({
       itemId: 42,
       lineId: 7,
-      kode: "A1",
-      nama: "Rope",
+      impaCode: "A1",
+      name: "Rope",
       qty: 2,
-      hargaSatuan: 1000,
-      profitSatuan: 300,
+      unitPrice: 1000,
+      unitProfit: 300,
     })
+  })
+
+  it("takes profit from the billed line, as the PO page does", () => {
+    const [p] = invoiceItemsToProducts([
+      line({
+        qty: "1000",
+        grossUnitPrice: "1250",
+        unitPrice: "1238.13",
+        dpp: "1238125.00",
+        costPrice: "1000",
+      }),
+    ])
+    expect(totalLineProfit([p])).toBeCloseTo(238125, 2)
   })
 
   it("keeps free-text lines unlinked", () => {
     const [p] = invoiceItemsToProducts([line({})])
-    expect(p).toMatchObject({ itemId: undefined, hargaSatuan: 900 })
+    expect(p).toMatchObject({ itemId: undefined, unitPrice: 900 })
   })
 
   it("skips shipping lines", () => {
@@ -55,11 +69,11 @@ describe("invoiceItemsToShipping", () => {
         shipDestination: "Batam",
       }),
     ])
-    expect(ship).toEqual({ nama: "Kirim", deadline: "", hargaSatuan: 50000, alamat: "Batam" })
+    expect(ship).toEqual({ name: "Kirim", deadline: "", unitPrice: 50000, address: "Batam" })
   })
 
   it("is empty without shipping", () => {
-    expect(invoiceItemsToShipping([line({})])).toEqual({ nama: "", deadline: "", hargaSatuan: 0 })
+    expect(invoiceItemsToShipping([line({})])).toEqual({ name: "", deadline: "", unitPrice: 0 })
   })
 })
 
@@ -68,6 +82,6 @@ describe("invoiceItemsToShipping destination", () => {
     const ship = invoiceItemsToShipping([
       line({ lineType: "shipping", itemName: "Kirim", qty: "2", unitPrice: "100" }),
     ])
-    expect(ship).toEqual({ nama: "Kirim", deadline: "", hargaSatuan: 200, alamat: undefined })
+    expect(ship).toEqual({ name: "Kirim", deadline: "", unitPrice: 200, address: undefined })
   })
 })

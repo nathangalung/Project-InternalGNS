@@ -24,7 +24,7 @@ type bucketSpec struct {
 
 // specs maps buckets to referencing columns.
 var specs = []bucketSpec{
-	{storage.BucketPODocs, `SELECT file_url FROM purchase_orders WHERE file_url IS NOT NULL
+	{storage.BucketPODocs, `SELECT file_object_key FROM purchase_orders WHERE file_object_key IS NOT NULL
 UNION SELECT cancel_doc_key FROM purchase_orders WHERE cancel_doc_key IS NOT NULL`},
 	{storage.BucketClientLogos, "SELECT logo_object_key FROM company_client WHERE logo_object_key IS NOT NULL"},
 	{storage.BucketVendorLogos, "SELECT logo_object_key FROM vendors WHERE logo_object_key IS NOT NULL"},
@@ -120,7 +120,7 @@ func sweepBucket(
 		return 0, 0, fmt.Errorf("list bucket: %w", err)
 	}
 
-	var orphans []storage.ObjectInfo
+	var orphans []storage.StoredObject
 	for _, k := range keys {
 		if k.LastModified.After(cutoff) {
 			continue

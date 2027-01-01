@@ -32,7 +32,7 @@ describe("stock api", () => {
     expect(apiRequest).toHaveBeenLastCalledWith({ path: "/stock/summary" })
   })
 
-  it("reads one balance and its ledger", async () => {
+  it("reads a single balance and its ledger", async () => {
     await api.balance(5, 2)
     expect(apiRequest).toHaveBeenLastCalledWith({ path: "/stock/5/2" })
     await api.movements(5, 2)
@@ -71,7 +71,7 @@ describe("stock api", () => {
     expect(apiRequest).toHaveBeenCalledWith(req)
   })
 
-  it("keys share one prefix", () => {
+  it("keys share a prefix", () => {
     for (const key of [
       api.stockKeys.list({}),
       api.stockKeys.summary({}),

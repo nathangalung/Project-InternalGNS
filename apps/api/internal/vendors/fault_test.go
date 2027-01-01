@@ -63,7 +63,7 @@ func TestHandler_LaterQueryFailure(t *testing.T) {
 }
 
 // Repo surfaces executor failures.
-func TestRepo_MoreErrorPaths(t *testing.T) {
+func TestRepo_WriteErrorPaths(t *testing.T) {
 	r := vendors.NewRepo(testutil.FakeExec{}, testutil.Store(t))
 	ctx := context.Background()
 	cases := []struct {

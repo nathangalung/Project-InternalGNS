@@ -22,7 +22,7 @@ import (
 
 const seedContactID int64 = 1
 
-// Header and goods only (PO-12).
+// Header and goods only.
 func TestDeliveryNote_PrintsGoodsNotTheShippingCharge(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	contact, vessel := seedContactID, "MV Samudra Jaya"
@@ -141,7 +141,7 @@ func TestDeliveryNote_Faults(t *testing.T) {
 			res := doJSON(t, srv, http.MethodGet, fmt.Sprintf("/purchase-orders/%d/delivery-note.pdf", poID), nil)
 			defer res.Body.Close()
 			require.Equal(t, http.StatusInternalServerError, res.StatusCode)
-			assert.Equal(t, "internal server error", readProblem(t, res).Detail)
+			assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", readProblem(t, res).Detail)
 		})
 	}
 }

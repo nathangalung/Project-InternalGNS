@@ -52,7 +52,7 @@ func day(t testing.TB, ctx context.Context, exec db.Executor, shift int) string 
 
 // due builds a nota with Perkiraan Tiba.
 func due(date, expected string, lines ...purchases.LineInput) purchases.Input {
-	in := nota(testutil.SeedVendorID, date, "0", lines...)
+	in := purchaseInput(testutil.SeedVendorID, date, "0", lines...)
 	in.ExpectedDate = &expected
 	return in
 }
@@ -69,7 +69,7 @@ func rowText(rows []purchases.MonitorRow) []string {
 func moveTo(t *testing.T, ctx context.Context, q db.Executor, r *purchases.Repo, id int64, to purchases.Status) {
 	t.Helper()
 	if to == purchases.StatusReceived {
-		_, err := attachNota(ctx, q, id)
+		_, err := attachReceipt(ctx, q, id)
 		require.NoError(t, err)
 	}
 	p, err := r.Get(ctx, id)
@@ -79,7 +79,7 @@ func moveTo(t *testing.T, ctx context.Context, q db.Executor, r *purchases.Repo,
 }
 
 // Late only while still open.
-func TestLate_FollowsPerkiraanTiba(t *testing.T) {
+func TestLate_FollowsExpectedDate(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	r := repoOf(t, tx)
 	item := newItem(t, ctx, tx, "goods")
@@ -135,7 +135,7 @@ func TestSave_ExpectedDate(t *testing.T) {
 	moveTo(t, ctx, tx, repoOf(t, tx), p.ID, purchases.StatusShipped)
 	v, err := versionOf(ctx, tx, p.ID)
 	require.NoError(t, err)
-	in := nota(testutil.SeedVendorID, "2026-12-01", "500", line(item, "2", "7", 0))
+	in := purchaseInput(testutil.SeedVendorID, "2026-12-01", "500", line(item, "2", "7", 0))
 	var got purchases.Purchase
 	code, prob = call(t, srv, http.MethodPut, path(p.ID, ""), in, &v, &got)
 	require.Equal(t, http.StatusOK, code, prob.Detail)
@@ -147,7 +147,7 @@ func TestShipped_CountsAsOrdered(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := newPO(t, ctx, tx, testutil.POLine{Name: "Kirim Uji", Qty: "5", Price: "2000", Cost: "1000"})
 	r := repoOf(t, tx)
-	id, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "7", "1000", f.lines[0])), seedUser)
+	id, err := r.Save(ctx, 0, 0, purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "7", "1000", f.lines[0])), seedUser)
 	require.NoError(t, err)
 	for _, to := range []purchases.Status{purchases.StatusShipped, purchases.StatusOrdered, purchases.StatusShipped} {
 		moveTo(t, ctx, tx, r, id, to)
@@ -173,10 +173,10 @@ func TestByPO_MonitorRows(t *testing.T) {
 	past, yesterday := day(t, ctx, tx, -5), day(t, ctx, tx, -1)
 	late, err := r.Save(ctx, 0, 0, due(past, yesterday, line(f.items[0], "6", "1000", f.lines[0])), seedUser)
 	require.NoError(t, err)
-	dropped, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, past, "0", line(f.items[1], "4", "1000", f.lines[1])), seedUser)
+	dropped, err := r.Save(ctx, 0, 0, purchaseInput(testutil.SeedVendorID, past, "0", line(f.items[1], "4", "1000", f.lines[1])), seedUser)
 	require.NoError(t, err)
 	moveTo(t, ctx, tx, r, dropped, purchases.StatusCancelled)
-	part, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, past, "0", line(f.items[2], "2", "1000", f.lines[2])), seedUser)
+	part, err := r.Save(ctx, 0, 0, purchaseInput(testutil.SeedVendorID, past, "0", line(f.items[2], "2", "1000", f.lines[2])), seedUser)
 	require.NoError(t, err)
 	moveTo(t, ctx, tx, r, part, purchases.StatusCancelled)
 	amount := "3000"
@@ -196,7 +196,7 @@ func TestByPO_MonitorRows(t *testing.T) {
 	assert.NotEmpty(t, cov.Purchases[0].AllowedTransitions)
 
 	// Bought again, the cancelled row goes.
-	again, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, past, "0", line(f.items[1], "4", "1000", f.lines[1])), seedUser)
+	again, err := r.Save(ctx, 0, 0, purchaseInput(testutil.SeedVendorID, past, "0", line(f.items[1], "4", "1000", f.lines[1])), seedUser)
 	require.NoError(t, err)
 	moveTo(t, ctx, tx, r, again, purchases.StatusReceived)
 	cov, err = r.ByPO(ctx, f.po)
@@ -207,7 +207,7 @@ func TestByPO_MonitorRows(t *testing.T) {
 	assert.ErrorIs(t, err, purchases.ErrNotFound)
 }
 
-func TestHandler_Orders(t *testing.T) {
+func TestHandler_ListByPO(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	srv := server(t, tx)
 	r := repoOf(t, tx)
@@ -217,9 +217,9 @@ func TestHandler_Orders(t *testing.T) {
 	number := fmt.Sprintf("PO-MONITOR-%d", f.po)
 	_, err := tx.Exec(ctx, `UPDATE purchase_orders SET po_number = $1 WHERE id = $2`, number, f.po)
 	require.NoError(t, err)
-	get := func(extra string) []purchases.PoOrder {
-		var rows []purchases.PoOrder
-		code, prob := call(t, srv, http.MethodGet, "/purchases/orders?q="+number+extra, nil, nil, &rows)
+	get := func(extra string) []purchases.PoProgress {
+		var rows []purchases.PoProgress
+		code, prob := call(t, srv, http.MethodGet, "/purchases/by-po?q="+number+extra, nil, nil, &rows)
 		require.Equal(t, http.StatusOK, code, prob.Detail)
 		return rows
 	}
@@ -260,7 +260,7 @@ func TestReceiptFile(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	srv := fileServer(t, tx, testutil.StoredObjects{}, "")
 	r := repoOf(t, tx)
-	id, err := r.Save(ctx, 0, 0, nota(testutil.SeedVendorID, "2026-12-01", "0", line(newItem(t, ctx, tx, "goods"), "1", "1", 0)), seedUser)
+	id, err := r.Save(ctx, 0, 0, purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", line(newItem(t, ctx, tx, "goods"), "1", "1", 0)), seedUser)
 	require.NoError(t, err)
 
 	code, prob := call(t, srv, http.MethodGet, path(id, "/receipt/download-url"), nil, nil, nil)
@@ -330,7 +330,7 @@ func TestExport_PDF_PurchaseList(t *testing.T) {
 		code, header := get(templates, f.po)
 		require.Equal(t, http.StatusOK, code)
 		assert.Equal(t, "application/pdf", header.Get("Content-Type"))
-		assert.Contains(t, header.Get("Content-Disposition"), "Daftar_Pembelian")
+		assert.Contains(t, header.Get("Content-Disposition"), "Purchase_List")
 	}
 }
 

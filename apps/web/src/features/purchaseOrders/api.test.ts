@@ -33,10 +33,10 @@ describe("purchase orders api", () => {
     ["the filtered list", { q: "PO-9" }, "/purchase-orders/export.xlsx?q=PO-9"],
   ])("exports %s as delivery notes", async (_name, params, path) => {
     await api.exportXlsx(params)
-    expect(downloadXlsx).toHaveBeenCalledWith(path, "delivery-note-export.xlsx")
+    expect(downloadXlsx).toHaveBeenCalledWith(path, "purchase-order-export.xlsx")
   })
 
-  it("asks for the Surat Jalan number", async () => {
+  it("asks for the delivery note number", async () => {
     request.mockResolvedValueOnce({ deliveryNoteNumber: "DN-00108/GNS/XI/2026" })
     await expect(api.deliveryNoteNumber(4)).resolves.toEqual({
       deliveryNoteNumber: "DN-00108/GNS/XI/2026",
@@ -44,7 +44,7 @@ describe("purchase orders api", () => {
     expect(request).toHaveBeenCalledWith({ path: "/purchase-orders/4/delivery-note/number" })
   })
 
-  it("downloads the Surat Jalan under the given name", async () => {
+  it("downloads the delivery note under the given name", async () => {
     await api.downloadDeliveryNote(4, "Surat_Jalan_PO_1.pdf")
     expect(downloadPdf).toHaveBeenCalledWith(
       "/purchase-orders/4/delivery-note.pdf",

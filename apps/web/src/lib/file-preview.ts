@@ -19,3 +19,9 @@ export function fileNameFromKey(objectKey: string | undefined): string {
   const dash = last.indexOf("-")
   return dash >= 0 ? last.slice(dash + 1) : last
 }
+
+// The address carries the key.
+export function fileNameFromUrl(downloadUrl: string | undefined): string {
+  const query = downloadUrl?.split("?")[1]
+  return fileNameFromKey(new URLSearchParams(query).get("key") ?? undefined)
+}

@@ -50,15 +50,15 @@ describe("shared landed cost table", () => {
   })
 })
 
-describe("landed cost edges", () => {
-  it("reads blank and malformed input as zero", () => {
+describe("landed cost of blank, half-sen and qty 0 input", () => {
+  it("reads blank and malformed input as 0", () => {
     expect(lineTotal("", "1000")).toBe("0.00")
     expect(lineTotal("2", "abc")).toBe("0.00")
     expect(spreadShipping("", ["0.00"])).toEqual(["0.00"])
     expect(spreadShipping("0", [])).toEqual([])
   })
 
-  it("rounds half away from zero", () => {
+  it("rounds half away from 0", () => {
     expect(lineTotal("0.5", "0.01")).toBe("0.01")
     expect(lineTotal("3", "0.005")).toBe("0.02")
   })

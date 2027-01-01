@@ -32,7 +32,7 @@ func NewDeliveryNoteHandler(
 	return &DeliveryNoteHandler{repo: repo, clients: c, renderer: r}
 }
 
-type dnItem struct {
+type deliveryNoteLine struct {
 	No   int
 	Qty  string
 	Unit string
@@ -40,14 +40,14 @@ type dnItem struct {
 	Note string
 }
 
-type dnData struct {
+type deliveryNoteDocument struct {
 	DeliveryNoteNo string
 	PONo           string
 	PODate         string
 	CompanyName    string
 	CompanyAddress string
 	DateLine       string
-	Items          []dnItem
+	Items          []deliveryNoteLine
 }
 
 func (h *DeliveryNoteHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +57,7 @@ func (h *DeliveryNoteHandler) ExportPDF(w http.ResponseWriter, r *http.Request) 
 	}
 
 	po, err := h.repo.GetByID(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "purchase order not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "PO tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 
@@ -65,11 +65,11 @@ func (h *DeliveryNoteHandler) ExportPDF(w http.ResponseWriter, r *http.Request) 
 	if workStarted(po) && (po.DeliveryNoteNumber == nil || *po.DeliveryNoteNumber == "") {
 		if _, err := h.repo.IssueDeliveryNote(r.Context(), id, deps.CurrentUserID(r.Context())); err != nil &&
 			!errors.Is(err, ErrLocked) {
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 			return
 		}
 		if po, err = h.repo.GetByID(r.Context(), id); err != nil {
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 			return
 		}
 	}
@@ -83,19 +83,19 @@ func (h *DeliveryNoteHandler) ExportPDF(w http.ResponseWriter, r *http.Request) 
 
 	items, err := h.repo.ListItems(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
-	data, err := h.buildData(r.Context(), po, dnNo, items)
+	document, err := h.buildDocument(r.Context(), po, dnNo, items)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
-	pdf, err := h.renderer.Render(r.Context(), "delivery_note/DeliveryNote.tex.tmpl", data)
+	pdf, err := h.renderer.Render(r.Context(), "delivery_note/DeliveryNote.tex.tmpl", document)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
@@ -121,16 +121,16 @@ func issuedDeliveryNote(po PurchaseOrder) (string, bool) {
 }
 
 // A failed client read errors, never blanks.
-func (h *DeliveryNoteHandler) buildData(ctx context.Context, po PurchaseOrder, dnNo string, items []PurchaseOrderItem) (dnData, error) {
+func (h *DeliveryNoteHandler) buildDocument(ctx context.Context, po PurchaseOrder, dnNo string, items []PurchaseOrderItem) (deliveryNoteDocument, error) {
 	client, err := h.clients.GetByID(ctx, po.CompanyClientID)
 	if err != nil && !errors.Is(err, clients.ErrNotFound) {
-		return dnData{}, fmt.Errorf("delivery note client: %w", err)
+		return deliveryNoteDocument{}, fmt.Errorf("delivery note client: %w", err)
 	}
 	address := deliveryNoteAddress(items, pdfgen.StrDeref(client.Address))
 
-	return dnData{
+	return deliveryNoteDocument{
 		DeliveryNoteNo: pdfgen.LatexEscape(dnNo),
-		PONo:           pdfgen.LatexEscape(pdfgen.StrDeref(po.PoNumber)),
+		PONo:           pdfgen.LatexBreakable(pdfgen.StrDeref(po.PoNumber)),
 		PODate:         po.PoDate.In(tz.Jakarta()).Format("2 January 2006"),
 		CompanyName:    pdfgen.LatexBreakable(po.CompanyName),
 		CompanyAddress: pdfgen.LatexAddress(address, pdfgen.PartyKeep),
@@ -148,24 +148,20 @@ func deliveryNoteDate(po PurchaseOrder) time.Time {
 }
 
 // The shipping charge is billed, not delivered.
-func deliveryNoteItems(items []PurchaseOrderItem, address string) []dnItem {
-	out := make([]dnItem, 0, len(items))
+func deliveryNoteItems(items []PurchaseOrderItem, address string) []deliveryNoteLine {
+	out := make([]deliveryNoteLine, 0, len(items))
 	for _, it := range items {
 		if it.ItemType == "shipping" {
 			continue
-		}
-		unit := ""
-		if it.UnitCode != nil {
-			unit = *it.UnitCode
 		}
 		note := defaultNote(it, address)
 		if it.DnNote != nil {
 			note = *it.DnNote
 		}
-		out = append(out, dnItem{
+		out = append(out, deliveryNoteLine{
 			No:   len(out) + 1,
 			Qty:  pdfgen.FormatQty(it.Qty),
-			Unit: pdfgen.LatexEscape(unit),
+			Unit: pdfgen.LatexEscape(pdfgen.StrDeref(it.UnitCode)),
 			Name: pdfgen.ProductLabel(it.ItemName, it.ItemCode),
 			Note: pdfgen.LatexAddress(note, pdfgen.CellKeep),
 		})
@@ -207,7 +203,7 @@ func defaultNote(it PurchaseOrderItem, address string) string {
 	if it.ItemType != "product" || !filled(it.ShipDestination) || sameAddress(*it.ShipDestination, address) {
 		return ""
 	}
-	return "Kirim ke: " + pdfgen.NormalizeAddress(*it.ShipDestination)
+	return "Deliver to: " + pdfgen.NormalizeAddress(*it.ShipDestination)
 }
 
 // withNoteDefaults fills each starting note.

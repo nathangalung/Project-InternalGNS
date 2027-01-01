@@ -60,7 +60,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range res.Rows {
@@ -75,7 +75,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.repo.GetByID(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "vendor not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Vendor tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	v.redact(deps.CurrentUserRole(r.Context()))
@@ -100,7 +100,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	userID := deps.CurrentUserID(r.Context())
 	v, err := h.repo.Create(r.Context(), req, userID)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, v)
@@ -128,7 +128,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	userID := deps.CurrentUserID(r.Context())
 	v, err := h.repo.Update(r.Context(), id, req, userID)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "vendor not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Vendor tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, v)
@@ -143,13 +143,13 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	name, usage, err := h.repo.Delete(r.Context(), id)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		httperr.Render(w, httperr.NotFound("vendor not found"))
+		httperr.Render(w, httperr.NotFound("Vendor tidak ditemukan. Muat ulang halaman."))
 		return
 	case errors.Is(err, ErrInUse):
 		httperr.Render(w, httperr.InUse("Vendor ini", usage.Uses()))
 		return
 	case err != nil:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	// Row is gone, so log who.
@@ -167,15 +167,15 @@ func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := h.repo.GetByID(r.Context(), id); err != nil {
 		if errors.Is(err, ErrNotFound) {
-			httperr.Render(w, httperr.NotFound("vendor not found"))
+			httperr.Render(w, httperr.NotFound("Vendor tidak ditemukan. Muat ulang halaman."))
 			return
 		}
-		httperr.RenderDBErrCtx(r.Context(), w, fmt.Errorf("load vendor %d: %w", id, err))
+		httperr.RenderDBErr(r.Context(), w, fmt.Errorf("load vendor %d: %w", id, err))
 		return
 	}
 	res, err := h.repo.ListItems(r.Context(), id, limit, offset)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range res.Rows {
@@ -192,15 +192,15 @@ func (h *Handler) RecentQuotations(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := h.repo.GetByID(r.Context(), id); err != nil {
 		if errors.Is(err, ErrNotFound) {
-			httperr.Render(w, httperr.NotFound("vendor not found"))
+			httperr.Render(w, httperr.NotFound("Vendor tidak ditemukan. Muat ulang halaman."))
 			return
 		}
-		httperr.RenderDBErrCtx(r.Context(), w, fmt.Errorf("load vendor %d: %w", id, err))
+		httperr.RenderDBErr(r.Context(), w, fmt.Errorf("load vendor %d: %w", id, err))
 		return
 	}
 	rows, err := h.repo.RecentQuotations(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, rows)

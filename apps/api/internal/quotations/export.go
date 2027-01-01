@@ -32,7 +32,7 @@ func NewExportHandler(repo *Repo, c *clients.Repo, u *units.Repo, r *pdfgen.Rend
 	return &ExportHandler{repo: repo, clients: c, units: u, renderer: r, settings: s}
 }
 
-type exportItem struct {
+type pdfLine struct {
 	No   int
 	Qty  string
 	Unit string
@@ -46,7 +46,7 @@ type exportItem struct {
 	Amount    string
 }
 
-type exportData struct {
+type pdfDocument struct {
 	QuotationNo   string
 	ClientRefNo   string
 	CompanyName   string
@@ -54,12 +54,12 @@ type exportData struct {
 	AttnEmail     string
 	AttnPhone     string
 	DateLine      string
-	Items         []exportItem
+	Items         []pdfLine
 	Total         string
 	Discounts     []pdfgen.DiscountRow
 	Subtotal      string
 	WithPPN       bool
-	DPP           string
+	OtherTaxBase  string
 	PPN           string
 	GrandTotal    string
 	DeliveryPlace string
@@ -77,19 +77,19 @@ func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d, err := h.repo.GetDetail(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "quotation not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Quotation tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 
-	data, err := h.buildData(r.Context(), d)
+	document, err := h.buildDocument(r.Context(), d)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
-	pdf, err := h.renderer.Render(r.Context(), "quotation/Quotation.tex.tmpl", data)
+	pdf, err := h.renderer.Render(r.Context(), "quotation/Quotation.tex.tmpl", document)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
@@ -98,18 +98,18 @@ func (h *ExportHandler) ExportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *ExportHandler) buildData(ctx context.Context, d QuotationDetail) (exportData, error) {
+func (h *ExportHandler) buildDocument(ctx context.Context, d QuotationDetail) (pdfDocument, error) {
 	unitsByID, err := h.unitsLookup(ctx)
 	if err != nil {
-		return exportData{}, err
+		return pdfDocument{}, err
 	}
 
-	contactEmail, contactPhone, err := h.contactComm(ctx, d)
+	contactEmail, contactPhone, err := h.contactChannels(ctx, d)
 	if err != nil {
-		return exportData{}, err
+		return pdfDocument{}, err
 	}
 
-	return buildExportData(d, unitsByID, contactEmail, contactPhone, h.settings.QuotationSignerName, time.Now()), nil
+	return buildPDFDocument(d, unitsByID, contactEmail, contactPhone, h.settings.QuotationSignerName, time.Now()), nil
 }
 
 // documentDate is the last send date.
@@ -131,14 +131,14 @@ func documentDate(d QuotationDetail, now time.Time) time.Time {
 	}
 }
 
-// buildExportData shapes the template data.
-func buildExportData(
+// buildPDFDocument shapes the template data.
+func buildPDFDocument(
 	d QuotationDetail, unitsByID map[int16]string, contactEmail, contactPhone, signerName string,
 	now time.Time,
-) exportData {
+) pdfDocument {
 	// Totals come from the stored header.
-	items := make([]exportItem, 0, len(d.Items))
-	// fn_create_quotation writes at most one shipping line.
+	items := make([]pdfLine, 0, len(d.Items))
+	// fn_create_quotation writes at most 1 shipping line.
 	deliveryTime := ""
 	shipTo := ""
 
@@ -165,7 +165,7 @@ func buildExportData(
 		if shipping && d.PPNEnabled && !d.ShippingPPN {
 			offer += pdfgen.UntaxedShipping
 		}
-		items = append(items, exportItem{
+		items = append(items, pdfLine{
 			No:          len(items) + 1,
 			Qty:         pdfgen.FormatQty(it.Qty),
 			Unit:        pdfgen.LatexEscape(unitCode),
@@ -196,9 +196,9 @@ func buildExportData(
 		attn = *d.ContactName
 	}
 
-	return exportData{
+	return pdfDocument{
 		QuotationNo:   pdfgen.LatexEscape(d.QuotationNo),
-		ClientRefNo:   pdfgen.LatexEscape(pdfgen.StrDeref(d.ClientRefNo)),
+		ClientRefNo:   pdfgen.LatexBreakable(pdfgen.StrDeref(d.ClientRefNo)),
 		CompanyName:   pdfgen.LatexBreakable(d.CompanyClientName),
 		AttnName:      pdfgen.LatexEscape(attn),
 		AttnEmail:     pdfgen.LatexEscape(contactEmail),
@@ -209,7 +209,7 @@ func buildExportData(
 		Discounts:     pdfgen.DiscountRows(d.DiscountSteps, d.DiscountPct, d.TotalDiscount),
 		Subtotal:      pdfgen.FormatIDRCents(d.Subtotal),
 		WithPPN:       d.PPNEnabled,
-		DPP:           pdfgen.FormatIDRCents(d.DppNilaiLain),
+		OtherTaxBase:  pdfgen.FormatIDRCents(d.OtherTaxBase),
 		PPN:           pdfgen.FormatIDRCents(d.PpnAmount),
 		GrandTotal:    pdfgen.FormatIDRCents(d.GrandTotal),
 		DeliveryPlace: pdfgen.LatexAddress(delivery, pdfgen.PartyKeep),
@@ -240,8 +240,8 @@ func (h *ExportHandler) unitsLookup(ctx context.Context) (map[int16]string, erro
 	return out, nil
 }
 
-// contactComm reads the chosen contact's ATTN details.
-func (h *ExportHandler) contactComm(ctx context.Context, d QuotationDetail) (string, string, error) {
+// contactChannels reads the chosen contact's ATTN details.
+func (h *ExportHandler) contactChannels(ctx context.Context, d QuotationDetail) (string, string, error) {
 	if d.ContactID == nil {
 		return "", "", nil
 	}

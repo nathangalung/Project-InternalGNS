@@ -17,7 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// readHistory decodes one history list.
+// readHistory decodes a history list.
 func readHistory(t *testing.T, srv *httptest.Server, path string) ([]cashentries.HistoryEntry, http.Header) {
 	t.Helper()
 	code, raw, header := call(t, srv, http.MethodGet, path, nil, nil)

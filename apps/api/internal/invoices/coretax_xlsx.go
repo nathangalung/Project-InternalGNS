@@ -19,12 +19,12 @@ import (
 )
 
 const (
-	coretaxSheetFaktur = "Faktur"
-	coretaxSheetDetail = "DetailFaktur"
+	coretaxSheetTaxInvoice = "Faktur"
+	coretaxSheetDetail     = "DetailFaktur"
 )
 
 // Faktur headers, template row 3.
-var coretaxFakturHeaders = []string{
+var coretaxTaxInvoiceHeaders = []string{
 	"Baris", "Tanggal Faktur", "Jenis Faktur", "Kode Transaksi",
 	"Keterangan Tambahan", "Dokumen Pendukung", "Period Dok Pendukung",
 	"Referensi", "Cap Fasilitas", "ID TKU Penjual", "NPWP/NIK Pembeli",
@@ -45,7 +45,7 @@ const coretaxEndMarker = "END"
 // ExportBulkXLSX serves GET /invoices/coretax.xlsx in DJP layout.
 func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) {
 	if h.settings.SellerTIN == "" || h.settings.SellerIDTKU == "" {
-		httperr.Render(w, httperr.ServiceUnavailable("coretax seller identifiers not configured"))
+		httperr.Render(w, httperr.ServiceUnavailable("Data penjual untuk Coretax belum diatur di server."))
 		return
 	}
 
@@ -54,19 +54,19 @@ func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) 
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WarnIfTruncated(r.Context(), "invoices.coretax_export", res.Total, len(res.Rows))
 
-	// Two bulk reads, never one per invoice.
+	// Bulk reads, never per invoice.
 	invoiceIDs := make([]int64, 0, len(res.Rows))
 	for _, inv := range res.Rows {
 		invoiceIDs = append(invoiceIDs, inv.ID)
 	}
 	itemsByID, err := h.repo.ListItemsBulk(r.Context(), invoiceIDs)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
@@ -93,25 +93,25 @@ func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) 
 
 	clientsByID, err := h.clients.GetByIDs(r.Context(), clientIDs)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	// A missing client still fails the export.
 	for _, id := range clientIDs {
 		if _, ok := clientsByID[id]; !ok {
-			httperr.RenderDBErrCtx(r.Context(), w, clients.ErrNotFound)
+			httperr.RenderDBErr(r.Context(), w, clients.ErrNotFound)
 			return
 		}
 	}
 
-	// One refusal covers the whole workbook.
+	// A single refusal covers the whole workbook.
 	if refused := refusedBuyers(invs, clientsByID); len(refused) > 0 {
 		p := refused.problem()
 		httperr.RenderAs(w, p.Status, p)
 		return
 	}
 
-	data, err := buildCoretaxWorkbook(h.settings, invs, itemsByID, clientsByID)
+	workbook, err := buildCoretaxWorkbook(h.settings, invs, itemsByID, clientsByID)
 	if err != nil {
 		httperr.Render(w, httperr.Internal("coretax workbook build failed"))
 		return
@@ -121,10 +121,10 @@ func (h *CoretaxHandler) ExportBulkXLSX(w http.ResponseWriter, r *http.Request) 
 		ids = append(ids, inv.ID)
 	}
 	if err := h.repo.MarkCoretaxExported(r.Context(), ids); err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
-	httpx.WriteXLSX(w, "coretax-export", data)
+	httpx.WriteXLSX(w, "coretax-export", workbook)
 }
 
 // refusedBuyers lists refused invoices
@@ -141,6 +141,9 @@ func refusedBuyers(invs []Invoice, clientsByID map[int64]clients.Client) buyerRe
 		switch {
 		case !missing && !tkuMismatch(buyer):
 			continue
+		case !missing && buyerTin(c) == buyerTin(buyer):
+			// Only the TKU is wrong.
+			reason = ReasonTkuInvalid
 		case inv.Status == StatusPaid:
 			reason = ReasonPaid
 		case missing:
@@ -156,7 +159,7 @@ func refusedBuyers(invs []Invoice, clientsByID map[int64]clients.Client) buyerRe
 	return out
 }
 
-// buildCoretaxWorkbook writes DJP's two sheets, columns fitted.
+// buildCoretaxWorkbook writes DJP's 2 sheets, columns fitted.
 func buildCoretaxWorkbook(
 	settings deps.CoretaxSettings,
 	invs []Invoice,
@@ -169,17 +172,17 @@ func buildCoretaxWorkbook(
 	if err != nil {
 		return nil, err
 	}
-	faktur := newSheetWriter(f, coretaxSheetFaktur)
+	taxInvoices := newSheetWriter(f, coretaxSheetTaxInvoice)
 	detail := newSheetWriter(f, coretaxSheetDetail)
 
 	// Faktur: NPWP row, headers on row 3.
-	faktur.row(1, []any{"NPWP Penjual", nil, settings.SellerTIN}, s.cell)
-	faktur.row(3, stringsToAny(coretaxFakturHeaders), s.head)
+	taxInvoices.row(1, []any{"NPWP Penjual", nil, settings.SellerTIN}, s.cell)
+	taxInvoices.row(3, stringsToAny(coretaxTaxInvoiceHeaders), s.head)
 	// DetailFaktur sheet: column headers at row 1.
 	detail.row(1, stringsToAny(coretaxDetailHeaders), s.head)
 
-	fakturRow := 4 // first data row on Faktur
-	detailRow := 2 // first data row on DetailFaktur
+	taxInvoiceRow := 4 // first data row on Faktur
+	detailRow := 2     // first data row on DetailFaktur
 	for i, inv := range invs {
 		tx := coretaxInvoiceFor(settings, inv, itemsByID[inv.ID], clientsByID[inv.CompanyClientID])
 
@@ -188,22 +191,22 @@ func buildCoretaxWorkbook(
 			buyerDocNo = "-"
 		}
 		// DetailFaktur rows point back to this Baris.
-		baris := i + 1
+		taxInvoiceIndex := i + 1
 		// Codes 07 and 08 fields stay empty.
-		faktur.row(fakturRow, []any{
-			strconv.Itoa(baris), nil, tx.TaxInvoiceOpt, tx.TrxCode, nil,
+		taxInvoices.row(taxInvoiceRow, []any{
+			strconv.Itoa(taxInvoiceIndex), nil, tx.TaxInvoiceOpt, tx.TrxCode, nil,
 			nil, nil, tx.RefDesc,
 			nil, tx.SellerIDTKU, tx.BuyerTin,
 			tx.BuyerDocument, tx.BuyerCountry, buyerDocNo, tx.BuyerName,
 			tx.BuyerAdress, tx.BuyerEmail, tx.BuyerIDTKU,
 		}, s.cell)
 		// Column B holds the real date, date-formatted.
-		faktur.date(fakturRow, 2, inv.InvoiceDate, s.date)
-		fakturRow++
+		taxInvoices.date(taxInvoiceRow, 2, inv.InvoiceDate, s.date)
+		taxInvoiceRow++
 
 		for _, g := range tx.ListOfGoodSrv {
 			detail.row(detailRow, []any{
-				baris, g.Opt, g.Code, g.Name, g.Unit,
+				taxInvoiceIndex, g.Opt, g.Code, g.Name, g.Unit,
 				num(g.Price), num(g.Qty), num(g.TotalDiscount), num(g.TaxBase),
 				num(g.OtherTaxBase), num(g.VATRate), num(g.VAT),
 				num(g.STLGRate), num(g.STLG),
@@ -211,9 +214,9 @@ func buildCoretaxWorkbook(
 			detailRow++
 		}
 	}
-	faktur.row(fakturRow, []any{coretaxEndMarker}, s.cell)
+	taxInvoices.row(taxInvoiceRow, []any{coretaxEndMarker}, s.cell)
 	detail.row(detailRow, []any{coretaxEndMarker}, s.cell)
-	faktur.fitColumns()
+	taxInvoices.fitColumns()
 	detail.fitColumns()
 
 	var buf bytes.Buffer
@@ -223,7 +226,7 @@ func buildCoretaxWorkbook(
 	return buf.Bytes(), nil
 }
 
-// coretaxStyles are the three cell styles.
+// coretaxStyles are the 3 cell styles.
 type coretaxStyles struct{ head, cell, date int }
 
 // newCoretaxSheets names both sheets and builds styles.
@@ -231,7 +234,7 @@ func newCoretaxSheets(f *excelize.File) (coretaxStyles, error) {
 	middle := &excelize.Alignment{Vertical: "center"}
 	var s coretaxStyles
 	var errs [5]error
-	errs[0] = f.SetSheetName(f.GetSheetName(0), coretaxSheetFaktur)
+	errs[0] = f.SetSheetName(f.GetSheetName(0), coretaxSheetTaxInvoice)
 	_, errs[1] = f.NewSheet(coretaxSheetDetail)
 	s.head, errs[2] = f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}, Alignment: middle})
 	s.cell, errs[3] = f.NewStyle(&excelize.Style{Alignment: middle})
@@ -274,7 +277,7 @@ func (w *sheetWriter) row(row int, vals []any, style int) {
 	}
 }
 
-// date writes one date cell.
+// date writes a date cell.
 func (w *sheetWriter) date(row, col int, d time.Time, style int) {
 	cell, _ := excelize.CoordinatesToCellName(col, row)
 	_ = w.f.SetCellValue(w.sheet, cell, d)
@@ -286,7 +289,7 @@ func (w *sheetWriter) grow(col, chars int) {
 	w.width[col] = max(w.width[col], chars)
 }
 
-// fitColumns sizes columns with two characters padding.
+// fitColumns sizes columns with 2 characters padding.
 func (w *sheetWriter) fitColumns() {
 	for col, chars := range w.width {
 		name, _ := excelize.ColumnNumberToName(col)

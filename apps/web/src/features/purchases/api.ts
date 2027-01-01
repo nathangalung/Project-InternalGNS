@@ -2,7 +2,7 @@ import { apiList, apiRequest, buildQuery, downloadPdf, type PaginatedList } from
 import type {
   MoveToStockInput,
   PoCoverage,
-  PoOrderRow,
+  PoProgressRow,
   PresignDownload,
   PresignUpload,
   PurchaseHistoryEntry,
@@ -20,7 +20,7 @@ export const purchaseKeys = {
   detail: (id: number) => ["purchases", "detail", id] as const,
   history: (id: number) => ["purchases", id, "history"] as const,
   needs: (params: NeedParams) => ["purchases", "needs", params] as const,
-  orders: (params: OrderParams) => ["purchases", "orders", params] as const,
+  poProgress: (params: PoProgressParams) => ["purchases", "po-progress", params] as const,
   receipt: (id: number, objectKey: string | undefined) =>
     ["purchases", id, "receipt", objectKey] as const,
   byPo: (poId: number) => ["purchases", "by-po", poId] as const,
@@ -40,7 +40,7 @@ export type PurchaseParams = {
   offset?: number
 }
 
-export type OrderParams = {
+export type PoProgressParams = {
   q?: string
   // Comma list of states
   state?: string
@@ -127,14 +127,14 @@ export function needs(params: NeedParams = {}): Promise<PaginatedList<PurchaseNe
   return apiList<PurchaseNeedRow>({ path: `/purchases/needs${qs(params)}` })
 }
 
-// One PO's purchase state.
+// A PO's purchase state.
 export function byPo(poId: number): Promise<PoCoverage> {
   return apiRequest<PoCoverage>({ path: `/purchases/by-po/${poId}` })
 }
 
 // Per PO, newest first.
-export function orders(params: OrderParams = {}): Promise<PaginatedList<PoOrderRow>> {
-  return apiList<PoOrderRow>({ path: `/purchases/orders${qs(params)}` })
+export function poProgress(params: PoProgressParams = {}): Promise<PaginatedList<PoProgressRow>> {
+  return apiList<PoProgressRow>({ path: `/purchases/by-po${qs(params)}` })
 }
 
 // Daftar Pembelian without prices.

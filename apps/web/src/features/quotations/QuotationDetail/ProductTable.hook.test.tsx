@@ -9,12 +9,12 @@ vi.mock("@/components/shared/EntityLink", () => ({
 }))
 
 const row = (over: Partial<ProductRow>): ProductRow => ({
-  kode: "",
-  nama: "Tali",
+  impaCode: "",
+  name: "Tali",
   qty: 1,
-  satuan: "PCS",
-  hargaSatuan: 0,
-  profitSatuan: 0,
+  unit: "PCS",
+  unitPrice: 0,
+  unitProfit: 0,
   ...over,
 })
 
@@ -22,12 +22,12 @@ const linked = row({ itemId: 9, lineId: 1, vendor: "PT Tali Jaya", vendorId: 4 }
 const stored = row({
   itemId: 9,
   lineId: 2,
-  nama: "Baut",
+  name: "Baut",
   vendor: "PT Tali Jaya",
   vendorId: 4,
   productUrl: "https://toko.example/baut",
 })
-const noVendor = row({ itemId: 9, lineId: 3, nama: "Jangkar" })
+const noVendor = row({ itemId: 9, lineId: 3, name: "Jangkar" })
 
 const actions = () =>
   [...document.querySelectorAll("button")]
@@ -92,7 +92,7 @@ describe("ProductTable product link action", () => {
   })
 })
 
-describe("ProductTable Belum dicek", () => {
+describe("ProductTable unchecked lines", () => {
   it("marks only the unchecked line", async () => {
     await mount(
       <ProductTable products={[row({ lineId: 1 }), row({ lineId: 2, unchecked: true })]} />,

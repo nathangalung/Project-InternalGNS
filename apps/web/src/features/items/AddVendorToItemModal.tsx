@@ -3,8 +3,8 @@ import LoadError from "@/components/shared/LoadError"
 import Modal from "@/components/shared/Modal"
 import MoneyInput from "@/components/shared/MoneyInput"
 import SearchCombobox from "@/components/shared/SearchCombobox"
-import { addVendorError } from "@/features/items/helpers"
 import { useActiveVendorOptions, useAddVendorToItem, useItemVendors } from "@/features/items/hooks"
+import { addVendorError } from "@/features/items/itemErrors"
 import { costWarning, storedCosts } from "@/features/items/ProductAdd/autofill"
 import VendorAddModal from "@/features/vendors/VendorAddModal"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
@@ -113,7 +113,7 @@ export default function AddVendorToItemModal({
         footer={
           <>
             {submitError && (
-              <span role="alert" className="flex-1 text-[12px] text-error">
+              <span role="alert" className="flex-1 text-[13px] text-error">
                 {submitError}
               </span>
             )}
@@ -141,7 +141,7 @@ export default function AddVendorToItemModal({
         <div className={ui.modalSection}>
           <div className={ui.field}>
             <label htmlFor={vendorInputId} className={ui.fieldLabel}>
-              Nama Vendor <span className="text-primary-700">*</span>
+              Nama Vendor <span className="text-error">*</span>
             </label>
             {edit ? (
               <input
@@ -171,7 +171,7 @@ export default function AddVendorToItemModal({
                   <span className="flex min-w-0 flex-col">
                     <span>{v.name}</span>
                     {v.location && (
-                      <span className="text-[12px] font-normal leading-6 text-dark-500">
+                      <span className="text-[13px] font-normal leading-6 text-dark-500">
                         {v.location}
                       </span>
                     )}
@@ -185,7 +185,7 @@ export default function AddVendorToItemModal({
                 inputClassName={`${ui.fieldInput} font-sans ${vendorQuery ? "pr-9" : ""} ${
                   vendorError ? "border-error" : ""
                 }`}
-                panelClassName="border-[rgba(204,195,216,0.4)] py-1"
+                panelClassName="border-dark-200 py-1"
                 status={
                   vendorSearch.isError ? (
                     <LoadError
@@ -196,14 +196,14 @@ export default function AddVendorToItemModal({
                     />
                   ) : searching && vendorMatches.length === 0 ? (
                     <div className="px-5 py-3 text-center text-[13px] text-dark-500">
-                      Mencari vendor…
+                      Mencari vendor...
                     </div>
                   ) : null
                 }
                 empty={
                   <div className="flex flex-col gap-2 p-3">
-                    <div className="px-0 py-1 text-center text-[13px] text-[#94A3B8]">
-                      Vendor "<strong className="text-[#4A4455]">{vendorQuery}</strong>" tidak
+                    <div className="px-0 py-1 text-center text-[13px] text-dark-600">
+                      Vendor "<strong className="text-dark-600">{vendorQuery}</strong>" tidak
                       ditemukan
                     </div>
                     <button
@@ -214,7 +214,7 @@ export default function AddVendorToItemModal({
                         setVendorListOpen(false)
                         setShowCreateVendor(true)
                       }}
-                      className={`flex items-center justify-center gap-2 rounded-md border-[1.5px] border-dashed border-[rgba(99,14,212,0.4)] bg-[rgba(99,14,212,0.04)] px-3.5 py-2.5 text-[13px] font-bold text-primary-700 ${ui.focusRing}`}
+                      className={ui.btnOutline}
                     >
                       <svg
                         aria-hidden="true"
@@ -236,7 +236,7 @@ export default function AddVendorToItemModal({
               />
             )}
             {vendorError && (
-              <p id={vendorErrorId} className="text-[12px] text-error">
+              <p id={vendorErrorId} className="text-[13px] text-error">
                 {vendorError}
               </p>
             )}
@@ -246,15 +246,13 @@ export default function AddVendorToItemModal({
         <div className={ui.modalSection}>
           <div className={ui.field}>
             <label htmlFor={priceInputId} className={ui.fieldLabel}>
-              Harga Beli <span className="text-primary-700">*</span>
+              Harga Beli <span className="text-error">*</span>
             </label>
             <div className={ui.prefixWrap}>
-              <span className="flex items-center whitespace-nowrap border-r border-dark-300 px-3 text-sm font-medium text-dark-600">
-                Rp
-              </span>
+              <span className={ui.prefixLabel}>Rp</span>
               <MoneyInput
                 id={priceInputId}
-                className="flex-1 border-none bg-transparent px-3 py-0 font-sans text-sm text-dark-900 outline-none placeholder:text-dark-500"
+                className={ui.prefixInput}
                 placeholder="0"
                 value={costPrice}
                 onValueChange={(v) => {
@@ -263,11 +261,11 @@ export default function AddVendorToItemModal({
                 }}
               />
             </div>
-            <p role="status" className="m-0 text-[12px] text-[#92400E] empty:hidden">
+            <p role="status" className="m-0 text-[13px] text-accent-800 empty:hidden">
               {oddCost}
             </p>
             {edit?.priceExpired && (
-              <p className="m-0 text-[12px] text-[#92400E]">
+              <p className="m-0 text-[13px] text-accent-800">
                 Harga ini{edit.lastQuotedAt ? ` dari ${formatDate(edit.lastQuotedAt)}` : ""} sudah
                 lewat 6 bulan. Simpan untuk memakainya lagi.
               </p>
@@ -278,10 +276,7 @@ export default function AddVendorToItemModal({
         <div className={ui.modalSection}>
           <div className={ui.field}>
             <label htmlFor={urlInputId} className={ui.fieldLabel}>
-              Link Produk{" "}
-              <span className="font-normal normal-case tracking-normal text-dark-500">
-                (opsional)
-              </span>
+              Link Produk <span className="font-normal text-dark-600">(Opsional)</span>
             </label>
             <input
               id={urlInputId}
@@ -294,7 +289,7 @@ export default function AddVendorToItemModal({
               aria-describedby={urlError ? urlErrorId : undefined}
             />
             {urlError && (
-              <p id={urlErrorId} className="text-[12px] text-error">
+              <p id={urlErrorId} className="text-[13px] text-error">
                 {urlError}
               </p>
             )}

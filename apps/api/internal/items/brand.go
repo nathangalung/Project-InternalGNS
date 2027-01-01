@@ -26,7 +26,7 @@ var brands = setOf(
 )
 
 // Words free under a brand.
-var neutral = func() map[string]bool {
+var brandNeutralWords = func() map[string]bool {
 	m := setOf("JAPAN", "CHINA", "GERMANY", "KOREA", "TAIWAN", "ITALY", "USA",
 		"ORIGINAL", "ORI", "GENUINE", "LOKAL", "LOCAL")
 	for b := range brands {
@@ -84,7 +84,7 @@ func reviewFor(req, item []string) string {
 	return missingReview(parts)
 }
 
-// missingReview joins one sentence.
+// missingReview joins the gaps as a sentence.
 func missingReview(parts []string) string {
 	if len(parts) == 0 {
 		return ""

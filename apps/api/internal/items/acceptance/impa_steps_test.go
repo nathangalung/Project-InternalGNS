@@ -30,14 +30,14 @@ func (s *scenarioState) importNewCodeByName(autoCreate bool) error {
 	return s.importRows(autoCreate, items.MatchRowInput{IMPACode: s.newImpa, Name: s.name, Qty: 1})
 }
 
-// importedRow reads the one row.
+// importedRow reads the only row.
 func (s *scenarioState) importedRow() (items.MatchRowResult, error) {
 	var out items.MatchRowsResponse
 	if err := json.Unmarshal(s.body, &out); err != nil {
 		return items.MatchRowResult{}, err
 	}
 	if len(out.Rows) != 1 {
-		return items.MatchRowResult{}, fmt.Errorf("want one row body=%s", s.body)
+		return items.MatchRowResult{}, fmt.Errorf("want 1 row body=%s", s.body)
 	}
 	return out.Rows[0], nil
 }

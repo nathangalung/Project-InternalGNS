@@ -4,7 +4,7 @@ Usage: uv run verify_seed.py [DSN]   (default: $DATABASE_URL)
 
 Rebuilds the seed model from the inputs (no database needed for that)
 and checks the database against it and against the app's own functions,
-inside one transaction that is rolled back, so nothing is written:
+inside a single transaction that is rolled back, so nothing is written:
 
 - every quotation's stored totals equal fn_recompute_quotation_totals;
 - every invoice's stored amounts equal invoices.json, and its lines sum
@@ -16,7 +16,7 @@ inside one transaction that is rolled back, so nothing is written:
   gaps, and doc_counters holds each type and year at its highest loaded
   number or above;
 - a PO in ON_PROGRESS or DELIVERED without a PO number has a reason in
-  pos.json, and every PO product line is priced above zero;
+  purchase_orders.json, and every PO product line is priced above 0;
 - every offered line of an accepted quotation has its product and unit;
 - every offered line of a quotation past draft keeps the offer it was
   sent with (offered_name);
@@ -24,7 +24,7 @@ inside one transaction that is rolled back, so nothing is written:
 - an imported invoice is paid exactly when dated before PAID_BEFORE,
   with paid_at at its paid move as the model dates it, else sent;
 - every imported document keeps the number it was issued under
-  (legacy_no, legacy_dn_no), and every invoice's buyer is the one it
+  (legacy_no, legacy_dn_no), and every invoice's buyer is as it
   prints (what it left blank may come from the client the replacement
   carried);
 - rows per table equal the build report; master tables the replacement
@@ -67,7 +67,7 @@ SEQS = """(
               WHERE m IS NOT NULL
             ) n"""
 
-# Tables the reimport carries user rows into.
+# Tables keeping carried user rows.
 CARRIED = (
     "company_client",
     "company_contacts",
@@ -78,10 +78,10 @@ CARRIED = (
 )
 
 TOTAL_COLS = (
-    "total_produk",
+    "product_total",
     "total",
     "total_discount",
-    "dpp_nilai_lain",
+    "other_tax_base",
     "ppn_amount",
     "grand_total",
 )
@@ -105,7 +105,7 @@ def columns(alias: str) -> str:
 
 
 def checks(model: Model) -> list[tuple[str, str]]:
-    """(name, query returning one text column per failing row)."""
+    """(name, query returning a text column per failing row)."""
     inputs = load_inputs()
     by_original = {inv.original: inv for inv in model.invoices}
     expected_inv = [
@@ -118,7 +118,7 @@ def checks(model: Model) -> list[tuple[str, str]]:
         )
         for d in inputs.invoices
     ]
-    reasons = [(po.id, po.missing_reason) for po in model.pos if po.missing_reason]
+    reasons = [(po.id, po.missing_reason) for po in model.purchase_orders if po.missing_reason]
     reason_ids = values(reasons, "id, reason") if reasons else "(SELECT NULL::bigint) AS e(id)"
     tops = [(t, y, n) for (t, y), n in sorted(year_tops(model).items())]
     counts = " UNION ALL ".join(
@@ -127,7 +127,7 @@ def checks(model: Model) -> list[tuple[str, str]]:
     )
     legacy_q = [(q.number, q.legacy) for q in model.quotations]
     legacy_inv = [(inv.number, inv.original) for inv in model.invoices]
-    legacy_dn = [(po.id, po.dn_original) for po in model.pos]
+    legacy_dn = [(po.id, po.dn_original) for po in model.purchase_orders]
     buyers = [
         (inv.number, inv.buyer_name, inv.buyer_npwp, inv.buyer_address) for inv in model.invoices
     ]
@@ -162,7 +162,7 @@ def checks(model: Model) -> list[tuple[str, str]]:
             FROM invoices i JOIN invoice_items l ON l.invoice_id = i.id
             GROUP BY i.id
             HAVING sum(l.dpp) <> i.subtotal OR sum(l.ppn_amount) <> i.ppn_amount
-                OR sum(l.dpp_nilai_lain) <> i.dpp_nilai_lain""",
+                OR sum(l.other_tax_base) <> i.other_tax_base""",
         ),
         (
             "quotation numbers have the new format",
@@ -183,7 +183,7 @@ def checks(model: Model) -> list[tuple[str, str]]:
         ),
         (
             # ON_PROGRESS draws its number at first download.
-            "delivery-note numbers have the new format, DELIVERED has one",
+            "delivery-note numbers have the new format, DELIVERED has a number",
             f"""
             SELECT coalesce(delivery_note_number, '(none) on PO ' || id) FROM purchase_orders
             WHERE status IN ('ON_PROGRESS', 'DELIVERED')
@@ -215,7 +215,7 @@ def checks(model: Model) -> list[tuple[str, str]]:
                OR m.hi IS DISTINCT FROM e.hi::int""",
         ),
         (
-            "POs at work without a PO number have a reason in pos.json",
+            "POs at work without a PO number have a reason in purchase_orders.json",
             f"""
             SELECT 'PO ' || p.id || ' (' || p.status || ', ' || q.quotation_no
                    || ') has no PO number and no reason'
@@ -273,7 +273,7 @@ def checks(model: Model) -> list[tuple[str, str]]:
             WHERE i.status = 'paid' AND i.paid_at IS DISTINCT FROM h.at""",
         ),
         (
-            "every PO product line is priced above zero",
+            "every PO product line is priced above 0",
             """
             SELECT 'PO ' || po_id || ' line ' || line_number || ': ' || item_name
             FROM purchase_order_items

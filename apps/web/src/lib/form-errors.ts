@@ -10,7 +10,7 @@ export type FormErrors<K extends string> = {
   banner: string | null
 }
 
-// 422 and 409 render inline, rest toasts.
+// Status 422 and 409 render inline, rest toasts.
 export function isInlineFormError(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 422 || err.status === 409)
 }

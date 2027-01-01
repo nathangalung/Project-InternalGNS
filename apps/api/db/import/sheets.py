@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from openpyxl.worksheet.worksheet import Worksheet
 
-from values import clean_text, norm_label, parse_number
+from cell_values import clean_text, norm_label, parse_number
 
 Grid = list[list[object]]
 
@@ -141,7 +141,7 @@ class Columns:
     cost: int | None = None
     cost_amount: int | None = None
     cost_end: int | None = None
-    nama_asli: int | None = None
+    original_name: int | None = None
     vendor: int | None = None
     channel: int | None = None
     flags: list[str] = field(default_factory=list)
@@ -211,7 +211,7 @@ def map_columns(g: Grid) -> Columns | None:
         elif lab in _COST:
             costs.append(c)
         elif "NAMAASLI" in lab:
-            cols.nama_asli = c
+            cols.original_name = c
         elif lab == "VENDOR":
             cols.vendor = c
         elif lab in ("TELP", "NOTE"):
@@ -258,7 +258,7 @@ def map_columns(g: Grid) -> Columns | None:
 
 @dataclass
 class Line:
-    """One item row as it stands in the sheet, before normalisation."""
+    """An item row as it stands in the sheet, before normalisation."""
 
     row: int
     no: str | None
@@ -271,7 +271,7 @@ class Line:
     sell_amount: float | None = None
     cost: float | None = None
     cost_amount: float | None = None
-    nama_asli: str | None = None
+    original_name: str | None = None
     vendor: str | None = None
     channel: str | None = None
 
@@ -318,10 +318,10 @@ def _is_numbered(v: object) -> bool:
     return bool(s and (re.fullmatch(r"\d+\.?", s) or s.startswith("#")))
 
 
-def _append(base: str | None, extra: str | None) -> str | None:
-    if not extra:
+def _append(base: str | None, addition: str | None) -> str | None:
+    if not addition:
         return base
-    return f"{base}\n{extra}" if base else extra
+    return f"{base}\n{addition}" if base else addition
 
 
 def _amount_bounds(start: int | None, amount: int | None, end: int | None) -> int | None:
@@ -341,7 +341,7 @@ def read_lines(
     A row with text and a number, quantity or price is a line; a row with
     only text continues the previous line. Repeated page headers are
     skipped. With stop_at_total, the TOTAL row that no later table header
-    follows ends the table (earlier ones are page totals), and non-empty
+    follows ends the table (earlier rows are page totals), and non-empty
     rows after it are reported as skipped.
     """
     lines: list[Line] = []
@@ -421,7 +421,7 @@ def read_lines(
                 sell_amount=sell_amount,
                 cost=cost,
                 cost_amount=_first_number(g, r, cols.cost_amount, cols.cost_end),
-                nama_asli=_text(_at(g, r, cols.nama_asli)),
+                original_name=_text(_at(g, r, cols.original_name)),
                 vendor=_text(_at(g, r, cols.vendor)),
                 channel=_text(_at(g, r, cols.channel)),
             )
@@ -447,12 +447,12 @@ class PrintTotals:
     ppn_rate: float | None = None
     grand: float | None = None
     # (label, amount, before_ppn) per extra charge.
-    extras: list[tuple[str, float, bool]] = field(default_factory=list)
+    total_adjustments: list[tuple[str, float, bool]] = field(default_factory=list)
     rows: list[tuple[str, float | None]] = field(default_factory=list)
 
 
 @dataclass
-class PrintInfo:
+class PrintSheet:
     """What a PRINT-layout sheet says."""
 
     to: str | None = None
@@ -507,7 +507,7 @@ def _value_right(row: list[object], c: int, labels: dict[str, str], raw: bool) -
     return None
 
 
-def _scan_labels(g: Grid, rows: range, labels: dict[str, str], info: PrintInfo) -> None:
+def _scan_labels(g: Grid, rows: range, labels: dict[str, str], printed: PrintSheet) -> None:
     for r in rows:
         row = g[r]
         for c, v in enumerate(row):
@@ -515,8 +515,8 @@ def _scan_labels(g: Grid, rows: range, labels: dict[str, str], info: PrintInfo) 
                 continue  # GNS's own letterhead
             key = labels.get(norm_label(v))
             if key is not None:
-                if getattr(info, key) is None:
-                    setattr(info, key, _value_right(row, c, labels, raw=key == "date_raw"))
+                if getattr(printed, key) is None:
+                    setattr(printed, key, _value_right(row, c, labels, raw=key == "date_raw"))
                 continue
             for line in v.split("\n"):
                 m = _INLINE.match(line)
@@ -524,8 +524,8 @@ def _scan_labels(g: Grid, rows: range, labels: dict[str, str], info: PrintInfo) 
                     continue
                 key = labels.get(norm_label(m.group(1)))
                 value = clean_text(m.group(2))
-                if key and value and value not in _JUNK_VALUES and getattr(info, key) is None:
-                    setattr(info, key, value)
+                if key and value and value not in _JUNK_VALUES and getattr(printed, key) is None:
+                    setattr(printed, key, value)
 
 
 _TOTALS_LABEL = re.compile(r"^(GRANDTOTAL|SUBTOTAL|TOTAL|AFTERDIS|DIS[CK]|DPP|PPN|PPH|VAT)")
@@ -565,7 +565,7 @@ def _number_col(g: Grid, r: int, start: int) -> int | None:
     return None
 
 
-def _extra_charge(g: Grid, r: int, value_col: int | None) -> tuple[str, float] | None:
+def _labelled_amount(g: Grid, r: int, value_col: int | None) -> tuple[str, float] | None:
     """A labelled amount inside the block, such as a delivery charge."""
     row = g[r]
     if value_col is None or _is_numbered(row[0]):
@@ -581,7 +581,7 @@ def _extra_charge(g: Grid, r: int, value_col: int | None) -> tuple[str, float] |
 def _stacked_totals(g: Grid) -> tuple[PrintTotals | None, int | None]:
     """A totals block a PDF-to-Excel export stacked into single cells.
 
-    One cell lists the labels line by line ("Total\\nDiskon 5%\\n...") and
+    A cell lists the labels line by line ("Total\\nDiskon 5%\\n...") and
     the next rows hold the amounts, also stacked, in the same order.
     """
     for r, row in enumerate(g):
@@ -611,7 +611,7 @@ def read_totals(g: Grid) -> tuple[PrintTotals | None, int | None]:
 
     The block runs upward from the last totals label through contiguous
     totals rows and labelled charges (a delivery line) whose amount sits in
-    the block's value column. One gap row (blank, or an unpriced note such
+    the block's value column. A single gap row (blank, or an unpriced note such
     as "Shipping to Weda") is allowed between them.
     """
     last = None
@@ -629,7 +629,7 @@ def read_totals(g: Grid) -> tuple[PrintTotals | None, int | None]:
     gap = False
     while r >= 0 and last - r < 12:
         row = g[r]
-        if _label_in_row(row) is not None or _extra_charge(g, r, value_col) is not None:
+        if _label_in_row(row) is not None or _labelled_amount(g, r, value_col) is not None:
             first, gap = r, False
         elif not gap and not _is_numbered(row[0]) and _is_residue(_at(g, r, value_col)):
             gap = True
@@ -640,10 +640,10 @@ def read_totals(g: Grid) -> tuple[PrintTotals | None, int | None]:
     for r in range(first, last + 1):
         found = _label_in_row(g[r])
         if found is None:
-            extra = _extra_charge(g, r, value_col)
-            if extra is not None:
-                t.rows.append(extra)
-                t.extras.append((extra[0], extra[1], t.ppn_label is None))
+            charge = _labelled_amount(g, r, value_col)
+            if charge is not None:
+                t.rows.append(charge)
+                t.total_adjustments.append((charge[0], charge[1], t.ppn_label is None))
             continue
         c, label = found
         value = _first_number(g, r, c + 1, c + 5)
@@ -663,7 +663,7 @@ def read_totals(g: Grid) -> tuple[PrintTotals | None, int | None]:
         elif lab.startswith("PPH"):
             # PPh 23 withheld, deducted after PPN.
             if value is not None:
-                t.extras.append((label, -abs(value), False))
+                t.total_adjustments.append((label, -abs(value), False))
         elif t.ppn_label is not None:
             t.grand = value
         elif t.discount_label is not None or t.gross is not None:
@@ -683,25 +683,25 @@ def _first_item_row(g: Grid, start: int) -> int | None:
     return None
 
 
-def read_print(g: Grid) -> PrintInfo:
+def read_print(g: Grid) -> PrintSheet:
     """Read a PRINT-layout sheet: meta, vessel rows, lines, totals, terms."""
-    info = PrintInfo()
+    printed = PrintSheet()
     hdr = find_table_header(g, 0, 40)
     top = hdr if hdr is not None else min(len(g), 12)
-    _scan_labels(g, range(top), _META, info)
-    info.totals, totals_row = read_totals(g)
-    if info.totals is None or info.totals.grand is None:
+    _scan_labels(g, range(top), _META, printed)
+    printed.totals, totals_row = read_totals(g)
+    if printed.totals is None or printed.totals.grand is None:
         stacked, stacked_row = _stacked_totals(g)
         if stacked is not None:
-            info.totals, totals_row = stacked, stacked_row
-    _scan_labels(g, range(top, len(g)), _FOOTER, info)
+            printed.totals, totals_row = stacked, stacked_row
+    _scan_labels(g, range(top, len(g)), _FOOTER, printed)
     for r in range(top, len(g)):
         for v in g[r]:
             s = clean_text(v) if isinstance(v, str) else None
             if s and re.match(r"^note\s*:", s, re.IGNORECASE):
-                info.notes.append(s)
+                printed.notes.append(s)
     if hdr is None:
-        return info
+        return printed
     first = _first_item_row(g, hdr + 1)
     stop = first if first is not None else totals_row
     for r in range(hdr + 1, stop if stop is not None else len(g)):
@@ -709,12 +709,12 @@ def read_print(g: Grid) -> PrintInfo:
         if text and not all(
             norm_label(v) in _UNIT_PRICE | _AMOUNT for v in g[r] if not _is_residue(v)
         ):
-            info.pre_rows.append(text)
-    info.columns = map_columns(g)
-    if info.columns is not None:
-        info.lines, info.skipped = read_lines(
-            g, info.columns, stop_row=totals_row, stop_at_total=False
+            printed.pre_rows.append(text)
+    printed.columns = map_columns(g)
+    if printed.columns is not None:
+        printed.lines, printed.skipped = read_lines(
+            g, printed.columns, stop_row=totals_row, stop_at_total=False
         )
         if first is not None:
-            info.skipped = [s for s in info.skipped if s.row > first]
-    return info
+            printed.skipped = [s for s in printed.skipped if s.row > first]
+    return printed

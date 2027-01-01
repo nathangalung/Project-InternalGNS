@@ -18,9 +18,9 @@ import type { QuotationSortKey } from "@/types/api"
 import { QUOTATION_FILTERS, quotationListSchema } from "../list-search"
 import QuotationFilter from "../QuotationFilter"
 import { quotationStatusFromLabel } from "../status"
-import type { QuotationRow, SortableRowKey } from "./helpers"
 import PageHeader from "./PageHeader"
 import QuotationTable from "./QuotationTable"
+import type { QuotationRow, SortableRowKey } from "./quotationRow"
 import SearchBar from "./SearchBar"
 import SummaryCards from "./SummaryCards"
 
@@ -31,7 +31,6 @@ type QuotationListProps = {
 // Column to API sort key.
 const sortKeyToApi: Record<SortableRowKey, QuotationSortKey> = {
   displayNo: "quotationNo",
-  version: "version",
   date: "createdAt",
   total: "grandTotal",
 }
@@ -47,7 +46,7 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
   const { debouncedSearch, filters: activeFilters, itemsPerPage, startIndex, sort } = list
   const { clearSearch, patchFilters } = list
   const hasTotalRange =
-    showTotal && (activeFilters.minHarga !== "" || activeFilters.maxHarga !== "")
+    showTotal && (activeFilters.minTotal !== "" || activeFilters.maxTotal !== "")
 
   function requestSort(key: SortableRowKey) {
     const direction = sort?.key === key && sort.dir === "asc" ? "desc" : "asc"
@@ -71,8 +70,8 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
     if (range.start) out.dateFrom = range.start
     if (range.end) out.dateTo = range.end
     if (showTotal) {
-      if (activeFilters.minHarga) out.minTotal = activeFilters.minHarga
-      if (activeFilters.maxHarga) out.maxTotal = activeFilters.maxHarga
+      if (activeFilters.minTotal) out.minTotal = activeFilters.minTotal
+      if (activeFilters.maxTotal) out.maxTotal = activeFilters.maxTotal
     }
     return out
   }, [debouncedSearch, activeFilters, itemsPerPage, startIndex, sort, showTotal])
@@ -98,18 +97,18 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
           patchFilters((p) => ({ ...p, statuses: p.statuses.filter((x) => x !== s) })),
       })
     }
-    if (activeFilters.preset !== "semua") {
+    if (activeFilters.preset !== "all") {
       out.push({
         key: "date",
         label: `Tanggal: ${dateRangeText(activeFilters.startDate, activeFilters.endDate)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, preset: "semua" })),
+        onRemove: () => patchFilters((p) => ({ ...p, preset: "all" })),
       })
     }
     if (hasTotalRange) {
       out.push({
-        key: "harga",
-        label: `Total: ${totalRangeText(activeFilters.minHarga, activeFilters.maxHarga)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, minHarga: "", maxHarga: "" })),
+        key: "total",
+        label: `Total: ${totalRangeText(activeFilters.minTotal, activeFilters.maxTotal)}`,
+        onRemove: () => patchFilters((p) => ({ ...p, minTotal: "", maxTotal: "" })),
       })
     }
     return out
@@ -132,7 +131,10 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
           onExport={exportsQuotation(role) ? () => exportQuotationsXlsx(queryParams) : undefined}
           canCreate={writesQuotation(role)}
         />
-        <SummaryCards />
+        <SummaryCards
+          picked={activeFilters.statuses}
+          onPick={(statuses) => list.applyFilters({ ...activeFilters, statuses })}
+        />
         <SearchBar
           search={list.search}
           onSearch={list.setSearch}
@@ -150,7 +152,7 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
             onSort={requestSort}
             onViewDetail={onViewDetail}
             onDownload={exportsQuotation(role) ? handleDownload : undefined}
-            showHargaBeli={seesCost(role)}
+            showCost={seesCost(role)}
             showTotal={showTotal}
             emptyText={emptyListText(list, "Belum ada Quotation.")}
           />

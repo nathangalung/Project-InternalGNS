@@ -32,7 +32,7 @@ func NewCoretaxHandler(repo *Repo, c *clients.Repo, s deps.CoretaxSettings) *Cor
 const coretaxNoGoodsCode = "000000"
 
 // DJP imports only Normal, Pengganti made in Coretax.
-const coretaxFakturNormal = "Normal"
+const coretaxTaxInvoiceNormal = "Normal"
 
 type coretaxGoodService struct {
 	XMLName       xml.Name `xml:"GoodService"`
@@ -95,7 +95,7 @@ func (h *CoretaxHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 
 	inv, err := h.repo.GetByID(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "invoice not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Invoice tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	// A void invoice is never filed.
@@ -113,13 +113,13 @@ func (h *CoretaxHandler) Export(w http.ResponseWriter, r *http.Request) {
 
 	items, err := h.repo.ListItems(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
 	client, err := h.clients.GetByID(r.Context(), inv.CompanyClientID)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
@@ -137,7 +137,7 @@ func (h *CoretaxHandler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.repo.MarkCoretaxExported(r.Context(), []int64{inv.ID}); err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 
@@ -167,7 +167,7 @@ func coretaxInvoiceFor(settings deps.CoretaxSettings, inv Invoice, items []Invoi
 		buyerCountry = client.CountryCode
 	}
 	buyerTIN := buyerTin(client)
-	buyerIDTKU := pdfgen.StrDeref(client.TkuID)
+	buyerIDTKU := strings.TrimSpace(pdfgen.StrDeref(validate.StoredTKU(client.CountryCode, client.TkuID)))
 	if buyerIDTKU == "" && buyerTIN != "" {
 		// DJP: headquarters suffix when no TKU recorded.
 		buyerIDTKU = buyerTIN + "000000"
@@ -189,7 +189,7 @@ func coretaxInvoiceFor(settings deps.CoretaxSettings, inv Invoice, items []Invoi
 
 	return coretaxTaxInvoice{
 		TaxInvoiceDate: inv.InvoiceDate.Format("2006-01-02"),
-		TaxInvoiceOpt:  coretaxFakturNormal,
+		TaxInvoiceOpt:  coretaxTaxInvoiceNormal,
 		TrxCode:        trxCode,
 		RefDesc:        inv.InvoiceNo,
 		SellerIDTKU:    settings.SellerIDTKU,
@@ -250,7 +250,7 @@ func buildGoodService(it InvoiceItem) coretaxGoodService {
 		Qty:           normalizeMoney(it.Qty),
 		TotalDiscount: discount,
 		TaxBase:       normalizeMoney(pdfgen.StrDeref(it.Dpp)),
-		OtherTaxBase:  normalizeMoney(pdfgen.StrDeref(it.DppNilaiLain)),
+		OtherTaxBase:  normalizeMoney(pdfgen.StrDeref(it.OtherTaxBase)),
 		VATRate:       normalizeMoney(pdfgen.StrDeref(it.PpnRate)),
 		VAT:           normalizeMoney(pdfgen.StrDeref(it.PpnAmount)),
 		STLGRate:      "0",
@@ -309,8 +309,11 @@ func invoiceBuyer(inv Invoice, c clients.Client) clients.Client {
 	return c
 }
 
-// tkuMismatch flags a TKU on another NPWP.
+// tkuMismatch flags a refused TKU.
 func tkuMismatch(c clients.Client) bool {
+	if isIndonesianBuyer(c) {
+		return validate.ClientTKU(c.CountryCode, c.NPWP, c.TkuID) != ""
+	}
 	tin, ok := validate.NPWP(strings.TrimSpace(pdfgen.StrDeref(c.NPWP)))
 	tku := strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' {
@@ -326,11 +329,12 @@ type RefusalReason string
 
 const (
 	ReasonNpwpMissing RefusalReason = "npwp_missing"
+	ReasonTkuInvalid  RefusalReason = "tku_invalid"
 	ReasonTkuMismatch RefusalReason = "tku_mismatch"
 	ReasonPaid        RefusalReason = "paid"
 )
 
-// CoretaxRefusal is one refused invoice
+// CoretaxRefusal is a refused invoice
 type CoretaxRefusal struct {
 	InvoiceID   int64         `json:"invoiceId"`
 	QuotationID int64         `json:"quotationId"`
@@ -352,7 +356,7 @@ const CoretaxRefusedCode = "coretax_refused"
 // buyerRefusal lists refused invoices
 type buyerRefusal []CoretaxRefusal
 
-// numbers lists one reason's invoices
+// numbers lists a reason's invoices
 func (b buyerRefusal) numbers(reason RefusalReason) []string {
 	var out []string
 	for _, r := range b {
@@ -370,8 +374,11 @@ func (b buyerRefusal) message() string {
 		parts = append(parts, "Ekspor Coretax butuh NPWP 16 digit untuk pembeli Indonesia. "+
 			"Lengkapi NPWP klien, lalu batalkan dan terbitkan ulang invoice berikut: "+strings.Join(nos, ", ")+".")
 	}
+	if nos := b.numbers(ReasonTkuInvalid); len(nos) > 0 {
+		parts = append(parts, "Perbaiki Nomor TKU di data klien, lalu ekspor lagi. Invoice yang ditolak: "+strings.Join(nos, ", ")+".")
+	}
 	if nos := b.numbers(ReasonTkuMismatch); len(nos) > 0 {
-		parts = append(parts, "NPWP klien berubah setelah invoice terbit, jadi ID TKU klien tidak cocok dengan NPWP di invoice. "+
+		parts = append(parts, "NPWP klien berubah setelah invoice terbit, jadi Nomor TKU klien tidak cocok dengan NPWP di invoice. "+
 			"Batalkan lalu terbitkan Pengganti untuk invoice berikut: "+strings.Join(nos, ", ")+".")
 	}
 	if nos := b.numbers(ReasonPaid); len(nos) > 0 {

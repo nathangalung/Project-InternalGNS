@@ -29,10 +29,10 @@ export default function Field({
   return (
     <div className={ui.field}>
       <label htmlFor={id} className={ui.fieldLabel}>
-        {label} {required && <span className="text-primary-700">*</span>}
+        {label} {required && <span className="text-error">*</span>}
       </label>
       {children}
-      {hint && <p className="m-0 text-[12px] text-dark-500">{hint}</p>}
+      {hint && <p className="m-0 text-[13px] text-dark-500">{hint}</p>}
       {error && (
         <p id={`${id}-error`} className={ui.fieldError}>
           {error}

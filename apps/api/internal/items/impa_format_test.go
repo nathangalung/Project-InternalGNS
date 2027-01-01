@@ -87,13 +87,13 @@ func TestHandler_SavesRefuseBadCode(t *testing.T) {
 }
 
 // Code queries find only the holder.
-func TestHandler_SearchAdvanced_CodeFindsHolderOnly(t *testing.T) {
+func TestHandler_Search_CodeFindsHolderOnly(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 	code := uniqueIMPA(t)
 	holder, err := repo.Create(ctx, items.CreateItemRequest{Name: uniqueItemName("PEMILIK"), IMPACode: &code}, seedUserID)
 	require.NoError(t, err)
-	// One digit off, once found by trigram.
+	// A digit off, once found by trigram.
 	near := code[:5] + string('0'+(code[5]-'0'+1)%10)
 	_, err = repo.Create(ctx, items.CreateItemRequest{Name: uniqueItemName("TETANGGA"), IMPACode: &near}, seedUserID)
 	require.NoError(t, err)
@@ -101,10 +101,10 @@ func TestHandler_SearchAdvanced_CodeFindsHolderOnly(t *testing.T) {
 	srv := mountedSrv(t, tx)
 	for _, q := range []string{code, "IMPA " + code, "(IMPA" + code + ")"} {
 		t.Run(q, func(t *testing.T) {
-			res := doJSON(t, srv, http.MethodGet, "/items/search-advanced?q="+url.QueryEscape(q), nil)
+			res := doJSON(t, srv, http.MethodGet, "/items/search?q="+url.QueryEscape(q), nil)
 			defer res.Body.Close()
 			require.Equal(t, http.StatusOK, res.StatusCode)
-			var out items.AdvancedSearchResponse
+			var out items.ItemSearchResponse
 			require.NoError(t, json.NewDecoder(res.Body).Decode(&out))
 			require.Len(t, out.Hits, 1)
 			assert.Equal(t, holder.ID, out.Hits[0].ID)

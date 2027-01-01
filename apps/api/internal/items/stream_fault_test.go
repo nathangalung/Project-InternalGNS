@@ -21,7 +21,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// failOn fails one query, keyed by SQL.
+// failOn fails a query, keyed by SQL.
 type failOn struct {
 	db.Executor
 	sql string
@@ -38,7 +38,7 @@ func (e failOn) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, e
 func TestHandler_LateReadFaults(t *testing.T) {
 	pool := testutil.Pool(t)
 	store := testutil.Store(t)
-	// One hit for the identity read.
+	// A hit for the identity read.
 	hit := createItem(t, items.CreateItemRequest{Name: uniqueItemName("META")})
 	cases := []struct {
 		name string
@@ -46,11 +46,11 @@ func TestHandler_LateReadFaults(t *testing.T) {
 		path string
 	}{
 		{"search meta after layers",
-			failOn{Executor: pool, sql: store.Get("items.active_flags_by_ids")},
-			"/items/search-advanced?q=" + url.QueryEscape(hit.Name)},
+			failOn{Executor: pool, sql: store.Get("items.catalog_entries_by_ids")},
+			"/items/search?q=" + url.QueryEscape(hit.Name)},
 		{"search stock after merge",
 			failOn{Executor: pool, sql: store.Get("items.stock_by_ids")},
-			"/items/search-advanced?q=" + url.QueryEscape(hit.Name)},
+			"/items/search?q=" + url.QueryEscape(hit.Name)},
 		{"recommendations", testutil.FakeExec{}, "/items/recommendations?itemIds=1"},
 		{"list rows stream", &testutil.BrokenStreamExec{Inner: pool}, "/items/?q=a"},
 	}
@@ -79,7 +79,7 @@ func TestRepo_BrokenStreams(t *testing.T) {
 		name string
 		call func() error
 	}{
-		{"item meta scan", func() error { _, err := broken(1).ItemMetaByIDs(ctx, []int64{1}); return err }},
+		{"item meta scan", func() error { _, err := broken(1).CatalogEntriesByIDs(ctx, []int64{1}); return err }},
 		{"recent quotations", func() error { _, err := broken(0).RecentQuotations(ctx, 1); return err }},
 		{"stock query", func() error {
 			_, err := items.NewRepo(testutil.FakeExec{}, store).StockByIDs(ctx, []int64{1})

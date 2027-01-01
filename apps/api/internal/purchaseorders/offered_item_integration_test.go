@@ -15,7 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Quote one line, optionally matched.
+// Quote a line, optionally matched.
 func acceptedQuotationWithOffer(t *testing.T, tx pgx.Tx, requested string, offered *int64) int64 {
 	t.Helper()
 	ctx := context.Background()

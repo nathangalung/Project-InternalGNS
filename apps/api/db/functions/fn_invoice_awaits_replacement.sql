@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION public.fn_invoice_awaits_replacement(p_invoice_id big
  LANGUAGE sql
  STABLE
 AS $function$
-  -- Newest cancelled invoice of a delivered PO without a live one.
+  -- Newest cancelled invoice of a delivered PO without a live invoice.
   SELECT EXISTS (
     SELECT 1
     FROM invoices i

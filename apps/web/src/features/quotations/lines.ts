@@ -1,4 +1,5 @@
-import { costMissing, storedCost } from "@/features/items/helpers"
+import { costMissing, storedCost } from "@/features/items/itemKinds"
+import type { ProductRow } from "@/features/quotations/types"
 import { ApiError } from "@/lib/api-client"
 import type { QuotationItemRow } from "@/types/api"
 import type { ProductItem } from "./wizard"
@@ -17,16 +18,16 @@ export function isValidQty(qty: number): boolean {
 }
 
 // Lines whose qty fails.
-export function countInvalidQty(lines: { jumlah: number }[], allowZero = false): number {
-  return lines.filter((l) => qtyIssue(l.jumlah, allowZero)).length
+export function countInvalidQty(lines: { qty: number }[], allow0 = false): number {
+  return lines.filter((l) => qtyIssue(l.qty, allow0)).length
 }
 
 // Server refuses only negative qty.
 export const PO_QTY_ERROR = "Jumlah harus berupa angka 0 atau lebih."
 
 // Why a line's qty fails.
-export function qtyIssue(qty: number, allowZero: boolean): string | undefined {
-  if (!allowZero) return isValidQty(qty) ? undefined : QTY_ERROR
+export function qtyIssue(qty: number, allow0: boolean): string | undefined {
+  if (!allow0) return isValidQty(qty) ? undefined : QTY_ERROR
   return Number.isFinite(qty) && qty >= 0 ? undefined : PO_QTY_ERROR
 }
 
@@ -56,20 +57,20 @@ export function qtyErrorsById(
 
 type RequestLine = Pick<
   ProductItem,
-  "itemId" | "kodeImpa" | "nama" | "requestedKodeImpa" | "requestedNama"
+  "itemId" | "impaCode" | "name" | "requestedImpa" | "requestedName"
 >
 
 // Free-text offers keep their code here.
 export function requestedCode(p: RequestLine): string {
-  return p.requestedKodeImpa || (p.itemId === undefined ? p.kodeImpa : "")
+  return p.requestedImpa || (p.itemId === undefined ? p.impaCode : "")
 }
 
 // Nothing offered or no request code: no difference.
 export function requestDiffers(p: RequestLine): boolean {
-  if (!p.nama) return false
-  const kode = requestedCode(p)
-  const nama = p.requestedNama || p.nama
-  return nama !== p.nama || (kode !== "" && kode !== p.kodeImpa)
+  if (!p.name) return false
+  const impaCode = requestedCode(p)
+  const name = p.requestedName || p.name
+  return name !== p.name || (impaCode !== "" && impaCode !== p.impaCode)
 }
 
 // Mirrors the fn_change_quotation_status send rule.
@@ -78,8 +79,8 @@ export function lineGaps(p: ProductItem, pricing = true): string[] {
   const gaps: string[] = []
   if (p.itemId === undefined) gaps.push("produk")
   if (p.vendorProductId === undefined && p.vendorId === undefined) gaps.push("vendor")
-  if (costMissing(p.hargaBeli, p.kind)) gaps.push("harga beli")
-  if (pricing && !(p.hargaJual > 0)) gaps.push("harga jual")
+  if (costMissing(p.costPrice, p.kind)) gaps.push("harga beli")
+  if (pricing && !(p.sellingPrice > 0)) gaps.push("harga jual")
   return gaps
 }
 
@@ -106,7 +107,7 @@ export function anyUnchecked(lines: LineProblem[]): boolean {
 
 // A wizard line's shown name.
 function wizardName(p: ProductItem): string {
-  return p.nama || p.requestedNama || "Tanpa nama"
+  return p.name || p.requestedName || "Tanpa nama"
 }
 
 // Lines not ready to send
@@ -195,7 +196,15 @@ export function belowCostLines(items: StoredLine[]): BelowCost[] {
   return out
 }
 
-// One line as text
+// A line as text
 export function describeLine(p: LineProblem): string {
   return `Produk ${p.position} (${p.name}): ${p.problems.join(", ")}`
+}
+
+// Mirrors requestDiffers in the wizard.
+export function offerDiffers(p: ProductRow): boolean {
+  if (!p.name) return false
+  const impaCode = p.requestedImpa ?? ""
+  const name = p.requestedName ?? ""
+  return (impaCode !== "" && impaCode !== p.impaCode) || (name !== "" && name !== p.name)
 }

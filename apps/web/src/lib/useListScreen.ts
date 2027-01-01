@@ -71,7 +71,7 @@ export function useListScreen<F, K extends string = never>(
     }
   }, [])
 
-  // One step, so batched changes both land.
+  // A single step, so batched changes land.
   const commit = useCallback(
     (update: (prev: ListState<F, K>) => ListState<F, K>) => {
       if (!open.current || history.location.pathname !== home.current) return

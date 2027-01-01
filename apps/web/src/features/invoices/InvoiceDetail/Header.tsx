@@ -1,31 +1,26 @@
 import EntityLink from "@/components/shared/EntityLink"
 import LegacyNo from "@/components/shared/LegacyNo"
 import NavTrail from "@/components/shared/NavTrail"
-import StatusBadge from "@/components/shared/StatusBadge"
 import { formatDate } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { ui } from "@/lib/ui"
 import type { InvoiceDetail } from "@/types/api"
-import type { InvoiceDisplayStatus } from "../types"
-import { INVOICE_LABEL, INVOICE_STATUS_STYLE } from "../types"
 
 // Opened without a trail.
 const fallback = [listCrumb("/invoices")]
 
 type HeaderProps = {
   inv: InvoiceDetail
-  status: InvoiceDisplayStatus
   onDownloadPdf: () => void
 }
 
-// Matches the legacy filled glyph.
 function DownloadIcon() {
   return (
     <svg
       width="14"
       height="14"
       viewBox="0 0 24 24"
-      fill="currentColor"
+      fill="none"
       stroke="currentColor"
       strokeWidth="2"
       strokeLinecap="round"
@@ -40,8 +35,7 @@ function DownloadIcon() {
 }
 
 // Links fall back to text for finance.
-export default function Header({ inv, status, onDownloadPdf }: HeaderProps) {
-  const badge = INVOICE_STATUS_STYLE[status]
+export default function Header({ inv, onDownloadPdf }: HeaderProps) {
   return (
     <>
       <NavTrail current={`Invoice ${inv.invoiceNo}`} fallback={fallback} />
@@ -54,13 +48,6 @@ export default function Header({ inv, status, onDownloadPdf }: HeaderProps) {
             </h1>
             <div className={ui.metaRow}>
               <LegacyNo value={inv.legacyNo} />
-              <span className={ui.metaText}>Dibuat pada: {formatDate(inv.createdAt)}</span>
-              <span className={ui.metaText}>
-                Klien:{" "}
-                <EntityLink kind="client" id={inv.companyClientId} tone="name">
-                  {inv.companyName}
-                </EntityLink>
-              </span>
               <span className={ui.metaText}>
                 Dari Quotation{" "}
                 <EntityLink kind="quotation" id={inv.quotationId}>
@@ -69,27 +56,20 @@ export default function Header({ inv, status, onDownloadPdf }: HeaderProps) {
               </span>
               {inv.poNumber && (
                 <span className={ui.metaText}>
-                  No. PO:{" "}
+                  No. PO{" "}
                   <EntityLink kind="purchaseOrder" quotationId={inv.quotationId}>
                     {inv.poNumber}
                   </EntityLink>
                 </span>
               )}
               {inv.poDate && (
-                <span className={ui.metaText}>Tanggal PO: {formatDate(inv.poDate)}</span>
+                <span className={ui.metaText}>Tanggal PO {formatDate(inv.poDate)}</span>
               )}
-              <StatusBadge bg={badge.bg} color={badge.color}>
-                {INVOICE_LABEL[status]}
-              </StatusBadge>
             </div>
           </div>
         </div>
         <div className={ui.detailActions}>
-          <button
-            type="button"
-            className={`${ui.btnPrimary} min-w-[130px]`}
-            onClick={onDownloadPdf}
-          >
+          <button type="button" className={ui.btnOutline} onClick={onDownloadPdf}>
             <DownloadIcon />
             Unduh PDF
           </button>

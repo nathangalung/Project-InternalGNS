@@ -26,7 +26,7 @@ func proxyKey(t *testing.T, raw string) (bucket, key string) {
 	return u.Query().Get("bucket"), u.Query().Get("key")
 }
 
-// uploadKey presigns one photo.
+// uploadKey presigns a photo.
 func uploadKey(t *testing.T, srv *httptest.Server, base, name string) string {
 	t.Helper()
 	res := doJSON(t, srv, http.MethodGet, base+"/image/upload-url?fileName="+name, nil)
@@ -64,7 +64,7 @@ func cover(t *testing.T, srv *httptest.Server, base string) *string {
 	return item.ImageObjectKey
 }
 
-// status sends one request for its code.
+// status sends a request for its code.
 func status(t *testing.T, srv *httptest.Server, method, path string, body any) int {
 	t.Helper()
 	res := doJSON(t, srv, method, path, body)

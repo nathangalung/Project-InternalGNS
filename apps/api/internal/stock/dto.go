@@ -3,7 +3,7 @@ package stock
 
 import "time"
 
-// Balance: one product unit.
+// Balance: a product unit.
 type Balance struct {
 	ItemID   int64   `db:"item_id"   json:"itemId"`
 	ItemName string  `db:"item_name" json:"itemName"`
@@ -11,7 +11,7 @@ type Balance struct {
 	UnitID   int16   `db:"unit_id"   json:"unitId"`
 	UnitCode string  `db:"unit_code" json:"unitCode"`
 	Qty      string  `db:"qty"       json:"qty"`
-	// Absent at zero qty
+	// Absent at 0 qty
 	AvgCost     *string   `db:"avg_cost"      json:"avgCost,omitempty"`
 	Value       string    `db:"value"         json:"value"`
 	LastMovedAt time.Time `db:"last_moved_at" json:"lastMovedAt"`
@@ -19,8 +19,7 @@ type Balance struct {
 
 // Summary totals the filtered balances.
 type Summary struct {
-	TotalValue   string `db:"total_value"   json:"totalValue"`
-	ProductCount int64  `db:"product_count" json:"productCount"`
+	TotalValue string `db:"total_value" json:"totalValue"`
 }
 
 // MovementKind is ledger row type.
@@ -36,7 +35,7 @@ const (
 	KindAdjust         MovementKind = "adjust"
 )
 
-// Movement is one ledger row.
+// Movement is a ledger row.
 type Movement struct {
 	ID           int64        `db:"id"            json:"id"`
 	Kind         MovementKind `db:"kind"          json:"kind"`

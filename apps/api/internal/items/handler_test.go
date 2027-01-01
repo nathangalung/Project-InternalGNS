@@ -74,7 +74,7 @@ func TestHandler_Create_HappyPath(t *testing.T) {
 	testutil.NewCleaner(t).Item(it.ID)
 }
 
-// Pasted names stay one line.
+// Pasted names stay a single line.
 func TestHandler_Create_FoldsLines(t *testing.T) {
 	srv := newSrv(t)
 	res := doJSON(t, srv, http.MethodPost, "/items/", items.CreateItemRequest{Name: " API ITEM\r\nFOLD  TEST\n"})
@@ -103,13 +103,13 @@ func TestHandler_Create_EmptyName(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 }
 
-func TestHandler_SearchAdvanced(t *testing.T) {
+func TestHandler_Search(t *testing.T) {
 	srv := newSrv(t)
-	res := doJSON(t, srv, http.MethodGet, "/items/search-advanced?q=bearing&limit=5", nil)
+	res := doJSON(t, srv, http.MethodGet, "/items/search?q=bearing&limit=5", nil)
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 
-	var body items.AdvancedSearchResponse
+	var body items.ItemSearchResponse
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
 	assert.Equal(t, "bearing", body.Query)
 	// Tier weights fix the hit order.
@@ -121,7 +121,7 @@ func TestHandler_SearchAdvanced(t *testing.T) {
 }
 
 // Hit isActive matches GET /items/{id}.
-func TestHandler_SearchAdvanced_IsActiveMatchesCatalog(t *testing.T) {
+func TestHandler_Search_IsActiveMatchesCatalog(t *testing.T) {
 	srv := newSrv(t)
 	pool := testutil.Pool(t)
 	ctx := context.Background()
@@ -135,7 +135,7 @@ func TestHandler_SearchAdvanced_IsActiveMatchesCatalog(t *testing.T) {
 	require.Equal(t, http.StatusCreated, created.StatusCode)
 	created.Body.Close()
 
-	res := doJSON(t, srv, http.MethodGet, "/items/search-advanced?q="+url.QueryEscape(name)+"&limit=5", nil)
+	res := doJSON(t, srv, http.MethodGet, "/items/search?q="+url.QueryEscape(name)+"&limit=5", nil)
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 
@@ -150,26 +150,26 @@ func TestHandler_SearchAdvanced_IsActiveMatchesCatalog(t *testing.T) {
 		require.Contains(t, hit, "isActive", "hit must expose isActive")
 		id := int64(hit["id"].(float64))
 
-		one := doJSON(t, srv, http.MethodGet, "/items/"+strconv.FormatInt(id, 10), nil)
+		detail := doJSON(t, srv, http.MethodGet, "/items/"+strconv.FormatInt(id, 10), nil)
 		var item items.Item
-		require.NoError(t, json.NewDecoder(one.Body).Decode(&item))
-		one.Body.Close()
+		require.NoError(t, json.NewDecoder(detail.Body).Decode(&item))
+		detail.Body.Close()
 
 		assert.Equal(t, item.IsActive, hit["isActive"],
 			"item %d: search says isActive=%v, catalog says %v", id, hit["isActive"], item.IsActive)
 	}
 }
 
-func TestHandler_SearchAdvanced_MissingQ(t *testing.T) {
+func TestHandler_Search_MissingQ(t *testing.T) {
 	srv := newSrv(t)
-	res := doJSON(t, srv, http.MethodGet, "/items/search-advanced", nil)
+	res := doJSON(t, srv, http.MethodGet, "/items/search", nil)
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
 
-func TestHandler_SearchAdvanced_BadParams(t *testing.T) {
+func TestHandler_Search_BadParams(t *testing.T) {
 	srv := newSrv(t)
-	res := doJSON(t, srv, http.MethodGet, "/items/search-advanced?q=bearing&minScore=junk&limit=zero", nil)
+	res := doJSON(t, srv, http.MethodGet, "/items/search?q=bearing&minScore=junk&limit=zero", nil)
 	defer res.Body.Close()
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 }
@@ -341,7 +341,7 @@ func TestHandler_MatchRows_TooManyRows(t *testing.T) {
 		Fields map[string]string `json:"fields"`
 	}
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&p))
-	want := "Terlalu banyak baris dalam satu permintaan: paling banyak 500. Bagi menjadi beberapa kelompok."
+	want := "Paling banyak 500 baris sekali kirim. Bagi menjadi beberapa kelompok."
 	assert.Equal(t, want, p.Detail)
 	assert.Equal(t, want, p.Fields["rows"])
 }
@@ -355,10 +355,10 @@ func TestHandler_MatchRows_MinScoreOutOfRange(t *testing.T) {
 		name string
 		body map[string]any
 	}{
-		{"zero", map[string]any{"rows": row, "autoCreate": true, "minScore": 0}},
+		{"score 0", map[string]any{"rows": row, "autoCreate": true, "minScore": 0}},
 		{"negative", map[string]any{"rows": row, "autoCreate": true, "minScore": -0.5}},
-		{"above one", map[string]any{"rows": row, "autoCreate": true, "minScore": 1.01}},
-		{"far above one", map[string]any{"rows": row, "autoCreate": true, "minScore": 2}},
+		{"above 1", map[string]any{"rows": row, "autoCreate": true, "minScore": 1.01}},
+		{"far above 1", map[string]any{"rows": row, "autoCreate": true, "minScore": 2}},
 		{"no rows", map[string]any{"rows": []any{}, "minScore": 2}},
 	}
 	for _, c := range cases {
@@ -566,7 +566,7 @@ func TestHandler_MatchRows_AutoCreate_DedupsSameName(t *testing.T) {
 	require.NotNil(t, out.Rows[1].Matched)
 	testutil.NewCleaner(t).Item(out.Rows[0].Matched.ItemID)
 	assert.Equal(t, out.Rows[0].Matched.ItemID, out.Rows[1].Matched.ItemID,
-		"same normalized name should map to one product")
+		"same normalized name should map to a single product")
 }
 
 // A long request names its product clipped.
@@ -642,8 +642,8 @@ func TestHandler_MatchRows_FailedBatchRollsBack(t *testing.T) {
 	ctx := context.Background()
 
 	stamp := time.Now().UnixNano()
-	first := fmt.Sprintf("Atomic Import One %d", stamp)
-	second := fmt.Sprintf("Atomic Import Two %d", stamp)
+	first := fmt.Sprintf("Atomic Import Awal %d", stamp)
+	second := fmt.Sprintf("Atomic Import Akhir %d", stamp)
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM items WHERE name IN ($1, $2)`, first, second)
 	})
@@ -671,7 +671,7 @@ func TestHandler_MatchRows_FailedBatchRollsBack(t *testing.T) {
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, "a broken row must fail the batch")
 	require.Equal(t, 0, countCreated(), "a failed batch must not leave earlier rows behind")
 
-	// Retrying the broken batch stays at zero.
+	// Retrying the broken batch stays at 0.
 	res = doJSON(t, srv, http.MethodPost, "/items/match-rows", failing)
 	res.Body.Close()
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)

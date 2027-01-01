@@ -1,10 +1,10 @@
-Feature: Who reaches Kas Lain
-  Superadmin and the finance roles reach Kas Lain. Finance input lists,
+Feature: Who reaches cash entries
+  Superadmin and the finance roles reach cash entries. Finance input lists,
   adds and edits but neither deletes nor exports, and reads no history.
   The operational roles are refused at the mount.
 
   Background:
-    Given the Kas Lain book is empty
+    Given the cash book is empty
     And these entries exist:
       | date       | direction | category | amount  | description   |
       | 2026-10-05 | Masuk     | Modal    | 1000000 | Setoran modal |

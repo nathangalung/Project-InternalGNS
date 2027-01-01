@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useState } from "react"
 import EyeIcon from "@/components/shared/EyeIcon"
 import { errorMessage } from "@/lib/errors"
+import { ui } from "@/lib/ui"
 
 // Loose check, the server's 401 decides.
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -12,10 +13,8 @@ type LoginFormProps = {
   initialEmail?: string
 }
 
-const fieldClass =
-  "w-full rounded-lg border-[1.5px] border-transparent bg-dark-100 py-3.5 pl-11 pr-4 text-base text-dark-900 outline-none transition placeholder:text-dark-400 focus:border-primary-600 focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]"
-const labelClass =
-  "mb-2 block text-overline font-semibold uppercase tracking-[0.06em] text-dark-600"
+// 16px stops phone zoom.
+const fieldClass = `${ui.fieldInput} font-sans max-sm:text-base!`
 
 export default function LoginForm({ onLogin, initialEmail = "" }: LoginFormProps) {
   const emailId = useId()
@@ -68,52 +67,42 @@ export default function LoginForm({ onLogin, initialEmail = "" }: LoginFormProps
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      {/* Email */}
-      <div className="mb-5">
-        <label className={labelClass} htmlFor={emailId}>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <div className={ui.field}>
+        <label className={ui.fieldLabel} htmlFor={emailId}>
           Email
         </label>
-        <div className="relative flex items-center">
-          <span className="pointer-events-none absolute left-4 flex h-[18px] w-[18px] items-center justify-center text-dark-400 [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]">
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="4" />
-              <path d="M16 8v5a3 3 0 0 0 6 0V12a10 10 0 1 0-4 8" />
-            </svg>
+        <input
+          className={fieldClass}
+          type="email"
+          id={emailId}
+          autoComplete="email"
+          aria-invalid={emailError ? true : undefined}
+          aria-describedby={emailError ? `${emailId}-error` : undefined}
+          value={email}
+          onChange={(e) => handleEmailChange(e.target.value)}
+        />
+        {emailError && (
+          <span id={`${emailId}-error`} className={ui.fieldError}>
+            {emailError}
           </span>
-          <input
-            className={fieldClass}
-            type="email"
-            id={emailId}
-            placeholder="nama@gmail.com"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => handleEmailChange(e.target.value)}
-          />
-        </div>
-        {emailError && <span className="mt-1 block text-caption text-error">{emailError}</span>}
+        )}
       </div>
 
-      {/* Password */}
-      <div className="mb-5">
-        <label className={labelClass} htmlFor={passwordId}>
+      <div className={ui.field}>
+        <label className={ui.fieldLabel} htmlFor={passwordId}>
           Kata Sandi
         </label>
-        <div className="relative flex items-center">
-          <span className="pointer-events-none absolute left-4 flex h-[18px] w-[18px] items-center justify-center text-dark-400 [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]">
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
-          </span>
+        <div className="relative">
           <input
             className={`${fieldClass} pr-11`}
             type={showPassword ? "text" : "password"}
             id={passwordId}
-            placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"
             autoComplete="current-password"
             // biome-ignore lint/a11y/noAutofocus: the dialog asks only for this
             autoFocus={initialEmail !== ""}
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordError ? `${passwordId}-error` : undefined}
             value={password}
             onChange={(e) => handlePasswordChange(e.target.value)}
           />
@@ -122,7 +111,7 @@ export default function LoginForm({ onLogin, initialEmail = "" }: LoginFormProps
             onClick={() => setShowPassword((v) => !v)}
             aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
             title={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-            className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center justify-center rounded p-1 text-dark-400 transition hover:text-dark-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/40"
+            className={`absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-sm p-1 text-dark-500 transition hover:text-dark-900 ${ui.focusRing}`}
           >
             {showPassword ? (
               <svg
@@ -147,17 +136,18 @@ export default function LoginForm({ onLogin, initialEmail = "" }: LoginFormProps
           </button>
         </div>
         {passwordError && (
-          <span className="mt-1 block text-caption text-error">{passwordError}</span>
+          <span id={`${passwordId}-error`} role="alert" className={ui.fieldError}>
+            {passwordError}
+          </span>
         )}
       </div>
 
-      {/* Submit */}
       <button
-        className="mt-3 flex w-full items-center justify-center rounded-lg bg-[linear-gradient(135deg,var(--color-primary-600)_0%,var(--color-primary-900)_100%)] px-4 py-3.5 text-base font-semibold text-white transition hover:opacity-95 hover:shadow-[0_4px_14px_rgba(124,58,237,0.35)] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/40 focus-visible:ring-offset-2"
+        className={`${ui.btnPrimary} w-full`}
         type="submit"
         disabled={!email || !password || !!emailError || submitting}
       >
-        {submitting ? "Memproses…" : "Masuk"}
+        {submitting ? "Memproses..." : "Masuk"}
       </button>
     </form>
   )

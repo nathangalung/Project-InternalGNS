@@ -14,7 +14,7 @@ func TestMissCounter(t *testing.T) {
 		misses []string
 		want   map[string]int
 	}{
-		{"unseen reads zero", 4, nil, map[string]int{"a@x": 0}},
+		{"unseen reads 0", 4, nil, map[string]int{"a@x": 0}},
 		{"counts each miss", 4, []string{"a@x", "a@x", "a@x"}, map[string]int{"a@x": 3}},
 		{"addresses independent", 4, []string{"a@x", "b@x", "a@x"}, map[string]int{"a@x": 2, "b@x": 1}},
 		{

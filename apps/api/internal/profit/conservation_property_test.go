@@ -19,7 +19,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// costOp is one random step.
+// costOp is a random step.
 type costOp struct{ Kind, A, B, C int }
 
 // costScenario is POs plus steps.
@@ -51,7 +51,7 @@ func refused(err error) bool {
 	return errors.As(err, &pg) && strings.HasPrefix(pg.Code, "P0")
 }
 
-// step runs one guarded call.
+// step runs a guarded call.
 func step(ctx context.Context, tx pgx.Tx, dest *int64, sql string, args ...any) error {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
@@ -116,7 +116,7 @@ func runCosts(t *testing.T, ctx context.Context, tx pgx.Tx, s costScenario) erro
 			if len(purchases) == 6 {
 				continue
 			}
-			var nota []string
+			var purchase []string
 			for k := range 1 + o.A%3 {
 				item := items[(o.B+k)%len(items)]
 				target := "null"
@@ -129,12 +129,12 @@ func runCosts(t *testing.T, ctx context.Context, tx pgx.Tx, s costScenario) erro
 				if pick := (o.C + k) % (len(mine) + 1); pick < len(mine) {
 					target = strconv.FormatInt(mine[pick], 10)
 				}
-				nota = append(nota, fmt.Sprintf(`{"itemId":%d,"unitId":%d,"qty":"%d","unitPrice":"%d","poItemId":%s}`,
+				purchase = append(purchase, fmt.Sprintf(`{"itemId":%d,"unitId":%d,"qty":"%d","unitPrice":"%d","poItemId":%s}`,
 					item, testutil.FixtureUnitID, 1+(o.A+7*k)%15, 1000+37*o.B, target))
 			}
 			var id int64
 			err = step(ctx, sp, &id, `SELECT fn_purchase_save(NULL, NULL, 1, $1, CURRENT_DATE, NULL, $2, NULL, $3::jsonb, NULL)`,
-				testutil.SeedVendorID, 100*o.C, "["+strings.Join(nota, ",")+"]")
+				testutil.SeedVendorID, 100*o.C, "["+strings.Join(purchase, ",")+"]")
 			if id == 0 {
 				break
 			}
@@ -203,7 +203,7 @@ func runCosts(t *testing.T, ctx context.Context, tx pgx.Tx, s costScenario) erro
 		return err
 	}
 	if over > 0 {
-		return fmt.Errorf("%d lines covered above qty", over)
+		return fmt.Errorf("found %d lines covered above qty", over)
 	}
 	var wrong int
 	if err := sp.QueryRow(ctx, `
@@ -214,7 +214,7 @@ func runCosts(t *testing.T, ctx context.Context, tx pgx.Tx, s costScenario) erro
 		return err
 	}
 	if wrong > 0 {
-		return fmt.Errorf("%d POs labelled against coverage", wrong)
+		return fmt.Errorf("found %d POs labelled against coverage", wrong)
 	}
 	return nil
 }

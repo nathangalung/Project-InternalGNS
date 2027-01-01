@@ -36,7 +36,7 @@ func invoiceTiles() []tile {
 	return out
 }
 
-// fold zero-fills tiles, dropping unknown statuses.
+// fold fills tiles with 0, dropping unknown statuses.
 func fold(order []tile, counts map[string]int64) []StatusCount {
 	out := make([]StatusCount, 0, len(order))
 	for _, t := range order {

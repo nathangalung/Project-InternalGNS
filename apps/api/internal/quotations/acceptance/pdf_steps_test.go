@@ -109,8 +109,8 @@ func (s *scenarioState) pdfPrintsStoredTotals() error {
 	text := strings.Join(strings.Fields(string(out)), " ")
 	wants := []string{
 		"Total " + printed(d.Total),
-		"Sub Total " + printed(d.Subtotal),
-		"DPP Nilai Lain " + printed(d.DppNilaiLain),
+		"Subtotal " + printed(d.Subtotal),
+		"DPP Nilai Lain " + printed(d.OtherTaxBase),
 		"PPN 12% " + printed(d.PpnAmount),
 		"Grand Total " + printed(d.GrandTotal),
 		"No Offer",

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -56,7 +57,7 @@ func clearedCookie(res *http.Response) *http.Cookie {
 	return nil
 }
 
-// Ending one's own session expires the cookie.
+// Ending your own session expires the cookie.
 func TestHandler_SelfRevocationClearsCookie(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -112,4 +113,27 @@ func TestHandler_SelfRevocationClearsCookie(t *testing.T) {
 			assert.True(t, c.HttpOnly)
 		})
 	}
+}
+
+// Role changes name both users.
+func TestHandler_UpdateLogged(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	repo := users.NewRepo(tx, testutil.Store(t))
+	u, err := repo.Create(ctx, users.CreateUserRequest{
+		Email: "log.uji@example.test", Name: "Nama Uji Log", Password: "Right-pw1!", Role: users.RoleFinance,
+	}, 1)
+	require.NoError(t, err)
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	res := selfCall(t, repo, users.User{ID: 1, Role: users.RoleSuperadmin}, http.MethodPut, fmt.Sprintf("/users/%d", u.ID),
+		users.UpdateUserRequest{Email: u.Email, Name: u.Name, Role: users.RoleOperational, IsActive: false})
+	res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	assert.Contains(t, buf.String(),
+		fmt.Sprintf(`msg="user updated" user_id=1 target_id=%d role=operational is_active=false`, u.ID))
+	assert.NotContains(t, buf.String(), u.Email)
+	assert.NotContains(t, buf.String(), u.Name)
 }

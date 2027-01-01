@@ -2,7 +2,7 @@ import { act } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api-client"
 import { problem } from "@/test/problem"
-import { invalidated, renderQueryHook, seed, until } from "@/test/query"
+import { invalidated, renderQueryHook, seed, settle, until } from "@/test/query"
 import * as api from "./api"
 import {
   useStockAdjust,
@@ -33,10 +33,14 @@ const moved = [api.stockKeys.list({}), ["purchases", "by-po", 9], ["profit", "po
 
 beforeEach(() => vi.clearAllMocks())
 
+const refused = new ApiError(422, problem(422), "x")
+const stale = new ApiError(409, problem(409, { code: "version_conflict" }), "x")
+const lost = new Error("Koneksi terputus.")
+
 describe("stock reads", () => {
   it("lists, totals and opens a ledger", async () => {
     m.list.mockResolvedValue({ rows: [], total: 0 })
-    m.summary.mockResolvedValue({ totalValue: "0", productCount: 0 })
+    m.summary.mockResolvedValue({ totalValue: "0" })
     m.balance.mockResolvedValue({ itemId: 5 } as never)
     m.movements.mockResolvedValue({ rows: [], total: 0 })
     const hooks = [
@@ -75,32 +79,27 @@ describe("stock writes", () => {
   })
 })
 
-describe("refused take", () => {
-  it("reloads what another user changed", async () => {
-    const { qc, result } = renderQueryHook(() => useStockTake())
-    seed(qc, moved)
-    m.take.mockRejectedValueOnce(new ApiError(422, problem(422), "x"))
-    await act(() => result.current.mutateAsync({ poItemId: 9, qty: "1" }).catch(() => undefined))
-    expect(invalidated(qc, moved)).toEqual(moved)
-    seed(qc, moved)
-    m.take.mockRejectedValueOnce(new TypeError("offline"))
-    await act(() => result.current.mutateAsync({ poItemId: 9, qty: "1" }).catch(() => undefined))
-    expect(invalidated(qc, moved)).toEqual([])
-  })
-})
+const useTake = () => {
+  const take = useStockTake()
+  return () => take.mutateAsync({ poItemId: 9, qty: "1" })
+}
+const useCount = () => {
+  const adjust = useStockAdjust()
+  const count = { itemId: 5, unitId: 2, expectedQty: "1", countedQty: "0", reason: "Rusak" }
+  return () => adjust.mutateAsync(count)
+}
 
-describe("stale adjustment", () => {
-  it("reloads stock on a version conflict only", async () => {
-    const input = { itemId: 5, unitId: 2, expectedQty: "1", countedQty: "0", reason: "Rusak" }
-    const { qc, result } = renderQueryHook(() => useStockAdjust())
+describe("a failed stock write", () => {
+  it.each([
+    ["a refused take", useTake, refused],
+    ["a take whose answer was lost", useTake, lost],
+    ["a stale count", useCount, stale],
+  ])("reloads what may have changed after %s", async (_name, hook, err) => {
+    m.take.mockRejectedValue(err)
+    m.adjust.mockRejectedValue(err)
+    const { qc, result } = renderQueryHook(hook)
     seed(qc, moved)
-    m.adjust.mockRejectedValueOnce(new ApiError(422, problem(422), "x"))
-    await act(() => result.current.mutateAsync(input).catch(() => undefined))
-    expect(invalidated(qc, moved)).toEqual([])
-    m.adjust.mockRejectedValueOnce(
-      new ApiError(409, problem(409, { code: "version_conflict" }), "x"),
-    )
-    await act(() => result.current.mutateAsync(input).catch(() => undefined))
+    await settle(() => result.current())
     expect(invalidated(qc, moved)).toEqual(moved)
   })
 })

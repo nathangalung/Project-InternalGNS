@@ -62,7 +62,7 @@ function uniquePrefix(): string {
   return `E2E${randomBytes(4).toString("hex").toUpperCase()}`
 }
 
-// 9xxxxx never meets real IMPA codes.
+// Codes 9xxxxx never meet real IMPA codes.
 export async function uniqueImpa(): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const code = String(900000 + randomInt(100000))
@@ -244,14 +244,14 @@ export class SalesSeed {
 
   // Catalog item, optionally vendor-linked.
   async item(
-    opts: { vendor?: SeedVendor; cost?: number; label?: string; name?: string } = {},
+    opts: { vendor?: SeedVendor; cost?: number; label?: string; name?: string; unit?: string } = {},
   ): Promise<SeedItem> {
     const name = opts.name ?? this.name(opts.label ?? "Produk")
     const impaCode = await uniqueImpa()
     const created = await api<{ id: number }>("POST", "/items", {
       name,
       impaCode,
-      defaultUnitId: await unitId("PCS"),
+      defaultUnitId: await unitId(opts.unit ?? "PCS"),
       description: null,
     })
     this.items.push(created.id)
@@ -327,19 +327,19 @@ export class SalesSeed {
   }
 
   // Moves send the version just read.
-  async seen(id: number): Promise<Record<string, string>> {
+  async ifMatch(id: number): Promise<Record<string, string>> {
     return { "If-Match": String((await this.getQuotation(id)).rowVersion) }
   }
 
   async send(id: number): Promise<void> {
-    await api("POST", `/quotations/${id}/send`, undefined, await this.seen(id))
+    await api("POST", `/quotations/${id}/send`, undefined, await this.ifMatch(id))
   }
 
   async setQuotationStatus(id: number, status: string, note?: string): Promise<void> {
-    await api("PATCH", `/quotations/${id}/status`, { status, note }, await this.seen(id))
+    await api("PATCH", `/quotations/${id}/status`, { status, note }, await this.ifMatch(id))
   }
 
-  // Null poNumber leaves the PO without one.
+  // Null poNumber leaves the PO without a number.
   async accept(id: number, opts: { poNumber?: string | null } = {}): Promise<PurchaseOrder> {
     await this.send(id)
     await this.setQuotationStatus(id, "accepted")
@@ -364,7 +364,7 @@ export class SalesSeed {
       "POST",
       `/quotations/${id}/revise`,
       { note },
-      await this.seen(id),
+      await this.ifMatch(id),
     )
     this.quotations.push(draft)
     return draft
@@ -440,7 +440,7 @@ export class SalesSeed {
     for (const id of this.clients) await deactivate("client", id)
   }
 
-  // Tracked for cleanup like seeded ones.
+  // Tracked for cleanup like seeded quotations.
   async adoptNewestQuotation(client: SeedClient): Promise<number> {
     const rows = await api<{ id: number; companyName: string }[]>(
       "GET",
@@ -493,7 +493,7 @@ export function idFrom(href: string | null): number {
 const pdfText =
   "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
 
-// 1x1 transparent PNG.
+// Transparent PNG of 1x1.
 export const tinyPng = new Uint8Array(
   Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",

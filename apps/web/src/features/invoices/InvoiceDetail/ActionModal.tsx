@@ -66,12 +66,12 @@ export default function ActionModal({
             disabled={pending}
             aria-busy={pending}
           >
-            {pending ? "Menyimpan…" : copy.submit}
+            {pending ? "Menyimpan..." : copy.submit}
           </button>
         </div>
       }
     >
-      <div className={`${ui.modalSection} text-sm leading-6 text-[#4A4455]`}>
+      <div className={`${ui.modalSection} text-sm leading-6 text-dark-600`}>
         {kind === "send" && (
           <p>
             Invoice <strong className="text-dark-900">{invoiceNo}</strong> akan ditandai sudah
@@ -81,13 +81,13 @@ export default function ActionModal({
         {kind === "cancel" && (
           <>
             <p>
-              Invoice <strong className="text-dark-900">{invoiceNo}</strong> akan dibatalkan.
-              Pembatalan tidak dapat dikembalikan. Setelah itu baris PO dapat diperbaiki melalui
-              Ubah PO, lalu terbitkan invoice pengganti dari halaman ini.
+              Invoice <strong className="text-dark-900">{invoiceNo}</strong> akan dibatalkan dan
+              tidak dapat diaktifkan lagi. Setelah itu baris PO dapat diperbaiki melalui Ubah PO,
+              lalu terbitkan invoice pengganti dari halaman ini.
             </p>
             <div className={ui.field}>
               <label htmlFor={noteId} className={ui.fieldLabel}>
-                Alasan Pembatalan
+                Alasan Pembatalan <span className="text-error">*</span>
               </label>
               <textarea
                 id={noteId}
@@ -101,7 +101,7 @@ export default function ActionModal({
                 className={`${ui.fieldInput} resize-y font-sans`}
               />
               {touched && noteMissing && (
-                <p id={`${noteId}-error`} className="text-caption text-[#B91C1C]">
+                <p id={`${noteId}-error`} className="text-[13px] text-error">
                   Alasan pembatalan wajib diisi.
                 </p>
               )}

@@ -28,7 +28,6 @@ func TestRenderDeliveryNoteWithAssets(t *testing.T) {
 		"CompanyName":    "PT Sample",
 		"CompanyAddress": "Jl. Test No. 1 Jakarta",
 		"AttnName":       "Budi",
-		"VesselName":     "MV Test",
 		"DateLine":       "Jakarta, 8 July 2026",
 		"Items":          []smokeItem{{1, "2", "PCS", "Life jacket", "Tg. Priok"}},
 	}

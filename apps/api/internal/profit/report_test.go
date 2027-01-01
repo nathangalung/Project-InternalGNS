@@ -77,12 +77,12 @@ func newReportFixture(t *testing.T) (context.Context, pgx.Tx, reportFixture) {
 	f := reportFixture{srv: server(t, tx)}
 	f.k1 = client(t, ctx, tx, "Laporan Laba Satu")
 	f.k2 = client(t, ctx, tx, "Laporan Laba Dua")
-	f.estimate, _ = placePO(t, ctx, tx, twoGoods, f.k1, "2035-01-10", "ON_PROGRESS")
+	f.estimate, _ = placePO(t, ctx, tx, goodsPair, f.k1, "2035-01-10", "ON_PROGRESS")
 	var lines []int64
-	f.actual, lines = placePO(t, ctx, tx, oneGoods, f.k1, "2035-02-15", "DELIVERED")
+	f.actual, lines = placePO(t, ctx, tx, singleGoods, f.k1, "2035-02-15", "DELIVERED")
 	receive(t, ctx, tx, "received", lines[0], "10", "4800", "200", "10")
-	f.other, _ = placePO(t, ctx, tx, oneGoods, f.k2, "2035-01-20", "PENDING")
-	f.cancelled, _ = placePO(t, ctx, tx, oneGoods, f.k1, "2035-01-12", "CANCELLED")
+	f.other, _ = placePO(t, ctx, tx, singleGoods, f.k2, "2035-01-20", "PENDING")
+	f.cancelled, _ = placePO(t, ctx, tx, singleGoods, f.k1, "2035-01-12", "CANCELLED")
 	return ctx, tx, f
 }
 
@@ -108,7 +108,7 @@ func TestHandler_Report_Filters(t *testing.T) {
 		want  []int64
 		total string
 	}{
-		{"one client, newest first, no cancelled", "clientId=" + k1, []int64{f.actual, f.estimate}, "2"},
+		{"single client, newest first, no cancelled", "clientId=" + k1, []int64{f.actual, f.estimate}, "2"},
 		{"from a date", "clientId=" + k1 + "&dateFrom=2035-02-01", []int64{f.actual}, "1"},
 		{"up to a date", "clientId=" + k1 + "&dateTo=2035-01-31", []int64{f.estimate}, "1"},
 		{"a period of another client", "clientId=" + k2 + "&dateFrom=2035-01-01&dateTo=2035-01-31", []int64{f.other}, "1"},
@@ -120,7 +120,7 @@ func TestHandler_Report_Filters(t *testing.T) {
 		{"margin high to low", "clientId=" + k1 + "&sortBy=margin", []int64{f.actual, f.estimate}, "2"},
 		{"oldest first", "clientId=" + k1 + "&sortBy=date&sortDir=asc", []int64{f.estimate, f.actual}, "2"},
 		{"second page", "clientId=" + k1 + "&limit=1&offset=1", []int64{f.estimate}, "2"},
-		{"a zero client filters nothing", "clientId=0&dateFrom=2035-01-01&dateTo=2035-02-28", []int64{f.actual, f.other, f.estimate}, "3"},
+		{"client 0 filters nothing", "clientId=0&dateFrom=2035-01-01&dateTo=2035-02-28", []int64{f.actual, f.other, f.estimate}, "3"},
 		{"a bad client filters nothing", "clientId=x&dateFrom=2035-01-01&dateTo=2035-02-28", []int64{f.actual, f.other, f.estimate}, "3"},
 	}
 	for _, c := range cases {
@@ -187,7 +187,7 @@ func TestHandler_Export(t *testing.T) {
 	require.NoError(t, err)
 	code, body, header := get(t, f.srv, "/profit/report/export.xlsx?clientId="+strconv.FormatInt(f.k1, 10))
 	require.Equal(t, http.StatusOK, code, string(body))
-	assert.Contains(t, header.Get("Content-Disposition"), "laporan-laba")
+	assert.Contains(t, header.Get("Content-Disposition"), "profit-report-export")
 	book, err := excelize.OpenReader(strings.NewReader(string(body)))
 	require.NoError(t, err)
 	defer func() { _ = book.Close() }()
@@ -211,7 +211,7 @@ func TestHandler_Export(t *testing.T) {
 	assert.NotEqual(t, excelize.CellTypeSharedString, cell, "money is a number")
 }
 
-// One PO, cancelled ones too.
+// A PO, cancelled POs too.
 func TestHandler_PO(t *testing.T) {
 	ctx, tx, f := newReportFixture(t)
 	code, body, _ := get(t, f.srv, "/profit/purchase-orders/"+strconv.FormatInt(f.actual, 10))
@@ -224,7 +224,7 @@ func TestHandler_PO(t *testing.T) {
 	assert.False(t, p.ServiceUncounted)
 
 	// Planned Jasa says it waits.
-	po, lines := testutil.AcceptedPO(t, ctx, tx, goodsAndJasa, "")
+	po, lines := testutil.AcceptedPO(t, ctx, tx, goodsAndService, "")
 	uncounted := func() bool {
 		code, body, _ := get(t, f.srv, "/profit/purchase-orders/"+strconv.FormatInt(po, 10))
 		require.Equal(t, http.StatusOK, code, string(body))

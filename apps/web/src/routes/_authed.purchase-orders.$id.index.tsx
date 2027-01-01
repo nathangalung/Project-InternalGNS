@@ -3,7 +3,7 @@ import { useMemo } from "react"
 import LoadingState from "@/components/shared/LoadingState"
 import NotFoundState from "@/components/shared/NotFoundState"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
-import { clientCardInfo, documentContact } from "@/features/clients/clientCard"
+import { clientCardFields, documentContact } from "@/features/clients/clientCard"
 import { useClient } from "@/features/clients/hooks"
 import { usePurchaseOrderByQuotation } from "@/features/purchaseOrders/hooks"
 import PurchaseOrderDetail from "@/features/purchaseOrders/PurchaseOrderDetail"
@@ -25,11 +25,11 @@ function PurchaseOrderDetailRoute() {
   const { data: po, isLoading, error, refetch } = usePurchaseOrderByQuotation(quotationId)
   const { data: client } = useClient(po?.companyClientId)
 
-  const clientInfo = useMemo(
+  const clientCard = useMemo(
     () =>
       po
-        ? clientCardInfo(
-            { narahubung: po.contactName, referenceNumber: po.clientRefNo },
+        ? clientCardFields(
+            { contactName: po.contactName, referenceNumber: po.clientRefNo },
             client,
             documentContact(po),
           )
@@ -38,7 +38,7 @@ function PurchaseOrderDetailRoute() {
   )
 
   if (!po) {
-    if (isLoading) return <LoadingState label="Memuat data Purchase Order…" />
+    if (isLoading) return <LoadingState label="Memuat data Purchase Order..." />
     // A bad id is missing, rest retries.
     if (error && !isMissing(error)) {
       return <RouteErrorFallback error={error} reset={() => void refetch()} />
@@ -55,7 +55,7 @@ function PurchaseOrderDetailRoute() {
   return (
     <PurchaseOrderDetail
       po={po}
-      clientInfo={clientInfo}
+      clientCard={clientCard}
       onEdit={() => void navigate({ to: "/purchase-orders/$id/edit", params: { id }, state })}
     />
   )

@@ -35,7 +35,7 @@ export default function CoretaxConfirmModal({
         </div>
       }
     >
-      <p className={`${ui.modalSection} text-sm leading-6 text-[#4A4455]`}>{message}</p>
+      <p className={`${ui.modalSection} text-sm leading-6 text-dark-600`}>{message}</p>
     </Modal>
   )
 }

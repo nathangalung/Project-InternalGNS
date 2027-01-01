@@ -71,13 +71,13 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := h.svc.Login(r.Context(), req.Email, req.Password)
-	// One neutral 401 prevents account enumeration.
+	// A neutral 401 prevents account enumeration.
 	if errors.Is(err, ErrInvalidCredentials) {
 		httperr.Render(w, httperr.Unauthorized("Email atau kata sandi salah."))
 		return
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	h.respond(w, r, resp)
@@ -87,7 +87,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	if raw := session.Read(r); raw != "" {
 		if err := h.svc.RevokeRefresh(r.Context(), raw); err != nil {
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 			return
 		}
 	}
@@ -116,7 +116,7 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	h.respond(w, r, resp)
@@ -135,7 +135,7 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, toMeUser(u))
@@ -167,13 +167,13 @@ func (h *Handler) ChangeOwnPassword(w http.ResponseWriter, r *http.Request) {
 
 	err := h.svc.ChangeOwnPassword(r.Context(), id, req.CurrentPassword, req.NewPassword)
 	switch {
-	// 422, the SPA reads 401 as expiry.
+	// Use 422, the SPA reads 401 as expiry.
 	case errors.Is(err, ErrWrongCurrentPassword):
 		httperr.Render(w, httperr.Unprocessable(map[string]string{
 			"currentPassword": "Kata sandi saat ini salah.",
 		}))
 		return
-	// 409, a newer change already replaced it.
+	// Use 409, a newer change already replaced it.
 	case errors.Is(err, ErrPasswordChanged):
 		httperr.Render(w, httperr.Conflict(
 			"Kata sandi akun ini baru saja diubah di tempat lain. Masuk kembali dengan kata sandi terbaru."))
@@ -183,7 +183,7 @@ func (h *Handler) ChangeOwnPassword(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.Unauthorized(DetailSessionRevoked))
 		return
 	case err != nil:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	// Every session ended, client signs in again.

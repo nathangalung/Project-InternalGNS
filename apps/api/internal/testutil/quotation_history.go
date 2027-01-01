@@ -11,7 +11,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/db"
 )
 
-// QuotationHistory is one product's quotations.
+// QuotationHistory is a product's quotations.
 type QuotationHistory struct {
 	Client     int64
 	Contact    string
@@ -23,7 +23,7 @@ type QuotationHistory struct {
 	Quotations []int64
 }
 
-// SeedQuotationHistory writes one quotation per status.
+// SeedQuotationHistory writes a quotation per status.
 func SeedQuotationHistory(t testing.TB, ctx context.Context, exec db.Executor, statuses ...string) QuotationHistory {
 	t.Helper()
 	tag := strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -51,7 +51,7 @@ func SeedQuotationHistory(t testing.TB, ctx context.Context, exec db.Executor, s
 		var id int64
 		require.NoError(t, exec.QueryRow(ctx, `
 			INSERT INTO quotations (quotation_no, company_client_id, company_client_name, contact_name,
-			                        discount_pct, total_produk, total, total_discount,
+			                        discount_pct, product_total, total, total_discount,
 			                        status, created_by, updated_by, created_at)
 			VALUES ($1, $2, 'PT Riwayat', $3, 0, 300, 300, 0, $4, 1, 1, $5) RETURNING id`,
 			"SQ-RIWAYAT-"+tag+"-"+strconv.Itoa(i), d.Client, d.Contact, status,

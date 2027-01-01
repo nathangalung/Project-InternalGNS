@@ -52,7 +52,7 @@ func TestFunctionBodiesMatchDatabase(t *testing.T) {
 			t.Fatalf("scan: %v", err)
 		}
 		if _, dup := live[name]; dup {
-			t.Fatalf("function %q is overloaded; one file per name cannot represent it", name)
+			t.Fatalf("function %q is overloaded, a file per name cannot represent it", name)
 		}
 		live[name] = def
 	}

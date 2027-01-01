@@ -6,8 +6,6 @@
       "url": [
         "http://127.0.0.1:4173/login",
         "http://127.0.0.1:4173/",
-        "http://127.0.0.1:4173/dashboard-financial",
-        "http://127.0.0.1:4173/dashboard-operational",
         "http://127.0.0.1:4173/clients",
         "http://127.0.0.1:4173/products",
         "http://127.0.0.1:4173/vendors",

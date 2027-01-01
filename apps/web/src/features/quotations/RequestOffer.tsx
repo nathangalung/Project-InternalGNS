@@ -1,7 +1,10 @@
 import type { ReactNode } from "react"
+import StatusBadge from "@/components/shared/StatusBadge"
+import { TONE } from "@/lib/badge-tone"
 import { impaLabel } from "@/lib/impa"
+import { ui } from "@/lib/ui"
 
-type Side = { kode: string; nama: ReactNode }
+type Side = { impaCode: string; name: ReactNode }
 
 type RequestOfferProps = {
   request: Side
@@ -18,27 +21,20 @@ type RequestOfferProps = {
   offerNote?: ReactNode
 }
 
-const label = "mb-1 text-[10px] font-bold uppercase tracking-[0.6px] text-[#6B7280]"
-const value = "text-sm font-semibold text-[#111827]"
-const code = "block text-xs font-bold tabular-nums text-dark-500"
-const differsCell = "bg-[rgba(245,158,11,0.10)]"
-const differsText = "text-[#B45309]"
-const chip =
-  "ml-2 rounded-[4px] bg-[rgba(245,158,11,0.18)] px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-[#B45309]"
-const noOfferChip =
-  "mt-1 inline-block rounded-[4px] bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.4px] text-[#374151]"
-
 // A missing code reads "-".
-function Line({ side, tone }: { side: Side; tone: string }) {
+function Line({ side, differs = false }: { side: Side; differs?: boolean }) {
   return (
-    <div className={`${value} ${tone} break-words`}>
-      <span className={code}>IMPA {impaLabel(side.kode)}</span>
-      <span className="block">{side.nama || "-"}</span>
+    <div className="break-words text-sm">
+      <div className="flex flex-wrap gap-x-3 text-[13px]">
+        <span className="tabular-nums text-dark-600">IMPA {impaLabel(side.impaCode)}</span>
+        {differs && <span className="text-accent-800">Berbeda dari permintaan</span>}
+      </div>
+      <span className="block font-medium text-dark-900">{side.name || "-"}</span>
     </div>
   )
 }
 
-// Unrequested offers turn orange.
+// Says when the offer differs.
 export default function RequestOffer({
   request,
   offer,
@@ -48,11 +44,14 @@ export default function RequestOffer({
   hideRequest = false,
   offerNote,
 }: RequestOfferProps) {
-  const offerTone = differs ? differsText : ""
   const offerBody = (
     <>
-      <Line side={offer} tone={offerTone} />
-      {noOffer && <span className={noOfferChip}>Tidak Ditawarkan</span>}
+      <Line side={offer} differs={differs} />
+      {noOffer && (
+        <div className="mt-1">
+          <StatusBadge {...TONE.gray}>Tidak Ditawarkan</StatusBadge>
+        </div>
+      )}
       {offerNote}
     </>
   )
@@ -60,25 +59,22 @@ export default function RequestOffer({
     return (
       <>
         {!hideRequest && (
-          <td className="p-5 align-middle">
-            <Line side={request} tone="" />
+          <td className={ui.td}>
+            <Line side={request} />
           </td>
         )}
-        <td className={`p-5 align-middle ${differs ? differsCell : ""}`}>{offerBody}</td>
+        <td className={ui.td}>{offerBody}</td>
       </>
     )
   }
   return (
-    <div className="grid grid-cols-2 border-b border-[rgba(204,195,216,0.2)] max-sm:grid-cols-1">
-      <div className="px-5 py-3">
-        <div className={label}>Permintaan Klien</div>
-        <Line side={request} tone="" />
+    <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+      <div className="min-w-0">
+        <div className="text-[13px] font-semibold text-dark-900">Permintaan Klien</div>
+        <Line side={request} />
       </div>
-      <div className={`px-5 py-3 ${differs ? differsCell : ""}`}>
-        <div className={`${label} ${offerTone}`}>
-          Penawaran
-          {differs && <span className={chip}>Berbeda dari permintaan</span>}
-        </div>
+      <div className="min-w-0">
+        <div className="text-[13px] font-semibold text-dark-900">Penawaran</div>
         {offerBody}
       </div>
     </div>

@@ -31,12 +31,19 @@ import {
   detailSearch,
   invoiceListParams,
   reexportBulkText,
-  reexportOneText,
+  reexportInvoiceText,
   rowFromBackend,
 } from "./list"
 import { INVOICE_FILTERS, invoiceListSchema } from "./list-search"
 import type { InvoiceRow } from "./types"
 import { INVOICE_LABEL, INVOICE_STATUS_STYLE } from "./types"
+
+const STATUS_CARDS = [
+  { status: "DRAFT", tone: "gold" },
+  { status: "SENT", tone: "blue" },
+  { status: "PAID", tone: "green" },
+  { status: "OVERDUE", tone: "red" },
+] as const
 
 type InvoiceListProps = {
   // Cancelled rows name themselves
@@ -72,12 +79,20 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
 
   const counts = {
     total: summaryData?.total,
-    DRAF: summaryData?.draft,
-    DIKIRIM: summaryData?.sent,
-    DIBAYAR: summaryData?.paid,
-    TERLAMBAT: summaryData?.overdue,
+    DRAFT: summaryData?.draft,
+    SENT: summaryData?.sent,
+    PAID: summaryData?.paid,
+    OVERDUE: summaryData?.overdue,
     awaiting: summaryData?.awaitingReplacement,
   }
+
+  // A card changes only the status.
+  const only =
+    !activeFilters.awaiting && activeFilters.statuses.length === 1
+      ? activeFilters.statuses[0]
+      : null
+  const pickStatus = (status: InvoiceRow["status"] | null) =>
+    list.applyFilters({ ...activeFilters, awaiting: false, statuses: status ? [status] : [] })
 
   // Active-filter chips shown above the table.
   const filterChips = useMemo<FilterChip[]>(() => {
@@ -93,18 +108,18 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
           patchFilters((p) => ({ ...p, statuses: p.statuses.filter((x) => x !== s) })),
       })
     }
-    if (activeFilters.createdPreset !== "semua") {
+    if (activeFilters.createdPreset !== "all") {
       out.push({
         key: "created",
-        label: `Dibuat: ${dateRangeText(activeFilters.createdStart, activeFilters.createdEnd)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, createdPreset: "semua" })),
+        label: `Tanggal invoice: ${dateRangeText(activeFilters.createdStart, activeFilters.createdEnd)}`,
+        onRemove: () => patchFilters((p) => ({ ...p, createdPreset: "all" })),
       })
     }
-    if (activeFilters.duePreset !== "semua") {
+    if (activeFilters.duePreset !== "all") {
       out.push({
         key: "due",
         label: `Jatuh tempo: ${dateRangeText(activeFilters.dueStart, activeFilters.dueEnd)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, duePreset: "semua" })),
+        onRemove: () => patchFilters((p) => ({ ...p, duePreset: "all" })),
       })
     }
     if (activeFilters.awaiting) {
@@ -114,11 +129,11 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
         onRemove: () => patchFilters((p) => ({ ...p, awaiting: false })),
       })
     }
-    if (activeFilters.minHarga !== "" || activeFilters.maxHarga !== "") {
+    if (activeFilters.minTotal !== "" || activeFilters.maxTotal !== "") {
       out.push({
         key: "total",
-        label: `Total: ${totalRangeText(activeFilters.minHarga, activeFilters.maxHarga)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, minHarga: "", maxHarga: "" })),
+        label: `Total: ${totalRangeText(activeFilters.minTotal, activeFilters.maxTotal)}`,
+        onRemove: () => patchFilters((p) => ({ ...p, minTotal: "", maxTotal: "" })),
       })
     }
     return out
@@ -141,7 +156,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
         "Gagal mengunduh XML Coretax.",
       )
     if (row.coretaxExportedAt) {
-      setConfirm({ message: reexportOneText(row.invoiceNo, row.coretaxExportedAt), run })
+      setConfirm({ message: reexportInvoiceText(row.invoiceNo, row.coretaxExportedAt), run })
     } else void run()
   }
 
@@ -172,7 +187,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
           <div className={ui.pageActionsTight}>
             <button
               type="button"
-              className={`${ui.btnOutline} min-w-[160px] whitespace-nowrap`}
+              className={`${ui.btnOutline} whitespace-nowrap`}
               onClick={() =>
                 runDownload(() => invoicesApi.exportXlsx(queryParams), "Gagal mengekspor Excel.")
               }
@@ -196,7 +211,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
             </button>
             <button
               type="button"
-              className={`${ui.btnOutline} min-w-[180px] whitespace-nowrap`}
+              className={`${ui.btnOutline} whitespace-nowrap`}
               onClick={() => void exportBulk()}
             >
               <svg
@@ -219,32 +234,28 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           <StatCard
-            tone="violet"
             label="Total Invoice"
             value={formatNumber(counts.total, PENDING_FIGURE)}
+            onClick={() => pickStatus(null)}
           />
-          <StatCard tone="gold" label="Draf" value={formatNumber(counts.DRAF, PENDING_FIGURE)} />
-          <StatCard
-            tone="blue"
-            label="Dikirim"
-            value={formatNumber(counts.DIKIRIM, PENDING_FIGURE)}
-          />
-          <StatCard
-            tone="green"
-            label="Dibayar"
-            value={formatNumber(counts.DIBAYAR, PENDING_FIGURE)}
-          />
-          <StatCard
-            tone="red"
-            label="Terlambat"
-            value={formatNumber(counts.TERLAMBAT, PENDING_FIGURE)}
-          />
+          {STATUS_CARDS.map(({ status, tone }) => (
+            <StatCard
+              key={status}
+              tone={tone}
+              label={INVOICE_LABEL[status]}
+              value={formatNumber(counts[status], PENDING_FIGURE)}
+              onClick={() => pickStatus(only === status ? null : status)}
+              active={only === status}
+            />
+          ))}
           <StatCard
             label="Menunggu Pengganti"
             value={formatNumber(counts.awaiting, PENDING_FIGURE)}
-            onClick={() => list.applyFilters({ ...INVOICE_FILTERS, awaiting: true })}
+            onClick={() =>
+              list.applyFilters({ ...INVOICE_FILTERS, awaiting: !activeFilters.awaiting })
+            }
             active={activeFilters.awaiting}
           />
         </div>
@@ -253,7 +264,7 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
           <SearchInput
             value={list.search}
             onChange={list.setSearch}
-            placeholder="Cari invoice, klien, atau nomor..."
+            placeholder="Cari nomor invoice atau klien..."
           />
           <FilterButton onClick={() => setShowFilter(true)} />
         </div>
@@ -264,13 +275,13 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
           <table className="w-full border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.thCenter} w-[150px]`}>Nomor Invoice</th>
-                <th className={`${ui.thCenter} w-[200px]`}>Nama Klien</th>
-                <th className={`${ui.thCenter} w-[160px]`}>Tanggal Pembuatan</th>
-                <th className={`${ui.thCenter} w-[140px]`}>Jatuh Tempo</th>
-                <th className={`${ui.thCenter} w-[160px]`}>Total Tagihan</th>
-                <th className={`${ui.thCenter} w-[130px]`}>Status</th>
-                <th className={`${ui.thCenter} w-[100px]`}>Aksi</th>
+                <th className={`${ui.th} w-[150px]`}>Nomor Invoice</th>
+                <th className={`${ui.th} w-[200px]`}>Nama Klien</th>
+                <th className={`${ui.th} w-[160px]`}>Tanggal Invoice</th>
+                <th className={`${ui.th} w-[140px]`}>Jatuh Tempo</th>
+                <th className={`${ui.th} w-[160px]`}>Total Tagihan</th>
+                <th className={`${ui.th} w-[130px]`}>Status</th>
+                <th className={`${ui.th} w-[100px]`}>Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -290,8 +301,8 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
                   const { quotationId } = row
                   return (
                     <tr key={row.id} className={ui.tr}>
-                      <td className={`${ui.tdCenter} whitespace-nowrap font-bold text-primary-700`}>
-                        {row.status === "DIBATALKAN" ? (
+                      <td className={`${ui.td} whitespace-nowrap font-semibold`}>
+                        {row.status === "CANCELLED" ? (
                           <Link
                             to="/invoices/$id"
                             params={{ id: String(row.quotationId) }}
@@ -307,23 +318,25 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
                           </EntityLink>
                         )}
                       </td>
-                      <td className={`${ui.tdCenter} font-medium text-[#191C1E]`}>
+                      <td className={`${ui.td} min-w-44 font-medium text-dark-900`}>
                         <EntityLink kind="client" id={row.companyClientId} tone="name">
                           {row.client}
                         </EntityLink>
                       </td>
-                      <td className={ui.tdCenter}>{formatDate(row.createdAt)}</td>
-                      <td className={ui.tdCenter}>{formatDate(row.dueDate)}</td>
-                      <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>{row.total}</td>
-                      <td className={ui.tdCenter}>
+                      <td className={`${ui.td} whitespace-nowrap`}>{formatDate(row.createdAt)}</td>
+                      <td className={`${ui.td} whitespace-nowrap`}>
+                        {formatDate(row.dueDate) || "-"}
+                      </td>
+                      <td className={`${ui.tdNumber} font-semibold text-dark-900`}>{row.total}</td>
+                      <td className={ui.td}>
                         <StatusBadge bg={style.bg} color={style.color}>
                           {INVOICE_LABEL[row.status]}
                         </StatusBadge>
                       </td>
-                      <td className="px-2 py-3 text-center align-middle text-sm text-[#4A4455]">
-                        <div className="inline-flex items-center justify-center gap-0.5">
+                      <td className={`${ui.td} px-2`}>
+                        <div className="flex items-center gap-0.5">
                           {quotationId === undefined && (
-                            <span className="text-[12px] text-dark-500">Dicatat manual</span>
+                            <span className="text-[13px] text-dark-600">Dicatat manual</span>
                           )}
                           {quotationId !== undefined && (
                             <>

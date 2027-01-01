@@ -4,7 +4,7 @@ import SortIcon from "@/components/shared/SortIcon"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { ui } from "@/lib/ui"
-import { type QuotationRow, type SortableRowKey, statusConfig } from "./helpers"
+import { type QuotationRow, quotationStatusBadge, type SortableRowKey } from "./quotationRow"
 
 type QuotationTableProps = {
   rows: QuotationRow[]
@@ -17,12 +17,12 @@ type QuotationTableProps = {
   // Empty-state text, aware of search and filters
   emptyText: string
   // Columns a role may see
-  showHargaBeli?: boolean
+  showCost?: boolean
   showTotal?: boolean
 }
 
 // Sort control, keyboard reachable.
-const sortHead = `inline-flex w-full items-center justify-center gap-1.5 rounded-sm p-0 font-bold uppercase tracking-[0.05em] ${ui.focusRing}`
+const sortHead = `inline-flex items-center gap-1.5 rounded-sm p-0 font-semibold ${ui.focusRing}`
 
 // Sortable rows with action buttons.
 export default function QuotationTable({
@@ -34,10 +34,10 @@ export default function QuotationTable({
   onViewDetail,
   onDownload,
   emptyText,
-  showHargaBeli = true,
+  showCost = true,
   showTotal = true,
 }: QuotationTableProps) {
-  const cols = 6 + Number(showHargaBeli) + Number(showTotal)
+  const cols = 5 + Number(showCost) + Number(showTotal)
   const dirOf = (key: SortableRowKey) => (sortKey === key ? sortDir : null)
   const ariaSort = (key: SortableRowKey) => {
     const d = dirOf(key)
@@ -47,36 +47,30 @@ export default function QuotationTable({
     <table className="w-full min-w-full border-collapse">
       <thead>
         <tr className={ui.theadRow}>
-          <th className={`${ui.thCenter} w-[160px]`} aria-sort={ariaSort("displayNo")}>
+          <th className={ui.th} aria-sort={ariaSort("displayNo")}>
             <button type="button" className={sortHead} onClick={() => onSort("displayNo")}>
               <span>Nomor Quotation</span>
               <SortIcon direction={dirOf("displayNo")} />
             </button>
           </th>
-          <th className={`${ui.thCenter} w-[70px]`} aria-sort={ariaSort("version")}>
-            <button type="button" className={sortHead} onClick={() => onSort("version")}>
-              <span>Versi</span>
-              <SortIcon direction={dirOf("version")} />
-            </button>
-          </th>
-          <th className={`${ui.thCenter} w-[170px]`}>Nama Klien</th>
-          <th className={`${ui.thCenter} w-[120px]`} aria-sort={ariaSort("date")}>
+          <th className={`${ui.th} w-full min-w-[9rem]`}>Nama Klien</th>
+          <th className={ui.th} aria-sort={ariaSort("date")}>
             <button type="button" className={sortHead} onClick={() => onSort("date")}>
               <span>Tanggal</span>
               <SortIcon direction={dirOf("date")} />
             </button>
           </th>
-          {showHargaBeli && <th className={`${ui.thCenter} w-[160px]`}>Total Harga Beli</th>}
+          {showCost && <th className={ui.th}>Total Harga Beli</th>}
           {showTotal && (
-            <th className={`${ui.thCenter} w-[160px]`} aria-sort={ariaSort("total")}>
+            <th className={ui.th} aria-sort={ariaSort("total")}>
               <button type="button" className={sortHead} onClick={() => onSort("total")}>
-                <span>Total Penawaran</span>
+                <span>Total Quotation</span>
                 <SortIcon direction={dirOf("total")} />
               </button>
             </th>
           )}
-          <th className={`${ui.thCenter} w-[120px]`}>Status</th>
-          <th className={`${ui.thCenter} w-[80px]`}>Aksi</th>
+          <th className={ui.th}>Status</th>
+          <th className={ui.th}>Aksi</th>
         </tr>
       </thead>
       <tbody>
@@ -86,36 +80,35 @@ export default function QuotationTable({
         )}
         {!isLoading &&
           rows.map((row) => {
-            const badge = statusConfig[row.status]
+            const badge = quotationStatusBadge[row.status]
             return (
               <tr key={row.id} className={ui.tr}>
-                <td className={`${ui.tdCenter} whitespace-nowrap font-bold`}>
+                <td className={`${ui.td} whitespace-nowrap font-semibold`}>
                   <EntityLink kind="quotation" id={Number(row.id)}>
                     {row.displayNo}
                   </EntityLink>
                 </td>
-                <td className={`${ui.tdCenter} whitespace-nowrap`}>{row.version}</td>
-                <td className={`${ui.tdCenter} font-medium text-dark-900`}>
+                <td className={`${ui.td} font-medium text-dark-900`}>
                   <EntityLink kind="client" id={row.clientId} tone="name">
                     {row.client}
                   </EntityLink>
                 </td>
-                <td className={`${ui.tdCenter} whitespace-nowrap`}>{row.date}</td>
-                {showHargaBeli && (
-                  <td className={`${ui.tdCenter} whitespace-nowrap`}>{row.hargaBeli ?? "-"}</td>
+                <td className={`${ui.td} whitespace-nowrap`}>{row.date}</td>
+                {showCost && (
+                  <td className={`${ui.tdNumber} whitespace-nowrap`}>{row.totalCost ?? "-"}</td>
                 )}
                 {showTotal && (
-                  <td className={`${ui.tdCenter} whitespace-nowrap font-bold text-dark-900`}>
+                  <td className={`${ui.tdNumber} whitespace-nowrap font-semibold text-dark-900`}>
                     {row.total ?? "-"}
                   </td>
                 )}
-                <td className={ui.tdCenter}>
+                <td className={ui.td}>
                   <StatusBadge bg={badge.bg} color={badge.color}>
                     {row.status}
                   </StatusBadge>
                 </td>
-                <td className={ui.tdCenter}>
-                  <div className="flex items-center justify-center gap-3">
+                <td className={ui.td}>
+                  <div className="flex items-center gap-3">
                     <button
                       type="button"
                       className={ui.iconAction}

@@ -99,7 +99,7 @@ func (s *scenarioState) sendRequestWith(method, path string, body any, headers m
 // seedVendorProduct links the seeded item.
 const seedVendorProduct int64 = 9000001
 
-// offeredLine is one sendable product line.
+// offeredLine is a sendable product line.
 func offeredLine(name, qty, sell string) quotations.CreateItem {
 	offered, link, cost := offeredItemID, seedVendorProduct, "5000"
 	return quotations.CreateItem{
@@ -144,7 +144,7 @@ func (s *scenarioState) createWithStatus(status string) error {
 	return s.sendRequest(http.MethodPost, "/quotations/", req)
 }
 
-func (s *scenarioState) createZeroQtyQuotation() error {
+func (s *scenarioState) createQty0Quotation() error {
 	req := s.buildCreate("0", 1)
 	req.Items[0].Qty = "0"
 	return s.sendRequest(http.MethodPost, "/quotations/", req)
@@ -184,8 +184,8 @@ func (s *scenarioState) seedNumberedClient(id int64, number string) error {
 	return err
 }
 
-// seedTwoClients writes both fixtures.
-func (s *scenarioState) seedTwoClients(a, b string) error {
+// seedClients writes both fixtures.
+func (s *scenarioState) seedClients(a, b string) error {
 	s.dropNumberedClients()
 	if err := s.seedNumberedClient(docNoClientA, a); err != nil {
 		return err
@@ -381,15 +381,15 @@ func initScenario(t *testing.T, clean *testutil.Cleaner) func(*godog.ScenarioCon
 			return ctx, nil
 		})
 		registerStatusSteps(sc, state)
-		registerEdgeSteps(sc, state)
+		registerHeaderSteps(sc, state)
 		registerRFQSteps(sc, state)
 		registerRFQWorkflowSteps(sc, state)
 		registerOfferSnapshotSteps(sc, state)
 		registerChangeClientSteps(sc, state)
 		registerLineCheckSteps(sc, state)
 		registerLineOrderSteps(sc, state)
-		registerLiveRulesSteps(sc, state)
-		registerCrossRulesSteps(sc, state)
+		registerDraftEditSteps(sc, state)
+		registerClaimSteps(sc, state)
 
 		sc.Step(`^an authenticated user with id (\d+)$`, func(id int64) error { return state.authenticatedUser(id) })
 		sc.Step(`^the quotation domain is empty$`, state.emptyDomain)
@@ -399,10 +399,10 @@ func initScenario(t *testing.T, clean *testutil.Cleaner) func(*godog.ScenarioCon
 		sc.Step(`^the user creates a quotation with no items$`, state.createWithoutItems)
 		sc.Step(`^the user creates a quotation with an unpriced product line$`, state.createUnpricedQuotation)
 		sc.Step(`^the user creates a quotation with status "([^"]+)"$`, state.createWithStatus)
-		sc.Step(`^the user creates a quotation with a zero quantity product line$`, state.createZeroQtyQuotation)
+		sc.Step(`^the user creates a quotation with a product line of quantity 0$`, state.createQty0Quotation)
 		sc.Step(`^no quotation was stored$`, state.noQuotationStored)
-		sc.Step(`^two clients numbered "([^"]+)" and "([^"]+)"$`, state.seedTwoClients)
-		sc.Step(`^the user creates one quotation for each of those clients$`, state.createForBothClients)
+		sc.Step(`^2 clients numbered "([^"]+)" and "([^"]+)"$`, state.seedClients)
+		sc.Step(`^the user creates a quotation for each of those clients$`, state.createForBothClients)
 		sc.Step(`^the second quotation number follows the first$`, state.docNosFollow)
 		sc.Step(`^the response status is (\d+)$`, state.statusEquals)
 		sc.Step(`^the response contains a quotation id$`, state.responseHasID)

@@ -68,19 +68,16 @@ export default function PermanentDelete({
             </>
           }
         >
-          <div className="flex flex-col gap-3 pb-4 text-sm leading-6 text-[#4A4455]">
+          <div className="flex flex-col gap-3 pb-4 text-sm leading-6 text-dark-600">
             <p className="m-0">
-              <strong className="break-words text-[#191C1E]">{name}</strong> dihapus untuk selamanya
+              <strong className="break-words text-dark-900">{name}</strong> dihapus untuk selamanya
               beserta {along}. Penghapusan ini tidak dapat dibatalkan.
             </p>
             <p className="m-0">
               Hanya {noun} yang belum dipakai di dokumen apa pun yang dapat dihapus.
             </p>
             {error && (
-              <div
-                role="alert"
-                className="rounded-md border-l-4 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#7F1D1D]"
-              >
+              <div role="alert" className={ui.alert}>
                 {error}
                 {inUse && deactivateHint && <span className="mt-1 block">{deactivateHint}</span>}
               </div>

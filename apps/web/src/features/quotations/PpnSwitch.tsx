@@ -27,11 +27,11 @@ export default function PpnSwitch({
       disabled={disabled}
       onClick={() => onChange(!on)}
       className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-[background] duration-200 ease-[ease] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-60 ${ui.focusRing} ${
-        on ? "bg-primary-700" : "bg-[#CBD5E1]"
+        on ? "bg-primary-700" : "bg-dark-300"
       }`}
     >
       <span
-        className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.15)] transition-[left] duration-200 ease-[ease] motion-reduce:transition-none ${
+        className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-[left] duration-200 ease-[ease] motion-reduce:transition-none ${
           on ? "left-6" : "left-1"
         }`}
       />

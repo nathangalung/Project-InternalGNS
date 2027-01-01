@@ -39,7 +39,7 @@ export function storeUrlError(s: string): string | null {
 
 export type VendorReach = { phone: string; email: string; storeUrl: string; location: string }
 
-// Active vendor needs one way.
+// Active vendor needs a way.
 export function vendorReachError(r: VendorReach, active: boolean): string | null {
   const blank = [r.phone, r.email, r.storeUrl, r.location].every((s) => s.trim() === "")
   return active && blank ? VENDOR_REACH_ERROR : null

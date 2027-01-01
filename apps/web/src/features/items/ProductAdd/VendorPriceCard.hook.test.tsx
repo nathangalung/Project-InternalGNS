@@ -5,9 +5,9 @@ import { byRole, click, mount, type, unmount } from "@/test/dom"
 import {
   type DropdownKey,
   INITIAL_FORM,
-  type ProductAddFormData,
+  type ProductAddForm,
   type VendorOption,
-} from "./helpers"
+} from "./productAddForm"
 import VendorPriceCard from "./VendorPriceCard"
 
 type Failures = {
@@ -17,11 +17,11 @@ type Failures = {
   exactVendor?: VendorOption
   linkUrl?: string
   onLinkChange?: (url: string) => void
-  onForm?: (form: ProductAddFormData) => void
+  onForm?: (form: ProductAddForm) => void
 }
 
 function Harness({ onForm, ...failures }: Failures) {
-  const [form, setForm] = useState<ProductAddFormData>({ ...INITIAL_FORM, jumlahProduk: "2" })
+  const [form, setForm] = useState<ProductAddForm>({ ...INITIAL_FORM, qty: "2" })
   const [open, setOpen] = useState<DropdownKey | null>(null)
   onForm?.(form)
   return (
@@ -29,13 +29,13 @@ function Harness({ onForm, ...failures }: Failures) {
       form={form}
       onChange={(key, value) => setForm((f) => ({ ...f, [key]: value }))}
       onPickVendor={vi.fn()}
-      onPickHistoris={vi.fn()}
+      onPickHistoryPrice={vi.fn()}
       vendorMatches={[]}
       vendorOpen={open === "vendor"}
-      historisOptions={[]}
+      priceHistoryOptions={[]}
       setOpenDropdown={setOpen}
       closeIfMatch={(key) => setOpen((d) => (d === key ? null : d))}
-      isJumlahFilled
+      isQtyFilled
       isVendorFilled
       profit={0}
       profitPct="0%"
@@ -60,7 +60,7 @@ function vendorField(): HTMLInputElement {
 afterEach(unmount)
 
 describe("VendorPriceCard lookups", () => {
-  it("shows nothing extra while every lookup is fine", async () => {
+  it("shows no failure row while every lookup is fine", async () => {
     await mount(<Harness />)
     expect(alerts()).toEqual([])
   })
@@ -104,10 +104,10 @@ function labelled(label: string): HTMLInputElement {
 describe("VendorPriceCard prices", () => {
   // Dots group thousands, comma starts sen.
   it.each([
-    ["Harga Beli Satuan", "hargaBeli", "200.000", "200000", "200.000"],
-    ["Harga Jual Satuan", "hargaJual", "200.000", "200000", "200.000"],
-    ["Harga Beli Satuan", "hargaBeli", "200.000,50", "200000.50", "200.000,50"],
-    ["Harga Jual Satuan", "hargaJual", "Rp 200.000", "200000", "200.000"],
+    ["Harga Beli Satuan", "costPrice", "200.000", "200000", "200.000"],
+    ["Harga Jual Satuan", "sellingPrice", "200.000", "200000", "200.000"],
+    ["Harga Beli Satuan", "costPrice", "200.000,50", "200000.50", "200.000,50"],
+    ["Harga Jual Satuan", "sellingPrice", "Rp 200.000", "200000", "200.000"],
   ] as const)("%s reads %s as %s", async (label, key, typed, kept, shown) => {
     let form = INITIAL_FORM
     await mount(<Harness onForm={(f) => (form = f)} />)
@@ -119,8 +119,8 @@ describe("VendorPriceCard prices", () => {
 
 describe("VendorPriceCard product link", () => {
   const linked: VendorOption = {
-    nama: "PT Tali Jaya",
-    harga: 1000,
+    name: "PT Tali Jaya",
+    price: 1000,
     vendorId: 4,
     vendorProductId: 7,
   }
@@ -154,7 +154,7 @@ describe("VendorPriceCard product link", () => {
 
   // Save links new vendor with its link.
   it("takes a link for a vendor the product has no link to yet", async () => {
-    const fresh: VendorOption = { nama: "PT Baru", harga: 0, vendorId: 9 }
+    const fresh: VendorOption = { name: "PT Baru", price: 0, vendorId: 9 }
     await mount(<Harness exactVendor={fresh} linkUrl="" onLinkChange={vi.fn()} />)
     expect(hasLinkField()).toBe(true)
   })

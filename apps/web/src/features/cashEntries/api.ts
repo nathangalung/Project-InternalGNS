@@ -71,10 +71,10 @@ export async function remove(id: number): Promise<void> {
 
 export function exportXlsx(params: CashEntryParams = {}): Promise<void> {
   const { limit: _l, offset: _o, ...filter } = params
-  return downloadXlsx(`/cash-entries/export.xlsx${query(filter)}`, "kas-bank.xlsx")
+  return downloadXlsx(`/cash-entries/export.xlsx${query(filter)}`, "cash-entries-export.xlsx")
 }
 
-// One entry's changes, oldest first.
+// An entry's changes, oldest first.
 export async function history(id: number): Promise<CashHistoryEntry[]> {
   return apiRequest<CashHistoryEntry[]>({ path: `/cash-entries/${id}/history` })
 }

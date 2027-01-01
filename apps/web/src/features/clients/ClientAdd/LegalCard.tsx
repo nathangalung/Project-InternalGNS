@@ -1,31 +1,29 @@
 import { useId } from "react"
 import { ui } from "@/lib/ui"
 import { digitsOnly } from "@/lib/validation"
-import { type ClientAddFormData, fieldErrorCls, inputCls, optionalCls } from "./helpers"
+import { type ClientAddForm, fieldErrorCls, inputCls, optionalCls } from "./clientAddForm"
 
 type LegalCardProps = {
-  form: ClientAddFormData
-  onChange: (field: keyof ClientAddFormData, value: string) => void
-  isNamaKontakFilled: boolean
+  form: ClientAddForm
+  onChange: (field: keyof ClientAddForm, value: string) => void
+  isContactNameFilled: boolean
   npwpError: string | null
+  tkuError: string | null
 }
 
 // Legal identifiers card.
 export default function LegalCard({
   form,
   onChange,
-  isNamaKontakFilled,
+  isContactNameFilled,
   npwpError,
+  tkuError,
 }: LegalCardProps) {
   const id = useId()
   // Foreign tax ids may hold letters.
-  const indonesian = form.kodeNegara === "" || form.kodeNegara.toUpperCase() === "IDN"
+  const indonesian = form.countryCode === "" || form.countryCode.toUpperCase() === "IDN"
   return (
-    <div
-      className={`${ui.modalSection} transition-opacity duration-200 ease-[ease] ${
-        !isNamaKontakFilled ? "opacity-60" : "opacity-100"
-      }`}
-    >
+    <div className={ui.modalSection}>
       <div className={ui.modalSectionHeading}>Legalitas</div>
       <div className={ui.row2}>
         <div className={ui.field}>
@@ -37,33 +35,45 @@ export default function LegalCard({
             className={inputCls}
             type="text"
             inputMode={indonesian ? "numeric" : "text"}
-            placeholder={indonesian ? "16 digit NPWP" : "Nomor pajak pembeli"}
+            placeholder={indonesian ? "NPWP 16 digit" : "Nomor pajak pembeli"}
             value={form.npwp}
             onChange={(e) =>
               onChange("npwp", indonesian ? digitsOnly(e.target.value) : e.target.value)
             }
-            disabled={!isNamaKontakFilled}
+            disabled={!isContactNameFilled}
             aria-invalid={npwpError ? true : undefined}
+            aria-describedby={npwpError ? `${id}-npwp-error` : undefined}
           />
-          {npwpError && <span className={fieldErrorCls}>{npwpError}</span>}
+          {npwpError && (
+            <span id={`${id}-npwp-error`} className={fieldErrorCls}>
+              {npwpError}
+            </span>
+          )}
         </div>
         <div className={ui.field}>
           <label htmlFor={`${id}-tku`} className={ui.fieldLabel}>
-            TKU <span className={optionalCls}>(Opsional)</span>
+            Nomor TKU <span className={optionalCls}>(Opsional)</span>
           </label>
           <input
             id={`${id}-tku`}
             className={inputCls}
             type="text"
             inputMode="numeric"
-            placeholder="Masukkan ID Teknis atau TKU"
+            placeholder="Nomor TKU klien"
             value={form.tku}
             onChange={(e) => onChange("tku", digitsOnly(e.target.value))}
-            disabled={!isNamaKontakFilled}
+            disabled={!isContactNameFilled}
+            aria-invalid={tkuError ? true : undefined}
+            aria-describedby={tkuError ? `${id}-tku-error` : undefined}
           />
+          {tkuError && (
+            <span id={`${id}-tku-error`} className={fieldErrorCls}>
+              {tkuError}
+            </span>
+          )}
         </div>
       </div>
-      <p className="text-xs leading-5 text-dark-500">
+      <p className="text-[13px] leading-5 text-dark-500">
         Nomor klien 4 digit diberikan otomatis setelah data disimpan.
       </p>
     </div>

@@ -3,14 +3,14 @@ package main
 // API module import path.
 const module = "github.com/nathangalung/internalgns/apps/api"
 
-// entry maps one Go type to TS.
+// entry maps a Go type to TS.
 type entry struct {
 	Go    string
 	TS    string
 	Input bool
 }
 
-// pkg is one allowlisted package.
+// pkg is an allowlisted package.
 type pkg struct {
 	Path  string
 	Types []entry
@@ -51,7 +51,7 @@ var allowlist = []pkg{
 		{Go: "OpeningInvoiceInput", TS: "OpeningInvoiceInput", Input: true},
 		{Go: "OpeningInvoiceCreated", TS: "OpeningInvoiceCreated"},
 		{Go: "InvoicePaymentInput", TS: "InvoicePaymentInput", Input: true},
-		{Go: "PaymentSlipInput", TS: "PaymentSlipInput", Input: true},
+		{Go: "WithholdingSlipInput", TS: "WithholdingSlipInput", Input: true},
 		{Go: "PurchasePaymentInput", TS: "PurchasePaymentInput", Input: true},
 		{Go: "PurchaseTaxInput", TS: "PurchaseTaxInput", Input: true},
 		{Go: "TaxKind", TS: "TaxKind"},
@@ -63,7 +63,6 @@ var allowlist = []pkg{
 		{Go: "Contact", TS: "ContactRow"},
 		{Go: "ClientQuotation", TS: "ClientQuotationRow"},
 		{Go: "SearchResult", TS: "ClientSearchHit"},
-		{Go: "Summary", TS: "ClientSummary"},
 		{Go: "CreateClientRequest", TS: "CreateClientInput", Input: true},
 		{Go: "UpdateClientRequest", TS: "UpdateClientInput", Input: true},
 		{Go: "CreateContactRequest", TS: "CreateContactInput", Input: true},
@@ -98,8 +97,8 @@ var allowlist = []pkg{
 		{Go: "MatchRowResult", TS: "MatchRowResult"},
 		{Go: "MatchRowsRequest", TS: "MatchRowsInput", Input: true},
 		{Go: "MatchRowsResponse", TS: "MatchRowsResponse"},
-		{Go: "AdvancedSearchHit", TS: "AdvancedSearchHit"},
-		{Go: "AdvancedSearchResponse", TS: "AdvancedSearchResponse"},
+		{Go: "ItemSearchHit", TS: "ItemSearchHit"},
+		{Go: "ItemSearchResponse", TS: "ItemSearchResponse"},
 		{Go: "ItemImage", TS: "ItemImage"},
 		{Go: "ItemGallery", TS: "ItemGallery"},
 		{Go: "ItemQuotation", TS: "ItemQuotationRow"},
@@ -176,8 +175,8 @@ var allowlist = []pkg{
 		{Go: "PoCoverage", TS: "PoCoverage"},
 		{Go: "RowStatus", TS: "PoRowStatus"},
 		{Go: "MonitorRow", TS: "PoMonitorRow"},
-		{Go: "OrderState", TS: "PoOrderState"},
-		{Go: "PoOrder", TS: "PoOrderRow"},
+		{Go: "PoProgressState", TS: "PoProgressState"},
+		{Go: "PoProgress", TS: "PoProgressRow"},
 		{Go: "LineCoverage", TS: "PoLineCoverage"},
 		{Go: "Source", TS: "PoCostSource"},
 	}},

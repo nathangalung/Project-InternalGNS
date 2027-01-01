@@ -1,6 +1,7 @@
 package pdfgen
 
 import (
+	"html"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -9,7 +10,7 @@ import (
 	"testing"
 )
 
-// pdfWord is one pdftotext word.
+// pdfWord is a pdftotext word.
 type pdfWord struct {
 	text       string
 	xMin, xMax float64
@@ -18,13 +19,13 @@ type pdfWord struct {
 
 var bboxWordRe = regexp.MustCompile(`<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</word>`)
 
-// firstPageWords reads page one's words.
+// firstPageWords reads page 1's words.
 func firstPageWords(t *testing.T, pdf string) []pdfWord {
 	t.Helper()
 	return pageWords(t, pdf, 1)
 }
 
-// pageWords reads one page's words.
+// pageWords reads a page's words.
 func pageWords(t *testing.T, pdf string, page int) []pdfWord {
 	t.Helper()
 	bin, err := exec.LookPath("pdftotext")
@@ -43,7 +44,7 @@ func pageWords(t *testing.T, pdf string, page int) []pdfWord {
 		yMin, _ := strconv.ParseFloat(m[2], 64)
 		xMax, _ := strconv.ParseFloat(m[3], 64)
 		yMax, _ := strconv.ParseFloat(m[4], 64)
-		words = append(words, pdfWord{text: m[5], xMin: xMin, xMax: xMax, yMin: yMin, yMax: yMax})
+		words = append(words, pdfWord{text: html.UnescapeString(m[5]), xMin: xMin, xMax: xMax, yMin: yMin, yMax: yMax})
 	}
 	return words
 }
@@ -89,10 +90,10 @@ func TestLatexExports_LongPartyWraps(t *testing.T) {
 		words                    []string
 		data                     map[string]any
 	}{
-		{"quotation", "quotation/Quotation.tex.tmpl", "To", "Your", nameWords, quotationData(sampleItems(2))},
-		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "To", "Date", addressWords, deliveryNoteData(sampleItems(2))},
-		{"invoice", "invoice/Invoice.tex.tmpl", "Client", "PO", addressWords, invoiceData(sampleItems(2))},
-		{"invoice long", "invoice/Invoice.tex.tmpl", "Client", "PO", addressWords, invoiceData(sampleItems(6))},
+		{"quotation", "quotation/Quotation.tex.tmpl", "To", "Your", nameWords, quotationFixture(sampleItems(2))},
+		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "To", "Date", addressWords, deliveryNoteFixture(sampleItems(2))},
+		{"invoice", "invoice/Invoice.tex.tmpl", "Client", "PO", addressWords, invoiceFixture(sampleItems(2))},
+		{"invoice long", "invoice/Invoice.tex.tmpl", "Client", "PO", addressWords, invoiceFixture(sampleItems(6))},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {
@@ -139,9 +140,9 @@ func TestLatexExports_LongPartyTokenWraps(t *testing.T) {
 		name, tmpl string
 		data       func(items []map[string]any) map[string]any
 	}{
-		{"quotation", "quotation/Quotation.tex.tmpl", quotationData},
-		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteData},
-		{"invoice", "invoice/Invoice.tex.tmpl", invoiceData},
+		{"quotation", "quotation/Quotation.tex.tmpl", quotationFixture},
+		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteFixture},
+		{"invoice", "invoice/Invoice.tex.tmpl", invoiceFixture},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {

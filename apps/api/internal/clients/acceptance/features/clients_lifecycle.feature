@@ -1,6 +1,6 @@
 Feature: Client lifecycle
   Operations team must register, search and update company clients
-  with at least one active contact.
+  with at least 1 active contact.
 
   Background:
     Given an authenticated user with id 1
@@ -47,12 +47,6 @@ Feature: Client lifecycle
     When the user adds a contact with empty name
     Then the response status is 422
 
-  Scenario: Summary endpoint returns aggregates
-    Given an existing client
-    When the user reads client summary
-    Then the response status is 200
-    And the client summary total is at least 1
-
   Scenario: Clearing contact email and title removes them
     Given an existing client
     And the client has a contact with an email and a title
@@ -75,13 +69,13 @@ Feature: Client lifecycle
     And the client adds a contact with the same email
     Then the response status is 201
 
-  Scenario: Two clients of one group share a contact email
+  Scenario: Clients of the same group share a contact email
     Given an existing client
     And the client has a contact with an email and a title
     When another client adds a contact with the same email
     Then the response status is 201
 
-  Scenario: One client cannot hold an email twice
+  Scenario: The same client cannot hold an email twice
     Given an existing client
     And the client has a contact with an email and a title
     When the client adds a contact with the same email
@@ -106,15 +100,15 @@ Feature: Client lifecycle
     When the user attaches a logo stored under another client
     Then the response status is 422
 
-  Scenario: A client created without a number gets one assigned
+  Scenario: A client created without a number gets a number assigned
     When the user creates a client without a number
     Then the response status is 201
-    And the response assigns a four digit client number
+    And the response assigns a 4 digit client number
 
   Scenario: A blank client number is assigned by the server
     When the user creates a client with number ""
     Then the response status is 201
-    And the response assigns a four digit client number
+    And the response assigns a 4 digit client number
 
   Scenario: A free text client number is rejected
     When the user creates a client with number "REF-ABC"
@@ -208,13 +202,6 @@ Feature: Client lifecycle
       | method |
       | PATCH  |
       | DELETE |
-
-  Scenario: A new active client moves the summary
-    Given the client summary is noted
-    When the user creates a client
-    Then the response status is 201
-    When the user reads client summary
-    Then the summary grew by 1 active client this month
 
   Scenario Outline: A contact with a bad phone or email gets a field error
     Given an existing client

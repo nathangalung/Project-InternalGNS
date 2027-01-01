@@ -209,7 +209,7 @@ func TestHandler_Export_XLSX(t *testing.T) {
 	require.NoError(t, err)
 	rows, err := f.GetRows("Quotation", excelize.Options{RawCellValue: true})
 	require.NoError(t, err)
-	require.Len(t, rows, 4, "header + one row per quotation")
+	require.Len(t, rows, 4, "header + 1 row per quotation")
 	assert.Equal(t, []string{
 		"No. Quotation", "Tanggal", "Klien", "Status", "Total Produk", "Diskon",
 		"Pengiriman", "Sub Total", "PPN", "Nilai PPN", "Grand Total",
@@ -236,7 +236,7 @@ func TestHandler_Export_XLSX(t *testing.T) {
 			assert.Equal(t, "Draf", row[3], "the status reads as the app shows it")
 			assert.Equal(t, c.ppn, row[8])
 			for i, want := range map[int]string{
-				4:  d.TotalProduk,
+				4:  d.ProductTotal,
 				5:  d.TotalDiscount,
 				6:  "150000",
 				7:  d.Subtotal,
@@ -360,8 +360,8 @@ func mustCreate(t *testing.T, srv *httptest.Server) int64 {
 	return got["id"]
 }
 
-// Locked QIR parent is 409 since 00046.
-func TestHandler_QIR_LockedParentConflicts(t *testing.T) {
+// Locked request parent is 409.
+func TestHandler_ItemRequests_LockedParentConflicts(t *testing.T) {
 	srv, _ := resetServer(t)
 	id := mustCreate(t, srv)
 	base := "/quotations/" + strconv.FormatInt(id, 10) + "/requests"
@@ -404,8 +404,8 @@ func TestHandler_QIR_LockedParentConflicts(t *testing.T) {
 	}
 }
 
-// Missing QIR parent is 404.
-func TestHandler_QIR_UnknownParentNotFound(t *testing.T) {
+// Missing request parent is 404.
+func TestHandler_ItemRequests_UnknownParentNotFound(t *testing.T) {
 	srv, _ := resetServer(t)
 
 	res := doJSON(t, srv, http.MethodPost, "/quotations/9999999/requests",

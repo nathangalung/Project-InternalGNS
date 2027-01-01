@@ -17,7 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// A PO with two destinations.
+// A PO with 2 destinations.
 func (s *scenarioState) acceptedQuotationShippingTo(address, dest string) error {
 	return s.acceptedQuotationFrom(quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
@@ -78,7 +78,7 @@ func (s *scenarioState) lineHasNote(n int, want string) error {
 	return nil
 }
 
-// noteBody names one product line.
+// noteBody names a product line.
 func (s *scenarioState) noteBody(n int, note string) (purchaseorders.UpdateDeliveryNoteRequest, error) {
 	line, err := s.productLine(n)
 	if err != nil {

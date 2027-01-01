@@ -4,23 +4,24 @@ import MoneyInput from "@/components/shared/MoneyInput"
 import { useMe } from "@/features/auth/hooks"
 import { todayInJakarta } from "@/lib/date-range"
 import { isVersionConflict } from "@/lib/errors"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { formErrors } from "@/lib/form-errors"
 import { formatRupiah, toNum } from "@/lib/format"
 import { needsPaymentProof } from "@/lib/rbac"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import AccountSelect from "./AccountSelect"
+import type { Bill } from "./bills"
 import Field, { errorProps } from "./Field"
+import { usePay } from "./hooks"
 import {
-  type Bill,
   leftAfter,
   type PaymentErrors,
   type PaymentForm,
   paymentErrors,
   paymentForm,
   withPph,
-} from "./helpers"
-import { usePay } from "./hooks"
+} from "./paymentForm"
 import SaveFooter from "./SaveFooter"
 
 const FIELDS = [
@@ -35,11 +36,14 @@ const FIELDS = [
 
 const PROOF_ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls"
 
-export const STALE_BILL = "Datanya baru saja diubah orang lain. Cek lagi sisanya, lalu simpan."
+const STALE_BILL =
+  "Sisa tagihan sudah berubah. Tutup jendela ini dan cek daftar pembayarannya dulu, mungkin pembayaran ini sudah tercatat."
 
-// Records one payment or refund.
+// Records a payment or refund.
 export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: () => void }) {
   const id = useId()
+  // A repeat stays refused.
+  const [opened] = useState(bill.rowVersion)
   const [today] = useState(todayInJakarta)
   const [form, setForm] = useState<PaymentForm>(() => paymentForm(bill, today))
   const [proof, setProof] = useState<File>()
@@ -64,9 +68,9 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
     })
     setErrors(found)
     setBanner(null)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) return focusInvalid()
     try {
-      await pay.mutateAsync({ bill, form, proof })
+      await pay.mutateAsync({ bill: { ...bill, rowVersion: opened }, form, proof })
       toast.success(
         refund
           ? "Uang kembali dicatat."
@@ -80,6 +84,7 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
       const split = formErrors(err, FIELDS, "Gagal mencatat pembayaran.")
       setErrors(split.fields)
       setBanner(split.banner)
+      if (Object.keys(split.fields).length > 0) focusInvalid()
     }
   }
 
@@ -96,7 +101,7 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
         />
       }
     >
-      <p className="m-0 pb-4 text-sm leading-6 text-[#4A4455]">
+      <p className="m-0 pb-4 text-sm leading-6 text-dark-600">
         <strong className="text-dark-900">{bill.no}</strong>, {bill.party}.{" "}
         {!refund
           ? "Sisa tagihan"
@@ -168,32 +173,34 @@ export default function PaymentModal({ bill, onClose }: { bill: Bill; onClose: (
       )}
 
       <div className={ui.modalSection}>
-        <Field
-          id={`${id}-amount`}
-          label={payment ? "Uang yang Diterima" : "Jumlah"}
-          required
-          error={errors.amount}
-        >
-          <div className={ui.prefixWrap}>
-            <span className={ui.prefixLabel}>Rp</span>
-            <MoneyInput
-              {...errorProps(`${id}-amount`, errors.amount)}
-              className={ui.prefixInput}
-              placeholder="0"
-              value={form.amount}
-              onValueChange={(v) => set("amount", v)}
-            />
-          </div>
-        </Field>
-        {left >= 0 && (
-          <p role="status" className="m-0 mt-2 text-[12px] text-dark-500">
-            {left === 0
-              ? refund
-                ? "Setelah ini semua uang sudah kembali."
-                : "Setelah ini lunas."
-              : `Sisa setelah ini ${formatRupiah(left)}.`}
-          </p>
-        )}
+        <div className="flex flex-col gap-2">
+          <Field
+            id={`${id}-amount`}
+            label={payment ? "Uang yang Diterima" : "Jumlah"}
+            required
+            error={errors.amount}
+          >
+            <div className={ui.prefixWrap}>
+              <span className={ui.prefixLabel}>Rp</span>
+              <MoneyInput
+                {...errorProps(`${id}-amount`, errors.amount)}
+                className={ui.prefixInput}
+                placeholder="0"
+                value={form.amount}
+                onValueChange={(v) => set("amount", v)}
+              />
+            </div>
+          </Field>
+          {left >= 0 && (
+            <p role="status" className="m-0 text-[13px] text-dark-500">
+              {left === 0
+                ? refund
+                  ? "Setelah ini semua uang sudah kembali."
+                  : "Setelah ini lunas."
+                : `Sisa setelah ini ${formatRupiah(left)}.`}
+            </p>
+          )}
+        </div>
       </div>
 
       {isInvoice && (

@@ -24,7 +24,7 @@ func TestTransitions_MatchTheDatabase(t *testing.T) {
 				ctx, tx := testutil.BeginTx(t)
 				_, poID := acceptedQuotationWithPO(t, tx)
 				_, err := tx.Exec(ctx,
-					`UPDATE purchase_orders SET status = $2, file_url = 'po/drift/1-po.pdf' WHERE id = $1`,
+					`UPDATE purchase_orders SET status = $2, file_object_key = 'po/drift/1-po.pdf' WHERE id = $1`,
 					poID, string(from))
 				require.NoError(t, err)
 
@@ -139,7 +139,7 @@ func TestRepo_RemoveFile(t *testing.T) {
 			po, err := repo.GetByID(ctx, poID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantStatus, po.Status)
-			assert.Nil(t, po.FileURL)
+			assert.Nil(t, po.FileObjectKey)
 			assert.Nil(t, po.FileName)
 			assert.Nil(t, po.UploadedAt)
 		})
@@ -216,7 +216,7 @@ func TestSchema_UploadedNeedsAFile(t *testing.T) {
 	_, poID := acceptedQuotationWithPO(t, tx)
 
 	_, err := tx.Exec(ctx,
-		`UPDATE purchase_orders SET status = 'UPLOADED', file_url = NULL WHERE id = $1`, poID)
+		`UPDATE purchase_orders SET status = 'UPLOADED', file_object_key = NULL WHERE id = $1`, poID)
 	var pgErr *pgconn.PgError
 	require.True(t, errors.As(err, &pgErr), "want a pg error, got %v", err)
 	assert.Equal(t, "23514", pgErr.Code)

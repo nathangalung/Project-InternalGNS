@@ -5,7 +5,7 @@ import TrendChart from "./TrendChart"
 
 // Trend chart keyboard access.
 
-const LABELS = ["JAN", "FEB", "MAR", "APR"]
+const LABELS = ["Jan", "Feb", "Mar", "Apr"]
 const SERIES = { Quotation: [3, 7, 0, 12], Invoice: [1, 2, 3, 4] }
 const fmt = (v: number) => `Rp${v.toLocaleString("id-ID")}`
 
@@ -27,8 +27,8 @@ async function focusPoint(i: number) {
 afterEach(unmount)
 
 describe("TrendChart keyboard access", () => {
-  it("is one labelled group with a single tab stop", async () => {
-    await mount(<TrendChart series={SERIES} activeKey="Quotation" monthLabels={LABELS} />)
+  it("is a labelled group with a single tab stop", async () => {
+    await mount(<TrendChart series={SERIES} activeKey="Quotation" labels={LABELS} />)
     const [group] = byRole("group")
     expect(group.tagName.toLowerCase()).toBe("svg")
     expect(group.getAttribute("aria-label")).toBe("Grafik Quotation per periode")
@@ -36,21 +36,21 @@ describe("TrendChart keyboard access", () => {
     expect(hint?.textContent).toContain("panah kiri atau kanan")
     expect(points().map((p) => p.tabIndex)).toEqual([0, -1, -1, -1])
     expect(points().map((p) => p.getAttribute("aria-label"))).toEqual([
-      "JAN, Quotation: 3",
-      "FEB, Quotation: 7",
-      "MAR, Quotation: 0",
-      "APR, Quotation: 12",
+      "Jan, Quotation: 3",
+      "Feb, Quotation: 7",
+      "Mar, Quotation: 0",
+      "Apr, Quotation: 12",
     ])
     expect(tooltipText()).toBeNull()
   })
 
   it("shows the tooltip for the focused point and hides it on blur", async () => {
     await mount(
-      <TrendChart series={SERIES} activeKey="Quotation" monthLabels={LABELS} formatValue={fmt} />,
+      <TrendChart series={SERIES} activeKey="Quotation" labels={LABELS} formatValue={fmt} />,
     )
     await focusPoint(1)
     expect(document.activeElement).toBe(points()[1])
-    expect(tooltipText()).toBe("FEB|Quotation|Rp7")
+    expect(tooltipText()).toBe("Feb|Quotation|Rp7")
     expect(points().map((p) => p.tabIndex)).toEqual([-1, 0, -1, -1])
 
     await act(async () => points()[1].blur())
@@ -68,7 +68,7 @@ describe("TrendChart keyboard access", () => {
     { from: 1, key: "End", to: 3 },
     { from: 2, key: "Home", to: 0 },
   ])("$key from point $from lands on $to", async ({ from, key, to }) => {
-    await mount(<TrendChart series={SERIES} activeKey="Quotation" monthLabels={LABELS} />)
+    await mount(<TrendChart series={SERIES} activeKey="Quotation" labels={LABELS} />)
     await focusPoint(from)
     await press(key)
     expect(document.activeElement).toBe(points()[to])
@@ -77,7 +77,7 @@ describe("TrendChart keyboard access", () => {
   })
 
   it("leaves other keys to the page", async () => {
-    await mount(<TrendChart series={SERIES} activeKey="Quotation" monthLabels={LABELS} />)
+    await mount(<TrendChart series={SERIES} activeKey="Quotation" labels={LABELS} />)
     await focusPoint(0)
     let reached = 0
     document.body.addEventListener("keydown", () => reached++)
@@ -87,7 +87,7 @@ describe("TrendChart keyboard access", () => {
   })
 
   it("dismisses the tooltip with Escape, then lets Escape through", async () => {
-    await mount(<TrendChart series={SERIES} activeKey="Quotation" monthLabels={LABELS} />)
+    await mount(<TrendChart series={SERIES} activeKey="Quotation" labels={LABELS} />)
     await focusPoint(2)
     let reached = 0
     document.body.addEventListener("keydown", (e) => {
@@ -103,33 +103,28 @@ describe("TrendChart keyboard access", () => {
     expect(reached).toBe(1)
 
     await press("ArrowRight")
-    expect(tooltipText()).toBe("APR|Quotation|12")
+    expect(tooltipText()).toBe("Apr|Quotation|12")
   })
 
   it("reads the comparison series in the label, tooltip and table", async () => {
     await mount(
-      <TrendChart
-        series={SERIES}
-        activeKey="Quotation"
-        comparisonKey="Invoice"
-        monthLabels={LABELS}
-      />,
+      <TrendChart series={SERIES} activeKey="Quotation" comparisonKey="Invoice" labels={LABELS} />,
     )
     expect(byRole("group")[0].getAttribute("aria-label")).toBe(
       "Grafik Quotation dibanding Invoice per periode",
     )
-    expect(points()[3].getAttribute("aria-label")).toBe("APR, Quotation: 12, Invoice: 4")
+    expect(points()[3].getAttribute("aria-label")).toBe("Apr, Quotation: 12, Invoice: 4")
     await focusPoint(3)
-    expect(tooltipText()).toBe("APR|Quotation|12|Invoice|4")
+    expect(tooltipText()).toBe("Apr|Quotation|12|Invoice|4")
     const heads = [...document.querySelectorAll("table thead th")].map((th) => th.textContent)
     expect(heads).toEqual(["Periode", "Quotation", "Invoice"])
     const last = document.querySelector("table tbody tr:last-child")
-    expect([...(last?.children ?? [])].map((c) => c.textContent)).toEqual(["APR", "12", "4"])
+    expect([...(last?.children ?? [])].map((c) => c.textContent)).toEqual(["Apr", "12", "4"])
   })
 
   it("keeps every value in a visually hidden table", async () => {
     await mount(
-      <TrendChart series={SERIES} activeKey="Quotation" monthLabels={LABELS} formatValue={fmt} />,
+      <TrendChart series={SERIES} activeKey="Quotation" labels={LABELS} formatValue={fmt} />,
     )
     const table = document.querySelector("table")
     expect(table?.parentElement?.className).toBe("sr-only")
@@ -138,10 +133,10 @@ describe("TrendChart keyboard access", () => {
       [...tr.children].map((c) => c.textContent),
     )
     expect(rows).toEqual([
-      ["JAN", "Rp3"],
-      ["FEB", "Rp7"],
-      ["MAR", "Rp0"],
-      ["APR", "Rp12"],
+      ["Jan", "Rp3"],
+      ["Feb", "Rp7"],
+      ["Mar", "Rp0"],
+      ["Apr", "Rp12"],
     ])
     expect(document.querySelector("tbody th")?.getAttribute("scope")).toBe("row")
   })
@@ -152,9 +147,9 @@ describe("TrendChart keyboard access", () => {
       const [short, setShort] = useState(false)
       shrink = () => setShort(true)
       return short ? (
-        <TrendChart series={{ Quotation: [5, 6] }} activeKey="Quotation" monthLabels={["1", "2"]} />
+        <TrendChart series={{ Quotation: [5, 6] }} activeKey="Quotation" labels={["1", "2"]} />
       ) : (
-        <TrendChart series={SERIES} activeKey="Quotation" monthLabels={LABELS} />
+        <TrendChart series={SERIES} activeKey="Quotation" labels={LABELS} />
       )
     }
     await mount(<Harness />)
@@ -165,7 +160,7 @@ describe("TrendChart keyboard access", () => {
   })
 
   it("renders no points or table without data", async () => {
-    await mount(<TrendChart series={{}} activeKey="Quotation" monthLabels={LABELS} />)
+    await mount(<TrendChart series={{}} activeKey="Quotation" labels={LABELS} />)
     expect(points()).toHaveLength(0)
     expect(document.querySelector("table")).toBeNull()
   })

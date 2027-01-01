@@ -28,7 +28,7 @@ func problemFields(t *testing.T, res *http.Response) map[string]string {
 func TestHandler_Lines_RequestedImpa(t *testing.T) {
 	srv, _ := resetServer(t)
 
-	line := oneLine("1")
+	line := singleLine("1")
 	line[0].RequestedName = "Kunci Ring 12 Titik (IMPA 611234)"
 	line[0].RequestedImpa = new("IMPA 611234")
 	res := doJSON(t, srv, http.MethodPost, "/quotations/", createBody{
@@ -46,7 +46,7 @@ func TestHandler_Lines_RequestedImpa(t *testing.T) {
 	require.NotNil(t, d.Items[0].RequestedImpa)
 	assert.Equal(t, "611234", *d.Items[0].RequestedImpa)
 
-	bad := oneLine("1")
+	bad := singleLine("1")
 	bad[0].RequestedImpa = new("61123")
 	res = doJSON(t, srv, http.MethodPost, "/quotations/", createBody{
 		CompanyClientID: seedCompanyID, DiscountPct: "0", Items: bad,
@@ -59,7 +59,7 @@ func TestHandler_Lines_RequestedImpa(t *testing.T) {
 func TestHandler_ItemRequests_RequestImpa(t *testing.T) {
 	srv, _ := resetServer(t)
 	res := doJSON(t, srv, http.MethodPost, "/quotations/", createBody{
-		CompanyClientID: seedCompanyID, DiscountPct: "0", Items: oneLine("1"),
+		CompanyClientID: seedCompanyID, DiscountPct: "0", Items: singleLine("1"),
 	})
 	defer res.Body.Close()
 	var created struct {

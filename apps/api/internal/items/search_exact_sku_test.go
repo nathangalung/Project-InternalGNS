@@ -18,7 +18,7 @@ import (
 )
 
 // Exact SKU ranks first, any case.
-func TestHandler_SearchAdvanced_ExactSKUFirst(t *testing.T) {
+func TestHandler_Search_ExactSKUFirst(t *testing.T) {
 	clean := testutil.NewCleaner(t)
 	srv := newSrv(t)
 	repo := items.NewRepo(testutil.Pool(t), testutil.Store(t))
@@ -41,13 +41,13 @@ func TestHandler_SearchAdvanced_ExactSKUFirst(t *testing.T) {
 	for _, query := range []string{base, strings.ToLower(base)} {
 		t.Run(query, func(t *testing.T) {
 			res := doJSON(t, srv, http.MethodGet,
-				"/items/search-advanced?q="+url.QueryEscape(query)+"&limit=20", nil)
+				"/items/search?q="+url.QueryEscape(query)+"&limit=20", nil)
 			defer res.Body.Close()
 			require.Equal(t, http.StatusOK, res.StatusCode)
-			var body items.AdvancedSearchResponse
+			var body items.ItemSearchResponse
 			require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
 
-			var offers []items.AdvancedSearchHit
+			var offers []items.ItemSearchHit
 			for _, h := range body.Hits {
 				if h.Tier == "VENDOR_OFFER" {
 					offers = append(offers, h)

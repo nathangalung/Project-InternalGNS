@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { apiList, apiRequest, downloadXlsx, fetchObjectUrl } from "@/lib/api-client"
+import { apiList, apiRequest, downloadXlsx } from "@/lib/api-client"
 import * as api from "./api"
 
 vi.mock("@/lib/api-client", async (importOriginal) => ({
@@ -7,7 +7,6 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
   apiRequest: vi.fn(async () => undefined),
   apiList: vi.fn(async () => ({ rows: [], total: 0 })),
   downloadXlsx: vi.fn(async () => {}),
-  fetchObjectUrl: vi.fn(async () => "blob:x"),
 }))
 
 const account = { name: "BCA", openingBalance: "0", openingDate: "2026-12-01", isActive: true }
@@ -34,21 +33,25 @@ describe("ledger api", () => {
     ["aging", () => api.aging("payables"), { path: "/payables/summary" }],
     ["payments", () => api.payments("receivables", 4), { path: "/receivables/4/payments" }],
     [
-      "setPaymentSlip",
-      () => api.setPaymentSlip(4, 9, { pphDocNo: "BP-1" }, 1),
+      "setWithholdingSlip",
+      () => api.setWithholdingSlip(4, 9, { pphDocNo: "BP-1" }, 1),
       {
-        path: "/receivables/4/payments/9/slip",
+        path: "/receivables/4/payments/9/withholding-slip",
         method: "PUT",
         body: { pphDocNo: "BP-1" },
         headers: { "If-Match": "1" },
       },
     ],
     [
-      "createOpening",
-      () => api.createOpening(opening),
+      "createOpeningInvoice",
+      () => api.createOpeningInvoice(opening),
       { path: "/receivables", method: "POST", body: opening },
     ],
-    ["deleteOpening", () => api.deleteOpening(4), { path: "/receivables/4", method: "DELETE" }],
+    [
+      "deleteOpeningInvoice",
+      () => api.deleteOpeningInvoice(4),
+      { path: "/receivables/4", method: "DELETE" },
+    ],
     [
       "payInvoice",
       () => api.payInvoice(4, payment, 1),
@@ -95,22 +98,7 @@ describe("ledger api", () => {
     await api.exportTax({ dateFrom: "2026-12-01" })
     expect(downloadXlsx).toHaveBeenCalledWith(
       "/tax-recap/export.xlsx?dateFrom=2026-12-01",
-      "rekap-pajak.xlsx",
+      "tax-recap-export.xlsx",
     )
-  })
-
-  it("opens a proof in a new tab, then frees it", async () => {
-    vi.useFakeTimers()
-    const open = vi.fn()
-    vi.stubGlobal("window", { open })
-    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
-    vi.mocked(apiRequest).mockResolvedValueOnce({ downloadUrl: "/d" })
-    await api.openProof(9)
-    expect(apiRequest).toHaveBeenCalledWith({ path: "/cash-entries/9/proof/download-url" })
-    expect(fetchObjectUrl).toHaveBeenCalledWith("/d")
-    expect(open).toHaveBeenCalledWith("blob:x", "_blank", "noopener,noreferrer")
-    vi.advanceTimersByTime(60_000)
-    expect(revoke).toHaveBeenCalledWith("blob:x")
-    vi.useRealTimers()
   })
 })

@@ -26,6 +26,7 @@ const (
 	SQLStateInvalidTextRepresentation = "22P02"
 	SQLStateNumericOutOfRange         = "22003"
 	SQLStateLockNotAvailable          = "55P03"
+	SQLStateDeadlockDetected          = "40P01"
 
 	// Unstorable input data exceptions.
 	SQLStateStringDataRightTruncation = "22001"

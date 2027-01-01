@@ -15,7 +15,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/session"
 )
 
-// refreshHit posts one refresh.
+// refreshHit posts a refresh.
 func refreshHit(h http.Handler, cookie string) int {
 	req := httptest.NewRequest(http.MethodPost, "/refresh", nil)
 	if cookie != "" {
@@ -32,14 +32,14 @@ func stubRefresh() http.Handler {
 
 // Refresh limits count per cookie, not IP.
 func TestRefreshLimit(t *testing.T) {
-	t.Run("distinct cookies from one address all pass", func(t *testing.T) {
+	t.Run("distinct cookies from the same address all pass", func(t *testing.T) {
 		h := refreshLimit(refreshPerIP, refreshPerCookie)(stubRefresh())
 		for i := range 25 {
 			assert.Equal(t, http.StatusOK, refreshHit(h, "rt-"+strconv.Itoa(i)), "refresh %d", i+1)
 		}
 	})
 
-	t.Run("one cookie presented too often is refused", func(t *testing.T) {
+	t.Run("a cookie presented too often is refused", func(t *testing.T) {
 		h := refreshLimit(refreshPerIP, refreshPerCookie)(stubRefresh())
 		for i := range refreshPerCookie {
 			assert.Equal(t, http.StatusOK, refreshHit(h, "same"), "refresh %d", i+1)
@@ -74,7 +74,7 @@ func TestRefreshLimit(t *testing.T) {
 	})
 }
 
-// loginHit posts one login, stub echoes email.
+// loginHit posts a login, stub echoes email.
 func loginHit(h http.Handler, body string) (int, string) {
 	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -96,7 +96,7 @@ func loginBody(email string) string {
 
 // Login limits count per address and account.
 func TestLoginLimit(t *testing.T) {
-	t.Run("six accounts from one address all pass", func(t *testing.T) {
+	t.Run("accounts from the same address all pass", func(t *testing.T) {
 		h := loginLimit(loginPerIP, loginPerAccount)(stubLogin())
 		for i := range 6 {
 			email := "staf" + strconv.Itoa(i) + "@globalsakti.com"
@@ -106,7 +106,7 @@ func TestLoginLimit(t *testing.T) {
 		}
 	})
 
-	t.Run("one account is limited, in any casing", func(t *testing.T) {
+	t.Run("a single account is limited, in any casing", func(t *testing.T) {
 		h := loginLimit(loginPerIP, loginPerAccount)(stubLogin())
 		for i := range loginPerAccount {
 			code, _ := loginHit(h, loginBody("budi@globalsakti.com"))
@@ -135,7 +135,7 @@ func TestLoginLimit(t *testing.T) {
 			assert.Equal(t, http.StatusOK, code)
 		}
 		code, _ := loginHit(h, "x")
-		assert.Equal(t, http.StatusTooManyRequests, code, "garbage shares one bucket per address")
+		assert.Equal(t, http.StatusTooManyRequests, code, "garbage shares a single bucket per address")
 		code, _ = loginHit(h, loginBody("budi@globalsakti.com"))
 		assert.Equal(t, http.StatusOK, code, "an account keeps its own budget")
 	})

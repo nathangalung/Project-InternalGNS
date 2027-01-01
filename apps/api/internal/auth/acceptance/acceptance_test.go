@@ -208,7 +208,7 @@ func (s *scenarioState) logInUnknown() error {
 }
 
 // All but last overlap their backoff delays.
-func (s *scenarioState) logInUnknownFromOneAddress(n int) error {
+func (s *scenarioState) logInUnknownFromSameAddress(n int) error {
 	ip := nextIP()
 	email := fmt.Sprintf("nobody_%d@example.test", time.Now().UnixNano())
 	body, err := json.Marshal(auth.LoginRequest{Email: email, Password: rightPassword})
@@ -253,7 +253,7 @@ func (s *scenarioState) postBlind(path, ip string, body []byte) error {
 	return err
 }
 
-// colleaguesLogIn shares one office address.
+// colleaguesLogIn shares the office address.
 func (s *scenarioState) colleaguesLogIn(n int) error {
 	ip := nextIP()
 	for i := range n {
@@ -572,8 +572,8 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the account logs in with the password "([^"]+)"$`, state.logIn)
 		sc.Step(`^the account logged in again$`, state.loggedInAgain)
 		sc.Step(`^someone logs in as an unknown email$`, state.logInUnknown)
-		sc.Step(`^someone logs in as one unknown email (\d+) times from one address, all but the last at once$`, state.logInUnknownFromOneAddress)
-		sc.Step(`^(\d+) colleagues log in with the right password from one address$`, state.colleaguesLogIn)
+		sc.Step(`^someone logs in as the same unknown email (\d+) times from the same address, all but the last at once$`, state.logInUnknownFromSameAddress)
+		sc.Step(`^(\d+) colleagues log in with the right password from the same address$`, state.colleaguesLogIn)
 		sc.Step(`^the account has failed to log in (\d+) times$`, state.failLogins)
 		sc.Step(`^the account is logged in$`, state.loggedIn)
 		sc.Step(`^the response carries an access token and no refresh token$`, state.tokensIssued)

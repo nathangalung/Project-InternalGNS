@@ -48,7 +48,7 @@ beforeEach(() => {
 afterEach(unmount)
 
 describe("StoreLinkModal", () => {
-  it("adds a link for the vendor, sending no price so the stored one stays", async () => {
+  it("adds a link for the vendor, sending no price so the stored price stays", async () => {
     await open()
     expect(title()).toBe("Tambah Link Produk")
     expect(document.body.textContent).toContain("PT Tali Jaya")
@@ -63,7 +63,7 @@ describe("StoreLinkModal", () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it("changes a stored link and clears one with null", async () => {
+  it("changes a stored link and clears it with null", async () => {
     await open("https://toko.example/lama")
     expect(title()).toBe("Ubah Link Produk")
     expect(urlInput().value).toBe("https://toko.example/lama")
@@ -110,7 +110,7 @@ describe("StoreLinkModal", () => {
     expect(urlInput().getAttribute("aria-invalid")).toBe("true")
   })
 
-  it("closes on Batal without saving", async () => {
+  it("closes on the cancel button without saving", async () => {
     await open()
     await click(button("Batal"))
     expect(onClose).toHaveBeenCalled()

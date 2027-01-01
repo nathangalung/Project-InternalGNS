@@ -8,14 +8,14 @@ import {
 } from "@tanstack/react-query"
 import { presignPaymentProofUpload } from "@/features/invoices/api"
 import { purchaseKeys } from "@/features/purchases/api"
-import { ApiError } from "@/lib/api-client"
 import { queryKeys } from "@/lib/query-keys"
 import { uploadWithFreshKey } from "@/lib/storage-upload"
 import { validateAsset } from "@/lib/upload-validation"
 import type { BankAccountInput, OpeningInvoiceInput, PurchaseTaxInput } from "@/types/api"
 import * as ledgerApi from "./api"
 import { ledgerKeys } from "./api"
-import { type Bill, invoicePayment, type PaymentForm, purchasePayment } from "./helpers"
+import type { Bill } from "./bills"
+import { invoicePayment, type PaymentForm, purchasePayment } from "./paymentForm"
 
 // Every view money moves.
 export function invalidateMoney(qc: QueryClient): Promise<unknown> {
@@ -30,13 +30,12 @@ export function invalidateMoney(qc: QueryClient): Promise<unknown> {
   )
 }
 
-// A refusal means stale figures.
+// Any outcome reloads the figures.
 function useMoneyWrite<A>(mutationFn: (args: A) => Promise<void>) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn,
-    onSuccess: () => invalidateMoney(qc),
-    onError: (err) => (err instanceof ApiError ? invalidateMoney(qc) : undefined),
+    onSettled: () => invalidateMoney(qc),
   })
 }
 
@@ -104,12 +103,12 @@ export function usePay() {
   })
 }
 
-export function useCreateOpening() {
-  return useMoneyWrite((input: OpeningInvoiceInput) => ledgerApi.createOpening(input))
+export function useCreateOpeningInvoice() {
+  return useMoneyWrite((input: OpeningInvoiceInput) => ledgerApi.createOpeningInvoice(input))
 }
 
-export function useDeleteOpening() {
-  return useMoneyWrite((id: number) => ledgerApi.deleteOpening(id))
+export function useDeleteOpeningInvoice() {
+  return useMoneyWrite((id: number) => ledgerApi.deleteOpeningInvoice(id))
 }
 
 export function useSetPurchaseTax() {
@@ -118,9 +117,9 @@ export function useSetPurchaseTax() {
   )
 }
 
-export function useSetPaymentSlip(invoiceId: number) {
+export function useSetWithholdingSlip(invoiceId: number) {
   return useMoneyWrite((args: { id: number; pphDocNo?: string; rowVersion: number }) =>
-    ledgerApi.setPaymentSlip(invoiceId, args.id, { pphDocNo: args.pphDocNo }, args.rowVersion),
+    ledgerApi.setWithholdingSlip(invoiceId, args.id, { pphDocNo: args.pphDocNo }, args.rowVersion),
   )
 }
 

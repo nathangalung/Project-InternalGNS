@@ -1,9 +1,9 @@
 Feature: Change a draft's client
   An RFQ can be quoted to another company of the same holding. A draft
-  moves to that client with its own narahubung, as part of the header
+  moves to that client with its own contact, as part of the header
   claim, and keeps its lines, prices and the client's reference. A
   quotation past draft already reached the client, so it moves only
-  through Buat Revisi, whose draft can move.
+  through a revision, whose draft can move.
 
   Background:
     Given an authenticated user with id 1
@@ -13,15 +13,15 @@ Feature: Change a draft's client
     Given an existing draft quotation
     And a sister company of the same holding
     And the user claims the header
-    When the user moves the quotation to the sister company with its narahubung
+    When the user moves the quotation to the sister company with its contact
     Then the response status is 204
-    And the quotation names the sister company and its narahubung
+    And the quotation names the sister company and its contact
     And the quotation history ends noting "Klien diganti dari PT. IMC Ship Management menjadi PT Saudara Holding QATDD"
 
   Scenario: The move needs the header claim
     Given an existing draft quotation
     And a sister company of the same holding
-    When the user moves the quotation to the sister company with its narahubung
+    When the user moves the quotation to the sister company with its contact
     Then the response status is 409
     And the problem detail mentions "Waktu mengubah bagian ini sudah habis"
 
@@ -29,7 +29,7 @@ Feature: Change a draft's client
     Given an existing draft quotation
     And a sister company of the same holding
     And the user transitions the quotation through "sent"
-    When the user moves the quotation to the sister company with its narahubung
+    When the user moves the quotation to the sister company with its contact
     Then the response status is 409
     And the problem detail mentions "buat revisi lalu ganti kliennya di draf revisi"
     When the user revises the quotation
@@ -38,11 +38,11 @@ Feature: Change a draft's client
     Then the response status is 204
     And the original quotation keeps its client
 
-  Scenario: A narahubung of another client is refused
+  Scenario: A contact of another client is refused
     Given an existing draft quotation
     And a sister company of the same holding
     And the user claims the header
-    When the user moves the quotation to the sister company with the first client's narahubung
+    When the user moves the quotation to the sister company with the first client's contact
     Then the response status is 422
     And the problem names the field "contactId"
 

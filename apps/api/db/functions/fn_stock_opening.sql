@@ -1,4 +1,4 @@
--- Canonical current body of fn_stock_opening (deployed by migration 00145).
+-- Canonical current body of fn_stock_opening (deployed by migration 00158).
 CREATE OR REPLACE FUNCTION public.fn_stock_opening(p_item bigint, p_unit smallint, p_qty numeric, p_unit_cost numeric, p_date date, p_user_id bigint)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -7,7 +7,6 @@ DECLARE
   v_name TEXT;
   v_unit TEXT;
 BEGIN
-  PERFORM fn_stock_lock(ARRAY[p_item]);
   SELECT name INTO v_name FROM items WHERE id = p_item AND is_active;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Produk tidak ditemukan atau sudah nonaktif.'
@@ -19,6 +18,9 @@ BEGIN
       USING ERRCODE = 'P0014', COLUMN = 'unitId';
   END IF;
   PERFORM fn_refuse_retired_unit(p_unit, NULL, 'unitId');
+  -- Stock follows its unit's product.
+  p_item := fn_item_for_unit(p_item, p_unit, p_user_id);
+  PERFORM fn_stock_lock(ARRAY[p_item]);
   IF p_qty IS NULL OR p_qty <= 0 THEN
     RAISE EXCEPTION 'Jumlah harus lebih dari 0.'
       USING ERRCODE = 'P0014', COLUMN = 'qty';

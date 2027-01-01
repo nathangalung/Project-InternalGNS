@@ -27,9 +27,7 @@ const profitReaders: readonly Grant[] = ["superadmin", "operational", "finance"]
 const adminOnly: readonly Grant[] = ["superadmin"]
 
 const routes: readonly RouteCase[] = [
-  { path: "/", heading: "Dashboard Utama", allowed: everyone },
-  { path: "/dashboard-financial", heading: "Dashboard Finansial", allowed: moneyBoard },
-  { path: "/dashboard-operational", heading: "Dashboard Operasional", allowed: sales },
+  { path: "/", heading: "Dashboard", allowed: everyone },
   { path: "/quotations", heading: "Daftar Quotation", allowed: quotes },
   { path: "/quotations/add", heading: "Tambah Quotation Baru", allowed: sales },
   { path: `/quotations/${MISSING}`, heading: "Quotation Tidak Ditemukan", allowed: quotes },
@@ -52,7 +50,7 @@ const routes: readonly RouteCase[] = [
   { path: "/payables", heading: "Piutang & Hutang", allowed: moneyBoard },
   { path: "/tax-recap", heading: "Rekap Pajak", allowed: moneyBoard },
   { path: "/purchases", heading: "Monitoring Pembelian", allowed: sales },
-  { path: "/purchases/notas", heading: "Catatan Pembelian", allowed: buyers },
+  { path: "/purchases/receipts", heading: "Catatan Pembelian", allowed: buyers },
   {
     path: `/purchases/po/${MISSING}`,
     heading: "Pembelian PO Tidak Ditemukan",
@@ -103,7 +101,7 @@ for (const session of sessions) {
         await page.goto(route.path)
         if (session === "anonymous") {
           await expect(page).toHaveURL(atPath("/login"))
-          await expect(page.getByRole("heading", { name: "Halo!" })).toBeVisible()
+          await expect(page.getByRole("heading", { name: "Masuk" })).toBeVisible()
           return
         }
         if (allowed) {
@@ -114,7 +112,7 @@ for (const session of sessions) {
           return
         }
         await expect(page).toHaveURL(atPath("/"))
-        await expect(page.getByRole("heading", { name: "Dashboard Utama" })).toBeVisible()
+        await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
       })
     }
 
@@ -122,7 +120,7 @@ for (const session of sessions) {
       test("/login returns a signed-in reader to the dashboard", async ({ page }) => {
         await page.goto("/login")
         await expect(page).toHaveURL(atPath("/"))
-        await expect(page.getByRole("heading", { name: "Dashboard Utama" })).toBeVisible()
+        await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
       })
 
       test("an unknown address shows the not-found page", async ({ page }) => {
@@ -132,3 +130,25 @@ for (const session of sessions) {
     }
   })
 }
+
+// A cut or mistyped address.
+test("a malformed id reads as not found, never as a fault", async ({ page }) => {
+  for (const [path, heading] of [
+    ["/quotations/abc", "Quotation Tidak Ditemukan"],
+    ["/quotations/abc/edit", "Quotation Tidak Ditemukan"],
+    ["/purchase-orders/0", "Purchase Order Tidak Ditemukan"],
+    ["/purchase-orders/abc/edit", "Purchase Order Tidak Ditemukan"],
+    ["/invoices/abc", "Invoice Tidak Ditemukan"],
+    ["/purchases/abc", "Pembelian Tidak Ditemukan"],
+    ["/purchases/abc/edit", "Pembelian Tidak Ditemukan"],
+    ["/purchases/po/abc", "Pembelian PO Tidak Ditemukan"],
+    ["/stock/abc/1", "Stok Tidak Ditemukan"],
+    ["/clients/1.5", "Klien Tidak Ditemukan"],
+    ["/vendors/-1", "Vendor Tidak Ditemukan"],
+    ["/products/abc", "Produk Tidak Ditemukan"],
+    ["/users/abc", "Pengguna Tidak Ditemukan"],
+  ]) {
+    await page.goto(path)
+    await expect(page.getByRole("heading", { name: heading }), path).toBeVisible()
+  }
+})

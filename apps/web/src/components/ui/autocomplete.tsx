@@ -1,6 +1,6 @@
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete"
+import { cn, type WithClassName } from "@/lib/class-names"
 import { dropdown, field } from "@/lib/ui"
-import { cn, type WithClassName } from "@/lib/utils"
 
 // Free-text field with catalog suggestions.
 
@@ -14,7 +14,7 @@ function AutocompleteInput({
   return (
     <AutocompletePrimitive.Input
       data-slot="autocomplete-input"
-      className={cn(field().input(), "placeholder:text-dark-500", className)}
+      className={cn(field().input(), className)}
       {...props}
     />
   )

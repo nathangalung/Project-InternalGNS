@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stepCase: one shared row.
+// stepCase: a shared row.
 type stepCase struct {
 	Name    string
 	Gross   string
@@ -57,11 +57,11 @@ func TestDiscount_Modes(t *testing.T) {
 	}{
 		{"absent keeps percent", "7.5", nil, "7.5", nil, ""},
 		{"percent out of range", "101", nil, "101", nil, "discountPct"},
-		{"percent three decimals", "5.555", nil, "5.555", nil, "discountPct"},
+		{"percent over 2 decimals", "5.555", nil, "5.555", nil, "discountPct"},
 		{"percent exponent", "1e1", nil, "1e1", nil, "discountPct"},
 		{"percent NaN", "NaN", nil, "NaN", nil, "discountPct"},
-		{"one pct step is percent", "0", []DiscountStep{{Kind: "pct", Value: " 2.5 "}}, "2.5", nil, ""},
-		{"one nominal step stays", "9", []DiscountStep{{Kind: "nominal", Value: "1000"}}, "0",
+		{"a single pct step is percent", "0", []DiscountStep{{Kind: "pct", Value: " 2.5 "}}, "2.5", nil, ""},
+		{"a single nominal step stays", "9", []DiscountStep{{Kind: "nominal", Value: "1000"}}, "0",
 			[]DiscountStep{{Kind: "nominal", Value: "1000"}}, ""},
 		{"amount is dropped", "0", []DiscountStep{{Kind: "pct", Value: "5", Amount: "1"}, {Kind: "pct", Value: "5"}}, "0",
 			[]DiscountStep{{Kind: "pct", Value: "5"}, {Kind: "pct", Value: "5"}}, ""},

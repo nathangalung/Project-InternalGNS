@@ -381,8 +381,13 @@ func TestRequestTimeout_BudgetPerPath(t *testing.T) {
 	}
 }
 
-// Storage routes extend the read deadline.
-func TestRequestTimeout_StorageRouteExtendsReadDeadline(t *testing.T) {
+// Slow links need several minutes.
+func TestUploadBudgetFitsSlowLink(t *testing.T) {
+	assert.GreaterOrEqual(t, uploadRequestTimeout, 5*time.Minute)
+}
+
+// Storage routes extend both deadlines.
+func TestRequestTimeout_StorageRouteExtendsDeadlines(t *testing.T) {
 	const readTimeout = 300 * time.Millisecond
 	const stall = 900 * time.Millisecond
 
@@ -407,6 +412,7 @@ func TestRequestTimeout_StorageRouteExtendsReadDeadline(t *testing.T) {
 			// The controller must unwrap the log writer.
 			srv := httptest.NewUnstartedServer(accessLogMiddleware(h))
 			srv.Config.ReadTimeout = readTimeout
+			srv.Config.WriteTimeout = readTimeout
 			srv.Start()
 			t.Cleanup(srv.Close)
 
@@ -435,7 +441,7 @@ func TestRequestTimeout_StorageRouteExtendsReadDeadline(t *testing.T) {
 	}
 }
 
-// 401 details read as Indonesian.
+// Details of a 401 read as Indonesian.
 func TestAuthMiddleware_UnauthorizedDetailIsIndonesian(t *testing.T) {
 	svc := mkSvc(t)
 	tests := []struct {

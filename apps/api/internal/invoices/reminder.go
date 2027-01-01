@@ -17,6 +17,8 @@ type ReminderContact struct {
 	ContactName  *string `db:"contact_name"`
 	ContactEmail *string `db:"contact_email"`
 	ContactPhone *string `db:"contact_phone"`
+	// NULL once nothing is open.
+	Due *string `db:"due"`
 }
 
 // ReminderContacts reads contacts by invoice.

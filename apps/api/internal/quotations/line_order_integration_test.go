@@ -185,7 +185,7 @@ func TestMutation_PlaceLines(t *testing.T) {
 	id := shippedDraft(t, ctx, repo, "A", "B", "C", "D")
 	c, a := lineID(t, ctx, repo, id, "C"), lineID(t, ctx, repo, id, "A")
 	testutil.KillMutants(t, ctx, tx, "fn_quotation_place_lines.sql", []testutil.Mutant{
-		{"position off by one", "1:p_position - 1", "1:p_position"},
+		{"position off by 1", "1:p_position - 1", "1:p_position"},
 		{"drops the tail", "v_rest[p_position:]", "v_rest[p_position + 1:]"},
 		{"keeps the moved line", "AND id <> ALL (p_ids)", ""},
 		{"forgets shipping", "item_type = 'shipping'", "item_type = 'none'"},

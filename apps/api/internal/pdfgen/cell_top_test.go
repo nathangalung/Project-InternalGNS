@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// wrappedItem is one tall row.
+// wrappedItem is a tall row.
 func wrappedItem(long string) map[string]any {
 	return map[string]any{
 		"No": 1, "Qty": "37", "Unit": "DRUM", "HasOffer": true,
@@ -25,11 +25,11 @@ func TestLatexExports_TableCellsTop(t *testing.T) {
 		data             func([]map[string]any) map[string]any
 		single           []string
 	}{
-		{"quotation", "quotation/Quotation.tex.tmpl", short, quotationData,
+		{"quotation", "quotation/Quotation.tex.tmpl", short, quotationFixture,
 			[]string{"1", "37", "DRUM", "Viking", "Rp1.234.500", "Rp45.676.500"}},
-		{"invoice", "invoice/Invoice.tex.tmpl", short, invoiceData,
+		{"invoice", "invoice/Invoice.tex.tmpl", short, invoiceFixture,
 			[]string{"1", "37", "DRUM", "Viking", "Rp1.234.500", "Rp45.676.500"}},
-		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", long, deliveryNoteData,
+		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", long, deliveryNoteFixture,
 			[]string{"1", "37", "DRUM", "Priok"}},
 	}
 	for _, d := range docs {

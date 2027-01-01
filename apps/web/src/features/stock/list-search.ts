@@ -1,4 +1,11 @@
-import { compact, type ListSchema, listSearchValidator, type RawSearch } from "@/lib/list-search"
+import {
+  compact,
+  type ListSchema,
+  type ListSort,
+  listSearchValidator,
+  type RawSearch,
+} from "@/lib/list-search"
+import type { StockParams } from "./api"
 
 export type StockSort = "name" | "qty" | "value"
 
@@ -32,3 +39,19 @@ export const stockLedgerSchema: ListSchema<Record<string, never>> = {
 }
 
 export const validateStockLedgerSearch = listSearchValidator(stockLedgerSchema)
+
+// List query from screen state.
+export function stockParams(
+  search: string,
+  f: StockFilterValues,
+  sort: ListSort<StockSort> | null,
+  page?: { limit: number; offset: number },
+): StockParams {
+  return {
+    q: search || undefined,
+    empty: f.showEmpty ? 1 : undefined,
+    sortBy: sort?.key,
+    sortDir: sort?.dir,
+    ...page,
+  }
+}

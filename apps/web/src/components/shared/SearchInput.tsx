@@ -11,12 +11,12 @@ export default function SearchInput({ value, onChange, placeholder }: SearchInpu
     <div className="relative flex-1">
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
         width="16"
         height="16"
         viewBox="0 0 24 24"
         fill="none"
-        stroke="#94A3B8"
+        stroke="var(--color-dark-400)"
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"

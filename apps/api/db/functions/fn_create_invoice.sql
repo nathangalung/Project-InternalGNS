@@ -1,4 +1,4 @@
--- Canonical current body of fn_create_invoice (deployed by migration 00142).
+-- Canonical current body of fn_create_invoice (deployed by migration 00156).
 -- Snapshots a delivered PO's items into a draft invoice. Line tax figures are
 -- rounded per line; the header tax figures are the SUM of those per-line values
 -- so the invoice matches what is filed with DJP per line via e-faktur.
@@ -25,7 +25,7 @@ DECLARE
   v_prior         INTEGER;
   v_steps         JSONB;
 BEGIN
-  -- A cancelled invoice is void, so only a live one makes this a no-op.
+  -- A cancelled invoice is void, so only a live invoice makes this a no-op.
   SELECT id INTO v_inv_id FROM invoices
   WHERE po_id = p_po_id AND status <> 'cancelled';
   IF v_inv_id IS NOT NULL THEN
@@ -42,7 +42,7 @@ BEGIN
       USING ERRCODE = 'P0011';
   END IF;
 
-  -- The newest cancelled invoice nothing replaces yet is the one corrected.
+  -- The newest cancelled invoice nothing replaces yet is corrected.
   SELECT c.id INTO v_replaces_id
   FROM invoices c
   WHERE c.po_id = p_po_id
@@ -51,6 +51,11 @@ BEGIN
   ORDER BY c.id DESC
   LIMIT 1;
 
+  -- Later catalog edits change nothing.
+  UPDATE purchase_order_items pi
+  SET billed_kind = COALESCE((SELECT i.kind FROM items i WHERE i.id = pi.offered_item_id), 'goods')
+  WHERE pi.po_id = p_po_id AND pi.item_type = 'product';
+
   -- Billed lines only, gross rounded per line.
   SELECT COALESCE(SUM(pi.subtotal), 0),
          COALESCE(SUM(ROUND(pi.qty * pi.selling_price, 2)) - SUM(pi.subtotal), 0)
@@ -58,7 +63,7 @@ BEGIN
   FROM purchase_order_items pi
   JOIN fn_po_billed_lines(p_po_id) b ON b.line_id = pi.id;
 
-  -- Shares left out: one nominal step.
+  -- Shares left out: a single nominal step.
   IF v_steps IS NOT NULL AND EXISTS (
     SELECT 1 FROM purchase_order_items pi
     WHERE pi.po_id = p_po_id AND pi.discount_share > 0
@@ -96,7 +101,7 @@ BEGIN
     invoice_no, quotation_id, po_id, company_client_id,
     buyer_name, buyer_npwp, buyer_address, payment_terms, client_ref_no,
     invoice_date, due_date, subtotal, dpp, total_discount,
-    status, faktur_type, replaces_invoice_id, created_by, updated_by, ppn_enabled, shipping_ppn,
+    status, tax_invoice_type, replaces_invoice_id, created_by, updated_by, ppn_enabled, shipping_ppn,
     discount_steps
   )
   SELECT
@@ -116,7 +121,7 @@ BEGIN
     invoice_id, quotation_item_id, line_type, line_number,
     item_name, item_code, offered_item_id, unit_id, unit_code,
     qty, unit_price, gross_unit_price, cost_price, ship_destination, goods_or_service,
-    dpp, dpp_nilai_lain, ppn_rate, ppn_amount,
+    dpp, other_tax_base, ppn_rate, ppn_amount,
     created_by, updated_by
   )
   SELECT
@@ -151,11 +156,11 @@ BEGIN
 
   -- Header totals are the sum of the per-line rounded values.
   UPDATE invoices inv SET
-    dpp_nilai_lain = li.sum_dnl,
+    other_tax_base = li.sum_dnl,
     ppn_amount     = li.sum_ppn,
     total          = inv.dpp + li.sum_ppn
   FROM (
-    SELECT COALESCE(SUM(dpp_nilai_lain), 0) AS sum_dnl,
+    SELECT COALESCE(SUM(other_tax_base), 0) AS sum_dnl,
            COALESCE(SUM(ppn_amount), 0)     AS sum_ppn
     FROM invoice_items WHERE invoice_id = v_inv_id
   ) li

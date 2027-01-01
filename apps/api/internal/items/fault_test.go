@@ -87,13 +87,14 @@ func TestRepo_MatchRows_FailureNamesStage(t *testing.T) {
 		budget int
 		want   string
 	}{
-		{0, "split rows 0-1"},
-		{1, "match rows 0-1 by history"},
-		{2, "match rows 0-1 by IMPA"},
-		{3, "match rows 0-1 by name"}, // catalog read
-		{4, "match rows 0-1 by name"},
-		{5, "create row 1"},
-		{6, "price rows 0-1"},
+		{0, "lock product names"},
+		{1, "split rows 0-1"},
+		{2, "match rows 0-1 by history"},
+		{3, "match rows 0-1 by IMPA"},
+		{4, "match rows 0-1 by name"}, // catalog read
+		{5, "match rows 0-1 by name"},
+		{6, "create row 1"},
+		{7, "price rows 0-1"},
 	}
 	for _, c := range cases {
 		t.Run(c.want, func(t *testing.T) {
@@ -118,7 +119,7 @@ func TestRepo_MatchRows_FailureNamesStage(t *testing.T) {
 }
 
 // Repo surfaces executor failures.
-func TestRepo_MoreErrorPaths(t *testing.T) {
+func TestRepo_WriteErrorPaths(t *testing.T) {
 	r := items.NewRepo(testutil.FakeExec{}, testutil.Store(t))
 	ctx := context.Background()
 	cases := []struct {
@@ -135,7 +136,7 @@ func TestRepo_MoreErrorPaths(t *testing.T) {
 			_, err := r.AddVendor(ctx, 1, items.AddVendorToItemRequest{VendorID: 1}, 1)
 			return err
 		}},
-		{"item meta", testutil.ErrFake, func() error { _, err := r.ItemMetaByIDs(ctx, []int64{1}); return err }},
+		{"item meta", testutil.ErrFake, func() error { _, err := r.CatalogEntriesByIDs(ctx, []int64{1}); return err }},
 		{"match rows without tx", items.ErrNoTx, func() error {
 			_, err := r.MatchRows(ctx, items.MatchRowsRequest{}, 0.5, 1)
 			return err

@@ -19,14 +19,14 @@ func TestParse(t *testing.T) {
 		{"valid limit", "?limit=10", 10, 0},
 		{"valid offset", "?offset=20", 50, 20},
 		{"both", "?limit=100&offset=200", 100, 200},
-		{"limit zero rejected", "?limit=0", 50, 0},
+		{"limit 0 rejected", "?limit=0", 50, 0},
 		{"limit negative rejected", "?limit=-5", 50, 0},
 		{"limit over 200 clamped", "?limit=500", MaxLimit, 0},
 		{"limit at boundary 200", "?limit=200", 200, 0},
 		{"limit non-numeric rejected", "?limit=abc", 50, 0},
 		{"offset negative rejected", "?offset=-1", 50, 0},
 		{"offset non-numeric rejected", "?offset=foo", 50, 0},
-		{"offset zero accepted", "?offset=0", 50, 0},
+		{"offset 0 accepted", "?offset=0", 50, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,7 +47,7 @@ func TestParseLimit(t *testing.T) {
 	}{
 		{"missing returns default", "", 10, 10},
 		{"valid", "?limit=25", 10, 25},
-		{"zero rejected", "?limit=0", 10, 10},
+		{"limit 0 rejected", "?limit=0", 10, 10},
 		{"negative rejected", "?limit=-1", 10, 10},
 		{"over max clamped", "?limit=500", 10, MaxLimit},
 		{"far over max clamped", "?limit=100000", 5, MaxLimit},
@@ -71,7 +71,7 @@ func TestClamp(t *testing.T) {
 		def  int
 		want int
 	}{
-		{"zero falls back", 0, 5, 5},
+		{"limit 0 falls back", 0, 5, 5},
 		{"negative falls back", -3, 5, 5},
 		{"in range kept", 30, 5, 30},
 		{"at max kept", MaxLimit, 5, MaxLimit},

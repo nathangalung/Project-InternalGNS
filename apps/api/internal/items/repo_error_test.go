@@ -27,7 +27,7 @@ func TestRepo_ErrorPaths(t *testing.T) {
 	_, err = r.ListVendorsForItem(ctx, 1)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
-	_, err = r.SuggestSellingPrices(ctx, 1, 5)
+	_, err = r.PriceHistory(ctx, 1, 5)
 	assert.ErrorIs(t, err, testutil.ErrFake)
 
 	_, err = r.SearchCatalog(ctx, "x", 0.1, 5, nil)

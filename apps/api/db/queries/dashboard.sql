@@ -88,7 +88,7 @@ SELECT 'invoice', fn_invoice_effective_status(status, due_date), COUNT(*)::bigin
    AND ($2::date IS NULL OR invoice_date <  $2::date)
  GROUP BY 2;
 
--- name: dashboard.ts_quotation
+-- name: dashboard.timeseries_quotation
 SELECT to_char(date_trunc($3::text, created_at),
                CASE $3::text WHEN 'day' THEN 'YYYY-MM-DD' ELSE 'YYYY-MM' END) AS month,
        COUNT(*)::text                                       AS value
@@ -97,7 +97,7 @@ SELECT to_char(date_trunc($3::text, created_at),
  GROUP BY 1
  ORDER BY 1;
 
--- name: dashboard.ts_invoice
+-- name: dashboard.timeseries_invoice
 -- Cancelled invoices are void, Pengganti counts.
 SELECT to_char(date_trunc($3::text, invoice_date), CASE $3::text WHEN 'day' THEN 'YYYY-MM-DD' ELSE 'YYYY-MM' END) AS month,
        COUNT(*)::text                                         AS value
@@ -107,7 +107,7 @@ SELECT to_char(date_trunc($3::text, invoice_date), CASE $3::text WHEN 'day' THEN
  GROUP BY 1
  ORDER BY 1;
 
--- name: dashboard.ts_revenue
+-- name: dashboard.timeseries_revenue
 -- DPP base: PPN is not revenue.
 SELECT to_char(date_trunc($3::text, invoice_date), CASE $3::text WHEN 'day' THEN 'YYYY-MM-DD' ELSE 'YYYY-MM' END) AS month,
        COALESCE(SUM(dpp), 0)::text                            AS value
@@ -117,7 +117,7 @@ SELECT to_char(date_trunc($3::text, invoice_date), CASE $3::text WHEN 'day' THEN
  GROUP BY 1
  ORDER BY 1;
 
--- name: dashboard.ts_ppn
+-- name: dashboard.timeseries_ppn
 SELECT to_char(date_trunc($3::text, invoice_date), CASE $3::text WHEN 'day' THEN 'YYYY-MM-DD' ELSE 'YYYY-MM' END) AS month,
        COALESCE(SUM(ppn_amount), 0)::text                     AS value
   FROM invoices
@@ -126,17 +126,17 @@ SELECT to_char(date_trunc($3::text, invoice_date), CASE $3::text WHEN 'day' THEN
  GROUP BY 1
  ORDER BY 1;
 
--- name: dashboard.ts_profit
+-- name: dashboard.timeseries_profit
 -- Paid basis, rules in fn_profit_by_period.
 SELECT month, value::text AS value
   FROM fn_profit_by_period($1::date, $2::date, $3::text, FALSE);
 
--- name: dashboard.ts_profit_delivered
+-- name: dashboard.timeseries_profit_delivered
 -- Paid plus delivered PO invoices.
 SELECT month, value::text AS value
   FROM fn_profit_by_period($1::date, $2::date, $3::text, TRUE);
 
--- name: dashboard.ts_expenses
+-- name: dashboard.timeseries_expenses
 -- Product cost in its first paid month.
 WITH first_paid AS (
   SELECT quotation_id, MIN(invoice_date) AS first_date
@@ -170,12 +170,12 @@ SELECT COUNT(*), NULL::text
  WHERE fn_invoice_effective_status(status, due_date) IN ('draft', 'sent')
    AND due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 7;
 
--- name: dashboard.task_invoices_awaiting
+-- name: dashboard.task_invoices_awaiting_replacement
 SELECT COUNT(*), NULL::text
   FROM invoices
  WHERE status = 'cancelled' AND fn_invoice_awaits_replacement(id);
 
--- name: dashboard.task_notas_late
+-- name: dashboard.task_purchases_late
 SELECT COUNT(*), NULL::text
   FROM purchases
  WHERE fn_purchase_effective_status(status, expected_date) = 'late';
@@ -184,9 +184,10 @@ SELECT COUNT(*), NULL::text
 SELECT COUNT(*), NULL::text
   FROM purchase_orders po
  CROSS JOIN LATERAL fn_po_line_coverage(po.id) c
- WHERE po.status IN ('PENDING', 'UPLOADED', 'ON_PROGRESS') AND c.billed AND c.open_qty > c.ordered_qty;
+ WHERE po.status IN ('PENDING', 'UPLOADED', 'ON_PROGRESS') AND po.purchase_tracked
+   AND c.billed AND c.open_qty > c.ordered_qty;
 
--- name: dashboard.task_notas_without_file
+-- name: dashboard.task_purchases_without_receipt
 SELECT COUNT(*), NULL::text
   FROM purchases
  WHERE status <> 'cancelled' AND receipt_object_key IS NULL;

@@ -8,7 +8,7 @@ type PageHeaderProps = {
   canCreate?: boolean
 }
 
-// Title bar plus three actions.
+// Title bar plus 3 actions.
 export default function PageHeader({ onExport, canCreate = true }: PageHeaderProps) {
   const navigate = useNavigate()
   return (

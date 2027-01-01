@@ -11,7 +11,7 @@ import (
 )
 
 // Every Terlambat reader uses fn_invoice_effective_status.
-func TestEffectiveStatus_OneRuleEverywhere(t *testing.T) {
+func TestEffectiveStatus_SameRuleEverywhere(t *testing.T) {
 	cases := []struct {
 		name    string
 		status  string

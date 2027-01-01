@@ -19,7 +19,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// rfqState is one upload's fixtures.
+// rfqState is an upload's fixtures.
 type rfqState struct {
 	itemID  int64
 	impa    string
@@ -102,7 +102,7 @@ func workbookOf(products [][]any) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// uploadRFQ posts one file.
+// uploadRFQ posts a file.
 func (s *scenarioState) uploadRFQ(name string, data []byte) error {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)

@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION public.fn_recommend_lines(p_client_id bigint, p_item_
  LANGUAGE sql
  STABLE
 AS $function$
-  -- One row per item.
+  -- A single row per item.
   WITH deals AS (
     SELECT qi.id AS line_id, qi.offered_item_id AS item_id, q.company_client_id,
            qi.vendor_product_id, qi.selling_price, q.created_at,
@@ -12,7 +12,7 @@ AS $function$
     FROM quotation_items qi
     JOIN quotations q ON q.id = qi.quotation_id
     WHERE qi.item_type = 'product'
-      AND fn_price_in_unit(qi.offered_item_id, qi.unit_id)
+      AND fn_item_sold_in_unit(qi.offered_item_id, qi.unit_id)
       AND qi.offered_item_id = ANY(p_item_ids)
       AND q.status IN ('sent', 'accepted')
   ),

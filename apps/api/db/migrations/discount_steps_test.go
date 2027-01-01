@@ -25,7 +25,7 @@ func TestMigration00134_DiscountSteps(t *testing.T) {
 	}
 	require.Equal(t, 5, columns())
 
-	// 00148 dropped functions it replaces.
+	// Migration 00148 dropped functions it replaces.
 	_, err := tx.Exec(ctx, downSQL(t, dropWritePathsMigration))
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, downSQL(t, discountStepsMigration))
@@ -41,7 +41,7 @@ func TestMigration00134_DiscountSteps(t *testing.T) {
 	require.NoError(t, tx.QueryRow(ctx, `
 		WITH q AS (
 		  INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                          discount_pct, total_produk, total, total_discount, created_by, updated_by)
+		                          discount_pct, product_total, total, total_discount, created_by, updated_by)
 		  VALUES ('M134-1', 1, 'PT Uji', 10, 0, 0, 0, 1, 1) RETURNING id)
 		INSERT INTO quotation_items (quotation_id, line_number, item_type, requested_name,
 		                             qty, selling_price, created_by)

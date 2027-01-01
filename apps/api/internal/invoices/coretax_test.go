@@ -40,7 +40,7 @@ func TestBuildGoodService_DBToCoretaxOptRemap(t *testing.T) {
 	code := "ITM-1"
 	dpp := "100000.00"
 	unitCoretax := "UM.0021"
-	t.Run("barang B maps to Opt A", func(t *testing.T) {
+	t.Run("goods B maps to Opt A", func(t *testing.T) {
 		t.Parallel()
 		g := "B"
 		gs := buildGoodService(InvoiceItem{
@@ -59,7 +59,7 @@ func TestBuildGoodService_DBToCoretaxOptRemap(t *testing.T) {
 			t.Fatalf("want unit UM.0021, got %q", gs.Unit)
 		}
 	})
-	t.Run("jasa J maps to Opt B", func(t *testing.T) {
+	t.Run("service J maps to Opt B", func(t *testing.T) {
 		t.Parallel()
 		g := "J"
 		gs := buildGoodService(InvoiceItem{
@@ -100,14 +100,14 @@ func TestBuildGoodService_UnitByLineType(t *testing.T) {
 		{"service with blank unit files Kegiatan", "J", new(""), "UM.0030"},
 		{"service keeps a time unit", "J", new("UM.0026"), "UM.0026"},
 		{"service keeps Kegiatan", "J", new("UM.0030"), "UM.0030"},
-		{"service with Lainnya files Kegiatan", "J", new("UM.0033"), "UM.0030"},
+		{"service with other unit files activity", "J", new("UM.0033"), "UM.0030"},
 		{"goods keeps Unit", "B", new("UM.0018"), "UM.0018"},
-		{"goods without unit files Lainnya", "B", nil, "UM.0033"},
-		{"goods with Persen files Lainnya", "B", new("UM.0029"), "UM.0033"},
-		{"goods with a time unit files Lainnya", "B", new("UM.0026"), "UM.0033"},
-		{"goods with Kegiatan files Lainnya", "B", new("UM.0030"), "UM.0033"},
+		{"goods without unit files other", "B", nil, "UM.0033"},
+		{"goods with percent files other", "B", new("UM.0029"), "UM.0033"},
+		{"goods with a time unit files other", "B", new("UM.0026"), "UM.0033"},
+		{"goods with activity files other", "B", new("UM.0030"), "UM.0033"},
 		{"goods keeps Meter", "B", new("UM.0013"), "UM.0013"},
-		{"service with Persen files Kegiatan", "J", new("UM.0029"), "UM.0030"},
+		{"service with percent files activity", "J", new("UM.0029"), "UM.0030"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -152,6 +152,11 @@ func TestBuildBulk_BuyerIDTKUFallback(t *testing.T) {
 	tx := bulk.Invoices[0]
 	if tx.BuyerIDTKU != npwp+"000000" {
 		t.Fatalf("want BuyerIDTKU fallback %q, got %q", npwp+"000000", tx.BuyerIDTKU)
+	}
+	typed := "0123.4567.8901.2345-000001"
+	client.TkuID = &typed
+	if got := h.buildBulk(inv, nil, client).Invoices[0].BuyerIDTKU; got != npwp+"000001" {
+		t.Fatalf("want BuyerIDTKU digits only, got %q", got)
 	}
 	if tx.BuyerDocument != "TIN" {
 		t.Fatalf("want BuyerDocument TIN, got %q", tx.BuyerDocument)
@@ -205,7 +210,7 @@ func TestNormalizeMoney_StripsScientific(t *testing.T) {
 	}
 }
 
-// Every DJP unit files one Coretax accepts.
+// Every DJP unit files a unit Coretax accepts.
 func TestProperty_FiledUnitFitsLineType(t *testing.T) {
 	t.Parallel()
 	service := map[string]bool{

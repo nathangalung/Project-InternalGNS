@@ -172,8 +172,8 @@ func TestService_ChangeOwnPassword_CannotOverwriteAConcurrentReset(t *testing.T)
 	assert.ErrorIs(t, err, auth.ErrInvalidCredentials)
 }
 
-// Replay blast waits for an in-flight rotation.
-func TestService_Refresh_ReplayBlastWaitsForRotation(t *testing.T) {
+// Replay revocation waits for an in-flight rotation.
+func TestService_Refresh_ReplayRevocationWaitsForRotation(t *testing.T) {
 	svc, u := committedUser(t)
 	ctx := context.Background()
 	pool := testutil.Pool(t)
@@ -210,14 +210,14 @@ func TestService_Refresh_ReplayBlastWaitsForRotation(t *testing.T) {
 	_, err = rotation.Exec(ctx, store.Get("auth.refresh_insert"),
 		u.ID, successor[:], time.Now().Add(time.Hour), version)
 	require.NoError(t, err)
-	require.NoError(t, rotation.Commit(ctx), "the rotation must not lose a deadlock to the blast")
+	require.NoError(t, rotation.Commit(ctx), "the rotation must not lose a deadlock to the revocation")
 	<-done
 
 	require.ErrorIs(t, replayErr, auth.ErrReusedRefresh)
 	var reason *string
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT revoked_reason FROM refresh_tokens WHERE token_hash = $1`, successor[:]).Scan(&reason))
-	require.NotNil(t, reason, "the successor minted during the blast must be revoked")
+	require.NotNil(t, reason, "the successor minted during the revocation must be revoked")
 	assert.Equal(t, "reuse", *reason)
 	assert.Equal(t, 0, activeRefreshTokens(t, u.ID))
 }

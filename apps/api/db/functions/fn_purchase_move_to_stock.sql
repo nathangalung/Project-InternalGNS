@@ -1,4 +1,4 @@
--- Canonical current body of fn_purchase_move_to_stock (deployed by migration 00144).
+-- Canonical current body of fn_purchase_move_to_stock (deployed by migration 00168).
 CREATE OR REPLACE FUNCTION public.fn_purchase_move_to_stock(p_id bigint, p_if_match integer, p_line_id bigint, p_qty numeric, p_user_id bigint)
  RETURNS integer
  LANGUAGE plpgsql
@@ -25,7 +25,7 @@ BEGIN
       USING ERRCODE = 'P0013';
   END IF;
   SELECT pl.id, pl.item_id, pl.unit_id, pl.qty, pl.unit_price, pl.line_total, pl.shipping_share, pl.po_qty,
-         pi.po_id, it.name AS item_name, it.kind, u.code AS unit_code
+         pi.po_id, it.name AS item_name, COALESCE(pi.billed_kind, it.kind) AS kind, u.code AS unit_code
     INTO l
   FROM purchase_lines pl
   JOIN items it ON it.id = pl.item_id
@@ -62,17 +62,17 @@ BEGIN
     VALUES (p_id, l.item_id, l.unit_id, p_qty, l.unit_price);
     PERFORM fn_purchase_spread_shipping(p_id);
   END IF;
-  v_note := CASE v_p.status WHEN 'received' THEN 'dipindahkan ke stok'
-                            ELSE 'dialihkan ke stok, masuk saat barang diterima' END;
+  v_note := CASE v_p.status WHEN 'received' THEN 'Dipindahkan ke stok'
+                            ELSE 'Dialihkan ke stok, masuk saat barang diterima' END;
   -- The trigger bumps row_version.
   UPDATE purchases SET updated_by = p_user_id WHERE id = p_id RETURNING row_version INTO v_version;
   INSERT INTO po_status_history (po_id, from_status, to_status, note, changed_by)
   VALUES (l.po_id, v_po_status, v_po_status,
-          format('%s %s %s dari %s %s', fn_qty_text(p_qty), l.unit_code, l.item_name, v_p.purchase_no, v_note),
+          format('%s: %s %s %s dari %s', v_note, fn_qty_text(p_qty), l.unit_code, l.item_name, v_p.purchase_no),
           p_user_id);
   INSERT INTO purchase_status_history (purchase_id, from_status, to_status, note, changed_by)
   VALUES (p_id, v_p.status, v_p.status,
-          format('%s %s %s %s', fn_qty_text(p_qty), l.unit_code, l.item_name, v_note), p_user_id);
+          format('%s: %s %s %s', v_note, fn_qty_text(p_qty), l.unit_code, l.item_name), p_user_id);
   RETURN v_version;
 END;
 $function$

@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
 
 from build_seed import report
-from helpers import inputs, invoice_doc, line, po_doc, staged
+from fixture_builders import inputs, invoice_doc, line, po_doc, staged
 from seed_model import (
     PAID_BEFORE,
     UNPRICED_REASON,
@@ -37,13 +37,13 @@ D = Decimal
 
 
 # Numbers
-def test_doc_number_is_five_digits_with_roman_month() -> None:
+def test_doc_number_is_5_digits_with_roman_month() -> None:
     assert doc_number("Q", 11, date(2026, 10, 3)) == "Q-00011/GNS/X/2026"
     assert doc_number("INV", 7, date(2025, 1, 31)) == "INV-00007/GNS/I/2025"
     assert doc_number("DN", 123456, date(2024, 12, 1)) == "DN-123456/GNS/XII/2024"
 
 
-def test_revision_number_matches_buat_revisi() -> None:
+def test_revision_number_matches_the_app_revision() -> None:
     assert revision_number("Q-00011/GNS/X/2026", 1) == "Q-00011/GNS/X/2026 Rev.1"
 
 
@@ -117,8 +117,8 @@ def test_a_revision_keeps_its_base_year() -> None:
     ]
 
 
-def _two_years() -> Model:
-    recs, pos, invs = [], [], []
+def _model_over_2_years() -> Model:
+    recs, purchase_orders, invs = [], [], []
     for i, (quoted, billed) in enumerate(
         [("2025-12-01", "2025-12-20"), ("2026-01-03", "2026-01-10"), ("2026-01-04", "2026-02-01")],
         1,
@@ -130,13 +130,13 @@ def _two_years() -> Model:
             client_po_number=f"PO-{i}",
         )
         recs.append(rec)
-        pos.append(po)
+        purchase_orders.append(po)
         invs.append(invoice_doc(po, f"{i}/INV", billed))
-    return build(inputs(recs, pos, invs))
+    return build(inputs(recs, purchase_orders, invs))
 
 
 def test_invoices_and_delivery_notes_restart_each_year() -> None:
-    model = _two_years()
+    model = _model_over_2_years()
     assert [(inv.number, inv.id) for inv in model.invoices] == [
         ("INV-00001/GNS/XII/2025", 1),
         ("INV-00001/GNS/I/2026", 2),
@@ -144,7 +144,7 @@ def test_invoices_and_delivery_notes_restart_each_year() -> None:
     ]
     for inv in model.invoices:
         assert inv.number == "INV" + inv.po.dn_number[2:]
-    assert sorted(po.dn_number for po in model.pos) == [
+    assert sorted(po.dn_number for po in model.purchase_orders) == [
         "DN-00001/GNS/I/2026",
         "DN-00001/GNS/XII/2025",
         "DN-00002/GNS/II/2026",
@@ -158,7 +158,7 @@ def test_invoices_and_delivery_notes_restart_each_year() -> None:
 
 def test_an_invoice_takes_its_delivery_note_number() -> None:
     """A note issued before another bills first, whatever the invoice dates."""
-    recs, pos, invs = [], [], []
+    recs, purchase_orders, invs = [], [], []
     for i, (billed, delivered) in enumerate(
         [("2026-03-01", "2026-02-20"), ("2026-02-25", "2026-02-22")], 1
     ):
@@ -169,21 +169,21 @@ def test_an_invoice_takes_its_delivery_note_number() -> None:
             client_po_number=f"PO-{i}",
         )
         recs.append(rec)
-        pos.append(po)
+        purchase_orders.append(po)
         invs.append(invoice_doc(po, f"{i}/INV", billed, do_date=delivered))
-    model = build(inputs(recs, pos, invs))
+    model = build(inputs(recs, purchase_orders, invs))
     assert [(inv.original, inv.number) for inv in model.invoices] == [
         ("2/INV", "INV-00002/GNS/II/2026"),
         ("1/INV", "INV-00001/GNS/II/2026"),
     ]
-    assert sorted(po.dn_number for po in model.pos) == [
+    assert sorted(po.dn_number for po in model.purchase_orders) == [
         "DN-00001/GNS/II/2026",
         "DN-00002/GNS/II/2026",
     ]
 
 
 def test_the_seed_sets_a_counter_per_type_and_year() -> None:
-    sql = render(_two_years())
+    sql = render(_model_over_2_years())
     assert "DELETE FROM doc_counters;" in sql
     rows = re.findall(
         r"\('(Q|INV|DN)', ([0-9]{4}), ([0-9]+)\)", sql.split("DELETE FROM doc_counters;")[1]
@@ -236,8 +236,8 @@ def test_missing_date_takes_nearest_earlier_number() -> None:
             ]
         )
     )
-    q546 = next(q for q in model.quotations if q.original == "Q-546")
-    assert q546.date == date(2024, 8, 29)
+    undated_quotation = next(q for q in model.quotations if q.original == "Q-546")
+    assert undated_quotation.date == date(2024, 8, 29)
     assert any(r == "Q-546" for r, _ in model.flagged)
 
 
@@ -333,7 +333,7 @@ def test_the_seed_writes_the_invoice_status_and_paid_at() -> None:
     assert "'2026-10-04 09:00:00+07'" in sql
 
 
-def test_the_seed_leaves_old_orders_untracked() -> None:
+def test_the_seed_leaves_imported_orders_untracked() -> None:
     sql = render(_invoiced("2026-09-04", "2026-10-04"))
     head = sql[sql.index("INSERT INTO purchase_orders (") :]
     columns, values = head.split("FROM (VALUES", 1)[0].split("SELECT", 1)
@@ -363,7 +363,7 @@ def test_totals_follow_fn_recompute_quotation_totals() -> None:
         QLine(3, 3, "shipping", "SHIPPING", None, None, None, D(1), "UNIT", D(500), None, True),
     ]
     t = quotation_totals(lines, D(5))
-    assert t.total_produk == D("3650.00")
+    assert t.product_total == D("3650.00")
     assert t.total == D("4150.00")
     assert t.total_discount == D("182.50")
     # DPP is rounded per line.
@@ -420,7 +420,7 @@ def test_line_out_of_print_total_is_kept_and_noted() -> None:
     assert "Grand total tercetak: Rp 111" in q.notes
 
 
-def test_missing_or_zero_quantity_is_stored_above_zero() -> None:
+def test_missing_or_0_quantity_is_stored_above_0() -> None:
     model = build(
         inputs(
             [
@@ -503,3 +503,9 @@ def test_the_seed_writes_a_vendor_phone_column() -> None:
     assert block.startswith("(id, name, location, phone, created_at,")
     assert "'0812 3456 7890'" in block
     assert "contact_info" not in block
+
+
+def test_an_unpaid_invoice_without_a_due_date_falls_due_after_30_days() -> None:
+    (inv,) = _invoiced(PAID_BEFORE.isoformat(), None).invoices
+    assert inv.status == "sent"
+    assert inv.due_date == PAID_BEFORE + timedelta(days=30)

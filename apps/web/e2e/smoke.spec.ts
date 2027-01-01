@@ -3,14 +3,13 @@ import { adminCredentials, type Role } from "./support/env"
 
 // Links in menu order, per role.
 const master = ["Products & Services", "Vendors", "Clients"]
-const operations = ["Quotation", "Purchase Order", "Add Purchase", "Purchase Monitoring", "Stock"]
+const operations = ["Quotations", "Client POs", "Purchases", "Stock"]
 const menu: Record<Role, readonly string[]> = {
   superadmin: [
     "Dashboard",
     ...operations,
-    "Purchase Records",
     "Sales Records",
-    "Tax Recap",
+    "Tax Summary",
     "Cash & Bank",
     "Receivables & Payables",
     "Profit Report",
@@ -21,12 +20,12 @@ const menu: Record<Role, readonly string[]> = {
   operational_input: ["Dashboard", ...operations, ...master],
   finance: [
     "Dashboard",
-    "Quotation",
-    "Purchase Order",
+    "Quotations",
+    "Client POs",
     "Stock",
     "Purchase Records",
     "Sales Records",
-    "Tax Recap",
+    "Tax Summary",
     "Cash & Bank",
     "Receivables & Payables",
     "Profit Report",
@@ -34,7 +33,7 @@ const menu: Record<Role, readonly string[]> = {
   ],
   finance_input: [
     "Dashboard",
-    "Purchase Order",
+    "Client POs",
     "Sales Records",
     "Cash & Bank",
     "Receivables",

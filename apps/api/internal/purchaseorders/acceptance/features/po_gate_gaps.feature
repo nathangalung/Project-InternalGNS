@@ -3,7 +3,7 @@ Feature: Every gap the completeness gate names
   and lines are complete. An Indonesian client needs the 16 digit NPWP
   Coretax files, a foreign buyer keeps its own tax id. The vendor's
   reach is asked only of POs made after 00136. Every product line needs
-  a harga jual, a vendor and a harga beli above zero, and one line needs
+  a selling price, a vendor and a cost above 0, and at least 1 line needs
   a quantity. Readiness shows the same gaps without moving.
 
   Background:
@@ -47,11 +47,11 @@ Feature: Every gap the completeness gate names
     When the user tries to transition the PO to "ON_PROGRESS"
     Then every PO transition succeeds
 
-  Scenario: A harga beli of zero names its line
+  Scenario: A cost of 0 names its line
     Given an accepted quotation for a new client and vendor without addresses
     And every address is filled
     And the PO has reached "UPLOADED"
-    When the user resends the stored lines with harga beli "0"
+    When the user resends the stored lines with cost "0"
     Then the response status is 200
     When the user tries to transition the PO to "ON_PROGRESS"
     Then the gate lists exactly these gaps:
@@ -67,7 +67,7 @@ Feature: Every gap the completeness gate names
     Then the gate lists exactly these gaps:
       | baris | line_vendor,line_cost | vendor belum dipilih, harga beli belum diisi |
 
-  Scenario: Every quantity at zero is keyed by the PO
+  Scenario: Every quantity at 0 is keyed by the PO
     Given an accepted quotation for a new client and vendor without addresses
     And every address is filled
     And the PO has reached "UPLOADED"

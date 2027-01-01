@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { readList, writeList } from "@/lib/list-search"
-import { CASH_FILTERS } from "./helpers"
-import { cashListSchema, validateCashSearch } from "./list-search"
+import { CASH_FILTERS, cashListSchema, cashParams, validateCashSearch } from "./list-search"
 
 describe("cash entry list search", () => {
   it("reads a plain URL as the defaults", () => {
@@ -40,5 +39,42 @@ describe("cash entry list search", () => {
         to: 2026,
       }),
     ).toEqual({})
+  })
+})
+
+describe("cashParams", () => {
+  it("sends only what narrows", () => {
+    expect(cashParams("", CASH_FILTERS)).toEqual({
+      q: undefined,
+      direction: undefined,
+      category: undefined,
+      dateFrom: undefined,
+      dateTo: undefined,
+    })
+  })
+
+  it("passes every filter and the page", () => {
+    expect(
+      cashParams(
+        "bank",
+        {
+          direction: "in",
+          category: "Modal",
+          accountId: 2,
+          dateFrom: "2026-09-01",
+          dateTo: "2026-09-30",
+        },
+        { limit: 10, offset: 20 },
+      ),
+    ).toEqual({
+      q: "bank",
+      direction: "in",
+      category: "Modal",
+      accountId: 2,
+      dateFrom: "2026-09-01",
+      dateTo: "2026-09-30",
+      limit: 10,
+      offset: 20,
+    })
   })
 })

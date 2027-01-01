@@ -1,14 +1,14 @@
-Feature: Ubah PO rules
+Feature: PO edit rules
   Ubah PO replaces the lines with what the heads send, keeps what the
   gate required once work started, and reopens a delivered PO only
-  while its invoice is cancelled and no Pengganti replaces it. The input
+  while its invoice is cancelled and no replacement exists. The input
   role changes only the purchase data of the stored lines.
 
   Background:
     Given an authenticated user with id 1
     And the commercial domain is empty
 
-  Scenario: A delivered PO reopens while its invoice is cancelled and locks again after the Pengganti
+  Scenario: A delivered PO reopens while its invoice is cancelled and locks again after the replacement
     Given an accepted quotation
     And the PO has reached "DELIVERED"
     Then the PO lines are locked
@@ -16,7 +16,7 @@ Feature: Ubah PO rules
     Then the PO lines are open
     When the user resends the stored lines with selling price "120000"
     Then the response status is 200
-    When the user issues the Pengganti invoice
+    When the user issues the replacement invoice
     Then the response status is 201
     And the PO lines are locked
     When the user resends the stored lines with selling price "130000"
@@ -31,7 +31,7 @@ Feature: Ubah PO rules
     And the user resends the stored lines with selling price "120000"
     Then the PO is refused as locked with "invoicenya dibatalkan"
 
-  Scenario: A reopened delivered PO keeps one product line with a quantity
+  Scenario: A reopened delivered PO keeps a product line with a quantity
     Given an accepted quotation
     And the PO has reached "DELIVERED"
     When the user cancels the PO's invoice
@@ -40,19 +40,19 @@ Feature: Ubah PO rules
     And the problem detail mentions "Jumlah semua baris produk masih 0."
     And product line 1 keeps selling price "100000" and qty "2"
 
-  Scenario: A Pengganti waits for the PO data the gate requires
+  Scenario: A replacement waits for the PO fields the gate requires
     Given an accepted quotation
     And a sister company of the same holding
     And the PO has reached "DELIVERED"
     When the user cancels the PO's invoice
-    And the user moves the PO to the sister company with its narahubung
+    And the user moves the PO to the sister company with its contact
     Then the response status is 200
     When the sister company's NPWP becomes "12345"
-    And the user issues the Pengganti invoice
+    And the user issues the replacement invoice
     Then the gate refuses with the gap "client_npwp"
     And the PO lines are open
 
-  Scenario: Work in progress may zero every quantity but cannot be delivered so
+  Scenario: Work in progress may set every quantity to 0 but cannot be delivered so
     Given an accepted quotation
     And the PO has reached "ON_PROGRESS"
     When the user resends the stored lines with qty "0"
@@ -78,13 +78,13 @@ Feature: Ubah PO rules
     When the user resends the stored lines with no address anywhere
     Then the response status is 200
 
-  Scenario: Work in progress keeps every line's vendor and harga beli
+  Scenario: Work in progress keeps every line's vendor and cost
     Given an accepted quotation
     And the PO has reached "ON_PROGRESS"
     When the user resends the stored lines without a vendor
     Then the response status is 422
     And the problem detail mentions "Setiap baris produk wajib memiliki vendor dan harga beli."
-    When the user resends the stored lines with harga beli "0"
+    When the user resends the stored lines with cost "0"
     Then the response status is 422
 
   Scenario Outline: Shipping days run from 1 to 365
@@ -141,7 +141,7 @@ Feature: Ubah PO rules
   Scenario: The input role keeps the sale and saves the purchase
     Given an accepted quotation with payment terms "Net 30" and client reference "REF-77"
     And a signed-in "operational_input" user
-    When that user resends the stored lines with harga beli "75000" and a new sale
+    When that user resends the stored lines with cost "75000" and a new sale
     Then the response status is 200
     And product line 1 keeps selling price "100000" and qty "2"
     And product line 1 is named "Tali Syarat"
@@ -163,7 +163,7 @@ Feature: Ubah PO rules
       | plus a new line            |
       | without the last line      |
       | with a line missing its id |
-      | with one line sent twice   |
+      | with a line sent twice     |
 
   Scenario Outline: A guarded write without a usable If-Match changes nothing
     Given an accepted quotation
@@ -184,13 +184,13 @@ Feature: Ubah PO rules
       | delivery note | 999    | 409    |
       | client        | 999    | 409    |
 
-  Scenario: A stale Ubah PO names the version conflict
+  Scenario: A stale PO edit names the version conflict
     Given an accepted quotation
     When the user sends the PO items write with If-Match "999"
     Then the response status is 409
     And the problem code is "version_conflict"
 
-  Scenario Outline: A line Ubah PO cannot store is refused on its field
+  Scenario Outline: A line a PO edit cannot store is refused on its field
     Given an accepted quotation
     When the user resends product line 1 with <field> "<value>"
     Then the response status is 422
@@ -203,13 +203,13 @@ Feature: Ubah PO rules
       | item code     | 12345                 | items[0].itemCode      | Kode IMPA                                 |
       | product link  | javascript:alert(1)   | items[0].productUrl    | http                                      |
 
-  Scenario: A typed IMPA code is stored as its six digits
+  Scenario: A typed IMPA code is stored as its 6 digits
     Given an accepted quotation
     When the user resends product line 1 with item code "IMPA 19 01 05"
     Then the response status is 200
     And product line 1 has the item code "190105"
 
-  Scenario Outline: Ubah PO refuses a line it cannot print or source
+  Scenario Outline: A PO edit refuses a line it cannot print or source
     Given an accepted quotation
     When the user <edit>
     Then the response status is 422
@@ -218,7 +218,7 @@ Feature: Ubah PO rules
 
     Examples:
       | edit                                                          | message                                                  |
-      | resends no lines                                              | PO harus memiliki minimal satu baris produk.             |
+      | resends no lines                                              | PO harus memiliki minimal 1 baris produk.                |
       | resends product line 1 with name "   "                        | Isi nama produk di setiap baris produk.                  |
       | resends product line 1 with a vendor but no product           | Pilih produk yang ditawarkan sebelum memilih vendor.     |
       | resends product line 1 linked to another quotation's line     | Baris quotation tidak termasuk dalam quotation PO ini.   |
@@ -243,24 +243,24 @@ Feature: Ubah PO rules
     When the user resends product line 1 picking the inactive vendor by id
     Then the response status is 422
 
-  Scenario: An unchanged harga beli leaves the catalog price alone
+  Scenario: An unchanged cost leaves the catalog price alone
     Given an accepted quotation
     And the line vendor's catalog price becomes "60000"
     When the user resends the stored lines
     Then the response status is 200
     And the catalog price of product line 1's vendor is "60000"
-    When the user resends the stored lines with harga beli "55000"
+    When the user resends the stored lines with cost "55000"
     Then the response status is 200
     And the catalog price of product line 1's vendor is "55000"
 
-  Scenario: The Pengganti bills the PPN choice of the reopened PO
+  Scenario: The replacement bills the PPN choice of the reopened PO
     Given an accepted quotation
     And the PO has reached "DELIVERED"
     When the user cancels the PO's invoice
     And the user resends the stored lines without PPN
     Then the response status is 200
     And the PO grand total is "200000" without PPN
-    When the user issues the Pengganti invoice
+    When the user issues the replacement invoice
     Then the response status is 201
     When the user reads the PO by quotation
     Then the PO totals equal the invoice totals
@@ -278,7 +278,7 @@ Feature: Ubah PO rules
     Given an accepted quotation
     And a signed-in "<role>" user
     When that user lists PO items
-    Then the items <selling> selling prices and <cost> harga beli
+    Then the items <selling> selling prices and <cost> cost
 
     Examples:
       | role              | selling | cost |
@@ -299,7 +299,7 @@ Feature: Ubah PO rules
       | operational_input | total order     | 403    |
       | finance_input     | a minimum total | 200    |
 
-  Scenario Outline: A discount Ubah PO cannot read is refused on the field
+  Scenario Outline: A discount a PO edit cannot read is refused on the field
     Given an accepted quotation
     When the user resends the stored lines with discount "<pct>"
     Then the response status is 422

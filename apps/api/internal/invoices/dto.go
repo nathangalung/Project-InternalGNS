@@ -35,7 +35,7 @@ type Invoice struct {
 	Subtotal       *string    `db:"subtotal"              json:"subtotal,omitempty"`
 	TotalDiscount  *string    `db:"total_discount"        json:"totalDiscount,omitempty"`
 	Dpp            *string    `db:"dpp"                   json:"dpp,omitempty"`
-	DppNilaiLain   *string    `db:"dpp_nilai_lain"        json:"dppNilaiLain,omitempty"`
+	OtherTaxBase   *string    `db:"other_tax_base"        json:"otherTaxBase,omitempty"`
 	PpnAmount      *string    `db:"ppn_amount"            json:"ppnAmount,omitempty"`
 	Total          *string    `db:"total"                 json:"total,omitempty"`
 	// Total less the line sum.
@@ -43,7 +43,7 @@ type Invoice struct {
 	Status              Status     `db:"status"                json:"status"`
 	EffectiveStatus     Status     `db:"effective_status"      json:"effectiveStatus"` // fn_invoice_effective_status
 	TaxTransactionCode  *string    `db:"tax_transaction_code"  json:"taxTransactionCode,omitempty"`
-	FakturType          *string    `db:"faktur_type"           json:"fakturType,omitempty"`
+	TaxInvoiceType      *string    `db:"tax_invoice_type"           json:"taxInvoiceType,omitempty"`
 	RowVersion          int32      `db:"row_version"             json:"rowVersion"`
 	CreatedAt           time.Time  `db:"created_at"              json:"createdAt"`
 	UpdatedAt           time.Time  `db:"updated_at"              json:"updatedAt"`
@@ -85,8 +85,9 @@ type InvoiceDetail struct {
 	ReplacesInvoiceID   *int64                  `db:"replaces_invoice_id"    json:"replacesInvoiceId,omitempty"`
 	ReplacesInvoiceNo   *string                 `db:"replaces_invoice_no"    json:"replacesInvoiceNo,omitempty"`
 	ReplacedByInvoiceID *int64                  `db:"replaced_by_invoice_id" json:"replacedByInvoiceId,omitempty"`
-	// Replaced invoice already went to Coretax.
-	ReplacesCoretaxExportedAt *time.Time `db:"replaces_coretax_exported_at" json:"replacesCoretaxExportedAt,omitempty"`
+	// Nearest predecessor filed in Coretax.
+	FiledPredecessorNo           *string `db:"filed_predecessor_no" json:"filedPredecessorNo,omitempty"`
+	FiledPredecessorBuyerChanged bool    `db:"filed_predecessor_buyer_changed" json:"filedPredecessorBuyerChanged"`
 	// Terms named no days, due got 30.
 	DueDateDefaulted bool `db:"due_date_defaulted" json:"dueDateDefaulted"`
 	// Delivery on the PO, not on this invoice.
@@ -115,7 +116,7 @@ type InvoiceItem struct {
 	GrossUnitPrice  *string `db:"gross_unit_price"   json:"grossUnitPrice,omitempty"`
 	CostPrice       *string `db:"cost_price"         json:"costPrice,omitempty"`
 	Dpp             *string `db:"dpp"                json:"dpp,omitempty"`
-	DppNilaiLain    *string `db:"dpp_nilai_lain"     json:"dppNilaiLain,omitempty"`
+	OtherTaxBase    *string `db:"other_tax_base"     json:"otherTaxBase,omitempty"`
 	PpnRate         *string `db:"ppn_rate"           json:"ppnRate,omitempty"`
 	PpnAmount       *string `db:"ppn_amount"         json:"ppnAmount,omitempty"`
 	ShipDestination *string `db:"ship_destination"   json:"shipDestination,omitempty"`
@@ -196,7 +197,7 @@ type UpdateDescriptionsRequest struct {
 	Lines []LineDescription `json:"lines"`
 }
 
-// LineDescription is one line's text, empty clears.
+// LineDescription is a line's text, empty clears.
 type LineDescription struct {
 	LineID      int64  `json:"lineId"`
 	Description string `json:"description"`

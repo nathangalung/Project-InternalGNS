@@ -9,17 +9,17 @@ PT Global Niaga Sakti ships marine supplies. Internal staff issue
 **purchase order**, deliver it with a **delivery note**, and close the loop
 with an **invoice** that exports to the Coretax (DJP) XML and XLSX formats.
 
-## Shape
+## System structure
 
-Modular monolith. One Go binary (`apps/api`) serves HTTP under `/api/v1`,
+Modular monolith. A single Go binary (`apps/api`) serves HTTP under `/api/v1`,
 applies its embedded goose migrations on boot, and talks to Postgres and
 MinIO. The React SPA (`apps/web`) is built to static files and served by
 nginx in its own container, on its own host name.
 
 ```
 [browser] -> Caddy -+-> ${WEB_HOST}  internalgns-web (nginx, static SPA)
-                    +-> ${API_HOST}  internalgns-api (Go, :8080) -+-> gns-postgres (Postgres 18)
-                                                                  +-> gns-minio (MinIO)
+                    +-> ${API_HOST}  internalgns-api (Go, :8080) -+-> internalgns-postgres (Postgres 18)
+                                                                  +-> internalgns-minio (MinIO)
 ```
 
 Postgres and MinIO sit on an internal-only network. The browser never reaches
@@ -27,7 +27,7 @@ MinIO: the upload and download URLs the API issues point at its own
 authenticated `/storage/object` proxy (`internal/storage`), which streams to
 MinIO.
 
-Two background loops run inside the API process: the refresh-token purge and
+The API process runs 2 background loops: the refresh-token purge and
 the quotation change listener. Both stop with the server.
 
 ## Backend packages (`apps/api/internal/`)
@@ -35,7 +35,7 @@ the quotation change listener. Both stop with the server.
 | Package | Purpose |
 |---|---|
 | `app` | Config, router, middleware (auth, RBAC, rate limit, logging, CORS, body limit, timeouts), background loops. |
-| `auth` | Login, JWT, refresh-token rotation, lockout, session version. |
+| `auth` | Login, JWT, refresh-token rotation, login throttling, session version. |
 | `users` | User management (superadmin only), superadmin seed. |
 | `clients` | `company_client` and `company_contacts`, logos, client numbers. |
 | `vendors` | Vendors, logos, items per vendor. |
@@ -76,19 +76,19 @@ at startup; `db/queries/required.go` lists every key a repo reads.
 
 Business rules that must hold under concurrency (status machines, document
 numbers, invoice creation) live in plpgsql functions. `db/functions/` keeps
-the current body of each one, checked against the database by a drift test.
+the current body of each function, checked against the database by a drift test.
 
-## Key disciplines
+## Design rules
 
 - **Money:** `NUMERIC` in the database; Go uses `shopspring/decimal` where it
-  does arithmetic (`pdfgen`). Tax is rounded per line, then
+  does arithmetic. Tax is rounded per line, then
   summed.
 - **Snapshots, not FKs:** client, contact, item and price fields on documents
   are copied at write time, so a later master-data edit never changes a
   filed document.
 - **Optimistic locking:** `row_version` triggers bump a version on each
   update. Quotation, PO and invoice edits send the version they read in
-  `If-Match`, and a stale one gets a 409.
+  `If-Match`, and a stale version gets a 409.
 - **Timezone:** timestamps are stored as `timestamptz`; the pool session is
   pinned to Asia/Jakarta, so `CURRENT_DATE` and document periods are WIB.
 - **History:** status changes are recorded in `quotation_status_history`,
@@ -97,7 +97,7 @@ the current body of each one, checked against the database by a drift test.
 
 ## Deploy
 
-One AlmaLinux VPS runs rootful Podman containers as systemd services from the
+A single AlmaLinux VPS runs rootful Podman containers as systemd services from the
 Quadlet units in `deploy/quadlet/`. Caddy terminates TLS with automatic
 HTTPS and routes `${API_HOST}` to the api and `${WEB_HOST}` to the web
 container. Steps and pre-deploy checks: `deploy_vps.md`. Backups:

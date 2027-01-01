@@ -18,7 +18,7 @@ import (
 )
 
 // Steps billed, Pengganti too.
-func TestDiscountSteps_InvoiceAndPengganti(t *testing.T) {
+func TestDiscountSteps_InvoiceAndReplacement(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	store := testutil.Store(t)
 	qrepo := quotations.NewRepo(tx, store)
@@ -52,7 +52,7 @@ func TestDiscountSteps_InvoiceAndPengganti(t *testing.T) {
 		assert.Nil(t, inv.DiscountPct, "no single percent for steps")
 		assert.Equal(t, "1100.01", *inv.TotalDiscount)
 		assert.Equal(t, "8899.99", *inv.Dpp)
-		assert.Equal(t, "8158.33", *inv.DppNilaiLain)
+		assert.Equal(t, "8158.33", *inv.OtherTaxBase)
 		assert.Equal(t, "979.00", *inv.PpnAmount)
 		assert.Equal(t, "9878.99", *inv.Total)
 		items, err := irepo.ListItems(ctx, inv.ID)
@@ -70,7 +70,7 @@ func TestDiscountSteps_InvoiceAndPengganti(t *testing.T) {
 	require.NoError(t, err)
 	check(inv)
 
-	// One row per step.
+	// A row per step.
 	items, err := irepo.ListItems(ctx, inv.ID)
 	require.NoError(t, err)
 	h := invoices.NewExportHandler(irepo, pdfgen.NewRenderer(t.TempDir()), deps.PdfSettings{})

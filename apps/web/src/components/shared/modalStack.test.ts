@@ -18,7 +18,7 @@ describe("modalStack", () => {
     popModal(outer)
   })
 
-  it("returns ownership to the outer modal when the inner one closes", () => {
+  it("returns ownership to the outer modal when the inner modal closes", () => {
     const outer = pushModal()
     const inner = pushModal()
     popModal(inner)
@@ -37,7 +37,7 @@ describe("modalStack", () => {
     expect(modalStackDepth()).toBe(0)
   })
 
-  it("issues distinct tokens when two modals mount in the same tick", () => {
+  it("issues distinct tokens when modals mount in the same tick", () => {
     const a = pushModal()
     const b = pushModal()
     expect(a).not.toBe(b)

@@ -38,7 +38,7 @@ func TestHandler_ErrorPaths(t *testing.T) {
 		{"create", http.MethodPost, "/items/", items.CreateItemRequest{Name: "X"}},
 		{"create_marked_code", http.MethodPost, "/items/", items.CreateItemRequest{Name: "X IMPA 191234"}},
 		{"update_marked_code", http.MethodPut, "/items/1", items.UpdateItemRequest{Name: "X IMPA 191234"}},
-		{"search_advanced", http.MethodGet, "/items/search-advanced?q=x", nil},
+		{"search", http.MethodGet, "/items/search?q=x", nil},
 		{"match_rows", http.MethodPost, "/items/match-rows", items.MatchRowsRequest{
 			Rows: []items.MatchRowInput{{Name: "X"}},
 		}},

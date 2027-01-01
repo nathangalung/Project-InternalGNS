@@ -25,7 +25,7 @@ func unpricedLine() quotations.CreateItem {
 	return it
 }
 
-// guardDraft has one priced, one unpriced line.
+// guardDraft has priced and unpriced lines.
 func guardDraft(t *testing.T, srv *httptest.Server) (id, priced, unpriced int64) {
 	t.Helper()
 	req := sampleCreate()
@@ -45,7 +45,7 @@ func guardDraft(t *testing.T, srv *httptest.Server) (id, priced, unpriced int64)
 	return created.ID, lines[0], lines[1]
 }
 
-// lineState reads one line back.
+// lineState reads a line back.
 func lineState(t *testing.T, srv *httptest.Server, id, lineID int64) (bool, string) {
 	t.Helper()
 	for _, it := range readDetail(t, srv, id).Items {
@@ -274,4 +274,37 @@ func TestRepo_NoOfferGuardWaitsForHead(t *testing.T) {
 		`SELECT is_available, selling_price::text FROM quotation_items WHERE id = $1`, line).Scan(&available, &price))
 	assert.True(t, available)
 	assert.Equal(t, "5000.00", price)
+}
+
+// Unit changes clear the price.
+func TestHandler_InputUnitChangeClearsPrice(t *testing.T) {
+	srv := liveServer(t, live.NewHub())
+	pool := testutil.Pool(t)
+	save := func(id, line int64, edit func(*quotations.CreateItem)) {
+		t.Helper()
+		path := "/quotations/" + strconv.FormatInt(id, 10)
+		res := testutil.DoJSON(t, srv, http.MethodPost, path+"/locks",
+			quotations.LockRequest{Part: quotations.LinePart(line)}, asRole(roles.OperationalInput))
+		res.Body.Close()
+		require.Equal(t, http.StatusOK, res.StatusCode)
+		item := offered()
+		item.Qty = "3"
+		edit(&item)
+		res = testutil.DoJSON(t, srv, http.MethodPut, path+"/lines/"+strconv.FormatInt(line, 10), item, asRole(roles.OperationalInput))
+		res.Body.Close()
+		require.Equal(t, http.StatusNoContent, res.StatusCode)
+	}
+
+	id, priced, _ := guardDraft(t, srv)
+	save(id, priced, func(it *quotations.CreateItem) { it.UnitID = seedUnitID + 1 })
+	_, price := lineState(t, srv, id, priced)
+	assert.Equal(t, "0.00", price, "a head prices the new unit")
+
+	// A retired unit leaves none.
+	id, priced, _ = guardDraft(t, srv)
+	_, err := pool.Exec(t.Context(), `UPDATE quotation_items SET unit_id = NULL WHERE id = $1`, priced)
+	require.NoError(t, err)
+	save(id, priced, func(it *quotations.CreateItem) { it.UnitID = 0 })
+	_, price = lineState(t, srv, id, priced)
+	assert.Equal(t, "1500000.00", price, "only the qty changed")
 }

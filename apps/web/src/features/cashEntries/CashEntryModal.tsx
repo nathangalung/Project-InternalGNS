@@ -5,6 +5,7 @@ import AccountSelect from "@/features/ledger/AccountSelect"
 import Field from "@/features/ledger/Field"
 import { todayInJakarta } from "@/lib/date-range"
 import { isVersionConflict } from "@/lib/errors"
+import { focusInvalid } from "@/lib/focus-invalid"
 import { formErrors } from "@/lib/form-errors"
 import { chip, ui } from "@/lib/ui"
 import type { CashEntryRow } from "@/types/api"
@@ -17,7 +18,7 @@ import {
   cashInput,
   DIRECTION_LABEL,
   emptyCashForm,
-} from "./helpers"
+} from "./entryForm"
 import { useCashCategories, useSaveCashEntry } from "./hooks"
 
 type CashEntryModalProps = {
@@ -33,9 +34,9 @@ const FIELDS = ["accountId", "entryDate", "direction", "category", "amount", "de
 const STALE =
   "Catatan ini baru saja diubah orang lain. Tutup lalu buka lagi untuk melihat yang terbaru."
 
-const fieldError = "text-[12px] text-error"
+const fieldError = "text-[13px] text-error"
 
-// Add or edit one entry.
+// Add or edit an entry.
 export default function CashEntryModal({ entry, showHistory, onClose }: CashEntryModalProps) {
   const [form, setForm] = useState<CashForm>(() =>
     entry ? cashFormFromRow(entry) : emptyCashForm(todayInJakarta()),
@@ -55,7 +56,7 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
     const found = cashFieldErrors(form, todayInJakarta())
     setErrors(found)
     setBanner(null)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) return focusInvalid()
     try {
       const input = cashInput(form)
       await save.mutateAsync(
@@ -70,6 +71,7 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
       const split = formErrors(err, FIELDS, "Gagal menyimpan catatan kas.")
       setErrors(split.fields)
       setBanner(split.banner)
+      if (Object.keys(split.fields).length > 0) focusInvalid()
     }
   }
 
@@ -82,7 +84,7 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
       footer={
         <>
           {banner && (
-            <span role="alert" className="flex-1 text-[12px] text-error">
+            <span role="alert" className="flex-1 text-[13px] text-error">
               {banner}
             </span>
           )}
@@ -107,40 +109,38 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
         </>
       }
     >
-      <div className={ui.modalSection}>
-        <div id={`${id}-direction`} className={ui.modalSectionHeading}>
-          Jenis <span className="text-primary-700">*</span>
+      <div className={ui.field}>
+        <div id={`${id}-direction`} className={ui.fieldLabel}>
+          Jenis <span className="text-error">*</span>
         </div>
-        <div className={ui.field}>
-          <fieldset
-            aria-labelledby={`${id}-direction`}
-            aria-describedby={describedBy("direction")}
-            className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0"
-          >
-            {(["in", "out"] as const).map((d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={form.direction === d}
-                onClick={() => set("direction", d)}
-                className={chip(form.direction === d)}
-              >
-                {DIRECTION_LABEL[d]}
-              </button>
-            ))}
-          </fieldset>
-          {errors.direction && (
-            <p id={`${id}-direction-error`} className={fieldError}>
-              {errors.direction}
-            </p>
-          )}
-        </div>
+        <fieldset
+          aria-labelledby={`${id}-direction`}
+          aria-describedby={describedBy("direction")}
+          className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0"
+        >
+          {(["in", "out"] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={form.direction === d}
+              onClick={() => set("direction", d)}
+              className={chip(form.direction === d)}
+            >
+              {DIRECTION_LABEL[d]}
+            </button>
+          ))}
+        </fieldset>
+        {errors.direction && (
+          <p id={`${id}-direction-error`} className={fieldError}>
+            {errors.direction}
+          </p>
+        )}
       </div>
 
       <div className={`${ui.modalSection} ${ui.row2}`}>
         <div className={ui.field}>
           <label htmlFor={`${id}-date`} className={ui.fieldLabel}>
-            Tanggal <span className="text-primary-700">*</span>
+            Tanggal <span className="text-error">*</span>
           </label>
           <input
             id={`${id}-date`}
@@ -160,7 +160,7 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
         </div>
         <div className={ui.field}>
           <label htmlFor={`${id}-amount`} className={ui.fieldLabel}>
-            Jumlah <span className="text-primary-700">*</span>
+            Jumlah <span className="text-error">*</span>
           </label>
           <div className={ui.prefixWrap}>
             <span className={ui.prefixLabel}>Rp</span>
@@ -197,7 +197,7 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
       <div className={ui.modalSection}>
         <div className={ui.field}>
           <label htmlFor={`${id}-category`} className={ui.fieldLabel}>
-            Kategori <span className="text-primary-700">*</span>
+            Kategori <span className="text-error">*</span>
           </label>
           <input
             id={`${id}-category`}
@@ -226,7 +226,7 @@ export default function CashEntryModal({ entry, showHistory, onClose }: CashEntr
       <div className={ui.modalSection}>
         <div className={ui.field}>
           <label htmlFor={`${id}-description`} className={ui.fieldLabel}>
-            Keterangan <span className="text-primary-700">*</span>
+            Keterangan <span className="text-error">*</span>
           </label>
           <textarea
             id={`${id}-description`}

@@ -1,9 +1,9 @@
 import { type FormErrors, formErrors } from "@/lib/form-errors"
 import { formatNumber } from "@/lib/format"
-import type { PoDeliveryNoteLineInput, PurchaseOrderItemRow } from "@/types/api"
-import { poErrorMessage } from "./helpers"
+import type { PoDeliveryNoteLineInput, PurchaseOrderItemRow, PurchaseOrderRow } from "@/types/api"
+import { poErrorMessage } from "./poErrors"
 
-// One row of the Surat Jalan dialog.
+// A row of the Surat Jalan dialog.
 export type DeliveryNoteRow = {
   lineId: number
   name: string
@@ -45,4 +45,14 @@ export function deliveryNoteErrors(err: unknown, count: number): FormErrors<stri
   const split = formErrors(err, keys, "Gagal menyimpan catatan surat jalan.")
   if (Object.keys(split.fields).length > 0) return split
   return { fields: {}, banner: poErrorMessage(err, "Gagal menyimpan catatan surat jalan.") }
+}
+
+// First download issues the number.
+export function canDownloadDeliveryNote(po: Pick<PurchaseOrderRow, "status">): boolean {
+  return po.status === "ON_PROGRESS" || po.status === "DELIVERED"
+}
+
+// Download name from stored number.
+export function deliveryNoteFileName(deliveryNoteNumber: string): string {
+  return `${deliveryNoteNumber.trim().replace(/[^A-Za-z0-9._-]/g, "_")}.pdf`
 }

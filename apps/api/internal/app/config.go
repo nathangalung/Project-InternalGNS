@@ -45,12 +45,12 @@ type Config struct {
 
 	TemplatesRoot string `env:"TEMPLATES_ROOT" envDefault:"templates/documents"`
 
-	PdfSignerName string `env:"PDF_SIGNER_NAME"     envDefault:"Diah Arimurti"`
+	PdfSignerName string `env:"PDF_INVOICE_SIGNER_NAME"     envDefault:"Diah Arimurti"`
 	// The scanned Signature.jpg is his.
 	PdfQuotationSignerName string `env:"PDF_QUOTATION_SIGNER_NAME" envDefault:"Seno Dwi Sasongko"`
 	PdfBankName            string `env:"PDF_BANK_NAME"       envDefault:"BCA"`
 	PdfBankAccountNo       string `env:"PDF_BANK_ACCOUNT_NO" envDefault:"-"`
-	PdfBankAccountNm       string `env:"PDF_BANK_ACCOUNT_NM" envDefault:"PT GLOBAL NIAGA SAKTI"`
+	PdfBankAccountName     string `env:"PDF_BANK_ACCOUNT_NAME" envDefault:"PT GLOBAL NIAGA SAKTI"`
 	PdfPaymentTerms        string `env:"PDF_PAYMENT_TERMS"   envDefault:"Net 30 days"`
 
 	// Coretax seller fields, TIN is 16 digits.
@@ -86,7 +86,7 @@ func (c Config) validate() error {
 	}
 	// The published placeholder is forgeable everywhere.
 	if isPlaceholder(c.JWTSecret) {
-		return errors.New("JWT_SECRET is still a placeholder; generate one with openssl rand -hex 32")
+		return errors.New("JWT_SECRET is still a placeholder; generate it with openssl rand -hex 32")
 	}
 	if err := validateOrigins(c.CORSAllowedOrigins); err != nil {
 		return err
@@ -94,7 +94,7 @@ func (c Config) validate() error {
 	if c.Env == "production" {
 		// Committed dev secrets are public, refuse them.
 		if isCommittedDevSecret(c.JWTSecret) {
-			return errors.New("JWT_SECRET is the dev value published in compose.dev.yml; generate one with openssl rand -hex 32")
+			return errors.New("JWT_SECRET is the dev value published in compose.dev.yml; generate it with openssl rand -hex 32")
 		}
 		if c.SuperadminPassword == "" {
 			return errors.New("SUPERADMIN_PASSWORD is required in production")
@@ -117,7 +117,7 @@ func (c Config) validate() error {
 			return errors.New("PDF_BANK_ACCOUNT_NO must be a real account number in production")
 		}
 		if isPlaceholder(c.PdfSignerName) {
-			return errors.New("PDF_SIGNER_NAME is still a placeholder in production")
+			return errors.New("PDF_INVOICE_SIGNER_NAME is still a placeholder in production")
 		}
 		if isPlaceholder(c.PdfQuotationSignerName) {
 			return errors.New("PDF_QUOTATION_SIGNER_NAME is still a placeholder in production")
@@ -186,7 +186,7 @@ func (c Config) SlogLevel() slog.Level {
 // validateOrigins refuses empty, wildcard or malformed origins.
 func validateOrigins(origins []string) error {
 	if len(origins) == 0 {
-		return errors.New("CORS_ALLOWED_ORIGINS must list at least one origin, such as http://localhost:5174")
+		return errors.New("CORS_ALLOWED_ORIGINS must list at least 1 origin, such as http://localhost:5174")
 	}
 	for _, o := range origins {
 		if _, err := session.ParseOrigin(o); err != nil {

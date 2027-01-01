@@ -1,29 +1,29 @@
 import type { ReactNode } from "react"
+import { ui } from "@/lib/ui"
 
 // Timeline class primitives.
 export const timeline = {
-  card: "rounded-md border border-dark-100 bg-[rgba(242,244,246,0.5)] p-8",
+  card: "rounded-lg border border-dark-200 bg-white p-5",
   // No markers without preflight
-  list: "relative flex list-none flex-col gap-8 pl-10 before:absolute before:bottom-2 before:left-[11px] before:top-2 before:w-0.5 before:bg-dark-200 before:content-['']",
-  item: "relative flex flex-col gap-1",
+  list: "relative flex list-none flex-col gap-4 pl-6 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-dark-200 before:content-['']",
+  item: "relative flex flex-col gap-0.5",
 }
 
-const title = "mb-3 text-base font-bold leading-6 tracking-tight text-dark-900"
-const dotBase = "absolute -left-10 top-1 h-6 w-6 rounded-full"
+const title = `${ui.sectionTitle} mb-3`
+const dotBase = "absolute -left-6 top-1 h-[11px] w-[11px] rounded-full border-2"
 
 export function timelineDot(active: boolean): string {
   return active
-    ? `${dotBase} border-[4px] border-primary-600 bg-primary-700`
-    : `${dotBase} border-[6px] border-dark-200 bg-white`
+    ? `${dotBase} border-primary-700 bg-primary-700`
+    : `${dotBase} border-dark-300 bg-white`
 }
 
 export function timelineDate(active: boolean): string {
-  const base = "text-overline font-bold uppercase tracking-[0.06em]"
-  return active ? `${base} text-primary-700` : `${base} text-[#4A4455]`
+  return active ? "text-[13px] text-dark-700" : "text-[13px] text-dark-600"
 }
 
 export function timelineAction(active: boolean): string {
-  return active ? "text-sm font-bold text-dark-900" : "text-sm font-semibold text-dark-900"
+  return active ? "text-sm font-semibold text-dark-900" : "text-sm text-dark-900"
 }
 
 export type TimelineEntry = {
@@ -34,7 +34,7 @@ export type TimelineEntry = {
   // Defaults to the last entry
   active?: boolean
   // Lines under the action
-  extra?: ReactNode
+  details?: ReactNode
 }
 
 // Highlighted entry, else the newest.
@@ -56,7 +56,7 @@ export default function HistoryTimeline({ title: heading, entries, empty }: Hist
       <h2 className={title}>{heading}</h2>
       <div className={timeline.card}>
         {entries.length === 0 && empty ? (
-          <p className="text-sm text-[#4A4455]">{empty}</p>
+          <p className="text-sm text-dark-600">{empty}</p>
         ) : (
           <ol className={timeline.list}>
             {entries.map((entry, i) => {
@@ -66,7 +66,7 @@ export default function HistoryTimeline({ title: heading, entries, empty }: Hist
                   <div className={timelineDot(active)} aria-hidden="true" />
                   <span className={timelineDate(active)}>{entry.date}</span>
                   <span className={timelineAction(active)}>{entry.action}</span>
-                  {entry.extra}
+                  {entry.details}
                 </li>
               )
             })}

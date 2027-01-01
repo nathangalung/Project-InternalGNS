@@ -50,7 +50,7 @@ describe("extractErrorMessage", () => {
     expect(viaDetail).toBe(viaFields)
   })
 
-  it("prints a message two fields share once", () => {
+  it("prints a message that fields share only once", () => {
     const same = "Isi email atau nomor telepon."
     const body = problem(422, { fields: { email: same, phone: same } })
     expect(extractErrorMessage(body, "fallback")).toBe(same)
@@ -158,7 +158,7 @@ describe("failed responses", () => {
     return fetchMock
   }
 
-  it("sends a double clicked write once, a later one again", async () => {
+  it("sends a double clicked write once, a later write again", async () => {
     const fetchMock = respond(200, '{"id":1}')
     const write = (body: object) =>
       apiRequest({ path: "/quotations", method: "POST", body, authed: false })

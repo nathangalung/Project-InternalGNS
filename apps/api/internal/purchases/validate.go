@@ -12,10 +12,10 @@ import (
 
 // Field limits match the columns.
 const (
-	maxReceipt = 100
-	maxNotes   = 1000
-	maxReason  = 500
-	maxLines   = 200
+	maxReceiptNoChars = 100
+	maxNotesChars     = 1000
+	maxReasonChars    = 500
+	maxLines          = 200
 )
 
 // Decimals the columns store exactly.
@@ -82,8 +82,8 @@ func fieldErrors(in Input) map[string]string {
 			f.Add("expectedDate", "Perkiraan tiba harus tanggal yang benar.")
 		}
 	}
-	if tooLong(in.ReceiptNo, maxReceipt) {
-		f.Add("receiptNo", fmt.Sprintf("No. nota paling banyak %d karakter.", maxReceipt))
+	if tooLong(in.ReceiptNo, maxReceiptNoChars) {
+		f.Add("receiptNo", fmt.Sprintf("No. nota paling banyak %d karakter.", maxReceiptNoChars))
 	}
 	if !moneyText.MatchString(in.ShippingCost) {
 		f.Add("shippingCost", "Ongkir harus angka 0 atau lebih dengan paling banyak 2 desimal.")
@@ -91,14 +91,14 @@ func fieldErrors(in Input) map[string]string {
 	if !moneyText.MatchString(in.PpnAmount) {
 		f.Add("ppnAmount", "PPN harus angka 0 atau lebih dengan paling banyak 2 desimal.")
 	}
-	if tooLong(in.Notes, maxNotes) {
-		f.Add("notes", fmt.Sprintf("Catatan paling banyak %d karakter.", maxNotes))
+	if tooLong(in.Notes, maxNotesChars) {
+		f.Add("notes", fmt.Sprintf("Catatan paling banyak %d karakter.", maxNotesChars))
 	}
 	switch {
 	case len(in.Lines) == 0:
-		f.Add("lines", "Isi minimal satu baris pembelian.")
+		f.Add("lines", "Isi minimal 1 baris pembelian.")
 	case len(in.Lines) > maxLines:
-		f.Add("lines", fmt.Sprintf("Satu pembelian paling banyak %d baris.", maxLines))
+		f.Add("lines", fmt.Sprintf("Setiap pembelian paling banyak %d baris.", maxLines))
 	}
 	for i, l := range in.Lines {
 		key := fmt.Sprintf("lines[%d].", i)
@@ -126,8 +126,8 @@ func statusErrors(in *StatusInput) map[string]string {
 	if _, ok := statusLabels[in.To]; !ok {
 		f.Add("to", "Status pembelian tidak dikenal.")
 	}
-	if tooLong(in.Reason, maxReason) {
-		f.Add("reason", fmt.Sprintf("Alasan paling banyak %d karakter.", maxReason))
+	if tooLong(in.Reason, maxReasonChars) {
+		f.Add("reason", fmt.Sprintf("Alasan paling banyak %d karakter.", maxReasonChars))
 	}
 	return f.Result()
 }

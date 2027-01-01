@@ -65,8 +65,8 @@ func (r *Repo) List(ctx context.Context, f ListFilter) ([]Balance, int64, error)
 		return nil, 0, fmt.Errorf("count stock: %w", err)
 	}
 	order := listq.OrderBy(sortable, f.SortBy, f.SortDir, listq.Column{Expr: "b.item_id, b.unit_id", Dir: listq.Asc})
-	dataSQL, dataArgs := c.Data(r.store.Get("stock.list_base"), order, listq.Page(f.Limit, f.Offset))
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	listSQL, listArgs := c.Select(r.store.Get("stock.list_base"), order, listq.Page(f.Limit, f.Offset))
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list stock: %w", err)
 	}
@@ -84,9 +84,9 @@ func (r *Repo) Summary(ctx context.Context, f ListFilter) (Summary, error) {
 	return pgx.CollectOneRow(rows, pgx.RowToStructByName[Summary])
 }
 
-// Get reads one balance.
+// Get reads a balance.
 func (r *Repo) Get(ctx context.Context, itemID int64, unitID int16) (Balance, error) {
-	return db.One[Balance](ctx, r.db, ErrNotFound, r.store.Get("stock.get"), itemID, unitID)
+	return db.Single[Balance](ctx, r.db, ErrNotFound, r.store.Get("stock.get"), itemID, unitID)
 }
 
 // Movements pages newest first.
@@ -100,7 +100,7 @@ func (r *Repo) Movements(ctx context.Context, itemID int64, unitID int16, limit,
 	return out, total, err
 }
 
-// Movement reads one row.
+// Movement reads a row.
 func (r *Repo) Movement(ctx context.Context, id int64) (Movement, error) {
 	var itemID int64
 	var unitID int16
@@ -122,7 +122,7 @@ func (r *Repo) movements(ctx context.Context, itemID int64, unitID int16, id *in
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Movement])
 }
 
-// write runs one ledger function.
+// write runs a ledger function.
 func (r *Repo) write(ctx context.Context, key string, args ...any) (Movement, error) {
 	var id int64
 	if err := r.db.QueryRow(ctx, r.store.Get(key), args...).Scan(&id); err != nil {

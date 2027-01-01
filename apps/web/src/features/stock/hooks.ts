@@ -1,6 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { invalidatePurchasing, refreshRefused } from "@/features/purchases/hooks"
-import { isVersionConflict } from "@/lib/errors"
+import { invalidatePurchasing } from "@/features/purchases/hooks"
 import type { StockAdjustInput, StockOpeningInput, StockTakeInput } from "@/types/api"
 import * as stockApi from "./api"
 import { stockKeys } from "./api"
@@ -43,7 +42,7 @@ export function useStockOpening() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: StockOpeningInput) => stockApi.opening(input),
-    onSuccess: () => invalidatePurchasing(qc),
+    onSettled: () => invalidatePurchasing(qc),
   })
 }
 
@@ -51,9 +50,7 @@ export function useStockAdjust() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: StockAdjustInput) => stockApi.adjust(input),
-    onSuccess: () => invalidatePurchasing(qc),
-    // Stale count, reload balances
-    onError: (err) => (isVersionConflict(err) ? invalidatePurchasing(qc) : undefined),
+    onSettled: () => invalidatePurchasing(qc),
   })
 }
 
@@ -61,7 +58,6 @@ export function useStockTake() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: StockTakeInput) => stockApi.take(input),
-    onSuccess: () => invalidatePurchasing(qc),
-    onError: (err) => refreshRefused(qc, err),
+    onSettled: () => invalidatePurchasing(qc),
   })
 }

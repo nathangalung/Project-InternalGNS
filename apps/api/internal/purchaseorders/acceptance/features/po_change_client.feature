@@ -1,6 +1,6 @@
 Feature: Change the PO's client
   A client's PO can come from another company of the same holding. The
-  heads move the PO to that client, with its own narahubung, until the PO
+  heads move the PO to that client, with its own contact, until the PO
   is delivered: the invoice copies the buyer at delivery, so a delivered or
   cancelled PO keeps its client. The quotation keeps its own client.
 
@@ -12,7 +12,7 @@ Feature: Change the PO's client
     Given an accepted quotation
     And a sister company of the same holding
     And the PO has reached "ON_PROGRESS"
-    When the user moves the PO to the sister company with its narahubung
+    When the user moves the PO to the sister company with its contact
     Then the response status is 200
     When the user reads the PO by quotation
     Then the PO belongs to the sister company
@@ -26,7 +26,7 @@ Feature: Change the PO's client
     Given an accepted quotation
     And a sister company of the same holding
     And the PO has reached "<status>"
-    When the user moves the PO to the sister company with its narahubung
+    When the user moves the PO to the sister company with its contact
     Then the PO is refused as locked with "<message>"
 
     Examples:
@@ -34,32 +34,32 @@ Feature: Change the PO's client
       | DELIVERED | Klien PO yang sudah Dikirim hanya dapat diganti setelah invoicenya dibatalkan dan sebelum invoice pengganti terbit. |
       | CANCELLED | Klien PO yang dibatalkan tidak dapat diganti.                                                                           |
 
-  Scenario: A cancelled invoice lets the Pengganti bill the sister company
+  Scenario: A cancelled invoice lets the replacement bill the sister company
     Given an accepted quotation
     And a sister company of the same holding
     And the PO has reached "DELIVERED"
     When the user cancels the PO's invoice
-    And the user moves the PO to the sister company with its narahubung
+    And the user moves the PO to the sister company with its contact
     Then the response status is 200
-    When the user issues the Pengganti invoice
+    When the user issues the replacement invoice
     Then the response status is 201
     When the user reads the invoice by quotation
     Then the invoice bills the sister company
-    When the user moves the PO to the sister company with the first client's narahubung
+    When the user moves the PO to the sister company with the first client's contact
     Then the PO is refused as locked with "hanya dapat diganti setelah invoicenya dibatalkan"
 
   Scenario: The PO number must be free under the new client
     Given an accepted quotation
     And a sister company of the same holding
-    And the sister company already has a PO numbered like this one
-    When the user moves the PO to the sister company with its narahubung
+    And the sister company already has a PO numbered like this PO
+    When the user moves the PO to the sister company with its contact
     Then the response status is 422
     And the field "clientId" says "sudah dipakai PO lain milik klien tersebut"
 
-  Scenario: A narahubung of another client is refused
+  Scenario: A contact of another client is refused
     Given an accepted quotation
     And a sister company of the same holding
-    When the user moves the PO to the sister company with the first client's narahubung
+    When the user moves the PO to the sister company with the first client's contact
     Then the response status is 422
     And the field "contactId" says "bukan milik klien ini"
 
@@ -79,8 +79,8 @@ Feature: Change the PO's client
   Scenario: A cancelled PO of the new client frees its number
     Given an accepted quotation
     And a sister company of the same holding
-    And the sister company has a cancelled PO numbered like this one
-    When the user moves the PO to the sister company with its narahubung
+    And the sister company has a cancelled PO numbered like this PO
+    When the user moves the PO to the sister company with its contact
     Then the response status is 200
     When the user reads the PO by quotation
     Then the PO belongs to the sister company
@@ -89,11 +89,11 @@ Feature: Change the PO's client
     Given an accepted quotation
     And a sister company of the same holding
     And the sister company is deactivated
-    When the user moves the PO to the sister company with its narahubung
+    When the user moves the PO to the sister company with its contact
     Then the response status is 422
     And the field "clientId" says "Klien tidak ditemukan atau sudah nonaktif."
 
-  Scenario: Another narahubung of the same client is a narahubung change only
+  Scenario: Another contact of the same client is a contact change only
     Given an accepted quotation for a new client and vendor without addresses
     When the user chooses the client's other contact on the PO
     Then the PO history ends with "PENDING" to "PENDING" noting "Narahubung diganti menjadi Narahubung 1"
@@ -102,19 +102,19 @@ Feature: Change the PO's client
     Then the PO row version is unchanged
     And the PO history notes "Narahubung diganti menjadi Narahubung 1" once
 
-  Scenario: A cleared narahubung is recorded
+  Scenario: A cleared contact is recorded
     Given an accepted quotation for a new client and vendor without addresses
     And the PO has reached "UPLOADED"
-    When the user clears the PO's narahubung
+    When the user clears the PO's contact
     Then the response status is 200
-    And the PO has no narahubung
+    And the PO has no contact
     And the PO history ends with "UPLOADED" to "UPLOADED" noting "Narahubung dikosongkan"
 
-  # A PO with no narahubung falls back.
-  Scenario: A PO without a narahubung is judged by the client's first active contact
+  # A PO with no contact falls back.
+  Scenario: A PO without a contact is judged by the client's first active contact
     Given an accepted quotation for a new client and vendor without addresses
     And every address is filled
     And the PO has reached "UPLOADED"
-    When the user clears the PO's narahubung
+    When the user clears the PO's contact
     And the user tries to transition the PO to "ON_PROGRESS"
     Then the response status is 204

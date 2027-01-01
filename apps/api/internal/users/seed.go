@@ -43,8 +43,8 @@ func SeedSuperadmin(ctx context.Context, pool *pgxpool.Pool, cfg SeedConfig) err
 	scanErr := tx.QueryRow(ctx, insertQ, NormalizeEmail(cfg.Email), cfg.Name, string(hash)).Scan(&newID)
 	switch {
 	case scanErr == nil:
-		const fixFK = `UPDATE users SET created_by = $1, updated_by = $1 WHERE id = $1`
-		if _, err := tx.Exec(ctx, fixFK, newID); err != nil {
+		const setSelfAuthor = `UPDATE users SET created_by = $1, updated_by = $1 WHERE id = $1`
+		if _, err := tx.Exec(ctx, setSelfAuthor, newID); err != nil {
 			return fmt.Errorf("seed superadmin: backfill self-fk: %w", err)
 		}
 	case errors.Is(scanErr, pgx.ErrNoRows):

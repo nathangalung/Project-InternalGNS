@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from helpers import inputs, invoice_doc, line, po_doc, staged
+from fixture_builders import inputs, invoice_doc, line, po_doc, staged
 from seed_model import build
 
 
@@ -42,7 +42,7 @@ def test_products_requests_and_po_lines_keep_their_code_once() -> None:
 
     products = {p.pid: (p.name, p.impa) for p in model.products}
     assert products["P0001"] == ("Kunci Ring", "611234")
-    # A marked code fills an empty one.
+    # A marked code fills an empty field.
     assert products["P0002"] == ("SARUNG TANGAN KATUN", "191234")
     # 211234 is taken, so it stays.
     assert products["P0003"] == ("TALI - IMPA 211234", None)
@@ -58,7 +58,7 @@ def test_products_requests_and_po_lines_keep_their_code_once() -> None:
         ("Tali Tambat", "211234"),
     ]
 
-    (po,) = model.pos
+    (po,) = model.purchase_orders
     assert [(ln.item_name, ln.item_code) for ln in po.lines if ln.item_type == "product"] == [
         ("Kunci Ring", "611234")
     ]
@@ -82,7 +82,7 @@ def test_an_invoice_line_keeps_what_was_filed() -> None:
     inp = inputs([rec], [po], [invoice_doc(po, "2/INV", "2026-09-04")])
     inp.products[0]["impa_code"] = "591234"
     model = build(inp)
-    (po_line,) = [ln for ln in model.pos[0].lines if ln.item_type == "product"]
+    (po_line,) = [ln for ln in model.purchase_orders[0].lines if ln.item_type == "product"]
     assert (po_line.item_name, po_line.item_code) == ("Ember", "591234")
     (inv,) = model.invoices
     assert [ln.item_name for ln in inv.lines] == ["Ember IMPA 591234"]

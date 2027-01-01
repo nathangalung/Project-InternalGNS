@@ -23,7 +23,7 @@ type Item struct {
 // MaxItemImages matches fn_item_image_add's cap.
 const MaxItemImages = 8
 
-// ItemImage is one gallery photo.
+// ItemImage is a gallery photo.
 type ItemImage struct {
 	ID          int64  `db:"id"         json:"id"`
 	ObjectKey   string `db:"object_key" json:"objectKey"`
@@ -149,12 +149,14 @@ type MatchedItemWithVendor struct {
 	CostPrice       *string `db:"cost_price"         json:"costPrice,omitempty"`
 }
 
-// MatchRowInput is one uploaded xlsx row.
+// MatchRowInput is an uploaded xlsx row.
 type MatchRowInput struct {
 	IMPACode string  `json:"impaCode"`
 	Name     string  `json:"name"`
 	Qty      float64 `json:"qty"`
 	Unit     string  `json:"unit"`
+	// QtyText is an ambiguous quantity.
+	QtyText string `json:"qtyText,omitempty"`
 }
 
 // Per-row response for batch match.
@@ -199,8 +201,8 @@ type RequestHistoryHit struct {
 	Score       float32 `db:"score"        json:"score"`
 }
 
-// AdvancedSearchHit is one merged, tier-labelled hit.
-type AdvancedSearchHit struct {
+// ItemSearchHit is a merged, tier-labelled hit.
+type ItemSearchHit struct {
 	ID             int64    `json:"id"`
 	Name           string   `json:"name"`
 	IMPACode       *string  `json:"impaCode,omitempty"`
@@ -214,16 +216,15 @@ type AdvancedSearchHit struct {
 	VendorSKU      *string  `json:"vendorSku,omitempty"`
 	RequestText    *string  `json:"requestText,omitempty"`
 	ImageObjectKey *string  `json:"imageObjectKey,omitempty"`
-	// Balances above zero, qty only
+	// Balances above 0, qty only
 	Stock []StockHint `json:"stock,omitempty"`
 }
 
-// AdvancedSearchResponse wraps hits and per-tier counts.
-type AdvancedSearchResponse struct {
-	Query  string              `json:"query"`
-	Total  int                 `json:"total"`
-	Hits   []AdvancedSearchHit `json:"hits"`
-	Counts map[string]int      `json:"counts"` // tier -> count
+// ItemSearchResponse wraps a page of hits.
+type ItemSearchResponse struct {
+	Query string          `json:"query"`
+	Total int             `json:"total"`
+	Hits  []ItemSearchHit `json:"hits"`
 }
 
 // Recommendation holds line defaults, absent when none.

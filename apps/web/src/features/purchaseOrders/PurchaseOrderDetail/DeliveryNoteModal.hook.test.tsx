@@ -1,13 +1,13 @@
 import { QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api-client"
-import { button, click, mount, settle, type, unmount } from "@/test/dom"
+import { button, click, mount, rerender, settle, type, unmount } from "@/test/dom"
 import { problem } from "@/test/problem"
 import { testQueryClient } from "@/test/query"
 import type { PurchaseOrderItemRow } from "@/types/api"
 import * as api from "../api"
 import DeliveryNoteModal from "./DeliveryNoteModal"
-import { PO_CONFLICT_MESSAGE } from "./helpers"
+import { PO_CONFLICT_MESSAGE } from "./poErrors"
 
 vi.mock("../api")
 
@@ -29,22 +29,25 @@ const line = (over: Partial<PurchaseOrderItemRow>): PurchaseOrderItemRow => ({
 
 const items = [
   line({ id: 11 }),
-  line({ id: 12, itemName: "Cat Kapal", dnNoteDefault: "Kirim ke: Gudang Cakung" }),
+  line({ id: 12, itemName: "Cat Kapal", dnNoteDefault: "Deliver to: Gudang Cakung" }),
   line({ id: 13, itemType: "shipping", itemName: "Pengiriman" }),
 ]
 
+const qc = testQueryClient()
+const page = (rowVersion: number) => (
+  <QueryClientProvider client={qc}>
+    <DeliveryNoteModal
+      poId={3}
+      rowVersion={rowVersion}
+      items={items}
+      onDownload={onDownload}
+      onClose={onClose}
+    />
+  </QueryClientProvider>
+)
+
 async function open() {
-  await mount(
-    <QueryClientProvider client={testQueryClient()}>
-      <DeliveryNoteModal
-        poId={3}
-        rowVersion={7}
-        items={items}
-        onDownload={onDownload}
-        onClose={onClose}
-      />
-    </QueryClientProvider>,
-  )
+  await mount(page(7))
   await settle()
 }
 
@@ -60,7 +63,7 @@ afterEach(unmount)
 describe("DeliveryNoteModal", () => {
   it("lists every product row with its starting note", async () => {
     await open()
-    expect(inputs().map((i) => i.value)).toEqual(["", "Kirim ke: Gudang Cakung"])
+    expect(inputs().map((i) => i.value)).toEqual(["", "Deliver to: Gudang Cakung"])
     expect(text()).toContain("1. Tali Tambang")
     expect(text()).toContain("2. Cat Kapal")
     expect(text()).not.toContain("Pengiriman")
@@ -83,7 +86,7 @@ describe("DeliveryNoteModal", () => {
       {
         notes: [
           { lineId: 11, note: "Serahkan ke mualim" },
-          { lineId: 12, note: "Kirim ke: Gudang Cakung" },
+          { lineId: 12, note: "Deliver to: Gudang Cakung" },
         ],
       },
       7,
@@ -127,7 +130,19 @@ describe("DeliveryNoteModal", () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it("closes on Batal", async () => {
+  it("saves against the version it opened with, then its own", async () => {
+    onDownload.mockRejectedValueOnce(new Error("gone"))
+    await open()
+    await type(inputs()[0], "Warna abu")
+    // A colleague saved meanwhile.
+    await rerender(page(20))
+    await click(button("Simpan dan Unduh"))
+    await type(inputs()[0], "Warna biru")
+    await click(button("Simpan dan Unduh"))
+    expect(save.mock.calls.map((c) => c[2])).toEqual([7, 8])
+  })
+
+  it("closes on the cancel button", async () => {
     await open()
     await click(button("Batal"))
     expect(onClose).toHaveBeenCalled()

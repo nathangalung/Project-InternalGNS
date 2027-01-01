@@ -64,7 +64,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range res.Rows {
@@ -81,7 +81,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c, err := h.repo.GetByID(r.Context(), id)
-	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "client not found") {
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Klien tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	c.redact(deps.CurrentUserRole(r.Context()))
@@ -100,7 +100,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	trimText(req.Email)
-	req.NPWP = trimOrNil(req.NPWP)
+	req.NPWP, req.TkuID = trimOrNil(req.NPWP), trimOrNil(req.TkuID)
 	req.CountryCode = countryCode(req.CountryCode)
 	if fields := contactFields(nil, req.Email); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
@@ -111,6 +111,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.NPWP = validate.StoredNPWP(req.CountryCode, req.NPWP)
+	if msg := validate.ClientTKU(req.CountryCode, req.NPWP, req.TkuID); msg != "" {
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"tkuId": msg}))
+		return
+	}
+	req.TkuID = validate.StoredTKU(req.CountryCode, req.TkuID)
 	number, ok := normalizeNumber(req.Number)
 	if !ok {
 		numberProblem(w, ErrNumberInvalid)
@@ -124,7 +129,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	c.redact(deps.CurrentUserRole(r.Context()))
@@ -148,7 +153,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	trimText(req.Email)
-	req.NPWP = trimOrNil(req.NPWP)
+	req.NPWP, req.TkuID = trimOrNil(req.NPWP), trimOrNil(req.TkuID)
 	req.CountryCode = countryCode(req.CountryCode)
 	if fields := contactFields(nil, req.Email); fields != nil {
 		httperr.Render(w, httperr.Unprocessable(fields))
@@ -163,6 +168,17 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.NPWP = validate.StoredNPWP(country, req.NPWP)
+	if msg := validate.ClientTKU(country, req.NPWP, req.TkuID); msg != "" {
+		kept, ok := h.keepsTKU(w, r, id, country, req)
+		if !ok {
+			return
+		}
+		if !kept {
+			httperr.Render(w, httperr.Unprocessable(map[string]string{"tkuId": msg}))
+			return
+		}
+	}
+	req.TkuID = validate.StoredTKU(country, req.TkuID)
 
 	number, ok := normalizeNumber(req.Number)
 	if !ok {
@@ -174,14 +190,14 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	userID := deps.CurrentUserID(r.Context())
 	c, err := h.repo.Update(r.Context(), id, req, userID)
 	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("client not found"))
+		httperr.Render(w, httperr.NotFound("Klien tidak ditemukan. Muat ulang halaman."))
 		return
 	}
 	if numberProblem(w, err) {
 		return
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	c.redact(deps.CurrentUserRole(r.Context()))
@@ -190,29 +206,27 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 // updateCountry resolves the country NPWP checks.
 func (h *Handler) updateCountry(w http.ResponseWriter, r *http.Request, id int64, req UpdateClientRequest) (string, bool) {
-	if req.CountryCode != "" || req.NPWP == nil || strings.TrimSpace(*req.NPWP) == "" {
+	if req.CountryCode != "" || (req.NPWP == nil && req.TkuID == nil) {
 		return req.CountryCode, true
 	}
 	stored, err := h.repo.GetByID(r.Context(), id)
-	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("client not found"))
-		return "", false
-	}
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Klien tidak ditemukan. Muat ulang halaman.") {
 		return "", false
 	}
 	return stored.CountryCode, true
 }
 
-// Summary handles GET /clients/summary
-func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
-	s, err := h.repo.Summary(r.Context())
-	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
-		return
+// keepsTKU allows an unchanged TKU.
+func (h *Handler) keepsTKU(w http.ResponseWriter, r *http.Request, id int64, country string, req UpdateClientRequest) (kept, ok bool) {
+	stored, err := h.repo.GetByID(r.Context(), id)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Klien tidak ditemukan. Muat ulang halaman.") {
+		return false, false
 	}
-	httpx.WriteJSON(w, http.StatusOK, s)
+	same := func(a, b *string) bool {
+		a, b = trimOrNil(a), trimOrNil(b)
+		return a == b || (a != nil && b != nil && *a == *b)
+	}
+	return same(validate.StoredNPWP(country, stored.NPWP), req.NPWP) && same(stored.TkuID, req.TkuID), true
 }
 
 // Search handles GET /clients/search?q=&minScore=&limit=
@@ -238,7 +252,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 
 	results, err := h.repo.Search(r.Context(), q, minScore, limit)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, results)
@@ -257,7 +271,7 @@ func (h *Handler) ListContacts(w http.ResponseWriter, r *http.Request) {
 	}
 	contacts, err := h.repo.ListContacts(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, contacts)
@@ -336,11 +350,11 @@ func (h *Handler) UpdateContact(w http.ResponseWriter, r *http.Request) {
 	// Missing contact is 404 before reach.
 	stored, err := h.repo.GetContact(r.Context(), id, cid)
 	if errors.Is(err, ErrNotFound) || (err == nil && !stored.IsActive) {
-		httperr.Render(w, httperr.NotFound("contact not found"))
+		httperr.Render(w, httperr.NotFound("Narahubung tidak ditemukan. Muat ulang halaman."))
 		return
 	}
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	email := stored.Email
@@ -355,7 +369,7 @@ func (h *Handler) UpdateContact(w http.ResponseWriter, r *http.Request) {
 	userID := deps.CurrentUserID(r.Context())
 	c, err := h.repo.UpdateContact(r.Context(), id, cid, req, userID)
 	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("contact not found"))
+		httperr.Render(w, httperr.NotFound("Narahubung tidak ditemukan. Muat ulang halaman."))
 		return
 	}
 	if err != nil {
@@ -375,7 +389,7 @@ func (h *Handler) DeleteContact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.repo.DeactivateContact(r.Context(), id, cid, deps.CurrentUserID(r.Context())); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "contact not found") {
+	if err := h.repo.DeactivateContact(r.Context(), id, cid, deps.CurrentUserID(r.Context())); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Narahubung tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -390,13 +404,13 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	name, usage, err := h.repo.Delete(r.Context(), id)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		httperr.Render(w, httperr.NotFound("client not found"))
+		httperr.Render(w, httperr.NotFound("Klien tidak ditemukan. Muat ulang halaman."))
 		return
 	case errors.Is(err, ErrInUse):
 		httperr.Render(w, httperr.InUse("Klien ini", usage.Uses()))
 		return
 	case err != nil:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	// Row is gone, so log who.
@@ -423,16 +437,16 @@ func renderContactErr(w http.ResponseWriter, r *http.Request, err error) {
 		httperr.Render(w, httperr.Unprocessable(map[string]string{"email": msgEmailTaken}))
 		return
 	}
-	httperr.RenderDBErrCtx(r.Context(), w, err)
+	httperr.RenderDBErr(r.Context(), w, err)
 }
 
 // renderClientErr maps sentinels to problems.
 func renderClientErr(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, ErrNotFound) {
-		httperr.Render(w, httperr.NotFound("client not found"))
+		httperr.Render(w, httperr.NotFound("Klien tidak ditemukan. Muat ulang halaman."))
 		return
 	}
-	httperr.RenderDBErrCtx(r.Context(), w, err)
+	httperr.RenderDBErr(r.Context(), w, err)
 }
 
 // RecentQuotations serves GET /clients/{id}/quotations.
@@ -447,7 +461,7 @@ func (h *Handler) RecentQuotations(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.repo.RecentQuotations(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range rows {

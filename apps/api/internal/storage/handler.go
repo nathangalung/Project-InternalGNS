@@ -16,7 +16,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httperr"
 )
 
-// maxUploadBytes caps one upload.
+// maxUploadBytes caps an upload.
 const maxUploadBytes = 25 << 20 // 25 MB
 
 // objectStore lets refusal rules test without MinIO.
@@ -65,11 +65,11 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	}
 	// Enforce the per-bucket extension allowlist.
 	if err := ValidateAssetFileName(bucket, key); err != nil {
-		httperr.Render(w, httperr.BadRequest("file type not allowed"))
+		httperr.Render(w, httperr.BadRequest("Jenis berkas ini tidak didukung."))
 		return
 	}
 	if h.store == nil {
-		httperr.Render(w, httperr.ServiceUnavailable("storage not configured"))
+		httperr.Render(w, httperr.ServiceUnavailable("Penyimpanan berkas sedang tidak tersedia. Coba lagi nanti."))
 		return
 	}
 	limit := MaxBytes(bucket) // per-bucket policy cap (bucket already validated)
@@ -96,7 +96,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if exists {
-		httperr.Render(w, httperr.Conflict("object already exists"))
+		httperr.Render(w, httperr.Conflict("Berkas ini sudah ada. Unggah lagi berkasnya."))
 		return
 	}
 	// net/http stops the body at declared length.
@@ -116,12 +116,12 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.store == nil {
-		httperr.Render(w, httperr.ServiceUnavailable("storage not configured"))
+		httperr.Render(w, httperr.ServiceUnavailable("Penyimpanan berkas sedang tidak tersedia. Coba lagi nanti."))
 		return
 	}
 	rc, _, size, err := h.store.GetObject(r.Context(), bucket, key)
 	if errors.Is(err, ErrObjectNotFound) {
-		httperr.Render(w, httperr.NotFound("not found"))
+		httperr.Render(w, httperr.NotFound("Berkas tidak ditemukan."))
 		return
 	}
 	if err != nil {

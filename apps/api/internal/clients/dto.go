@@ -103,20 +103,11 @@ type UpdateClientRequest struct {
 	IsActive    bool    `json:"isActive"`
 }
 
-// Client list KPI aggregates.
-type Summary struct {
-	Total         int64 `db:"total"           json:"total"`
-	ActiveCount   int64 `db:"active_count"    json:"activeCount"`
-	NewThisMonth  int64 `db:"new_this_month"  json:"newThisMonth"`
-	NewThisYear   int64 `db:"new_this_year"   json:"newThisYear"`
-	PrevYearTotal int64 `db:"prev_year_total" json:"prevYearTotal"`
-}
-
 // Create contact body.
 type CreateContactRequest struct {
 	Name        string  `json:"name"`
 	Email       *string `json:"email"`
-	Phone       *string `json:"phone"` // 9 to 15 digits
+	Phone       *string `json:"phone"` // From 9 to 15 digits
 	Title       *string `json:"title"`
 	CountryCode string  `json:"countryCode,omitempty"` // defaults to IDN
 }

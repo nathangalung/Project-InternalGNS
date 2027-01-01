@@ -138,7 +138,7 @@ func TestHandler_UpdateDates_BadJSON(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
 
-func TestHandler_UpdateDates_OldYear(t *testing.T) {
+func TestHandler_UpdateDates_YearBefore2000(t *testing.T) {
 	srv := newSrv(t)
 	old := time.Date(26, 12, 1, 0, 0, 0, 0, time.UTC)
 	body, _ := json.Marshal(invoices.UpdateDatesRequest{InvoiceDate: &old, DueDate: &old})

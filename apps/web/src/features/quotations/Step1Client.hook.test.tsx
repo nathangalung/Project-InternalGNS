@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { ui } from "@/lib/ui"
 import { button, byRole, click, mount, unmount } from "@/test/dom"
 import Step1Client from "./Step1Client"
 
@@ -22,6 +23,12 @@ describe("Step1Client lookup", () => {
     ])
     await click(button("Coba Lagi"))
     expect(failure.onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  // Fill alone hardly shows focus.
+  it("marks the focused search as other fields do", async () => {
+    await mount(<Step1Client {...base} />)
+    expect(document.querySelector('[aria-label="Cari klien"]')?.className).toContain(ui.fieldFocus)
   })
 
   it("shows no error while the list loads fine", async () => {

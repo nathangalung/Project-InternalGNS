@@ -46,7 +46,7 @@ LEFT JOIN LATERAL (
 WHERE 1=1;
 
 -- name: clients.get_by_ids
--- One or many clients by id.
+-- Clients by id.
 SELECT cc.id, cc.number, cc.name, cc.npwp, cc.address, cc.email, cc.country_code,
        cc.tku_id, cc.is_active, cc.created_at, cc.updated_at,
        co.id    AS contact_id,
@@ -83,7 +83,7 @@ WHERE cc.id = ANY($1::bigint[])
 ORDER BY cc.id;
 
 -- name: clients.create
--- NULL number draws the next free one.
+-- NULL number draws the next free number.
 WITH ins AS (
     INSERT INTO company_client
         (number, name, npwp, address, email, country_code, tku_id, created_by, updated_by)
@@ -238,15 +238,6 @@ DELETE FROM company_contacts WHERE company_id = $1;
 -- name: clients.delete
 DELETE FROM company_client WHERE id = $1;
 
-
--- name: clients.summary
-SELECT
-  COUNT(*)::BIGINT AS total,
-  COUNT(*) FILTER (WHERE is_active = TRUE)::BIGINT AS active_count,
-  COUNT(*) FILTER (WHERE created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Jakarta'))::BIGINT AS new_this_month,
-  COUNT(*) FILTER (WHERE created_at >= date_trunc('year',  NOW() AT TIME ZONE 'Asia/Jakarta'))::BIGINT AS new_this_year,
-  COUNT(*) FILTER (WHERE created_at <  date_trunc('year',  NOW() AT TIME ZONE 'Asia/Jakarta'))::BIGINT AS prev_year_total
-FROM company_client;
 
 -- name: clients.recent_quotations
 -- Newest quotations past draft, not cancelled.

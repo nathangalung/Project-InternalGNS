@@ -39,7 +39,7 @@ func TestDocNoOrder_SortsByValue(t *testing.T) {
 	}}
 	for _, dir := range []string{"asc", "desc"} {
 		order := listq.OrderBy(w, "no", dir, listq.Column{})
-		sql, args := listq.New().Data(`SELECT d.no FROM docs d WHERE TRUE`, order, listq.All())
+		sql, args := listq.New().Select(`SELECT d.no FROM docs d WHERE TRUE`, order, listq.All())
 		rows, err := tx.Query(ctx, sql, args...)
 		require.NoError(t, err)
 		var got []string

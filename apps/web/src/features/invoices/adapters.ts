@@ -17,13 +17,13 @@ export function invoiceItemsToProducts(items: InvoiceItemRow[] | undefined): Pro
         // Catalog link, free text has none
         itemId: it.offeredItemId,
         lineId: it.id,
-        kode: it.itemCode ?? "",
-        nama: it.itemName,
+        impaCode: it.itemCode ?? "",
+        name: it.itemName,
         qty,
-        satuan: it.unitCode ?? "",
-        hargaSatuan: gross,
-        // Profit is on the net price.
-        profitSatuan: net - cost,
+        unit: it.unitCode ?? "",
+        unitPrice: gross,
+        // From the billed line net.
+        unitProfit: (it.dpp && qty > 0 ? toNum(it.dpp) / qty : net) - cost,
       }
     })
 }
@@ -31,11 +31,11 @@ export function invoiceItemsToProducts(items: InvoiceItemRow[] | undefined): Pro
 // Map first shipping snapshot row.
 export function invoiceItemsToShipping(items: InvoiceItemRow[] | undefined): ShippingRow {
   const ship = items?.find((it) => it.lineType === "shipping")
-  if (!ship) return { nama: "", deadline: "", hargaSatuan: 0 }
+  if (!ship) return { name: "", deadline: "", unitPrice: 0 }
   return {
-    nama: ship.itemName,
+    name: ship.itemName,
     deadline: "",
-    hargaSatuan: toNum(ship.unitPrice) * toNum(ship.qty),
-    alamat: ship.shipDestination ?? undefined,
+    unitPrice: toNum(ship.unitPrice) * toNum(ship.qty),
+    address: ship.shipDestination ?? undefined,
   }
 }

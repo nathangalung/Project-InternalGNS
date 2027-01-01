@@ -9,7 +9,7 @@ import type {
 } from "@/types/api"
 import type { StockSort } from "./list-search"
 
-// Query keys, one prefix.
+// Query keys, a shared prefix.
 export const stockKeys = {
   all: ["stock"] as const,
   list: (params: StockParams) => ["stock", "list", params] as const,
@@ -23,7 +23,7 @@ export type PageParams = { limit?: number; offset?: number }
 
 export type StockParams = PageParams & {
   q?: string
-  // Lists zero balances too
+  // Lists balances at 0 too
   empty?: 1
   sortBy?: StockSort
   sortDir?: "asc" | "desc"

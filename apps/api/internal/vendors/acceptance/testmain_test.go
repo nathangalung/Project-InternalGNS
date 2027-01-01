@@ -12,7 +12,7 @@ const storeLink = "https://toko.example/vendor"
 
 // Serialize suites sharing the DB.
 func TestMain(m *testing.M) {
-	release := testutil.LockProcessForTests()
+	release := testutil.SerializeTestPackages()
 	code := m.Run()
 	release()
 	os.Exit(code)

@@ -28,12 +28,12 @@ const (
 func invoiceState(t testing.TB, ctx context.Context, exec db.Executor, id int64) (status string, due string, paidOn *string) {
 	t.Helper()
 	require.NoError(t, exec.QueryRow(ctx, `
-		SELECT status, (total - fn_invoice_settled(id))::text, (paid_at AT TIME ZONE 'Asia/Jakarta')::date::text
+		SELECT status, (total - fn_invoice_settled_amount(id))::text, (paid_at AT TIME ZONE 'Asia/Jakarta')::date::text
 		FROM invoices WHERE id = $1`, id).Scan(&status, &due, &paidOn))
 	return status, due, paidOn
 }
 
-// Two instalments and PPh settle an invoice.
+// Both instalments and PPh settle an invoice.
 func TestInvoicePay_InstalmentsSettle(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	id := invoiceFixture(t, ctx, tx)
@@ -78,11 +78,11 @@ func invoiceRefusals(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]st
 		})
 	}
 	try("fits exactly", id, v, day(0), "1110000", "0", nil)
-	try("one sen over", id, v, day(0), "1110000.01", "0", nil)
+	try("over by 1 sen", id, v, day(0), "1110000.01", "0", nil)
 	try("pph tips it over", id, v, day(0), "1100000", "10000.01", nil)
 	try("negative pph", id, v, day(0), "1000", "-1", nil)
 	try("slip without pph", id, v, day(0), "1000", "0", "BP-1")
-	try("zero", id, v, day(0), "0", "0", nil)
+	try("amount 0", id, v, day(0), "0", "0", nil)
 	try("pph alone", id, v, day(0), "0", "20000", "BP-1")
 	try("negative with pph", id, v, day(0), "-1", "20000", nil)
 	try("tomorrow", id, v, day(1), "1000", "0", nil)
@@ -97,8 +97,8 @@ func invoiceRefusals(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]st
 }
 
 var wantInvoiceRefusals = map[string]string{
-	"fits exactly": "", "one sen over": "P0014 amount", "pph tips it over": "P0014 amount",
-	"negative pph": "P0014 pphAmount", "slip without pph": "P0014 pphAmount", "zero": "P0014 amount",
+	"fits exactly": "", "over by 1 sen": "P0014 amount", "pph tips it over": "P0014 amount",
+	"negative pph": "P0014 pphAmount", "slip without pph": "P0014 pphAmount", "amount 0": "P0014 amount",
 	"pph alone": "", "negative with pph": "P0014 amount",
 	"tomorrow": "P0014 entryDate", "before the invoice": "P0014 entryDate", "on the invoice day": "",
 	"stale": "P0010 ", "missing": "P0011 ", "draft": "P0012 ",
@@ -158,7 +158,7 @@ func TestChangeStatus_PaidRecordsTheRest(t *testing.T) {
 
 // purchaseRefusals covers paying and refunds.
 func purchaseRefusals(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]string {
-	id := notaFixture(t, ctx, tx, "ordered")
+	id := purchaseFixture(t, ctx, tx, "ordered")
 	_, err := tx.Exec(ctx, `UPDATE purchases SET shipping_cost = 20000, ppn_amount = 55000 WHERE id = $1`, id)
 	require.NoError(t, err)
 	out := map[string]string{}
@@ -169,8 +169,8 @@ func purchaseRefusals(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]s
 		})
 	}
 	v := func() int32 { return version(t, ctx, tx, "purchases", id) }
-	try("whole nota", id, v(), day(0), "out", "575000")
-	try("one sen over", id, v(), day(0), "out", "575000.01")
+	try("whole purchase", id, v(), day(0), "out", "575000")
+	try("over by 1 sen", id, v(), day(0), "out", "575000.01")
 	try("refund with nothing paid", id, v(), day(0), "in", "0.01")
 	try("tomorrow", id, v(), day(1), "out", "1000")
 	try("year typo", id, v(), "1999-12-31", "out", "1000")
@@ -201,7 +201,7 @@ func purchaseRefusals(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]s
 }
 
 var wantPurchaseRefusals = map[string]string{
-	"whole nota": "", "one sen over": "P0014 amount", "refund with nothing paid": "P0014 amount",
+	"whole purchase": "", "over by 1 sen": "P0014 amount", "refund with nothing paid": "P0014 amount",
 	"tomorrow": "P0014 entryDate", "year typo": "P0014 entryDate", "stale": "P0010 ", "missing": "P0011 ",
 	"rest": "", "over the rest": "P0014 amount", "cancelled takes none": "P0014 amount",
 	"cancelled gives back": "", "cancelled over": "P0014 amount",
@@ -215,7 +215,7 @@ func TestPurchasePay_Refusals(t *testing.T) {
 
 // paymentStays tells a lone payment refused its delete.
 func paymentStays(t testing.TB, ctx context.Context, tx pgx.Tx) bool {
-	id := notaFixture(t, ctx, tx, "ordered")
+	id := purchaseFixture(t, ctx, tx, "ordered")
 	_, err := tx.Exec(ctx, payPurchase, id, version(t, ctx, tx, "purchases", id), day(0), "out", "1000")
 	require.NoError(t, err)
 	savepoint(t, ctx, tx, func(sp pgx.Tx) {
@@ -228,7 +228,7 @@ var wantPpnLimit = map[string]string{"60003.00": "", "60003.01": "P0014 ppnAmoun
 
 // ppnLimit tries 12% of goods and ongkir.
 func ppnLimit(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]string {
-	id := notaFixture(t, ctx, tx, "ordered")
+	id := purchaseFixture(t, ctx, tx, "ordered")
 	_, err := tx.Exec(ctx, `UPDATE purchases SET shipping_cost = 500020 -
 		(SELECT SUM(line_total) FROM purchase_lines WHERE purchase_id = $1) WHERE id = $1`, id)
 	require.NoError(t, err)
@@ -243,7 +243,7 @@ func ppnLimit(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]string {
 	return out
 }
 
-func TestPurchaseTax_AtMostTwelvePercent(t *testing.T) {
+func TestPurchaseTax_AtMost12Percent(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	assert.Equal(t, wantPpnLimit, ppnLimit(t, ctx, tx))
 }
@@ -251,7 +251,7 @@ func TestPurchaseTax_AtMostTwelvePercent(t *testing.T) {
 // PPN on a nota never raises its cost.
 func TestPurchaseTax_StaysOutOfCost(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	id := notaFixture(t, ctx, tx, "received")
+	id := purchaseFixture(t, ctx, tx, "received")
 	cost := func() string {
 		var c string
 		require.NoError(t, tx.QueryRow(ctx, `SELECT SUM(line_total + shipping_share)::text
@@ -269,21 +269,21 @@ func TestPurchaseTax_StaysOutOfCost(t *testing.T) {
 		return got
 	}
 	assert.Equal(t, map[string]string{
-		"ppn without faktur": "", "negative": "P0014 ppnAmount", "number only": "P0014 fakturNo",
-		"date only": "P0014 fakturNo", "faktur without ppn": "P0014 ppnAmount",
-		"tomorrow": "P0014 fakturDate", "year typo": "P0014 fakturDate",
+		"ppn without tax invoice": "", "negative": "P0014 ppnAmount", "number only": "P0014 taxInvoiceNo",
+		"date only": "P0014 taxInvoiceNo", "tax invoice without ppn": "P0014 ppnAmount",
+		"tomorrow": "P0014 taxInvoiceDate", "year typo": "P0014 taxInvoiceDate",
 	}, map[string]string{
-		"ppn without faktur": set("55000", nil, nil), "negative": set("-1", nil, nil),
+		"ppn without tax invoice": set("55000", nil, nil), "negative": set("-1", nil, nil),
 		"number only": set("55000", "010", nil), "date only": set("55000", nil, day(0)),
-		"faktur without ppn": set("0", "010", day(0)),
-		"tomorrow":           set("55000", "010", day(1)), "year typo": set("55000", "010", "1999-12-31"),
+		"tax invoice without ppn": set("0", "010", day(0)),
+		"tomorrow":                set("55000", "010", day(1)), "year typo": set("55000", "010", "1999-12-31"),
 	})
 	_, err := tx.Exec(ctx, `SELECT fn_purchase_set_tax($1, $2, 55000, ' 010.1 ', $3::date, 1)`,
 		id, version(t, ctx, tx, "purchases", id), day(0))
 	require.NoError(t, err)
 	assert.Equal(t, before, cost())
 	var due, no string
-	require.NoError(t, tx.QueryRow(ctx, `SELECT due::text, faktur_no FROM v_payables WHERE purchase_id = $1`, id).Scan(&due, &no))
+	require.NoError(t, tx.QueryRow(ctx, `SELECT due::text, tax_invoice_no FROM v_payables WHERE purchase_id = $1`, id).Scan(&due, &no))
 	assert.Equal(t, "555000.00", due)
 	assert.Equal(t, "010.1", no)
 	_, err = tx.Exec(ctx, `UPDATE purchases SET status = 'cancelled', cancel_reason = 'Uji', received_at = NULL WHERE id = $1`, id)
@@ -320,20 +320,20 @@ func TestMutation_PaymentRules(t *testing.T) {
 	testutil.KillMutants(t, ctx, tx, "fn_purchase_ppn_check.sql", []testutil.Mutant{
 		{"takes any ppn", "v_ppn > v_max", "FALSE"},
 		{"refuses 12%", "v_ppn > v_max", "v_ppn >= v_max"},
-		{"leaves ongkir out", "p.shipping_cost + ", ""},
+		{"leaves shipping out", "p.shipping_cost + ", ""},
 		{"rounds down", "CEIL(", "FLOOR("},
 	}, func(ctx context.Context, sp pgx.Tx) bool {
 		return !reflect.DeepEqual(wantPpnLimit, ppnLimit(t, ctx, sp))
 	})
 	testutil.KillMutants(t, ctx, tx, "fn_purchase_balance.sql", []testutil.Mutant{
 		{"leaves ppn out", "p.shipping_cost + p.ppn_amount", "p.shipping_cost"},
-		{"a cancelled nota is owed", "WHEN t.status = 'cancelled' THEN 0", "WHEN FALSE THEN 0"},
+		{"a cancelled purchase is owed", "WHEN t.status = 'cancelled' THEN 0", "WHEN FALSE THEN 0"},
 		{"a refund adds", "ELSE -amount END", "ELSE amount END"},
 	}, func(ctx context.Context, sp pgx.Tx) bool {
 		if caught(ctx, sp) {
 			return true
 		}
-		id := notaFixture(t, ctx, sp, "cancelled")
+		id := purchaseFixture(t, ctx, sp, "cancelled")
 		for _, d := range []string{"out", "in"} {
 			_, err := sp.Exec(ctx, `INSERT INTO cash_entries (entry_date, direction, category, amount, description,
 				account_id, purchase_id, created_by, updated_by)
@@ -356,7 +356,7 @@ func TestMutation_PaymentRules(t *testing.T) {
 	})
 }
 
-// payOp is one attempt in sen.
+// payOp is an attempt in sen.
 type payOp struct {
 	Amount, Pph int64
 	Undo        bool

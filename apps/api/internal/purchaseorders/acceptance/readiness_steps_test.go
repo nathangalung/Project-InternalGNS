@@ -85,7 +85,7 @@ func (s *scenarioState) acceptedQuotationWithoutAddresses() error {
 	})
 }
 
-// execFixture runs one fixture write.
+// execFixture runs a fixture write.
 func (s *scenarioState) execFixture(sql string, args ...any) error {
 	_, err := testutil.Pool(s.t).Exec(context.Background(), sql, args...)
 	return err
@@ -218,14 +218,7 @@ func (s *scenarioState) gateListsExactly(table *godog.Table) error {
 
 // issueKey is its fields key.
 func issueKey(is purchaseorders.CompletenessIssue) string {
-	scope := map[purchaseorders.IssueKind]string{
-		purchaseorders.KindPurchaseOrder: "po",
-		purchaseorders.KindClient:        "klien",
-		purchaseorders.KindVendor:        "vendor",
-		purchaseorders.KindShipping:      "pengiriman",
-		purchaseorders.KindLine:          "baris",
-	}[is.Kind]
-	return scope + ":" + strconv.FormatInt(is.ID, 10)
+	return string(is.Kind) + ":" + strconv.FormatInt(is.ID, 10)
 }
 
 // gateKey resolves a table label.
@@ -234,16 +227,16 @@ func (s *scenarioState) gateKey(label string) (string, error) {
 	case "po":
 		return "po:" + strconv.FormatInt(s.poID, 10), nil
 	case "klien":
-		return "klien:" + strconv.FormatInt(s.gate.clientID, 10), nil
+		return "client:" + strconv.FormatInt(s.gate.clientID, 10), nil
 	case "vendor":
 		return "vendor:" + strconv.FormatInt(s.gate.vendorID, 10), nil
 	case "pengiriman":
-		return "pengiriman:" + strconv.FormatInt(s.poID, 10), nil
+		return "shipping:" + strconv.FormatInt(s.poID, 10), nil
 	case "baris":
 		last, body := s.last, s.body
 		defer func() { s.last, s.body = last, body }()
 		line, err := s.productLine(1)
-		return "baris:" + strconv.FormatInt(line.ID, 10), err
+		return "line:" + strconv.FormatInt(line.ID, 10), err
 	}
 	return "", fmt.Errorf("unknown gap label %q", label)
 }
@@ -270,7 +263,7 @@ func registerReadinessSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the gate lists exactly these gaps:$`, s.gateListsExactly)
 }
 
-// Fills one vendor column only.
+// Fills a single vendor column.
 func (s *scenarioState) fillVendorOnly(way string) error {
 	col := map[string]string{
 		"phone": "phone = '081234567890'", "email": "email = 'beli@toko.example'",

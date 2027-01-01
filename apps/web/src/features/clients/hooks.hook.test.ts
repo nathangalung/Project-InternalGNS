@@ -18,7 +18,6 @@ import {
   useClientLogoDownloadUrl,
   useClientRecentQuotations,
   useClientSearch,
-  useClientSummary,
   useClients,
   useCreateClient,
   useCreateContact,
@@ -61,12 +60,6 @@ describe("client queries", () => {
     expect(m.list).toHaveBeenCalledWith({ q: "a", limit: 5 })
   })
 
-  it("reads the summary", async () => {
-    m.summary.mockResolvedValue({ total: 4 } as never)
-    const { result } = renderQueryHook(() => useClientSummary())
-    await until(() => expect(result.current.data).toEqual({ total: 4 }))
-  })
-
   it.each([undefined, 0])("does not fetch client %s", async (id) => {
     const { result } = renderQueryHook(() => useClient(id))
     await until(() => expect(result.current.fetchStatus).toBe("idle"))
@@ -93,6 +86,16 @@ describe("client queries", () => {
     expect(m.search).toHaveBeenCalledWith("pt", { limit: 5 })
   })
 
+  // Laporan Laba asks for 10.
+  it("never serves a short search to a longer search", async () => {
+    m.search.mockImplementation(async (_q, o) => Array(o?.limit).fill({ companyId: 1 }))
+    const short = renderQueryHook(() => useClientSearch("pt", { limit: 10 }))
+    await until(() => expect(short.result.current.data).toHaveLength(10))
+    short.qc.setDefaultOptions({ queries: { staleTime: 30_000 } })
+    const long = renderQueryHook(() => useClientSearch("pt", { limit: 40 }), short.qc)
+    await until(() => expect(long.result.current.data).toHaveLength(40))
+  })
+
   it("loads contacts only for a real client", async () => {
     m.listContacts.mockResolvedValue([])
     const idle = renderQueryHook(() => useClientContacts(undefined))
@@ -103,7 +106,7 @@ describe("client queries", () => {
     expect(m.listContacts).toHaveBeenCalledWith(7)
   })
 
-  it("presigns the logo only when there is one", async () => {
+  it("presigns a logo only when it exists", async () => {
     m.presignLogoDownload.mockResolvedValue({ downloadUrl: "u", expiresAt: 1 })
     const none = renderQueryHook(() => useClientLogoDownloadUrl(7, undefined))
     await until(() => expect(none.result.current.fetchStatus).toBe("idle"))
@@ -261,7 +264,7 @@ describe("useUploadClientLogo", () => {
     expect(invalidated(qc, [detail, list])).toEqual([detail])
   })
 
-  // MD-13: refused files skip storage.
+  // Refused files skip storage.
   it("refuses an invalid file before asking for an upload URL", async () => {
     const { qc, result } = renderQueryHook(() => useUploadClientLogo())
     seed(qc, [detail])

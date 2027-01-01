@@ -6,7 +6,7 @@ import type { RefreshResponse } from "@/types/api"
 const LOCK_NAME = "gns-session"
 const CHANNEL_NAME = "gns-session"
 // Keys an older build kept in sessionStorage.
-const LEGACY_KEYS = ["gns_token", "gns_refresh_token", "gns_auth"]
+const STORED_TOKEN_KEYS = ["gns_token", "gns_refresh_token", "gns_auth"]
 // API needs it on refresh and logout.
 const CSRF_HEADER = "X-GNS-CSRF"
 // A rate-limited refresh waits once.
@@ -116,7 +116,7 @@ function receive(data: unknown): void {
 // Old sessionStorage tokens are removed unread.
 export function startSession(): void {
   try {
-    for (const key of LEGACY_KEYS) sessionStorage.removeItem(key)
+    for (const key of STORED_TOKEN_KEYS) sessionStorage.removeItem(key)
   } catch {
     // Blocked storage holds nothing to purge.
   }
@@ -145,13 +145,14 @@ function postAuth(path: string): Promise<Response> {
   })
 }
 
-// Delta-seconds only, else wait one second.
+// Delta-seconds only, else wait 1 second.
 function retryWait(res: Response): number {
   const value = res.headers.get("Retry-After")?.trim()
   if (!value || !/^\d+$/.test(value)) return DEFAULT_RETRY_WAIT_MS
   return Math.min(Number(value) * 1000, MAX_RETRY_WAIT_MS)
 }
 
+// Null refuses, an outage throws.
 async function requestToken(): Promise<string | null> {
   try {
     let res = await postAuth("/auth/refresh")
@@ -160,11 +161,12 @@ async function requestToken(): Promise<string | null> {
       await new Promise((resolve) => setTimeout(resolve, retryWait(res)))
       res = await postAuth("/auth/refresh")
     }
-    if (!res.ok) return null
-    return ((await res.json()) as RefreshResponse).token
+    if (res.status === 401 || res.status === 403) return null
+    if (res.ok) return ((await res.json()) as RefreshResponse).token
   } catch {
-    return null
+    // Offline counts as an outage.
   }
+  throw new Error("Server sedang tidak bisa dihubungi. Coba lagi sebentar lagi.")
 }
 
 async function rotate(stale: string | null): Promise<string | null> {

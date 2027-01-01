@@ -8,8 +8,8 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/validate"
 )
 
-// maxReason matches stock_movements.reason.
-const maxReason = 500
+// maxReasonChars matches stock_movements.reason.
+const maxReasonChars = 500
 
 // number checks a sen-precise amount.
 func number(f validate.Fields, key, label, s string, positive bool) {
@@ -63,7 +63,7 @@ func adjustErrors(in *AdjustInput) map[string]string {
 	switch {
 	case in.Reason == "":
 		f.Add("reason", "Isi alasan penyesuaian.")
-	case utf8.RuneCountInString(in.Reason) > maxReason:
+	case utf8.RuneCountInString(in.Reason) > maxReasonChars:
 		f.Add("reason", "Alasan paling banyak 500 karakter.")
 	}
 	return f.Result()

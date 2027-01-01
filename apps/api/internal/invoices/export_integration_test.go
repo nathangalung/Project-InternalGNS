@@ -184,15 +184,13 @@ func TestExport_PDF_WriteFailureIsLogged(t *testing.T) {
 	assert.Contains(t, logs.String(), "client went away")
 }
 
-// PDF header prints vessel, PO.
+// PDF header prints PO, buyer.
 func TestExport_PDF_Header(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	vessel := "MV Sinar & Bahari"
 	_, poID, invID := deliverQuotation(t, tx, quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
 		CompanyClientID: seedCompanyID,
 		DiscountPct:     "0",
-		VesselName:      &vessel,
 		Items: []quotations.CreateItem{{
 			RequestedName: "Header Product", Qty: "1", UnitID: seedUnitID, SellingPrice: "100000",
 		}},
@@ -211,7 +209,6 @@ func TestExport_PDF_Header(t *testing.T) {
 	h := invoices.NewExportHandler(repo, pdfgen.NewRenderer(t.TempDir()), deps.PdfSettings{})
 	got := h.PDFHeaderForTest(inv, items)
 
-	assert.Equal(t, `MV Sinar \& Bahari`, got.VesselName, "escaped for LaTeX")
 	assert.Equal(t, pdfgen.LatexEscape(pdfgen.StrDeref(po.PoNumber)), got.PONo)
 	assert.Equal(t, po.PoDate.Format("2 January 2006"), got.PODate)
 	assert.Equal(t, pdfgen.LatexEscape(pdfgen.StrDeref(client.NPWP)), got.CompanyNPWP)
@@ -245,11 +242,11 @@ func exportRouter(t *testing.T, exec db.Executor, root string) http.Handler {
 // exportSettings is the configured footer.
 func exportSettings() deps.PdfSettings {
 	return deps.PdfSettings{
-		PaymentTerms:  "Net 30",
-		BankName:      "BCA",
-		BankAccountNo: "1234567890",
-		BankAccountNm: "PT GNS",
-		SignerName:    "Bryan",
+		PaymentTerms:    "Net 30",
+		BankName:        "BCA",
+		BankAccountNo:   "1234567890",
+		BankAccountName: "PT GNS",
+		SignerName:      "Bryan",
 	}
 }
 

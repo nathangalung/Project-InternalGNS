@@ -62,8 +62,8 @@ func TestSeedSuperadmin_IdempotentReRun(t *testing.T) {
 	assert.Equal(t, 1, count, "a re-run must not add a second account")
 }
 
-// Two seeded superadmins both end up active.
-func TestSeedSuperadmin_TwoDistinctAccounts(t *testing.T) {
+// Both seeded superadmins end up active.
+func TestSeedSuperadmin_DistinctAccounts(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
 

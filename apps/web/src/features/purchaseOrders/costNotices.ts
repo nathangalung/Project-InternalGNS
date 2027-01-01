@@ -32,7 +32,7 @@ export function costNotices(
       )
     }
     const covered = toNum(c.receivedQty) + toNum(c.takenQty)
-    if (line.jumlah < covered) {
+    if (line.qty < covered) {
       const qty = [formatNumber(covered), c.unitCode].filter(Boolean).join(" ")
       out.push(
         `Jumlah baris ${pos + 1} tidak boleh kurang dari yang sudah dibeli atau diambil dari stok (${qty}).`,

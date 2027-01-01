@@ -14,7 +14,7 @@ import {
   quotationStatusFromLabel,
   quotationStatusLabel,
 } from "@/lib/status"
-import type { SortableRowKey } from "./QuotationList/helpers"
+import type { SortableRowKey } from "./QuotationList/quotationRow"
 
 // Quotation list filters.
 export type QuotationListFilters = {
@@ -22,8 +22,8 @@ export type QuotationListFilters = {
   startDate: string
   endDate: string
   statuses: QuotationStatusLabel[]
-  minHarga: string
-  maxHarga: string
+  minTotal: string
+  maxTotal: string
 }
 
 // Filters as URL params.
@@ -36,7 +36,7 @@ export type QuotationFilterSearch = {
   max?: string
 }
 
-const SORT_KEYS: readonly SortableRowKey[] = ["displayNo", "version", "date", "total"]
+const SORT_KEYS: readonly SortableRowKey[] = ["displayNo", "date", "total"]
 
 function readFilters(raw: Record<string, unknown>): QuotationListFilters {
   const range = readRange(raw.preset, raw.from, raw.to)
@@ -45,8 +45,8 @@ function readFilters(raw: Record<string, unknown>): QuotationListFilters {
     startDate: range.start,
     endDate: range.end,
     statuses: csvOf(raw.status, QUOTATION_STATUSES).map(quotationStatusLabel),
-    minHarga: amount(raw.min) ?? "",
-    maxHarga: amount(raw.max) ?? "",
+    minTotal: amount(raw.min) ?? "",
+    maxTotal: amount(raw.max) ?? "",
   }
 }
 
@@ -54,8 +54,8 @@ function writeFilters(f: QuotationListFilters): QuotationFilterSearch {
   return compact({
     status: f.statuses.map(quotationStatusFromLabel).join(",") || undefined,
     ...writeRange({ preset: f.preset, start: f.startDate, end: f.endDate }),
-    min: amount(f.minHarga),
-    max: amount(f.maxHarga),
+    min: amount(f.minTotal),
+    max: amount(f.maxTotal),
   })
 }
 

@@ -143,7 +143,7 @@ func (s *scenarioState) cancelPOInvoice() error {
 }
 
 // Terbitkan Pengganti.
-func (s *scenarioState) issuePengganti() error {
+func (s *scenarioState) issueReplacement() error {
 	id, err := s.invoiceID()
 	if err != nil {
 		return err
@@ -153,11 +153,11 @@ func (s *scenarioState) issuePengganti() error {
 
 func registerChangeClientSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the user cancels the PO's invoice$`, s.cancelPOInvoice)
-	sc.Step(`^the user issues the Pengganti invoice$`, s.issuePengganti)
+	sc.Step(`^the user issues the replacement invoice$`, s.issueReplacement)
 	sc.Step(`^a sister company of the same holding$`, s.sisterOfHolding)
-	sc.Step(`^the sister company already has a PO numbered like this one$`, s.sisterHoldsSameNumber)
-	sc.Step(`^the user moves the PO to the sister company with its narahubung$`, s.moveToSister)
-	sc.Step(`^the user moves the PO to the sister company with the first client's narahubung$`, s.moveToSisterWithForeignContact)
+	sc.Step(`^the sister company already has a PO numbered like this PO$`, s.sisterHoldsSameNumber)
+	sc.Step(`^the user moves the PO to the sister company with its contact$`, s.moveToSister)
+	sc.Step(`^the user moves the PO to the sister company with the first client's contact$`, s.moveToSisterWithForeignContact)
 	sc.Step(`^the user moves the PO to the sister company with a stale If-Match$`, s.moveToSisterStale)
 	sc.Step(`^that user moves the PO to the sister company$`, s.roleUserMovesToSister)
 	sc.Step(`^the PO belongs to the sister company$`, s.poBelongsToSister)

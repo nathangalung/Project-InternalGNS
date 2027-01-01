@@ -65,6 +65,7 @@ export default function ProductFilter({ onClose, onApply, initialValues }: Produ
                 key={o.value}
                 type="button"
                 onClick={() => setStatus(o.value)}
+                aria-pressed={status === o.value}
                 className={chip(status === o.value)}
               >
                 {o.label}
@@ -86,8 +87,8 @@ export default function ProductFilter({ onClose, onApply, initialValues }: Produ
             onQueryChange={setUnitQuery}
             placeholder="Ketik nama satuan..."
             aria-labelledby={unitHeadingId}
-            inputClassName={`h-11 w-full rounded-md border border-[rgba(204,195,216,0.4)] bg-[#F7F7F8] px-9 py-2.5 font-sans text-sm text-[#191C1E] outline-none transition ${ui.fieldFocus}`}
-            panelClassName="max-h-60 border-[rgba(204,195,216,0.4)] py-1"
+            inputClassName={`${ui.fieldInput} px-9`}
+            panelClassName="max-h-60 border-dark-200 py-1"
             leading={
               <svg
                 aria-hidden="true"
@@ -95,7 +96,7 @@ export default function ProductFilter({ onClose, onApply, initialValues }: Produ
                 height="14"
                 viewBox="0 0 24 24"
                 fill="none"
-                stroke="#94A3B8"
+                stroke="var(--color-dark-400)"
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"

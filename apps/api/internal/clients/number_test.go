@@ -22,7 +22,7 @@ import (
 
 const numberInvalidMsg = "Nomor klien harus 4 digit dan belum dipakai."
 
-var fourDigits = regexp.MustCompile(`^[0-9]{4}$`)
+var clientNumberPattern = regexp.MustCompile(`^[0-9]{4}$`)
 
 // takenNumber commits a numbered client.
 func takenNumber(t *testing.T, cleaner *testutil.Cleaner) string {
@@ -49,7 +49,7 @@ func TestHandler_Create_ClientNumber(t *testing.T) {
 		name       string
 		number     any // omitted when nil
 		wantStatus int
-		wantNumber string // empty means any four digits
+		wantNumber string // empty means any 4 digits
 	}{
 		// First, before an assignment can take it.
 		{"free number is kept", free, http.StatusCreated, free},
@@ -82,7 +82,7 @@ func TestHandler_Create_ClientNumber(t *testing.T) {
 			require.NoError(t, json.NewDecoder(res.Body).Decode(&c))
 			cleaner.Client(c.ID)
 			require.NotNil(t, c.Number)
-			assert.Regexp(t, fourDigits, *c.Number)
+			assert.Regexp(t, clientNumberPattern, *c.Number)
 			if tt.wantNumber != "" {
 				assert.Equal(t, tt.wantNumber, *c.Number)
 			}
@@ -116,7 +116,7 @@ func TestRepo_Create_ConcurrentAssignsDistinctNumbers(t *testing.T) {
 		require.NoError(t, errs[i])
 		cleaner.Client(got[i].ID)
 		require.NotNil(t, got[i].Number)
-		assert.Regexp(t, fourDigits, *got[i].Number)
+		assert.Regexp(t, clientNumberPattern, *got[i].Number)
 	}
 	assert.NotEqual(t, *got[0].Number, *got[1].Number)
 }
@@ -126,7 +126,7 @@ func insertQuotation(t *testing.T, ctx context.Context, tx pgx.Tx, clientID int6
 	t.Helper()
 	_, err := tx.Exec(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        created_by, updated_by)
 		VALUES ($1, $2, 'PT Fixture', 0, 0, 0, 0, 1, 1)`,
 		"Q-NUM-"+strconv.FormatInt(time.Now().UnixNano(), 10), clientID)

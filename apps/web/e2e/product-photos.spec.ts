@@ -128,10 +128,10 @@ test("product photos are added, swiped, made the cover and removed", async ({ pa
 test("picks past the maximum are left out", async ({ page, seed }) => {
   const item = await seed.item({ label: "Produk Foto Penuh" })
   await page.goto(`/products/${item.id}`)
-  const nine = Array.from({ length: 9 }, (_, i) => ({ ...blue, name: `foto-${i}.png` }))
-  await page.locator('input[type="file"]').setInputFiles(nine)
+  const files = Array.from({ length: 9 }, (_, i) => ({ ...blue, name: `foto-${i}.png` }))
+  await page.locator('input[type="file"]').setInputFiles(files)
   await expect(
-    page.getByText("Maksimal 8 foto per produk. 1 foto tidak ditambahkan."),
+    page.getByText("Maksimal 8 foto per produk, jadi 1 foto tidak ditambahkan."),
   ).toBeVisible()
   await expect(page.getByRole("button", { name: "Tambah Foto (8/8)" })).toBeDisabled()
   expect((await photos(item.id)()).length).toBe(8)
@@ -156,7 +156,7 @@ test.describe("as finance", () => {
   test("finance sees no photo controls", async ({ page, seed }) => {
     const item = await seed.item()
     await page.goto(`/products/${item.id}`)
-    await expect(page.getByRole("heading", { name: item.name, level: 2 })).toBeVisible()
+    await expect(page.getByRole("heading", { name: item.name, level: 1 })).toBeVisible()
     for (const name of ["Tambah Foto", "Jadikan Foto Utama", "Hapus Foto"]) {
       await expect(page.getByRole("button", { name })).toHaveCount(0)
     }

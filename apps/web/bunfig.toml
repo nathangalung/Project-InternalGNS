@@ -1,5 +1,5 @@
 [install]
-# Skip releases under three days
+# Skip releases under 3 days
 minimumReleaseAge = 259200
 
 [run]

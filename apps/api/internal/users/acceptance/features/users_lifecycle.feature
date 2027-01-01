@@ -98,7 +98,7 @@ Feature: User management lifecycle
     And its email was stored under the older rule
     When the user deactivates the staff account
     Then the response status is 200
-    When the user changes the staff email to one the rule refuses
+    When the user changes the staff email to an address the rule refuses
     Then the response status is 422
 
   Scenario: Names are stored trimmed
@@ -123,7 +123,7 @@ Feature: User management lifecycle
     Given the only active superadmin account
     When the user sets that superadmin to role "<role>" and active <active>
     Then the response status is 409
-    And the problem detail is "Superadmin aktif terakhir tidak dapat diturunkan atau dinonaktifkan."
+    And the problem detail is "Minimal 1 Super Admin harus tetap aktif. Peran dan status akun ini tidak dapat diubah."
 
     Examples:
       | role       | active |
@@ -136,7 +136,7 @@ Feature: User management lifecycle
     Then the response status is 200
     And the staff list holds only "a_b"
 
-  Scenario: Paging returns one page and the full total
+  Scenario: Paging returns a single page and the full total
     Given 3 staff accounts sharing a name
     When the user lists that name with limit 2 and offset 0
     Then the response status is 200
@@ -181,14 +181,14 @@ Feature: User management lifecycle
     When the user creates a staff account with the password "<prefix>" followed by <count> "<filler>"
     Then the response status is <status>
 
-    Examples: eight characters is the floor, counted as characters
+    Examples: the floor is 8 characters, counted as characters
       | prefix  | count | filler | status |
       | Abcde1! | 1     | x      | 201    |
       | Abcde1! | 0     | x      | 422    |
       | Äb1!    | 3     | ö      | 422    |
       | Äb1!    | 4     | ö      | 201    |
 
-    Examples: 72 bytes is the ceiling, counted as bytes
+    Examples: the ceiling is 72 bytes, counted as bytes
       | prefix | count | filler | status |
       | A1!    | 69    | a      | 201    |
       | A1!    | 70    | a      | 422    |
@@ -211,16 +211,16 @@ Feature: User management lifecycle
       | A1!    | 23    | €      | 204    |
       | A1!    | 24    | €      | 422    |
 
-  Scenario: With a second active superadmin one may step down, then the other may not
+  Scenario: With a second active superadmin either may step down, then the other may not
     Given the only active superadmin account
     And a second active superadmin account
     When the user sets that superadmin to role "finance" and active true
     Then the response status is 200
     When the user sets the second superadmin to role "operational" and active true
     Then the response status is 409
-    And the problem detail is "Superadmin aktif terakhir tidak dapat diturunkan atau dinonaktifkan."
+    And the problem detail is "Minimal 1 Super Admin harus tetap aktif. Peran dan status akun ini tidak dapat diubah."
 
-  Scenario: An inactive superadmin does not keep the last active one replaceable
+  Scenario: An inactive superadmin does not keep the last active superadmin replaceable
     Given the only active superadmin account
     And an inactive superadmin account
     When the user sets that superadmin to role "superadmin" and active false

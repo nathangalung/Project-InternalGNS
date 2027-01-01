@@ -1,16 +1,14 @@
 import { useId, useState } from "react"
 import FilterFooter from "@/components/shared/FilterFooter"
 import Modal from "@/components/shared/Modal"
+import { useMe } from "@/features/auth/hooks"
 import { useAccounts } from "@/features/ledger/hooks"
 import { rangeError } from "@/lib/date-range"
+import { managesInvoices } from "@/lib/rbac"
 import { chip, ui } from "@/lib/ui"
-import {
-  CASH_FILTERS,
-  type CashFilterValues,
-  DIRECTION_LABEL,
-  type DirectionFilter,
-} from "./helpers"
+import { DIRECTION_LABEL } from "./entryForm"
 import { useCashCategories } from "./hooks"
+import { CASH_FILTERS, type CashFilterValues, type DirectionFilter } from "./list-search"
 
 type CashEntryFilterProps = {
   initialValues: CashFilterValues
@@ -24,11 +22,21 @@ const DIRECTIONS: { value: DirectionFilter; label: string }[] = [
   { value: "out", label: DIRECTION_LABEL.out },
 ]
 
+// Categories the payment functions write.
+const INVOICE_CATEGORIES = ["Pembayaran Invoice", "Pengembalian ke Klien"]
+const PURCHASE_CATEGORIES = ["Pembayaran Pembelian", "Pengembalian Pembelian"]
+
 // Kas & Bank filters.
 export default function CashEntryFilter({ initialValues, onApply, onClose }: CashEntryFilterProps) {
   const [f, setF] = useState<CashFilterValues>(initialValues)
   const { data: categories } = useCashCategories()
   const { data: accounts } = useAccounts()
+  const isHead = managesInvoices(useMe().data?.role)
+  const suggestions = new Set([
+    ...(categories ?? []),
+    ...INVOICE_CATEGORIES,
+    ...(isHead ? PURCHASE_CATEGORIES : []),
+  ])
   const id = useId()
   const dirty = JSON.stringify(f) !== JSON.stringify(CASH_FILTERS)
 
@@ -83,7 +91,7 @@ export default function CashEntryFilter({ initialValues, onApply, onClose }: Cas
           onChange={(e) => setF((p) => ({ ...p, category: e.target.value }))}
         />
         <datalist id={`${id}-categories`}>
-          {(categories ?? []).map((c) => (
+          {[...suggestions].map((c) => (
             <option key={c} value={c} />
           ))}
         </datalist>

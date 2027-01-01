@@ -23,6 +23,8 @@ export default defineConfig({
         test: {
           name: "logic",
           environment: "node",
+          // The style test reads it.
+          css: { include: /tailwind\.css/ },
           include: ["src/**/*.test.ts"],
           exclude: [hookTests],
         },

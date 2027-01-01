@@ -389,7 +389,7 @@ func (s *state) pick(desc string) error {
 
 func (s *state) path() string { return "/cash-entries/" + strconv.FormatInt(s.current.id, 10) }
 
-// edit sends one field change.
+// edit sends a field change.
 func (s *state) edit(field, value, ifMatch string) error {
 	raw, err := s.listed()
 	// A refused reader edits blind.
@@ -585,7 +585,7 @@ func valuesField(v *cashentries.EntryValues, field string) string {
 	return v.Description
 }
 
-// Checks one before or after.
+// Checks a before or after value.
 func (s *state) historySide(n int, side string, tbl *godog.Table) error {
 	h, err := s.historyRow(n)
 	if err != nil {
@@ -720,7 +720,7 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 			s.status, s.body, s.header = 0, nil, nil
 			return ctx, s.actAs("superadmin")
 		})
-		sc.Step(`^the Kas Lain book is empty$`, s.emptyBook)
+		sc.Step(`^the cash book is empty$`, s.emptyBook)
 		sc.Step(`^I act as (\w+)$`, s.actAs)
 		sc.Step(`^these entries exist:$`, s.entriesExist)
 		sc.Step(`^I record a (Masuk|Keluar) entry of "([^"]*)" on "([^"]*)" in "([^"]*)" noted "([^"]*)"$`, s.record)
@@ -757,8 +757,8 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 		sc.Step(`^I list deleted entries with "([^"]*)"$`, s.deleted)
 		sc.Step(`^the deleted list shows "([^"]*)"$`, s.deletedShows)
 		sc.Step(`^I call (GET|POST|PUT|DELETE) "([^"]*)"$`, s.callRoute)
-		s.registerExtraSteps(sc)
-		s.registerMoreSteps(sc)
+		s.registerExportSteps(sc)
+		s.registerHistorySteps(sc)
 	}
 }
 

@@ -1,4 +1,4 @@
--- Canonical current body of fn_stock_post (deployed by migration 00143).
+-- Canonical current body of fn_stock_post (deployed by migration 00168).
 CREATE OR REPLACE FUNCTION public.fn_stock_post(p_item_id bigint, p_unit_id smallint, p_kind text, p_qty numeric, p_amount numeric, p_date date, p_purchase_line_id bigint, p_po_id bigint, p_po_item_id bigint, p_reason text, p_user_id bigint)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -17,7 +17,7 @@ BEGIN
       USING ERRCODE = 'P0014', COLUMN = 'itemId';
   END IF;
   -- Kind changes never trap stock.
-  IF p_qty > 0 AND v_kind <> 'goods' THEN
+  IF p_qty > 0 AND p_kind IN ('opening', 'adjust') AND v_kind <> 'goods' THEN
     RAISE EXCEPTION 'Stok hanya untuk produk jenis Barang.'
       USING ERRCODE = 'P0014', COLUMN = 'itemId';
   END IF;

@@ -33,7 +33,7 @@ func TestLoad_SourceFailuresFailTheBoot(t *testing.T) {
 		{"directory unreadable", closedFS{}, fs.ErrPermission, "open ."},
 		{"file unreadable", unreadableFS{}, fs.ErrPermission, "read x.sql"},
 		{
-			"block named in two files",
+			"block named in 2 files",
 			fstest.MapFS{
 				"a.sql": {Data: []byte("-- name: clients.get_by_id\nSELECT 1\n")},
 				"b.sql": {Data: []byte("-- name: clients.get_by_id\nSELECT 2\n")},

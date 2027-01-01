@@ -51,7 +51,7 @@ export default function MoveLineModal({
       }
     >
       <form id={id} onSubmit={submit} className={ui.field}>
-        <p className="m-0 text-sm leading-6 text-[#4A4455]">
+        <p className="m-0 text-sm leading-6 text-dark-600">
           {name} sekarang di nomor {position}. Nomor produk lain ikut bergeser, isinya tetap.
         </p>
         <label htmlFor={`${id}-position`} className={ui.fieldLabel}>

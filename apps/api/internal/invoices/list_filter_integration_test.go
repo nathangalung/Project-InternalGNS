@@ -21,7 +21,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// listFixture holds three invoices.
+// listFixture holds 3 invoices.
 type listFixture struct {
 	pastDueDraft, sent, paid invoices.Invoice
 }
@@ -44,7 +44,7 @@ func seedListFixture(t *testing.T, ctx context.Context, tx pgx.Tx) listFixture {
 		for _, s := range path {
 			require.NoError(t, repo.ChangeStatus(ctx, id, move(s), seedUserID))
 		}
-		// Dates after the moves, paid ones too.
+		// Dates after the moves, paid invoices too.
 		_, err := tx.Exec(ctx, `UPDATE invoices SET invoice_date = $2, due_date = $3 WHERE id = $1`,
 			id, mustDate(t, invDate), mustDate(t, dueDate))
 		require.NoError(t, err)
@@ -82,7 +82,7 @@ func TestHandler_List_Filters(t *testing.T) {
 		{name: "no filter, newest first", query: "", want: []int64{c, b, a}},
 		{name: "stored status", query: "status=draft", want: []int64{a}},
 		{name: "several stored statuses, blanks ignored", query: "status=sent,%20,paid", want: []int64{c, b}},
-		{name: "effective Terlambat leaves out the past-due draft", query: "effectiveStatus=%20overdue,%20", want: []int64{}},
+		{name: "effective overdue leaves out the past-due draft", query: "effectiveStatus=%20overdue,%20", want: []int64{}},
 		{name: "effective draft keeps the past-due draft", query: "effectiveStatus=draft", want: []int64{a}},
 		{name: "unknown effective values are ignored", query: "effectiveStatus=bogus", want: []int64{c, b, a}},
 		{name: "effective cancelled leaves out live invoices", query: "effectiveStatus=cancelled,bogus", want: []int64{}},
@@ -95,7 +95,7 @@ func TestHandler_List_Filters(t *testing.T) {
 		{name: "search by quotation number", query: "q=" + url.QueryEscape(*fx.sent.QuotationNo), want: []int64{b}},
 		{name: "search by invoice number", query: "q=" + url.QueryEscape(fx.paid.InvoiceNo), want: []int64{c}},
 		{name: "sort by total ascending", query: "sortBy=total&sortDir=asc", want: []int64{a, b, c}},
-		{name: "second page of one", query: "sortBy=total&sortDir=asc&limit=1&offset=1", want: []int64{b}, total: 3},
+		{name: "second page of 1", query: "sortBy=total&sortDir=asc&limit=1&offset=1", want: []int64{b}, total: 3},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -134,7 +134,7 @@ func TestHandler_Export_AppliesFilter(t *testing.T) {
 	defer func() { _ = f.Close() }()
 	rows, err := f.GetRows(f.GetSheetName(0), excelize.Options{RawCellValue: true})
 	require.NoError(t, err)
-	require.Len(t, rows, 3, "header plus the two 2099 invoices")
+	require.Len(t, rows, 3, "header plus both 2099 invoices")
 
 	for i, inv := range []invoices.Invoice{fx.sent, fx.paid} {
 		row := rows[i+1]

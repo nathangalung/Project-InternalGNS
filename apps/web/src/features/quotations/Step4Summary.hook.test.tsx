@@ -6,6 +6,10 @@ import { button, click, mount as mountDom, type, unmount } from "@/test/dom"
 import { testQueryClient } from "@/test/query"
 import Step4Summary from "./Step4Summary"
 
+vi.mock("@/components/shared/EntityLink", () => ({
+  default: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+}))
+
 // Countries seeded, so no fetch.
 function mount(node: ReactNode): Promise<void> {
   const qc = testQueryClient()
@@ -14,7 +18,7 @@ function mount(node: ReactNode): Promise<void> {
 }
 
 const totals = {
-  summaryTotalHargaBeli: 0,
+  summaryTotalCost: 0,
   summaryTotal: 0,
   discounts: [],
   summarySubTotal: 0,
@@ -29,7 +33,6 @@ const base = {
   shippingTime: "",
   shippingCost: "",
   products: [],
-  formatRp: String,
   ...totals,
 }
 
@@ -42,32 +45,32 @@ afterEach(unmount)
 describe("Step4Summary terms", () => {
   it("asks a quotation for its payment and validity days", async () => {
     const terms = {
-      jatuhTempo: "",
-      setJatuhTempo: vi.fn(),
-      berlakuSampai: "",
-      setBerlakuSampai: vi.fn(),
+      paymentTerms: "",
+      setPaymentTerms: vi.fn(),
+      validityDays: "",
+      setValidityDays: vi.fn(),
       clientRefNo: "",
       setClientRefNo: vi.fn(),
     }
     await mount(<Step4Summary {...base} terms={terms} />)
-    expect(text()).toContain("Tenggat Waktu Penawaran")
+    expect(text()).toContain("Referensi dan Syarat")
     expect(text()).toContain("Isi syarat pembayaran dan masa berlaku")
   })
 
   // A PO keeps its quotation's terms.
   it("shows no terms when none are given", async () => {
     await mount(<Step4Summary {...base} />)
-    expect(text()).not.toContain("Tenggat Waktu Penawaran")
-    expect(text()).not.toContain("SYARAT PEMBAYARAN")
+    expect(text()).not.toContain("Referensi dan Syarat")
+    expect(text()).not.toContain("Syarat Pembayaran")
     expect(text()).not.toContain("wajib diisi")
-    expect(document.querySelector("main > div > div")?.textContent).toContain("Ringkasan Klien")
+    expect(document.querySelector("h2")?.textContent).toContain("Ringkasan Klien")
   })
 
   it("still lists line problems without terms", async () => {
     const fix = [{ id: 4, position: 2, name: "Tali Tambat", problems: ["satuan"] }]
     await mount(<Step4Summary {...base} linesToFix={fix} />)
-    expect(text()).not.toContain("Tenggat Waktu Penawaran")
-    expect(text()).toContain("1 produk perlu diperbaiki sebelum disimpan.")
+    expect(text()).not.toContain("Referensi dan Syarat")
+    expect(text()).toContain("Ada 1 produk yang perlu diperbaiki sebelum disimpan.")
     expect(text()).toContain("Produk 2 (Tali Tambat): satuan")
   })
 })
@@ -81,7 +84,7 @@ describe("Step4Summary line notices", () => {
   it("names each unfinished line and leads back to the product step", async () => {
     const go = vi.fn()
     await mount(<Step4Summary {...base} linesToComplete={unsent} onGoToProducts={go} />)
-    expect(text()).toContain("2 produk belum lengkap.")
+    expect(text()).toContain("Ada 2 produk belum lengkap.")
     expect(text()).toContain("Produk 1 (Cat Kapal): vendor, harga beli")
     expect(text()).toContain("Produk 3 (Kabel NYM): harga jual")
     await click(button("Ke Langkah Produk"))
@@ -92,7 +95,7 @@ describe("Step4Summary line notices", () => {
     const lines = [...unsent, { id: 7, position: 4, name: "Lampu", problems: ["belum dicek"] }]
     await mount(<Step4Summary {...base} linesToComplete={lines} />)
     expect(text()).toContain(
-      "3 produk belum siap dikirim. Quotation tetap tersimpan sebagai Draf, tetapi harus dilengkapi dan dicek sebelum dikirim.",
+      "Ada 3 produk belum siap dikirim. Quotation tetap tersimpan sebagai Draf, tetapi harus dilengkapi dan dicek sebelum dikirim.",
     )
     expect(text()).not.toContain("produk belum lengkap.")
     expect(text()).toContain("Produk 4 (Lampu): belum dicek")
@@ -115,11 +118,11 @@ describe("Step4Summary line notices", () => {
     await mount(
       <Step4Summary
         {...base}
-        noProductsText="Tambahkan minimal satu produk sebelum membuat penawaran."
+        noProductsText="Tambahkan minimal 1 produk sebelum membuat penawaran."
       />,
     )
-    expect(text()).toContain("Tambahkan minimal satu produk sebelum membuat penawaran.")
-    expect(text()).not.toContain("Isi minimal satu produk atau informasi pengiriman")
+    expect(text()).toContain("Tambahkan minimal 1 produk sebelum membuat penawaran.")
+    expect(text()).not.toContain("Isi minimal 1 produk atau informasi pengiriman")
   })
 })
 
@@ -142,27 +145,26 @@ describe("Step4Summary save notices", () => {
   })
 
   it("asks a PO for a product in its own words", async () => {
-    await mount(<Step4Summary {...base} noProductsText="Tambahkan minimal satu produk." />)
-    expect(text()).toContain("Tambahkan minimal satu produk.")
+    await mount(<Step4Summary {...base} noProductsText="Tambahkan minimal 1 produk." />)
+    expect(text()).toContain("Tambahkan minimal 1 produk.")
     expect(text()).not.toContain("informasi pengiriman")
   })
 })
 
 describe("Step4Summary client reference", () => {
   const terms = {
-    jatuhTempo: "30",
-    setJatuhTempo: vi.fn(),
-    berlakuSampai: "14",
-    setBerlakuSampai: vi.fn(),
+    paymentTerms: "30",
+    setPaymentTerms: vi.fn(),
+    validityDays: "14",
+    setValidityDays: vi.fn(),
     clientRefNo: "",
     setClientRefNo: vi.fn(),
   }
   const client = {
     id: "7",
     name: "PT Laut Biru",
-    narahubung: "Budi",
+    contactName: "Budi",
     country: "ID",
-    initials: "LB",
   }
   const refInput = () => document.querySelector<HTMLInputElement>('input[maxlength="100"]')
 
@@ -185,11 +187,9 @@ describe("Step4Summary client reference", () => {
 
 // Rincian Biaya row labels.
 function costLabels(): string[] {
-  const title = [...document.querySelectorAll("div")].find((d) => d.textContent === "Rincian Biaya")
-  const rows = title?.parentElement?.querySelectorAll(
-    ":scope > div:nth-child(2) > div > span:first-child",
-  )
-  return [...(rows ?? [])].map((s) => s.textContent ?? "")
+  const title = [...document.querySelectorAll("h2")].find((h) => h.textContent === "Rincian Biaya")
+  const rows = title?.parentElement?.querySelectorAll("dt") ?? []
+  return [...rows].map((dt) => dt.firstChild?.textContent ?? "")
 }
 
 describe("Step4Summary cost rows", () => {
@@ -206,19 +206,27 @@ describe("Step4Summary cost rows", () => {
       />,
     )
     expect(costLabels()).toEqual([
-      "Jumlah Produk",
-      "Total Harga Beli",
       "Total",
       "Diskon Produk 2,5%",
       "Diskon Produk",
       "Sub Total",
       "DPP Nilai Lain",
       "PPN 12%",
+      "Grand Total",
+      "Total Harga Beli",
+      "Total Estimasi Profit",
     ])
   })
 
-  it("drops the discount row at 0 and shows Tanpa PPN", async () => {
+  it("drops the discount row at 0 and shows no PPN", async () => {
     await mount(<Step4Summary {...base} withPPN={false} />)
-    expect(costLabels()).toEqual(["Jumlah Produk", "Total Harga Beli", "Total", "Sub Total", "PPN"])
+    expect(costLabels()).toEqual([
+      "Total",
+      "Sub Total",
+      "PPN",
+      "Grand Total",
+      "Total Harga Beli",
+      "Total Estimasi Profit",
+    ])
   })
 })

@@ -76,7 +76,7 @@ func TestUnitVariant_SavedLine(t *testing.T) {
 	unitBox, unitPcs := testutil.UnitID(t, ctx, tx, "BOX"), testutil.UnitID(t, ctx, tx, "PCS")
 	box := new(unitBox)
 
-	t.Run("another unit makes one variant", func(t *testing.T) {
+	t.Run("another unit makes a single variant", func(t *testing.T) {
 		it := newUnitItem(t, ctx, tx, box, nil)
 		got := add(it.line(unitPcs))
 		assert.NotEqual(t, it.id, got.Item)
@@ -103,7 +103,7 @@ func TestUnitVariant_SavedLine(t *testing.T) {
 		require.NoError(t, repo.UpdateLine(ctx, q.id, ids[0], it.line(unitPcs), seedUserID))
 		assert.NotEqual(t, it.id, lastOffer(t, ctx, tx, q.id).Item)
 	})
-	t.Run("a coded product stays one", func(t *testing.T) {
+	t.Run("a coded product never splits", func(t *testing.T) {
 		it := newUnitItem(t, ctx, tx, box, new(testutil.UniqueIMPA(t)))
 		got := add(it.line(unitPcs))
 		assert.Equal(t, it.id, got.Item)
@@ -131,7 +131,7 @@ func TestUnitVariant_SavedLine(t *testing.T) {
 		assert.Equal(t, it.id, got.Item)
 		assert.Nil(t, got.Unit)
 	})
-	t.Run("Tidak Ditawarkan makes no product", func(t *testing.T) {
+	t.Run("a no-offer line makes no product", func(t *testing.T) {
 		it := newUnitItem(t, ctx, tx, box, nil)
 		l := it.line(unitPcs)
 		l.IsAvailable = new(false)
@@ -143,7 +143,7 @@ func TestUnitVariant_SavedLine(t *testing.T) {
 	})
 }
 
-// Two saves make one variant.
+// Both saves make the same variant.
 func TestUnitVariant_ConcurrentSaves(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
@@ -153,25 +153,47 @@ func TestUnitVariant_ConcurrentSaves(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO items (name, default_unit_id, created_by)
 		VALUES ('Pulpen Bersamaan ' || clock_timestamp(), $1, 1) RETURNING id`, unitBox).Scan(&item))
 	clean.Item(item)
-	const call = `SELECT fn_item_for_unit($1, $2, 1)`
 
+	var made, second int64
+	variantRace(t, item, unitPcs, unitPcs, &made, &second)
+	clean.Item(made)
+	assert.Equal(t, made, second)
+}
+
+// Waiting saves reread the unit.
+func TestUnitVariant_FirstUnitOfConcurrentSaves(t *testing.T) {
+	pool := testutil.Pool(t)
+	ctx := context.Background()
+	clean := testutil.NewCleaner(t)
+	unitBox, unitPcs := testutil.UnitID(t, ctx, pool, "BOX"), testutil.UnitID(t, ctx, pool, "PCS")
+	var item int64
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO items (name, created_by)
+		VALUES ('Pulpen Tanpa Satuan ' || clock_timestamp(), 1) RETURNING id`).Scan(&item))
+	clean.Item(item)
+
+	var pcs, box int64
+	variantRace(t, item, unitPcs, unitBox, &pcs, &box)
+	clean.Item(box)
+	assert.Equal(t, item, pcs, "the first unit names it")
+	assert.NotEqual(t, item, box)
+	var unit int16
+	require.NoError(t, pool.QueryRow(ctx, `SELECT default_unit_id FROM items WHERE id = $1`, box).Scan(&unit))
+	assert.Equal(t, unitBox, unit)
+}
+
+// variantRace queues the second save.
+func variantRace(t *testing.T, item int64, firstUnit, secondUnit int16, made, got *int64) {
+	t.Helper()
+	pool := testutil.Pool(t)
+	ctx := context.Background()
+	const call = `SELECT fn_item_for_unit($1, $2, 1)`
 	first, err := pool.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = first.Rollback(ctx) }()
-	var made int64
-	require.NoError(t, first.QueryRow(ctx, call, item, unitPcs).Scan(&made))
-	clean.Item(made)
+	require.NoError(t, first.QueryRow(ctx, call, item, firstUnit).Scan(made))
 
-	type result struct {
-		id  int64
-		err error
-	}
-	done := make(chan result, 1)
-	go func() {
-		var r result
-		r.err = pool.QueryRow(ctx, call, item, unitPcs).Scan(&r.id)
-		done <- r
-	}()
+	done := make(chan error, 1)
+	go func() { done <- pool.QueryRow(ctx, call, item, secondUnit).Scan(got) }()
 	require.Eventually(t, func() bool {
 		var waiting bool
 		_ = pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
@@ -179,7 +201,5 @@ func TestUnitVariant_ConcurrentSaves(t *testing.T) {
 		return waiting
 	}, 5*time.Second, 10*time.Millisecond, "the second save waits")
 	require.NoError(t, first.Commit(ctx))
-	second := <-done
-	require.NoError(t, second.err)
-	assert.Equal(t, made, second.id)
+	require.NoError(t, <-done)
 }

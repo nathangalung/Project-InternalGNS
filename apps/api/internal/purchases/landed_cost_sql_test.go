@@ -21,7 +21,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// landedCase is one contract case.
+// landedCase is a contract case.
 type landedCase struct {
 	Name         string `json:"name"`
 	ShippingCost string `json:"shippingCost"`
@@ -52,7 +52,7 @@ func loadLanded(t *testing.T) []landedCase {
 	return file.Cases
 }
 
-// checkLanded runs one case.
+// checkLanded runs a case.
 func checkLanded(ctx context.Context, tx pgx.Tx, c landedCase) error {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
@@ -178,7 +178,7 @@ type spread struct {
 	Weights []int64
 }
 
-// Generate makes weights with zeros.
+// Generate makes weights with some 0.
 func (spread) Generate(r *rand.Rand, _ int) reflect.Value {
 	s := spread{Total: r.Int63n(1_000_000_000_001)}
 	for range 1 + r.Intn(12) {
@@ -191,7 +191,7 @@ func (spread) Generate(r *rand.Rand, _ int) reflect.Value {
 	return reflect.ValueOf(s)
 }
 
-// sqlSpread calls one function.
+// sqlSpread calls a function.
 func sqlSpread(ctx context.Context, q pgx.Tx, fn string, s spread) ([]string, error) {
 	weights := make([]string, len(s.Weights))
 	for i, w := range s.Weights {
@@ -306,7 +306,7 @@ func TestMutation_LinePoCost(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	testutil.KillMutants(t, ctx, tx, "fn_purchase_line_po_cost.sql", []testutil.Mutant{
 		{"partial share costs the whole line", "* COALESCE(p_po_qty, 0) / p_qty", "* SIGN(COALESCE(p_po_qty, 0))"},
-		{"ongkir ignored", "p_line_total + p_share", "p_line_total"},
+		{"shipping ignored", "p_line_total + p_share", "p_line_total"},
 		{"stock line costs the line", "COALESCE(p_po_qty, 0)", "COALESCE(p_po_qty, p_qty)"},
 	}, func(ctx context.Context, sp pgx.Tx) bool { return killedBy(ctx, sp, cases) })
 }

@@ -81,7 +81,7 @@ describe("apiRequest", () => {
     expect(header(calls[0], "authorization")).toBeNull()
   })
 
-  // AU-4: credentials skip stale tokens.
+  // Credentials skip stale tokens.
   it("leaves the token off a credential call", async () => {
     signIn("stale")
     const calls = serve(() => json({ token: "new" }))
@@ -90,14 +90,14 @@ describe("apiRequest", () => {
   })
 
   it.each<[string, Response, unknown]>([
-    ["204 resolves to undefined", new Response(null, { status: 204 }), undefined],
+    ["a 204 resolves to undefined", new Response(null, { status: 204 }), undefined],
     ["an empty 200 resolves to null", new Response("", { status: 200 }), null],
   ])("%s", async (_name, res, want) => {
     serve(() => res)
     await expect(apiRequest({ path: "/x" })).resolves.toBe(want)
   })
 
-  // AU-7: plain-text rate-limit answer.
+  // Plain-text rate-limit answer.
   it("turns a plain-text 429 into a typed error, not a JSON crash", async () => {
     serve(() => new Response("Too Many Requests", { status: 429 }))
     const err = await apiRequest({ path: "/auth/login", authed: false }).catch((e: unknown) => e)
@@ -147,7 +147,7 @@ describe("session refresh", () => {
     expect(calls.map((c) => c.path)).toEqual(["/users", "/auth/refresh", "/users"])
   })
 
-  it("shares one refresh between parallel 401s", async () => {
+  it("shares a single refresh between parallel 401s", async () => {
     signIn("old")
     const calls = serve((path, init) => {
       if (path === "/auth/refresh") return json({ token: "new", expiresAt: 0 })
@@ -174,15 +174,20 @@ describe("session refresh", () => {
     expect(header(calls[1], "authorization")).toBe("Bearer peer")
   })
 
-  it.each<[string, Handler]>([
-    ["the cookie is refused", (path) => (path === "/auth/refresh" ? refused() : refused())],
-    [
-      "the API is unreachable",
-      (path) => (path === "/auth/refresh" ? Promise.reject(new TypeError("offline")) : refused()),
-    ],
-  ])("ends the session when %s", async (_name, handler) => {
+  it("fails the request and keeps the session when the refresh is unreachable", async () => {
     signIn("old")
-    const calls = serve(handler)
+    serve((path) =>
+      path === "/auth/refresh" ? Promise.reject(new TypeError("offline")) : refused(),
+    )
+    await expect(apiRequest({ path: "/users", method: "POST" })).rejects.toThrow(
+      "Server sedang tidak bisa dihubungi.",
+    )
+    expect(isSignedIn()).toBe(true)
+  })
+
+  it("ends the session when the cookie is refused", async () => {
+    signIn("old")
+    const calls = serve(() => refused())
     const err = await apiRequest({ path: "/users" }).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect(err).toMatchObject({ status: 401, message: "Sesi berakhir, silakan masuk kembali." })
@@ -247,6 +252,26 @@ describe("session refresh", () => {
     )
     expect(err).toMatchObject({ status: 401 })
     expect(calls).toHaveLength(1)
+  })
+})
+
+describe("a lost answer", () => {
+  const lost = () => serve(() => Promise.reject(new TypeError("Failed to fetch")))
+
+  it("says a write may be stored already", async () => {
+    lost()
+    await expect(apiRequest({ path: "/cash-entries", method: "POST", body: {} })).rejects.toThrow(
+      "Koneksi terputus. Data ini mungkin sudah tersimpan. Cek dulu sebelum menyimpan lagi.",
+    )
+  })
+
+  it.each([
+    ["a read", { path: "/users" }],
+    ["a login", { path: "/auth/login", method: "POST", authed: false }],
+    ["an edit claim", { path: "/quotations/5/locks", method: "POST", savesNothing: true }],
+  ] as const)("says nothing of the kind for %s", async (_name, input) => {
+    lost()
+    await expect(apiRequest(input)).rejects.toBeInstanceOf(TypeError)
   })
 })
 

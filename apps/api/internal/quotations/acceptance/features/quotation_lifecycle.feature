@@ -27,8 +27,8 @@ Feature: Quotation lifecycle
       | accepted |
       | rejected |
 
-  Scenario: Create with a zero quantity line is refused
-    When the user creates a quotation with a zero quantity product line
+  Scenario: Create with a quantity 0 line is refused
+    When the user creates a quotation with a product line of quantity 0
     Then the response status is 422
     And no quotation was stored
 
@@ -70,8 +70,8 @@ Feature: Quotation lifecycle
     Then the response status is 422
 
   Scenario: Quotations of every client draw from the year's running number
-    Given two clients numbered "0901" and "0911"
-    When the user creates one quotation for each of those clients
+    Given 2 clients numbered "0901" and "0911"
+    When the user creates a quotation for each of those clients
     Then the second quotation number follows the first
 
   Scenario: List filters return matching rows
@@ -80,7 +80,7 @@ Feature: Quotation lifecycle
     Then the response status is 200
     And the list contains at least 1 quotation
 
-  Scenario: The quotation PDF prints the stored totals on one A4 sheet
+  Scenario: The quotation PDF prints the stored totals on a single A4 sheet
     Given a draft quotation with a discount, shipping and an unpriced line
     When the user downloads the quotation PDF
     Then the PDF prints the stored totals, the offered item and No Offer

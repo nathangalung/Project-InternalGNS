@@ -33,7 +33,7 @@ func (d *docs) quotation(clientID int64, contactID *int64, status string) (int64
 	var id int64
 	err := testutil.Pool(d.s.t).QueryRow(context.Background(), `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name, contact_id, status,
-		                        discount_pct, total_produk, total, total_discount, created_by, updated_by)
+		                        discount_pct, product_total, total, total_discount, created_by, updated_by)
 		VALUES ($1, $2, 'ATDD', $3, $4, 0, 0, 0, 0, 1, 1) RETURNING id`,
 		d.s.uniqueName("Q-ATDD-CV"), clientID, contactID, status).Scan(&id)
 	if err != nil {

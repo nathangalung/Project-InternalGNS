@@ -14,8 +14,18 @@ function go(path: string) {
 }
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
-    <a href={to}>{children}</a>
+  Link: ({
+    children,
+    to,
+    "aria-current": current,
+  }: {
+    children: React.ReactNode
+    to: string
+    "aria-current"?: "page"
+  }) => (
+    <a href={to} aria-current={current}>
+      {children}
+    </a>
   ),
   useNavigate: () => vi.fn(),
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
@@ -66,36 +76,34 @@ describe("Sidebar groups", () => {
     expect(isOpen("Operations")).toBe(false)
     await act(async () => go("/purchase-orders"))
     expect(isOpen("Operations")).toBe(true)
-    await act(async () => go("/purchases/notas"))
+    await act(async () => go("/tax-recap"))
     expect(isOpen("Records")).toBe(true)
   })
 
   it.each<[Role, number]>([
-    ["superadmin", 16],
-    ["operational", 10],
-    ["operational_input", 9],
+    ["superadmin", 14],
+    ["operational", 9],
+    ["operational_input", 8],
     ["finance", 13],
     ["finance_input", 8],
-  ])("%s gets %i links", async (who, count) => {
+  ])("%s gets %i links, a single link per page", async (who, count) => {
     role = who
     await mount(<Sidebar />)
     expect(links()).toHaveLength(count)
+    const pages = [...document.querySelectorAll("nav a")].map((a) => a.getAttribute("href"))
+    expect(new Set(pages).size).toBe(count)
+    expect(new Set(links()).size).toBe(count)
   })
 
-  it("shows a one item group as a plain link", async () => {
+  it("shows a single item group as a plain link", async () => {
     role = "finance_input"
     await mount(<Sidebar />)
-    expect(links().slice(0, 4)).toEqual([
-      "Dashboard",
-      "Purchase Order",
-      "Sales Records",
-      "Cash & Bank",
-    ])
+    expect(links().slice(0, 4)).toEqual(["Dashboard", "Client POs", "Sales Records", "Cash & Bank"])
     expect(links()).toContain("Receivables")
     expect(document.querySelectorAll("nav button")).toHaveLength(2)
   })
 
-  it("keeps Hutang under Piutang & Hutang", async () => {
+  it("marks Receivables & Payables on the payables page", async () => {
     pathname = "/payables"
     await mount(<Sidebar />)
     expect(isOpen("Finance")).toBe(true)
@@ -103,11 +111,21 @@ describe("Sidebar groups", () => {
     expect(links()).not.toContain("Receivables")
   })
 
-  it("keeps a nota page under Monitoring for operations", async () => {
-    role = "operational"
-    pathname = "/purchases/7"
-    await mount(<Sidebar />)
-    expect(isOpen("Operations")).toBe(true)
-    expect(links()).not.toContain("Purchase Records")
-  })
+  it.each<Role>(["superadmin", "operational"])(
+    "%s finds every purchase page in Purchases",
+    async (who) => {
+      role = who
+      for (pathname of [
+        "/purchases/7",
+        "/purchases/receipts",
+        "/purchase-needs",
+        "/purchases/add",
+      ]) {
+        await mount(<Sidebar />)
+        expect(isOpen("Operations")).toBe(true)
+        expect(document.querySelector("nav [aria-current=page]")?.textContent).toBe("Purchases")
+        expect(links()).not.toContain("Purchase Records")
+      }
+    },
+  )
 })

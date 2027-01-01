@@ -105,7 +105,7 @@ describe("matchUnits", () => {
     expect(matchUnits(units, "meter").map((u) => u.code)).toEqual(["MTR", "M2"])
   })
 
-  it("keeps the first five", () => {
+  it("keeps the first 5", () => {
     expect(matchUnits(units, "e")).toHaveLength(5)
     expect(matchUnits(units, "e", 2).map((u) => u.code)).toEqual(["PCS", "SET"])
   })

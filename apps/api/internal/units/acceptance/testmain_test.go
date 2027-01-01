@@ -9,7 +9,7 @@ import (
 
 // Serialize suites on shared DB.
 func TestMain(m *testing.M) {
-	release := testutil.LockProcessForTests()
+	release := testutil.SerializeTestPackages()
 	code := m.Run()
 	release()
 	os.Exit(code)

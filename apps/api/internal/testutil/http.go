@@ -49,5 +49,5 @@ func AssertInternalProblem(t testing.TB, res *http.Response) {
 	t.Helper()
 	assert.Equal(t, http.StatusInternalServerError, res.StatusCode)
 	assert.Equal(t, "application/problem+json", res.Header.Get("Content-Type"))
-	assert.Equal(t, "internal server error", ProblemOf(t, res).Detail)
+	assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", ProblemOf(t, res).Detail)
 }

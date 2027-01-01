@@ -30,7 +30,7 @@ type PurchaseOrder struct {
 	FileSize        *int64     `db:"file_size"           json:"fileSize,omitempty"`
 	UploadedAt      *time.Time `db:"uploaded_at"         json:"uploadedAt,omitempty"`
 	Notes           *string    `db:"notes"               json:"notes,omitempty"`
-	FileURL         *string    `db:"file_url"            json:"objectKey,omitempty"`
+	FileObjectKey   *string    `db:"file_object_key"            json:"objectKey,omitempty"`
 	// Berita acara and refund note.
 	CancelDocKey     *string `db:"cancel_doc_key" json:"cancelDocKey,omitempty"`
 	CancelRefundNote *string `db:"cancel_refund_note" json:"cancelRefundNote,omitempty"`
@@ -48,9 +48,9 @@ type PurchaseOrder struct {
 	QuotationSubtotal *string `db:"quotation_subtotal"  json:"quotationSubtotal,omitempty"`
 	// From v_po_totals, matching fn_create_invoice.
 	PoSubtotal      string    `db:"po_subtotal"         json:"poSubtotal,omitempty"`
-	PoTotalProduk   string    `db:"po_total_produk"     json:"poTotalProduk,omitempty"`
+	PoProductTotal  string    `db:"po_product_total"     json:"poProductTotal,omitempty"`
 	PoTotalProfit   string    `db:"po_total_profit"     json:"poTotalProfit,omitempty"`
-	PoDppNilaiLain  string    `db:"po_dpp_nilai_lain"   json:"poDppNilaiLain,omitempty"`
+	PoOtherTaxBase  string    `db:"po_other_tax_base"   json:"poOtherTaxBase,omitempty"`
 	PoPpnAmount     string    `db:"po_ppn_amount"       json:"poPpnAmount,omitempty"`
 	PoGrandTotal    string    `db:"po_grand_total"      json:"poGrandTotal,omitempty"`
 	PoTotalDiscount string    `db:"po_total_discount"   json:"poTotalDiscount,omitempty"`
@@ -64,7 +64,7 @@ type PurchaseOrder struct {
 	DeliveryNoteDate *time.Time `db:"delivery_note_date" json:"deliveryNoteDate,omitempty"`
 	// Original DO number, set by re-import only.
 	LegacyDnNo *string `db:"legacy_dn_no" json:"legacyDnNo,omitempty"`
-	// Live invoice wins over a cancelled one.
+	// Live invoice wins over a cancelled invoice.
 	InvoiceNo *string `db:"invoice_no" json:"invoiceNo,omitempty"`
 	// Ubah PO is refused (fn_po_lines_locked).
 	LinesLocked bool `db:"lines_locked" json:"linesLocked"`

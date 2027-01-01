@@ -11,7 +11,7 @@ const unknownMissLimit = 10_000
 
 type missKey [sha256.Size]byte
 
-// missEntry is one tracked address.
+// missEntry is a tracked address.
 type missEntry struct {
 	key    missKey
 	misses int
@@ -49,7 +49,7 @@ func (c *missCounter) count(email string) int {
 	return 0
 }
 
-// miss records one miss.
+// miss records a miss.
 func (c *missCounter) miss(email string) {
 	key := keyOf(email)
 	c.mu.Lock()

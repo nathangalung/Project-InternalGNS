@@ -1,19 +1,13 @@
 import { Link } from "@tanstack/react-router"
 import { useMe } from "@/features/auth/hooks"
 import { roleCanAccess, type Section } from "@/lib/rbac"
-import { chip } from "@/lib/ui"
+import { pageTab } from "@/lib/ui"
 
 type Tab = { section: Section; label: string; to: string }
 
-const DASHBOARD: readonly Tab[] = [
-  { section: "dashboard", label: "Ringkasan", to: "/" },
-  { section: "dashboard-financial", label: "Finansial", to: "/dashboard-financial" },
-  { section: "dashboard-operational", label: "Operasional", to: "/dashboard-operational" },
-]
-
 const PURCHASES: readonly Tab[] = [
   { section: "purchases", label: "Per PO", to: "/purchases" },
-  { section: "purchase-notas", label: "Per Nota", to: "/purchases/notas" },
+  { section: "purchase-receipts", label: "Per Nota", to: "/purchases/receipts" },
 ]
 
 const BILLS: readonly Tab[] = [
@@ -35,24 +29,20 @@ function PageTabs({
   const shown = tabs.filter((t) => roleCanAccess(role, t.section))
   if (shown.length < 2) return null
   return (
-    <nav aria-label={label} className="flex flex-wrap gap-2">
+    <nav aria-label={label} className="flex flex-wrap gap-x-6 border-b border-dark-200">
       {shown.map((t) => (
         <Link
           key={t.to}
           to={t.to}
           activeOptions={{ exact: true }}
           aria-current={t.section === active ? "page" : undefined}
-          className={`${chip(t.section === active)} no-underline`}
+          className={pageTab(t.section === active)}
         >
           {t.label}
         </Link>
       ))}
     </nav>
   )
-}
-
-export function DashboardTabs({ active }: { active: Section }) {
-  return <PageTabs tabs={DASHBOARD} label="Tampilan Dashboard" active={active} />
 }
 
 export function BillTabs({ active }: { active: Section }) {

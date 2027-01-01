@@ -8,7 +8,7 @@ import NotFoundState from "@/components/shared/NotFoundState"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { useMe } from "@/features/auth/hooks"
-import { costMissing } from "@/features/items/helpers"
+import { costMissing } from "@/features/items/itemKinds"
 import PaymentsCard from "@/features/ledger/PaymentsCard"
 import { useTrailState } from "@/hooks/useNavTrail"
 import { isMissing } from "@/lib/errors"
@@ -23,25 +23,24 @@ import type {
   PurchaseStatus,
 } from "@/types/api"
 import CancelPurchaseModal from "./CancelPurchaseModal"
-import {
-  canBuyAgain,
-  isOpenPurchase,
-  missingNota,
-  PRICE_MISSING,
-  PURCHASE_BADGE,
-  PURCHASE_STATUS_LABEL,
-  poLabel,
-  purchaseView,
-} from "./helpers"
 import { usePurchase, usePurchaseHistory, usePurchaseMove } from "./hooks"
 import MoveToStockModal from "./MoveToStockModal"
-import NoNotaBadge from "./NoNotaBadge"
+import { PRICE_MISSING } from "./purchaseInput"
+import { poLabel } from "./purchaseNeeds"
+import {
+  canReorder,
+  isOpenPurchase,
+  needsReceipt,
+  PURCHASE_BADGE,
+  PURCHASE_STATUS_LABEL,
+  purchaseView,
+} from "./purchaseStatus"
 import ReceiptFile from "./ReceiptFile"
 import ReceiveModal from "./ReceiveModal"
 
 export type PurchaseDetailProps = { purchaseId: number }
 
-const fallback = [listCrumb("/purchases/notas")]
+const fallback = [listCrumb("/purchases/receipts")]
 
 // Move button names.
 const MOVE_LABEL: Record<PurchaseStatus, string> = {
@@ -54,16 +53,16 @@ const MOVE_LABEL: Record<PurchaseStatus, string> = {
 export default function PurchaseDetail({ purchaseId }: PurchaseDetailProps) {
   const { data, isLoading, error, refetch } = usePurchase(purchaseId)
   if (!data) {
-    if (isLoading) return <LoadingState label="Memuat pembelian…" />
+    if (isLoading) return <LoadingState label="Memuat pembelian..." />
     if (error && !isMissing(error)) {
       return <RouteErrorFallback error={error} reset={() => void refetch()} />
     }
     return <NotFoundState title="Pembelian Tidak Ditemukan" size="page" />
   }
-  return <Body p={data} />
+  return <PurchaseDetailContent p={data} />
 }
 
-function Body({ p }: { p: PurchaseRow }) {
+function PurchaseDetailContent({ p }: { p: PurchaseRow }) {
   const role = useMe().data?.role
   const canWrite = canWriteCatalog(role)
   const trail = useTrailState()
@@ -72,6 +71,14 @@ function Body({ p }: { p: PurchaseRow }) {
   const [receiving, setReceiving] = useState(false)
   const [moving, setMoving] = useState<number | null>(null)
   const lines = p.lines ?? []
+  // Goods bought for a PO line.
+  const movable = (l: (typeof lines)[number]) =>
+    canWrite &&
+    p.status !== "cancelled" &&
+    l.kind === "goods" &&
+    !!l.poItemId &&
+    Number(l.poQty) > 0
+  const acts = lines.some(movable)
   const movingLine = lines.find((l) => l.id === moving)
   const badge = PURCHASE_BADGE[purchaseView(p)]
 
@@ -100,20 +107,18 @@ function Body({ p }: { p: PurchaseRow }) {
               <span className={ui.metaText}>
                 Berkas Nota: <ReceiptFile p={p} canWrite={canWrite} />
               </span>
-              <span className={ui.metaText}>Dicatat oleh: {p.createdByName}</span>
               <StatusBadge bg={badge.bg} color={badge.color}>
                 {p.statusLabel}
               </StatusBadge>
-              <NoNotaBadge p={p} />
             </div>
           </div>
         </div>
         {canWrite && (
           <div className={`${ui.detailActions} flex-wrap justify-end max-sm:justify-start`}>
-            {canBuyAgain(p) && (
+            {canReorder(p) && (
               <Link
                 to="/purchases/add"
-                search={{ again: p.id }}
+                search={{ reorder: p.id }}
                 state={trail}
                 className={`${ui.btnOutline} no-underline`}
               >
@@ -138,7 +143,7 @@ function Body({ p }: { p: PurchaseRow }) {
                 disabled={move.isPending}
                 onClick={() => {
                   if (t.requiresNote) setCancelling(true)
-                  else if (t.to === "received" && missingNota(p)) setReceiving(true)
+                  else if (t.to === "received" && needsReceipt(p)) setReceiving(true)
                   else void move.run(p, t.to)
                 }}
               >
@@ -150,23 +155,22 @@ function Body({ p }: { p: PurchaseRow }) {
       </div>
 
       {p.cancelReason && (
-        <p role="note" className="m-0 rounded-md bg-[#FEE2E2] p-4 text-sm text-[#991B1B]">
+        <p role="note" className="m-0 rounded-md bg-red-100 p-4 text-sm text-red-800">
           Alasan pembatalan: {p.cancelReason}
         </p>
       )}
 
       <div className={ui.tableWrap}>
-        <table className="w-full min-w-[1100px] border-collapse">
+        <table className="w-full min-w-[980px] border-collapse">
           <thead>
             <tr className={ui.theadRow}>
-              <th className={`${ui.thCenter} w-[240px]`}>Produk</th>
-              <th className={`${ui.thCenter} w-[90px]`}>Jumlah</th>
-              <th className={`${ui.thCenter} w-[130px]`}>Harga Satuan</th>
-              <th className={`${ui.thCenter} w-[130px]`}>Total</th>
-              <th className={`${ui.thCenter} w-[120px]`}>Bagian Ongkir</th>
+              <th className={`${ui.th} w-[240px]`}>Produk</th>
+              <th className={`${ui.th} w-[90px]`}>Jumlah</th>
+              <th className={`${ui.th} w-[130px]`}>Harga Satuan</th>
+              <th className={`${ui.th} w-[130px]`}>Total</th>
               <th className={`${ui.thTight} w-[140px]`}>Harga Modal Per Satuan</th>
-              <th className={`${ui.thCenter} w-[220px]`}>Untuk</th>
-              {canWrite && <th className={`${ui.thCenter} w-[130px]`}>Aksi</th>}
+              <th className={`${ui.th} w-[220px]`}>Untuk</th>
+              {acts && <th className={`${ui.th} w-[130px]`}>Aksi</th>}
             </tr>
           </thead>
           <tbody>
@@ -177,36 +181,32 @@ function Body({ p }: { p: PurchaseRow }) {
                     {l.itemCode ? `${l.itemCode} - ${l.itemName}` : l.itemName}
                   </EntityLink>
                 </td>
-                <td className={ui.tdCenter}>
+                <td className={ui.tdNumber}>
                   {formatNumber(l.qty)} {l.unitCode}
                 </td>
-                <td className={ui.tdCenter}>
+                <td className={ui.tdNumber}>
                   {formatRupiah(l.unitPrice)}
                   {isOpenPurchase(p.status) && costMissing(toNum(l.unitPrice), l.kind) && (
-                    <span className="block text-[12px] text-[#92400E]">{PRICE_MISSING}</span>
+                    <span className="block text-[13px] text-accent-800">{PRICE_MISSING}</span>
                   )}
                 </td>
-                <td className={ui.tdCenter}>{formatRupiah(l.lineTotal)}</td>
-                <td className={ui.tdCenter}>{formatRupiah(l.shippingShare)}</td>
-                <td className={`${ui.tdCenter} font-semibold`}>{formatRupiah(l.landedUnitCost)}</td>
-                <td className={ui.tdCenter}>
+                <td className={ui.tdNumber}>{formatRupiah(l.lineTotal)}</td>
+                <td className={`${ui.tdNumber} font-semibold`}>{formatRupiah(l.landedUnitCost)}</td>
+                <td className={ui.td}>
                   <LineTarget line={l} status={p.status} />
                 </td>
-                {canWrite && (
-                  <td className={ui.tdCenter}>
-                    {p.status !== "cancelled" &&
-                      l.kind === "goods" &&
-                      l.poItemId &&
-                      Number(l.poQty) > 0 && (
-                        <button
-                          type="button"
-                          className={`rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
-                          aria-label={`Pindahkan ${l.itemName} ke stok`}
-                          onClick={() => setMoving(l.id)}
-                        >
-                          Pindahkan ke Stok
-                        </button>
-                      )}
+                {acts && (
+                  <td className={ui.td}>
+                    {movable(l) && (
+                      <button
+                        type="button"
+                        className={`whitespace-nowrap rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
+                        aria-label={`Pindahkan ${l.itemName} ke stok`}
+                        onClick={() => setMoving(l.id)}
+                      >
+                        Pindahkan ke Stok
+                      </button>
+                    )}
                   </td>
                 )}
               </tr>
@@ -215,7 +215,7 @@ function Body({ p }: { p: PurchaseRow }) {
         </table>
       </div>
 
-      <section className={`${ui.panel} flex flex-col gap-2 sm:items-end`} aria-label="Total">
+      <section className={`${ui.panel} flex flex-col gap-2 sm:w-96 sm:self-end`} aria-label="Total">
         <Amount label="Total Barang" value={p.goodsTotal} />
         <Amount label="Ongkir" value={p.shippingCost} />
         {Number(p.ppnAmount) > 0 && <Amount label="PPN" value={p.ppnAmount} />}
@@ -281,17 +281,20 @@ function LineTarget({ line, status }: { line: PurchaseLineRow; status: PurchaseS
       : null
   if (!line.poItemId) return <span>Stok</span>
   return (
-    <span className="flex flex-col items-center gap-1">
+    <span className="flex flex-col items-start gap-1">
       <span>
         <EntityLink kind="purchaseOrder" quotationId={line.quotationId}>
           {poLabel(line.poNumber)}
         </EntityLink>
         {line.clientName ? `, ${line.clientName}` : ""}
       </span>
-      <span className="text-[12px] text-dark-500">
-        Untuk PO {formatNumber(line.poQty)} {line.unitCode}
-      </span>
-      {toStock && <span className="text-[12px] text-dark-500">{toStock}</span>}
+      {/* Else the whole line */}
+      {toNum(line.poQty) !== toNum(line.qty) && (
+        <span className="text-[13px] text-dark-500">
+          Untuk PO {formatNumber(line.poQty)} {line.unitCode}
+        </span>
+      )}
+      {toStock && <span className="text-[13px] text-dark-500">{toStock}</span>}
     </span>
   )
 }
@@ -308,10 +311,8 @@ function Amount({
   minus?: boolean
 }) {
   return (
-    <div
-      className={`flex w-full max-w-sm justify-between gap-6 text-sm ${strong ? "font-bold" : ""}`}
-    >
-      <span className="text-dark-500">{label}</span>
+    <div className={`flex justify-between gap-6 text-sm ${strong ? "font-semibold" : ""}`}>
+      <span className="text-dark-600">{label}</span>
       <span className="text-dark-900">
         {minus ? "- " : ""}
         {formatRupiah(value)}
@@ -333,11 +334,11 @@ function History({ id }: { id: number }) {
     key: i,
     date: formatDateTime(h.changedAt),
     action: historyAction(h),
-    extra: (
+    details: (
       <>
-        <span className="text-sm text-[#4A4455]">Oleh {h.changedByName}</span>
+        <span className="text-sm text-dark-600">Oleh {h.changedByName}</span>
         {h.note && h.fromStatus !== h.toStatus && (
-          <span className="text-sm text-[#4A4455]">{h.note}</span>
+          <span className="text-sm text-dark-600">{h.note}</span>
         )}
       </>
     ),

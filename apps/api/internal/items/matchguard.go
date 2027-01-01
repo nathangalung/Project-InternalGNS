@@ -9,14 +9,14 @@ import (
 
 // Import match thresholds.
 const (
-	// sureScore needs no second look.
-	sureScore = 0.9
-	// vendorScore favors priced items.
-	vendorScore = 0.8
-	// partScore admits a four-digit part number hit.
-	partScore = 0.25
-	// partDigits marks a part number.
-	partDigits = 4
+	// trigramReviewThreshold needs no second look.
+	trigramReviewThreshold = 0.9
+	// pricedItemThreshold favors priced items.
+	pricedItemThreshold = 0.8
+	// partNumberThreshold admits a 4-digit part number hit.
+	partNumberThreshold = 0.25
+	// partNumberMinDigits marks a part number.
+	partNumberMinDigits = 4
 )
 
 // Review reasons shown per row.
@@ -26,7 +26,7 @@ const (
 	msgReviewNearHistory = "Teks request sedikit berbeda dari quotation sebelumnya. Periksa lagi sebelum dikirim."
 )
 
-// candidate is one possible match.
+// candidate is a possible match.
 type candidate struct {
 	Idx        int64   `db:"idx"`
 	ItemID     int64   `db:"item_id"`
@@ -64,7 +64,7 @@ type guard int
 const (
 	guardReject  guard = iota // shares none
 	guardPartial              // shares some
-	guardFull                 // holds every one
+	guardFull                 // holds every number
 )
 
 // numberGuard compares request numbers with a name.
@@ -89,7 +89,7 @@ func numberGuard(req []string, name string) (guard, []string) {
 	}
 }
 
-// pick is one row's choice.
+// pick is a row's choice.
 type pick struct {
 	itemID     int64
 	confidence float32
@@ -108,8 +108,8 @@ func choose(request string, cands []candidate, minScore float32) pick {
 		missing []string
 	}
 	floor := func(c candidate) float32 {
-		if c.Source == "CATALOG_NUMBER" && len(leadNumber(req)) >= partDigits {
-			return min(minScore, partScore)
+		if c.Source == "CATALOG_NUMBER" && len(leadNumber(req)) >= partNumberMinDigits {
+			return min(minScore, partNumberThreshold)
 		}
 		return minScore
 	}
@@ -129,7 +129,7 @@ func choose(request string, cands []candidate, minScore float32) pick {
 	if len(best) == 0 {
 		return pick{}
 	}
-	priced := func(s scored) bool { return s.HasVendor && s.Confidence >= vendorScore }
+	priced := func(s scored) bool { return s.HasVendor && s.Confidence >= pricedItemThreshold }
 	top := slices.MinFunc(slices.Collect(maps.Values(best)), func(a, b scored) int {
 		return cmp.Or(
 			cmp.Compare(b.g, a.g),
@@ -142,7 +142,7 @@ func choose(request string, cands []candidate, minScore float32) pick {
 	switch {
 	case top.g == guardPartial:
 		p.review = missingReview([]string{"angka " + strings.Join(top.missing, ", ")})
-	case top.Source != "LEARNED_EXACT" && top.Confidence < sureScore:
+	case top.Source != "LEARNED_EXACT" && top.Confidence < trigramReviewThreshold:
 		p.review = msgReviewSimilar
 	}
 	return p

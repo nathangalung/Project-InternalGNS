@@ -26,7 +26,7 @@ async function opening(item: SeedItem, qty: number, unitCost: number): Promise<n
 test.describe("as operational input", () => {
   test.use({ session: "operational_input" })
 
-  test("Catat stok awal", async ({ page, seed }) => {
+  test("opening stock is recorded", async ({ page, seed }) => {
     const item = await seed.item()
     await page.goto("/stock")
     await page.getByRole("button", { name: "Stok Awal" }).click()
@@ -51,7 +51,7 @@ test.describe("as operational input", () => {
     await expect(row).toContainText("Rp4.500")
   })
 
-  test("Sesuaikan mengurangi stok", async ({ page, seed }) => {
+  test("an adjustment lowers the stock", async ({ page, seed }) => {
     const item = await seed.item()
     await opening(item, 10, 1000)
     await page.goto("/stock")
@@ -72,7 +72,7 @@ test.describe("as operational input", () => {
     await expect(row).toContainText("Rp8.000")
   })
 
-  test("Riwayat stok menampilkan saldo berjalan", async ({ page, seed }) => {
+  test("the stock ledger shows a running balance", async ({ page, seed }) => {
     const item = await seed.item()
     const unitId = await opening(item, 10, 1000)
     await api("POST", "/stock/adjustments", {

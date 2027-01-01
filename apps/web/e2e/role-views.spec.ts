@@ -2,7 +2,7 @@ import { api, clearPoLineUnits } from "./support/sales"
 import { expect, test } from "./support/seed"
 import { holdRequests } from "./support/session"
 
-// Hidden figures show no column, not zero.
+// Hidden figures show no column, not 0.
 
 test.describe("as operational input", () => {
   test.use({ session: "operational_input" })
@@ -25,11 +25,11 @@ test.describe("as operational input", () => {
     await expect(page.getByRole("button", { name: "Ubah", exact: true })).toBeVisible()
 
     await page.goto("/quotations")
-    await expect(page.getByRole("columnheader", { name: "Total Penawaran" })).toHaveCount(0)
+    await expect(page.getByRole("columnheader", { name: "Total Quotation" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Ekspor Excel" })).toHaveCount(0)
   })
 
-  test("a PO edit changes harga beli only and the catalog follows", async ({ page, seed }) => {
+  test("a PO edit changes the cost only and the catalog follows", async ({ page, seed }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
     const item = await seed.item({ vendor, cost: 60_000 })
@@ -74,7 +74,7 @@ test.describe("as operational input", () => {
   })
 
   // Unitless PO line still takes harga beli.
-  test("a PO line with no unit still takes a new harga beli", async ({ page, seed }) => {
+  test("a PO line with no unit still takes another cost", async ({ page, seed }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
     const item = await seed.item({ vendor, cost: 60_000 })
@@ -88,12 +88,12 @@ test.describe("as operational input", () => {
     await page.goto(`/purchase-orders/${q.id}/edit`)
     await page.getByRole("button", { name: "Ubah produk 1" }).click()
     const modal = page.getByRole("dialog", { name: "Ubah Produk PO" })
-    const beli = modal.getByLabel("Harga Beli Satuan *")
-    await expect(beli).toBeEnabled()
+    const costInput = modal.getByLabel("Harga Beli Satuan *")
+    await expect(costInput).toBeEnabled()
     await expect(modal.getByLabel("Nama Vendor *")).toBeEnabled()
-    await expect(beli).toHaveValue("60.000")
-    await beli.fill("")
-    await beli.pressSequentially("55.000")
+    await expect(costInput).toHaveValue("60.000")
+    await costInput.fill("")
+    await costInput.pressSequentially("55.000")
     await modal.getByRole("button", { name: "Simpan Perubahan" }).click()
     const confirm = page.getByRole("dialog", { name: "Konfirmasi Perubahan Harga" })
     await expect(confirm).toContainText("Harga beli dari Rp60.000 menjadi Rp55.000")
@@ -115,7 +115,7 @@ test.describe("as operational input", () => {
     await expect.poll(cost).toEqual(["55000.00", undefined])
   })
 
-  test("the product dialog asks for harga beli only", async ({ page, seed }) => {
+  test("the product dialog asks for the cost only", async ({ page, seed }) => {
     const client = await seed.client()
     await page.goto("/quotations/add")
     await page.getByLabel("Cari klien").fill(seed.prefix)
@@ -130,7 +130,7 @@ test.describe("as operational input", () => {
   })
 
   // Priced lines stay on offer here.
-  test("a priced line stays on offer and an unpriced one toggles", async ({ page, seed }) => {
+  test("a priced line stays on offer and an unpriced line toggles", async ({ page, seed }) => {
     const client = await seed.client()
     const vendor = await seed.vendor()
     const priced = await seed.item({ vendor, cost: 60_000 })

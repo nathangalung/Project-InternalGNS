@@ -18,30 +18,6 @@ import { validateAsset } from "@/lib/upload-validation"
 import type { PurchaseRow } from "@/types/api"
 import { needs } from "./api"
 import {
-  emptyLine,
-  formAgain,
-  formFromNeeds,
-  formFromPurchase,
-  hasErrors,
-  isOpenPurchase,
-  type LineField,
-  type LineForm,
-  NOTA_FIRST,
-  orderedElsewhere,
-  PRICE_MISSING,
-  type PurchaseErrors,
-  type PurchaseForm as PurchaseFormState,
-  preview,
-  purchaseErrors,
-  purchaseInput,
-  qtyShown,
-  qtyTyped,
-  relinkItem,
-  relinkUnit,
-  serverErrors,
-  untukOptions,
-} from "./helpers"
-import {
   useNeeds,
   useNeedsStart,
   usePurchaseMove,
@@ -50,6 +26,28 @@ import {
   useUploadReceipt,
 } from "./hooks"
 import { ItemPicker, UnitPicker, VendorPicker } from "./Pickers"
+import {
+  costPreview,
+  emptyLine,
+  formFromNeeds,
+  formFromPurchase,
+  hasErrors,
+  type LineField,
+  type LineForm,
+  PRICE_MISSING,
+  type PurchaseErrors,
+  type PurchaseFormValues,
+  purchaseErrors,
+  purchaseInput,
+  qtyShown,
+  qtyTyped,
+  relinkItem,
+  relinkUnit,
+  reorderForm,
+  serverErrors,
+} from "./purchaseInput"
+import { orderedElsewhere, targetOptions } from "./purchaseNeeds"
+import { isOpenPurchase, RECEIPT_REQUIRED } from "./purchaseStatus"
 import { RECEIPT_ACCEPT } from "./ReceiptFile"
 
 export type PurchaseFormProps = {
@@ -58,23 +56,23 @@ export type PurchaseFormProps = {
   // Prefill from Tambah Pembelian
   needIds?: number[]
   // Prefill from a late or cancelled nota
-  againId?: number
+  reorderId?: number
 }
 
-const listFallback = [listCrumb("/purchases/notas")]
+const listFallback = [listCrumb("/purchases/receipts")]
 
 // Loads the editor's start.
-export default function PurchaseForm({ purchaseId, againId, needIds = [] }: PurchaseFormProps) {
-  const stored = usePurchaseStart(purchaseId ?? againId)
-  const ids = againId
+export default function PurchaseForm({ purchaseId, reorderId, needIds = [] }: PurchaseFormProps) {
+  const stored = usePurchaseStart(purchaseId ?? reorderId)
+  const ids = reorderId
     ? (stored.data?.lines ?? []).flatMap((l) => (l.poItemId ? [l.poItemId] : []))
     : needIds
   // Delivered POs still take purchases.
   const prefill = useNeedsStart(ids.length > 0 ? { ids, linkable: 1, limit: 200 } : null)
 
-  if (purchaseId || againId) {
+  if (purchaseId || reorderId) {
     if (!stored.data) {
-      if (stored.isLoading) return <LoadingState label="Memuat pembelian…" />
+      if (stored.isLoading) return <LoadingState label="Memuat pembelian..." />
       if (stored.error && !isMissing(stored.error)) {
         return <RouteErrorFallback error={stored.error} reset={() => void stored.refetch()} />
       }
@@ -82,7 +80,7 @@ export default function PurchaseForm({ purchaseId, againId, needIds = [] }: Purc
     }
     if (purchaseId) return <Editor stored={stored.data} initial={formFromPurchase(stored.data)} />
   }
-  if (prefill.isLoading) return <LoadingState label="Memuat kebutuhan PO…" />
+  if (prefill.isLoading) return <LoadingState label="Memuat kebutuhan PO..." />
   if (prefill.isError) {
     return (
       <LoadError
@@ -94,11 +92,11 @@ export default function PurchaseForm({ purchaseId, againId, needIds = [] }: Purc
   }
   const today = todayInJakarta()
   const open = prefill.data?.rows ?? []
-  const initial = stored.data ? formAgain(stored.data, open, today) : formFromNeeds(open, today)
+  const initial = stored.data ? reorderForm(stored.data, open, today) : formFromNeeds(open, today)
   const nothing = ids.length > 0 && initial.lines.every((l) => l.itemId === null)
   return (
     <Editor
-      again={stored.data && isOpenPurchase(stored.data.status) ? stored.data : undefined}
+      reorder={stored.data && isOpenPurchase(stored.data.status) ? stored.data : undefined}
       initial={initial}
       notice={
         nothing
@@ -112,19 +110,19 @@ export default function PurchaseForm({ purchaseId, againId, needIds = [] }: Purc
 type EditorProps = {
   stored?: PurchaseRow
   // Open nota bought again on purpose
-  again?: PurchaseRow
-  initial: PurchaseFormState
+  reorder?: PurchaseRow
+  initial: PurchaseFormValues
   // Why nothing was prefilled
   notice?: string
 }
 
-const fieldError = "text-[12px] text-error"
+const fieldError = "text-[13px] text-error"
 const cellInput = `${ui.fieldInput} min-h-10 px-3 font-sans text-sm`
-const caption = "mt-1 block text-[12px] text-dark-500 [overflow-wrap:anywhere]"
+const caption = "mt-1 block text-[13px] text-dark-500 [overflow-wrap:anywhere]"
 // Room for the clear button
 const pickerInput = `${cellInput} pr-9!`
 
-function Editor({ stored, again, initial, notice }: EditorProps) {
+function Editor({ stored, reorder, initial, notice }: EditorProps) {
   const id = useId()
   const nextKey = useRef(0)
   const addRef = useRef<HTMLButtonElement>(null)
@@ -138,13 +136,13 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
   const [fileError, setFileError] = useState<string | null>(null)
   const move = usePurchaseMove()
   const busy = save.isPending || upload.isPending || move.isPending
-  // Replacing a stored one is on the detail
-  const hasNota = Boolean(stored?.receiptObjectKey)
+  // Replacing a stored receipt is on the detail
+  const hasReceipt = Boolean(stored?.receiptObjectKey)
   const { blocker, release } = useUnsavedGuard(form !== start || file !== null)
   const detail = stored && pageCrumb(`/purchases/${stored.id}`, `Pembelian ${stored.purchaseNo}`)
   const fallback = detail ? [...listFallback, detail] : listFallback
   const nav = useNavTrail(fallback)
-  const cost = preview(form)
+  const cost = costPreview(form)
 
   if (stored && !isOpenPurchase(stored.status)) {
     return (
@@ -156,7 +154,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
     )
   }
 
-  function set<K extends keyof PurchaseFormState>(key: K, value: PurchaseFormState[K]) {
+  function set<K extends keyof PurchaseFormValues>(key: K, value: PurchaseFormValues[K]) {
     setForm((f) => ({ ...f, [key]: value }))
     setErrors((e) => ({ ...e, fields: { ...e.fields, [key]: undefined } }))
   }
@@ -183,7 +181,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
 
   function addLine() {
     nextKey.current += 1
-    setForm((f) => ({ ...f, lines: [...f.lines, emptyLine(`baru-${nextKey.current}`)] }))
+    setForm((f) => ({ ...f, lines: [...f.lines, emptyLine(`added-${nextKey.current}`)] }))
     setErrors((e) => ({ ...e, fields: { ...e.fields, lines: undefined } }))
   }
 
@@ -198,9 +196,9 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
     const found = purchaseErrors(form)
     setErrors(found)
     setBanner(null)
-    const noFile = receive && !file && !hasNota
+    const noFile = receive && !file && !hasReceipt
     // Only receiving needs a file.
-    const badFile = noFile ? NOTA_FIRST : file && fileError
+    const badFile = noFile ? RECEIPT_REQUIRED : file && fileError
     setFileError(badFile)
     if (hasErrors(found) || badFile) return focusInvalid()
     const input = purchaseInput(form)
@@ -208,7 +206,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
     // Fresh, another buyer may have ordered.
     const now =
       ids.length > 0 ? await needs({ ids, linkable: 1, limit: 200 }).catch(() => null) : null
-    const ask = orderedElsewhere(form, now?.rows ?? [], stored ?? again)
+    const ask = orderedElsewhere(form, now?.rows ?? [], stored ?? reorder)
     // The second press confirms.
     if (ask && ask !== banner) return setBanner(ask)
     try {
@@ -237,16 +235,16 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
       <NavTrail current={title} fallback={fallback} />
       <h1 className={ui.pageTitle}>{title}</h1>
       {notice && (
-        <p role="note" className="m-0 rounded-md bg-[#FEF3C7] p-4 text-sm text-[#92400E]">
+        <p role="note" className="m-0 rounded-md bg-accent-100 p-4 text-sm text-accent-800">
           {notice}
         </p>
       )}
 
-      <section className={`${ui.panel} flex flex-col gap-4`} aria-label="Data Nota">
+      <section className={`${ui.panel} flex flex-col gap-6`} aria-label="Data Nota">
         <div className={ui.row2}>
           <div className={ui.field}>
             <label htmlFor={`${id}-vendor`} className={ui.fieldLabel}>
-              Vendor <span className="text-primary-700">*</span>
+              Vendor <span className="text-error">*</span>
             </label>
             <VendorPicker
               value={form.vendorId ? { id: form.vendorId, name: form.vendorName } : null}
@@ -267,7 +265,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
           </div>
           <div className={ui.field}>
             <label htmlFor={`${id}-date`} className={ui.fieldLabel}>
-              Tanggal Pembelian <span className="text-primary-700">*</span>
+              Tanggal Pembelian <span className="text-error">*</span>
             </label>
             <input
               id={`${id}-date`}
@@ -299,7 +297,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
               aria-invalid={err.expectedDate ? true : undefined}
               aria-describedby={`${id}-expected-hint ${described("expected", err.expectedDate) ?? ""}`}
             />
-            <p id={`${id}-expected-hint`} className="m-0 text-[12px] text-dark-500">
+            <p id={`${id}-expected-hint`} className="m-0 text-[13px] text-dark-500">
               Lewat tanggal ini dan barang belum diterima, statusnya jadi Terlambat.
             </p>
             {err.expectedDate && (
@@ -345,7 +343,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
                 aria-describedby={`${id}-shipping-hint ${described("shipping", err.shippingCost) ?? ""}`}
               />
             </div>
-            <p id={`${id}-shipping-hint`} className="m-0 text-[12px] text-dark-500">
+            <p id={`${id}-shipping-hint`} className="m-0 text-[13px] text-dark-500">
               Ongkir dibagi ke setiap baris sesuai nilai barangnya.
             </p>
             {err.shippingCost && (
@@ -370,7 +368,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
                 aria-describedby={`${id}-ppn-hint ${described("ppn", err.ppnAmount) ?? ""}`}
               />
             </div>
-            <p id={`${id}-ppn-hint`} className="m-0 text-[12px] text-dark-500">
+            <p id={`${id}-ppn-hint`} className="m-0 text-[13px] text-dark-500">
               Isi harga barang sebelum PPN. PPN tidak masuk harga modal.
             </p>
             {err.ppnAmount && (
@@ -379,7 +377,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
               </p>
             )}
           </div>
-          {!hasNota && (
+          {!hasReceipt && (
             <div className={ui.field}>
               <label htmlFor={`${id}-file`} className={ui.fieldLabel}>
                 Berkas Nota
@@ -393,7 +391,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
                 aria-invalid={fileError ? true : undefined}
                 aria-describedby={`${id}-file-hint ${described("file", fileError) ?? ""}`}
               />
-              <p id={`${id}-file-hint`} className="m-0 text-[12px] text-dark-500">
+              <p id={`${id}-file-hint`} className="m-0 text-[13px] text-dark-500">
                 PDF atau foto (JPG, PNG), paling besar 20 MB. Wajib ada sebelum barang diterima.
               </p>
               {fileError && (
@@ -403,25 +401,25 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
               )}
             </div>
           )}
-        </div>
-        <div className={ui.field}>
-          <label htmlFor={`${id}-notes`} className={ui.fieldLabel}>
-            Catatan
-          </label>
-          <textarea
-            id={`${id}-notes`}
-            className={`${ui.fieldInput} min-h-20 font-sans`}
-            maxLength={500}
-            value={form.notes}
-            onChange={(e) => set("notes", e.target.value)}
-          />
+          <div className={`${ui.field} ${hasReceipt ? "sm:col-span-2" : ""}`}>
+            <label htmlFor={`${id}-notes`} className={ui.fieldLabel}>
+              Catatan
+            </label>
+            <textarea
+              id={`${id}-notes`}
+              className={`${ui.fieldInput} min-h-20 font-sans`}
+              maxLength={500}
+              value={form.notes}
+              onChange={(e) => set("notes", e.target.value)}
+            />
+          </div>
         </div>
       </section>
 
       <section className="flex flex-col gap-3" aria-label="Barang">
         <h2 className={ui.sectionTitle}>Barang</h2>
         <div className={ui.tableWrap}>
-          <table className="w-full min-w-[1080px] border-collapse">
+          <table className="w-full min-w-[980px] border-collapse">
             <thead>
               <tr className={ui.theadRow}>
                 <th className={ui.thTight}>Produk</th>
@@ -429,7 +427,6 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
                 <th className={`${ui.thTight} w-[100px]`}>Jumlah</th>
                 <th className={`${ui.thTight} w-[150px]`}>Harga Satuan</th>
                 <th className={`${ui.thTight} w-[190px]`}>Untuk PO atau Stok</th>
-                <th className={`${ui.thTight} w-[100px]`}>Bagian Ongkir</th>
                 <th className={`${ui.thTight} w-[110px]`}>Harga Modal Per Satuan</th>
                 <th className={`${ui.thTight} w-[70px]`}>Aksi</th>
               </tr>
@@ -506,7 +503,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
                       )}
                     </td>
                     <td className={ui.tdTight}>
-                      <UntukSelect
+                      <TargetSelect
                         line={line}
                         n={n}
                         invalid={!!le.target}
@@ -516,11 +513,10 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
                         }
                       />
                     </td>
-                    <td className={ui.tdTightCenter}>{formatRupiah(cost.lines[i].share)}</td>
-                    <td className={`${ui.tdTightCenter} font-semibold`}>
+                    <td className={`${ui.tdTightNumber} font-semibold`}>
                       {formatRupiah(cost.lines[i].landed)}
                     </td>
-                    <td className={ui.tdTightCenter}>
+                    <td className={ui.tdTight}>
                       <button
                         type="button"
                         className={`rounded-sm text-sm font-semibold text-error hover:underline ${ui.focusRing}`}
@@ -545,7 +541,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
         </div>
       </section>
 
-      <section className={`${ui.panel} flex flex-col gap-2 sm:items-end`} aria-label="Total">
+      <section className={`${ui.panel} flex flex-col gap-2 sm:w-96 sm:self-end`} aria-label="Total">
         <TotalRow label="Total Barang" value={cost.goods} />
         <TotalRow label="Ongkir" value={form.shippingCost || "0"} />
         {Number(form.ppnAmount) > 0 && <TotalRow label="PPN" value={form.ppnAmount} />}
@@ -554,7 +550,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
 
       <div className="flex flex-wrap items-center justify-end gap-4">
         {banner && (
-          <span role="alert" className="flex-1 text-[12px] text-error">
+          <span role="alert" className="flex-1 text-[13px] text-error">
             {banner}
           </span>
         )}
@@ -584,7 +580,7 @@ function Editor({ stored, again, initial, notice }: EditorProps) {
 }
 
 // Same product and unit lines.
-function UntukSelect({
+function TargetSelect({
   line,
   n,
   invalid,
@@ -602,7 +598,7 @@ function UntukSelect({
       ? { itemId: line.itemId, unitId: line.unitId, linkable: 1, limit: 200 }
       : null,
   ).data?.rows
-  const options = untukOptions(line, rows ?? [])
+  const options = targetOptions(line, rows ?? [])
   const chosen = options.find((o) => o.value === line.poItemId)?.label
   return (
     <>
@@ -658,10 +654,8 @@ function LineErrors({ errors, idFor }: { errors: PurchaseErrors; idFor: (n: numb
 
 function TotalRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div
-      className={`flex w-full max-w-sm justify-between gap-6 text-sm ${strong ? "font-bold" : ""}`}
-    >
-      <span className="text-dark-500">{label}</span>
+    <div className={`flex justify-between gap-6 text-sm ${strong ? "font-semibold" : ""}`}>
+      <span className="text-dark-600">{label}</span>
       <span className="text-dark-900">{formatRupiah(value)}</span>
     </div>
   )

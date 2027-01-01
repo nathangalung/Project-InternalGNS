@@ -6,6 +6,16 @@
 
 /* Minimal reset and document defaults */
 @layer base {
+  /* Shared chevron for native selects */
+  select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23475569%27 stroke-width=%272.5%27 stroke-linecap=%27round%27%3E%3Cpolyline points=%276 9 12 15 18 9%27/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    padding-right: 2.25rem !important;
+    text-overflow: ellipsis;
+  }
+
   *,
   *::before,
   *::after {
@@ -40,13 +50,20 @@
     outline: none;
   }
 
+  /* Controls skip the page font */
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
   button:focus-visible {
     outline: 2px solid var(--color-primary-500);
     outline-offset: 2px;
   }
 
   /* Honor reduced motion */
-  /* Near-zero so transitionend still fires */
+  /* Near 0 so transitionend still fires */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -68,31 +85,39 @@
     display: none;
   }
 
-  /* Status colors, read by lib/status.ts */
+  /* Badge tones, read by lib/badge-tone */
   :root {
-    --status-disetujui-bg: #d1fae5;
-    --status-disetujui-color: #047857;
-    --status-dikirim-bg: #dbeafe;
-    --status-dikirim-color: #1d4ed8;
-    --status-draf-bg: #ffe16d;
-    --status-revisi-bg: #cec2ff;
-    --status-ditolak-bg: #fee2e2;
-    --status-ditolak-color: #b91c1c;
+    --tone-amber-bg: #fef3c7;
+    --tone-amber: #92400e;
+    --tone-blue-bg: #dbeafe;
+    --tone-blue: #1e40af;
+    --tone-teal-bg: #cffafe;
+    --tone-teal: #155e75;
+    --tone-green-bg: #d1fae5;
+    --tone-green: #065f46;
+    --tone-orange-bg: #ffedd5;
+    --tone-orange: #9a3412;
+    --tone-red-bg: #fee2e2;
+    --tone-red: #991b1b;
+    --tone-gray-bg: #e8edf3;
+    --tone-gray: #475569;
+    --tone-navy-bg: var(--color-primary-100);
+    --tone-navy: var(--color-primary-900);
   }
 }
 
 @theme {
-  /* Primary, purple brand */
-  --color-primary-50: #f5f3ff;
-  --color-primary-100: #ede9fe;
-  --color-primary-200: #ddd6fe;
-  --color-primary-300: #c4b5fd;
-  --color-primary-400: #a78bfa;
-  --color-primary-500: #8b5cf6;
-  --color-primary-600: #7c3aed;
-  --color-primary-700: #630ed4;
-  --color-primary-800: #5b21b6;
-  --color-primary-900: #4c1d95;
+  /* Primary, the company site's navy */
+  --color-primary-50: #eff4fc;
+  --color-primary-100: #dce7f8;
+  --color-primary-200: #bcd0ef;
+  --color-primary-300: #93b3e4;
+  --color-primary-400: #5f8bd3;
+  --color-primary-500: #3366bb;
+  --color-primary-600: #1f4b9f;
+  --color-primary-700: #123580;
+  --color-primary-800: #1e1a66;
+  --color-primary-900: #050052;
 
   /* Dark, navy slate for sidebar and text */
   --color-dark-50: #f8fafc;
@@ -122,7 +147,8 @@
   --color-surface: #ffffff;
   --color-surface-muted: #f1f5f9;
   --color-line: #e2e8f0;
-  --color-error: #dc2626;
+  --color-control: #7d8aa0;
+  --color-error: #b91c1c;
   --color-success: #22c55e;
   --color-warning: #f59e0b;
 
@@ -138,11 +164,11 @@
   --text-overline--font-weight: 600;
   --text-overline--letter-spacing: 0.05em;
 
-  /* Radii, brand lg is 12px */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
+  /* Radii, 8px is the largest */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.5rem;
 
   /* Depth */
   --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.05);

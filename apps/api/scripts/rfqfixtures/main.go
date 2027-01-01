@@ -17,7 +17,7 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-// fixture is one workbook.
+// fixture is a workbook.
 type fixture struct {
 	name  string
 	build func(f *excelize.File) error
@@ -49,7 +49,7 @@ func run(out string) error {
 	return nil
 }
 
-// render builds one workbook.
+// render builds a workbook.
 func render(fx fixture) ([]byte, error) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
@@ -175,8 +175,8 @@ func fixtures() []fixture {
 		{name: "merged-cells.xlsx", build: mergedCells},
 		{name: "empty-rows.xlsx", build: emptyRows},
 		{name: "numbers-as-text.xlsx", build: numbersAsText},
-		{name: "headers-nomor.xlsx", build: headersNomor},
-		{name: "headers-kode.xlsx", build: headersKode},
+		{name: "headers-number-column.xlsx", build: headersNumberColumn},
+		{name: "headers-code-column.xlsx", build: headersCodeColumn},
 	}
 }
 
@@ -308,7 +308,7 @@ func emptyRows(f *excelize.File) error {
 	)
 }
 
-// numbersAsText: text numbers, leading zeros.
+// numbersAsText: text numbers, leading 0 digits.
 func numbersAsText(f *excelize.File) error {
 	const s = "RFQ"
 	if err := first(f, s); err != nil {
@@ -331,8 +331,8 @@ func numbersAsText(f *excelize.File) error {
 	)
 }
 
-// headersNomor: Nomor, Deskripsi, Kuantitas.
-func headersNomor(f *excelize.File) error {
+// headersNumberColumn: Nomor, Deskripsi, Kuantitas.
+func headersNumberColumn(f *excelize.File) error {
 	const s = "Kebutuhan"
 	if err := first(f, s); err != nil {
 		return err
@@ -343,8 +343,8 @@ func headersNomor(f *excelize.File) error {
 		[]any{1, "232001", "Sarung Tangan", 12, "PSG"})
 }
 
-// headersKode: Kode, Produk, Unit.
-func headersKode(f *excelize.File) error {
+// headersCodeColumn: Kode, Produk, Unit.
+func headersCodeColumn(f *excelize.File) error {
 	const s = "Kebutuhan"
 	if err := first(f, s); err != nil {
 		return err

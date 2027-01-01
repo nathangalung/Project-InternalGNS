@@ -26,9 +26,9 @@ WHERE 1=1;
 -- Overpaid is owed back to clients.
 SELECT COALESCE(SUM(due) FILTER (WHERE due > 0), 0)::text AS total, COUNT(*) FILTER (WHERE due > 0) AS count,
        COALESCE(SUM(due) FILTER (WHERE due > 0 AND days_late = 0), 0)::text AS current,
-       COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 1 AND 30), 0)::text AS late30,
-       COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 31 AND 60), 0)::text AS late60,
-       COALESCE(SUM(due) FILTER (WHERE days_late > 60), 0)::text AS late_more,
+       COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 1 AND 30), 0)::text AS late1To30,
+       COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 31 AND 60), 0)::text AS late31To60,
+       COALESCE(SUM(due) FILTER (WHERE days_late > 60), 0)::text AS late_over_60,
        COUNT(*) FILTER (WHERE days_late > 0) AS late_count,
        COALESCE(-SUM(due) FILTER (WHERE due < 0), 0)::text AS overpaid
 FROM v_receivables;
@@ -37,7 +37,7 @@ FROM v_receivables;
 -- Label filled in Go.
 SELECT p.purchase_id, p.purchase_no, p.receipt_no, p.vendor_name, p.purchase_date::text AS purchase_date,
        p.due_date::text AS due_date, p.status, ''::text AS status_label, p.total::text AS total,
-       p.ppn_amount::text AS ppn_amount, p.faktur_no, p.faktur_date::text AS faktur_date, p.paid::text AS paid,
+       p.ppn_amount::text AS ppn_amount, p.tax_invoice_no, p.tax_invoice_date::text AS tax_invoice_date, p.paid::text AS paid,
        p.due::text AS due, p.days_late, p.state, p.has_receipt, p.row_version
 FROM v_payables p
 WHERE 1=1;
@@ -50,15 +50,15 @@ WHERE 1=1;
 -- Overpaid is what vendors owe back.
 SELECT COALESCE(SUM(due) FILTER (WHERE due > 0), 0)::text AS total, COUNT(*) FILTER (WHERE due > 0) AS count,
        COALESCE(SUM(due) FILTER (WHERE due > 0 AND days_late = 0), 0)::text AS current,
-       COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 1 AND 30), 0)::text AS late30,
-       COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 31 AND 60), 0)::text AS late60,
-       COALESCE(SUM(due) FILTER (WHERE days_late > 60), 0)::text AS late_more,
+       COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 1 AND 30), 0)::text AS late1To30,
+       COALESCE(SUM(due) FILTER (WHERE days_late BETWEEN 31 AND 60), 0)::text AS late31To60,
+       COALESCE(SUM(due) FILTER (WHERE days_late > 60), 0)::text AS late_over_60,
        COUNT(*) FILTER (WHERE days_late > 0) AS late_count,
        COALESCE(-SUM(due) FILTER (WHERE due < 0), 0)::text AS overpaid
 FROM v_payables;
 
 -- name: ledger.payments
--- One document's payments, oldest first.
+-- A document's payments, oldest first.
 SELECT c.id, c.entry_date::text AS entry_date, c.direction, a.name AS account_name, c.amount::text AS amount,
        c.pph_amount::text AS pph_amount, c.pph_doc_no, c.description, c.proof_key IS NOT NULL AS has_proof,
        u.name AS created_by_name, c.row_version
@@ -80,14 +80,14 @@ SELECT fn_invoice_pay($1, $2, $3, $4::date, $5::numeric, $6::numeric, $7, $8, $9
 -- name: ledger.invoice_refund
 SELECT fn_invoice_refund($1, $2, $3, $4::date, $5::numeric, $6, $7, $8);
 
--- name: ledger.opening_create
+-- name: ledger.opening_invoice_create
 SELECT fn_opening_invoice_create($1, $2, $3::date, $4::date, $5::numeric, $6);
 
--- name: ledger.opening_delete
+-- name: ledger.opening_invoice_delete
 SELECT fn_opening_invoice_delete($1);
 
--- name: ledger.payment_slip
-SELECT fn_payment_slip($1, $2, $3, $4, $5);
+-- name: ledger.set_withholding_slip
+SELECT fn_set_withholding_slip($1, $2, $3, $4, $5);
 
 -- name: ledger.purchase_pay
 SELECT fn_purchase_pay($1, $2, $3, $4::date, $5, $6::numeric, $7, $8);
@@ -96,37 +96,39 @@ SELECT fn_purchase_pay($1, $2, $3, $4::date, $5, $6::numeric, $7, $8);
 SELECT fn_purchase_set_tax($1, $2, $3::numeric, $4, $5::date, $6);
 
 -- name: ledger.tax_documents
--- An exported draft already has its faktur.
-SELECT 'output' AS kind, i.invoice_date::text AS date, i.invoice_no AS document_no, NULL::text AS tax_no,
-       i.buyer_name AS party, i.buyer_npwp AS npwp, COALESCE(i.dpp, 0)::text AS base,
+-- Drafts and bases follow Coretax.
+SELECT 'output' AS kind, i.invoice_date::text AS date, i.invoice_no AS document_no, NULL::text AS tax_document_no,
+       i.buyer_name AS party, i.buyer_npwp AS npwp,
+       COALESCE((SELECT SUM(x.dpp) FROM invoice_items x WHERE x.invoice_id = i.id AND x.ppn_rate > 0), i.dpp, 0)::text AS base,
        COALESCE(i.ppn_amount, 0)::text AS amount, i.quotation_id, i.id AS invoice_id, NULL::bigint AS purchase_id
 FROM invoices i
 WHERE (i.status IN ('sent', 'overdue', 'paid') OR (i.status = 'draft' AND i.coretax_exported_at IS NOT NULL)) AND i.ppn_enabled AND i.invoice_date BETWEEN $1::date AND $2::date
 UNION ALL
-SELECT 'input', p.faktur_date::text, p.purchase_no, p.faktur_no, v.name, NULL,
+SELECT 'input', p.tax_invoice_date::text, p.purchase_no, p.tax_invoice_no, v.name, NULL,
        (fn.total - p.ppn_amount)::text, p.ppn_amount::text, NULL, NULL, p.id
 FROM purchases p
 JOIN vendors v ON v.id = p.vendor_id
 CROSS JOIN LATERAL fn_purchase_balance(p.id) fn
-WHERE p.status <> 'cancelled' AND p.faktur_date BETWEEN $1::date AND $2::date
+WHERE p.status <> 'cancelled' AND p.tax_invoice_date BETWEEN $1::date AND $2::date
 UNION ALL
 SELECT 'withheld', c.entry_date::text, i.invoice_no, c.pph_doc_no, i.buyer_name, i.buyer_npwp,
        COALESCE(i.dpp, 0)::text, c.pph_amount::text, i.quotation_id, i.id, NULL
 FROM cash_entries c
 JOIN invoices i ON i.id = c.invoice_id
-WHERE c.pph_amount > 0 AND c.entry_date BETWEEN $1::date AND $2::date
+WHERE c.pph_amount > 0 AND i.status <> 'cancelled' AND c.entry_date BETWEEN $1::date AND $2::date
 ORDER BY 1 DESC, 2, 3;
 
 -- name: ledger.tax_summary
 SELECT o.ppn::text AS output_vat, n.ppn::text AS input_vat, (o.ppn - n.ppn)::text AS net_vat,
-       w.pph::text AS withheld, w.missing AS missing_slips, m.count AS missing_faktur
+       w.pph::text AS withheld, w.missing AS missing_withholding_slips, m.count AS missing_tax_invoices
 FROM (SELECT COALESCE(SUM(ppn_amount), 0) AS ppn FROM invoices
       WHERE (status IN ('sent', 'overdue', 'paid') OR (status = 'draft' AND coretax_exported_at IS NOT NULL)) AND ppn_enabled AND invoice_date BETWEEN $1::date AND $2::date) o,
      (SELECT COALESCE(SUM(ppn_amount), 0) AS ppn FROM purchases
-      WHERE status <> 'cancelled' AND faktur_date BETWEEN $1::date AND $2::date) n,
-     (SELECT COALESCE(SUM(pph_amount), 0) AS pph,
-             COUNT(*) FILTER (WHERE pph_amount > 0 AND pph_doc_no IS NULL) AS missing FROM cash_entries
-      WHERE entry_date BETWEEN $1::date AND $2::date) w,
+      WHERE status <> 'cancelled' AND tax_invoice_date BETWEEN $1::date AND $2::date) n,
+     (SELECT COALESCE(SUM(c.pph_amount), 0) AS pph,
+             COUNT(*) FILTER (WHERE c.pph_amount > 0 AND c.pph_doc_no IS NULL) AS missing
+      FROM cash_entries c JOIN invoices i ON i.id = c.invoice_id AND i.status <> 'cancelled'
+      WHERE c.entry_date BETWEEN $1::date AND $2::date) w,
      (SELECT COUNT(*) AS count FROM purchases
-      WHERE status <> 'cancelled' AND ppn_amount > 0 AND faktur_no IS NULL
+      WHERE status <> 'cancelled' AND ppn_amount > 0 AND tax_invoice_no IS NULL
         AND purchase_date BETWEEN $1::date AND $2::date) m;

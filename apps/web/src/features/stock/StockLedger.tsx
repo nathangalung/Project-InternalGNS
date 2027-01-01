@@ -4,37 +4,36 @@ import NavTrail from "@/components/shared/NavTrail"
 import NotFoundState from "@/components/shared/NotFoundState"
 import Pagination from "@/components/shared/Pagination"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
-import StatCard from "@/components/shared/StatCard"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
-import { poLabel } from "@/features/purchases/helpers"
+import { poLabel } from "@/features/purchases/purchaseNeeds"
 import { isMissing } from "@/lib/errors"
 import { formatDate, formatNumber, formatRupiah } from "@/lib/format"
 import { listCrumb } from "@/lib/nav-trail"
 import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import type { StockBalance, StockMovement } from "@/types/api"
-import { signedQty } from "./helpers"
 import { useStockBalance, useStockMovements } from "./hooks"
 import { stockLedgerSchema } from "./list-search"
+import { signedQty } from "./stockForms"
 
 export type StockLedgerProps = { itemId: number; unitId: number }
 
 const fallback = [listCrumb("/stock")]
 
-// Riwayat Stok of one balance.
+// Riwayat Stok of a balance.
 export default function StockLedger({ itemId, unitId }: StockLedgerProps) {
   const { data, isLoading, error, refetch } = useStockBalance(itemId, unitId)
   if (!data) {
-    if (isLoading) return <LoadingState label="Memuat stok…" />
+    if (isLoading) return <LoadingState label="Memuat stok..." />
     if (error && !isMissing(error)) {
       return <RouteErrorFallback error={error} reset={() => void refetch()} />
     }
     return <NotFoundState title="Stok Tidak Ditemukan" size="page" />
   }
-  return <Ledger balance={data} />
+  return <StockLedgerContent balance={data} />
 }
 
-function Ledger({ balance: b }: { balance: StockBalance }) {
+function StockLedgerContent({ balance: b }: { balance: StockBalance }) {
   const list = useListScreen(stockLedgerSchema, "/stock/$itemId/$unitId")
   const { itemsPerPage, startIndex } = list
   const { data, isLoading } = useStockMovements(b.itemId, b.unitId, {
@@ -60,28 +59,27 @@ function Ledger({ balance: b }: { balance: StockBalance }) {
                   {name}
                 </EntityLink>
               </span>
-              <span className={ui.metaText}>Satuan: {b.unitCode}</span>
+              <span className={ui.metaText}>
+                Stok: {formatNumber(b.qty)} {b.unitCode}
+              </span>
+              {b.avgCost && (
+                <span className={ui.metaText}>Harga Rata-Rata: {formatRupiah(b.avgCost)}</span>
+              )}
             </div>
           </div>
         </div>
-      </div>
-
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
-        <StatCard label="Jumlah" value={`${formatNumber(b.qty)} ${b.unitCode}`} tone="green" />
-        <StatCard label="Harga Rata-Rata" value={b.avgCost ? formatRupiah(b.avgCost) : "-"} />
-        <StatCard label="Nilai Stok" value={formatRupiah(b.value)} tone="violet" />
       </div>
 
       <div className={ui.tableWrap}>
         <table className="w-full min-w-[900px] border-collapse">
           <thead>
             <tr className={ui.theadRow}>
-              <th className={`${ui.thCenter} w-[120px]`}>Tanggal</th>
-              <th className={`${ui.thCenter} w-[170px]`}>Jenis</th>
-              <th className={`${ui.thCenter} w-[100px]`}>Jumlah</th>
-              <th className={`${ui.thCenter} w-[140px]`}>Nilai</th>
-              <th className={`${ui.thCenter} w-[170px]`}>Saldo</th>
-              <th className={`${ui.thCenter} w-[260px]`}>Keterangan</th>
+              <th className={`${ui.th} w-[120px]`}>Tanggal</th>
+              <th className={`${ui.th} w-[170px]`}>Jenis</th>
+              <th className={`${ui.th} w-[100px]`}>Jumlah</th>
+              <th className={`${ui.th} w-[140px]`}>Nilai</th>
+              <th className={`${ui.th} w-[170px]`}>Saldo</th>
+              <th className={`${ui.th} w-[260px]`}>Keterangan</th>
             </tr>
           </thead>
           <tbody>
@@ -92,13 +90,15 @@ function Ledger({ balance: b }: { balance: StockBalance }) {
             {!isLoading &&
               rows.map((m) => (
                 <tr key={m.id} className={ui.tr}>
-                  <td className={ui.tdCenter}>{formatDate(m.movementDate)}</td>
-                  <td className={ui.tdCenter}>{m.kindLabel}</td>
-                  <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>{signedQty(m.qty)}</td>
-                  <td className={ui.tdCenter}>{formatRupiah(m.amount.replace("-", ""))}</td>
-                  <td className={ui.tdCenter}>
+                  <td className={`${ui.td} whitespace-nowrap`}>{formatDate(m.movementDate)}</td>
+                  <td className={ui.td}>{m.kindLabel}</td>
+                  <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
+                    {signedQty(m.qty)}
+                  </td>
+                  <td className={ui.tdNumber}>{formatRupiah(m.amount.replace("-", ""))}</td>
+                  <td className={ui.tdNumber}>
                     {formatNumber(m.balanceQty)} {b.unitCode}
-                    <span className="block text-[12px] text-dark-500">
+                    <span className="block text-[13px] text-dark-500">
                       {formatRupiah(m.balanceValue)}
                     </span>
                   </td>
@@ -144,7 +144,7 @@ function MovementNote({ m }: { m: StockMovement }) {
         </span>
       )}
       {m.reason && <span>{m.reason}</span>}
-      <span className="text-[12px] text-dark-500">Oleh {m.createdByName}</span>
+      <span className="text-[13px] text-dark-500">Oleh {m.createdByName}</span>
     </span>
   )
 }

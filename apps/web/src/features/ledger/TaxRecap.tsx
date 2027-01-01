@@ -1,23 +1,25 @@
-import { useNavigate, useSearch } from "@tanstack/react-router"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { useState } from "react"
-import { DateInput } from "@/components/shared/DateRangeField"
 import EntityLink from "@/components/shared/EntityLink"
 import StatCard from "@/components/shared/StatCard"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
+import { TONE } from "@/lib/badge-tone"
 import { rangeError, todayInJakarta } from "@/lib/date-range"
 import { formatDate, formatRupiah, PENDING_FIGURE, toNum } from "@/lib/format"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { TaxDocumentRow, TaxKind } from "@/types/api"
 import * as ledgerApi from "./api"
-import { monthRange, TAX_LABEL } from "./helpers"
+import { TAX_LABEL } from "./bills"
+import Field from "./Field"
 import { useTaxRecap } from "./hooks"
+import { currentMonthRange } from "./list-search"
 
 const BADGE: Record<TaxKind, { bg: string; color: string }> = {
-  output: { bg: "#DCFCE7", color: "#166534" },
-  input: { bg: "#DBEAFE", color: "#1E40AF" },
-  withheld: { bg: "#FEF3C7", color: "#92400E" },
+  output: TONE.green,
+  input: TONE.blue,
+  withheld: TONE.amber,
 }
 
 function DocumentLink({ d }: { d: TaxDocumentRow }) {
@@ -39,7 +41,7 @@ function DocumentLink({ d }: { d: TaxDocumentRow }) {
 export default function TaxRecap() {
   const navigate = useNavigate()
   const search = useSearch({ from: "/_authed/tax-recap/" })
-  const [month] = useState(() => monthRange(todayInJakarta()))
+  const [month] = useState(() => currentMonthRange(todayInJakarta()))
   const from = search.from ?? month.from
   const to = search.to ?? month.to
   const badRange = rangeError(from, to)
@@ -71,14 +73,14 @@ export default function TaxRecap() {
       <div className={ui.pageHeader}>
         <div>
           <h1 className={ui.pageTitle}>Rekap Pajak</h1>
-          <p className="m-0 mt-1 text-sm text-dark-500">
-            PPN dari invoice, PPN dari faktur vendor, dan PPh yang dipotong klien.
+          <p className="m-0 mt-1 text-sm text-dark-600">
+            Mengikuti tanggal invoice, tanggal faktur vendor dan tanggal pembayaran klien.
           </p>
         </div>
         <div className={ui.pageActions}>
           <button
             type="button"
-            className={`${ui.btnOutline} min-w-[160px] whitespace-nowrap`}
+            className={`${ui.btnOutline} whitespace-nowrap`}
             onClick={() => void exportXlsx()}
           >
             Ekspor Excel
@@ -87,12 +89,24 @@ export default function TaxRecap() {
       </div>
 
       <div className="flex flex-wrap items-end gap-4">
-        <DateInput
-          label="Dari Tanggal"
-          value={from}
-          onChange={(v) => v && setPeriod({ from: v })}
-        />
-        <DateInput label="Sampai Tanggal" value={to} onChange={(v) => v && setPeriod({ to: v })} />
+        <Field id="tax-from" label="Dari Tanggal">
+          <input
+            id="tax-from"
+            type="date"
+            className={`${ui.fieldInput} font-sans sm:w-44`}
+            value={from}
+            onChange={(e) => e.target.value && setPeriod({ from: e.target.value })}
+          />
+        </Field>
+        <Field id="tax-to" label="Sampai Tanggal">
+          <input
+            id="tax-to"
+            type="date"
+            className={`${ui.fieldInput} font-sans sm:w-44`}
+            value={to}
+            onChange={(e) => e.target.value && setPeriod({ to: e.target.value })}
+          />
+        </Field>
       </div>
       {badRange && (
         <p role="alert" className={ui.fieldError}>
@@ -106,21 +120,26 @@ export default function TaxRecap() {
         <StatCard
           label={net < 0 ? "PPN Lebih Bayar" : "PPN Harus Disetor"}
           value={fig(Math.abs(net))}
-          tone="violet"
         />
         <StatCard label={TAX_LABEL.withheld} value={fig(data?.withheld)} tone="gold" />
       </div>
 
-      {data && (data.missingFaktur > 0 || data.missingSlips > 0) && (
-        <div role="note" className="rounded-md bg-[#FEF3C7] p-4 text-sm text-[#92400E]">
-          {data.missingFaktur > 0 && (
+      {data && (data.missingTaxInvoices > 0 || data.missingWithholdingSlips > 0) && (
+        <div role="note" className="rounded-md bg-accent-100 p-4 text-sm text-accent-800">
+          {data.missingTaxInvoices > 0 && (
             <p className="m-0">
-              {data.missingFaktur} pembelian punya PPN tetapi belum ada faktur pajaknya, jadi belum
-              dihitung sebagai PPN masukan. Isi dari halaman Hutang.
+              Ada {data.missingTaxInvoices} pembelian dengan PPN yang belum ada faktur pajaknya,
+              jadi belum dihitung sebagai PPN masukan. Isi fakturnya di{" "}
+              <Link to="/payables" search={{ state: "all" }} className={ui.entityLink}>
+                Hutang
+              </Link>
+              .
             </p>
           )}
-          {data.missingSlips > 0 && (
-            <p className="m-0">{data.missingSlips} potongan PPh belum punya nomor bukti potong.</p>
+          {data.missingWithholdingSlips > 0 && (
+            <p className="m-0">
+              Ada {data.missingWithholdingSlips} potongan PPh yang belum punya nomor bukti potong.
+            </p>
           )}
         </div>
       )}
@@ -145,20 +164,20 @@ export default function TaxRecap() {
             )}
             {documents.map((d, i) => (
               <tr key={i} className={ui.tr}>
-                <td className={ui.tdTightCenter}>
+                <td className={ui.tdTight}>
                   <StatusBadge {...BADGE[d.kind]}>{TAX_LABEL[d.kind]}</StatusBadge>
                 </td>
-                <td className={ui.tdTightCenter}>{formatDate(d.date)}</td>
-                <td className={`${ui.tdTightCenter} font-bold [overflow-wrap:anywhere]`}>
+                <td className={`${ui.tdTight} whitespace-nowrap`}>{formatDate(d.date)}</td>
+                <td className={`${ui.tdTight} whitespace-nowrap font-semibold`}>
                   <DocumentLink d={d} />
                 </td>
-                <td className={ui.tdTightCenter}>{d.taxNo ?? "-"}</td>
-                <td className={ui.tdTightCenter}>
+                <td className={ui.tdTight}>{d.taxDocumentNo ?? "-"}</td>
+                <td className={ui.tdTight}>
                   {d.party}
-                  {d.npwp && <span className="block text-[12px] text-dark-500">{d.npwp}</span>}
+                  {d.npwp && <span className="block text-[13px] text-dark-500">{d.npwp}</span>}
                 </td>
-                <td className={ui.tdTightCenter}>{formatRupiah(d.base)}</td>
-                <td className={`${ui.tdTightCenter} font-bold text-[#191C1E]`}>
+                <td className={ui.tdTightNumber}>{formatRupiah(d.base)}</td>
+                <td className={`${ui.tdTightNumber} font-semibold text-dark-900`}>
                   {formatRupiah(d.amount)}
                 </td>
               </tr>

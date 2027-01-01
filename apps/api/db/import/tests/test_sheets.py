@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from helpers import grid
+from fixture_builders import grid
 from sheets import map_columns, read_header, read_lines, read_print
 
 HEADER_2024 = {
@@ -17,7 +17,7 @@ HEADER_2024 = {
     "A9": "Halaman :", "D9": "1 OF 5",
 }  # fmt: skip
 
-V1 = {
+REQUEST_OFFER_IMPA_HEADER = {
     "A11": "No.", "B11": "Qty", "C11": "Unit", "D11": "Request", "E11": "IMPA",
     "F11": "Offer", "G11": "JUAL", "I11": "MODAL", "K11": "% profit", "L11": "Laba",
     "M11": "Nama Asli barang", "N11": "Vendor", "O11": "Telp",
@@ -35,7 +35,7 @@ def test_read_header_uses_column_d_by_label() -> None:
     assert h.delivery_time == "5 working days after PO Doc received"
 
 
-def test_read_header_extra_delivery_place_row() -> None:
+def test_read_header_with_a_delivery_place_row() -> None:
     h = read_header(
         grid(
             {
@@ -55,16 +55,16 @@ def test_read_header_extra_delivery_place_row() -> None:
     assert h.delivery_place == "Franco Jakarta"
 
 
-def test_map_columns_v1_request_offer_impa() -> None:
-    c = map_columns(grid({**HEADER_2024, **V1}))
+def test_map_columns_request_offer_impa() -> None:
+    c = map_columns(grid({**HEADER_2024, **REQUEST_OFFER_IMPA_HEADER}))
     assert c is not None
     assert c.header_row == 10
     assert (c.no, c.qty, c.unit, c.request, c.impa, c.offer) == (0, 1, 2, 3, 4, 5)
     assert (c.sell, c.sell_amount, c.cost, c.cost_amount) == (6, 7, 8, 9)
-    assert (c.nama_asli, c.vendor, c.channel) == (12, 13, 14)
+    assert (c.original_name, c.vendor, c.channel) == (12, 13, 14)
 
 
-def test_map_columns_v4_rp_prefix_and_subheaders() -> None:
+def test_map_columns_rp_prefix_and_subheaders() -> None:
     c = map_columns(
         grid(
             {
@@ -78,11 +78,11 @@ def test_map_columns_v4_rp_prefix_and_subheaders() -> None:
     assert c is not None
     assert c.request == 3 and c.offer is None
     assert (c.sell, c.sell_amount, c.cost, c.cost_amount) == (6, 8, 11, 13)
-    assert (c.nama_asli, c.vendor, c.channel) == (17, 18, 19)
+    assert (c.original_name, c.vendor, c.channel) == (17, 18, 19)
 
 
-def test_map_columns_penjualan_and_offer_description_in_d() -> None:
-    v7 = map_columns(
+def test_map_columns_sales_section_and_offer_description_in_d() -> None:
+    sales_section_columns = map_columns(
         grid(
             {
                 "A11": "No.", "B11": "Qty", "C11": "Unit", "D11": "D E S C R I P T I O N",
@@ -91,9 +91,14 @@ def test_map_columns_penjualan_and_offer_description_in_d() -> None:
             }
         )
     )  # fmt: skip
-    assert v7 is not None
-    assert (v7.sell, v7.sell_amount, v7.cost, v7.cost_amount) == (4, 5, 6, 7)
-    v8 = map_columns(
+    assert sales_section_columns is not None
+    assert (
+        sales_section_columns.sell,
+        sales_section_columns.sell_amount,
+        sales_section_columns.cost,
+        sales_section_columns.cost_amount,
+    ) == (4, 5, 6, 7)
+    offer_only_columns = map_columns(
         grid(
             {
                 "A11": "No.", "B11": "Qty", "C11": "Unit",
@@ -101,11 +106,11 @@ def test_map_columns_penjualan_and_offer_description_in_d() -> None:
             }
         )
     )  # fmt: skip
-    assert v8 is not None
-    assert v8.request is None and v8.offer == 3
+    assert offer_only_columns is not None
+    assert offer_only_columns.request is None and offer_only_columns.offer == 3
 
 
-def test_map_columns_v14_request_and_offer_descriptions() -> None:
+def test_map_columns_request_and_offer_descriptions() -> None:
     c = map_columns(
         grid(
             {
@@ -133,7 +138,7 @@ def test_map_columns_without_section_labels_uses_subheaders() -> None:
     assert (c.sell, c.sell_amount, c.cost, c.cost_amount) == (6, 7, 8, 9)
 
 
-def test_map_columns_two_sell_sections_picks_the_priced_one() -> None:
+def test_map_columns_2_sell_sections_picks_the_priced_section() -> None:
     c = map_columns(
         grid(
             {
@@ -150,7 +155,9 @@ def test_map_columns_two_sell_sections_picks_the_priced_one() -> None:
 
 
 def test_map_columns_header_in_row_12() -> None:
-    c = map_columns(grid({**{k.replace("11", "12"): v for k, v in V1.items()}}))
+    c = map_columns(
+        grid({**{k.replace("11", "12"): v for k, v in REQUEST_OFFER_IMPA_HEADER.items()}})
+    )
     assert c is not None
     assert c.header_row == 11
 
@@ -160,13 +167,13 @@ def test_map_columns_missing_header() -> None:
 
 
 def _lines(cells: dict[str, object]) -> tuple[list, list]:
-    g = grid({**HEADER_2024, **V1, **cells})
+    g = grid({**HEADER_2024, **REQUEST_OFFER_IMPA_HEADER, **cells})
     c = map_columns(g)
     assert c is not None
     return read_lines(g, c)
 
 
-def test_read_lines_basic_fields() -> None:
+def test_read_lines_reads_every_column() -> None:
     lines, skipped = _lines(
         {
             "A14": 1, "B14": 4, "C14": "PCS", "D14": "ELECTRIC BLOWERS", "E14": 591506,
@@ -184,7 +191,7 @@ def test_read_lines_basic_fields() -> None:
         3200000.0,
         12800000.0,
     )
-    assert (ln.nama_asli, ln.vendor, ln.channel) == ("Blower asli", "Toko A", "Toped")
+    assert (ln.original_name, ln.vendor, ln.channel) == ("Blower asli", "Toko A", "Toped")
 
 
 def test_read_lines_rp_prefix_values() -> None:
@@ -455,7 +462,7 @@ def test_read_totals_blank_gap_and_delivery_charge() -> None:
     t = p.totals
     assert t is not None
     assert (t.gross, t.discount, t.ppn, t.grand) == (6000000, 300000, 627000, 7327000)
-    assert t.extras == [("Delivery to MV on achorage", 1000000.0, False)]
+    assert t.total_adjustments == [("Delivery to MV on achorage", 1000000.0, False)]
     assert len(p.lines) == 1
 
 
@@ -527,7 +534,7 @@ def test_read_totals_withheld_pph() -> None:
         )
     ).totals  # fmt: skip
     assert t is not None
-    assert t.extras == [("PPH 2%", -500000.0, False)]
+    assert t.total_adjustments == [("PPH 2%", -500000.0, False)]
     assert (t.dpp, t.grand) == (25000000, 24500000)
 
 
@@ -549,4 +556,4 @@ def test_read_totals_unpriced_note_inside_block() -> None:
     ).totals  # fmt: skip
     assert t is not None
     assert (t.gross, t.discount, t.net, t.grand) == (344000, 17200, 326800, 335514.6666666667)
-    assert t.extras == []
+    assert t.total_adjustments == []

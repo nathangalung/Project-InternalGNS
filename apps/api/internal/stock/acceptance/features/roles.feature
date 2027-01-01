@@ -1,11 +1,11 @@
-Feature: Who reaches Stok Barang
+Feature: Who reaches stock
   Superadmin and both operational roles read and write stock. The
-  finance head only reads it. Finance input never sees harga beli, so
+  finance head only reads it. Finance input never sees cost, so
   it is refused at the mount.
 
   Background:
     Given I act as superadmin
-    And a goods product "Peran Stok" with Stok Awal of "2" at "100"
+    And a goods product "Peran Stok" with opening stock of "2" at "100"
 
   Scenario Outline: <role> calls <method> <route>
     Given I act as <role>
@@ -40,6 +40,6 @@ Feature: Who reaches Stok Barang
   Scenario: A refused write by finance stores nothing
     Given I act as finance
     And a goods product "Peran Kosong"
-    When I record Stok Awal of "3" at "100" for "Peran Kosong"
+    When I record opening stock of "3" at "100" for "Peran Kosong"
     Then the response status is 403
     And "Peran Kosong" has no stock

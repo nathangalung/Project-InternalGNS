@@ -15,10 +15,10 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // WriteXLSX sends an XLSX attachment.
-func WriteXLSX(w http.ResponseWriter, filename string, data []byte) {
+func WriteXLSX(w http.ResponseWriter, filename string, workbook []byte) {
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.xlsx"`, filename))
-	_, _ = w.Write(data)
+	_, _ = w.Write(workbook)
 }
 
 // WriteList writes rows with X-Total-Count total.

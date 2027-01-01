@@ -1,5 +1,5 @@
 Feature: Unit master
-  Quotation lines, the catalog and Coretax exports share one unit list,
+  Quotation lines, the catalog and Coretax exports share a single unit list,
   and every unit carries the Coretax code the e-faktur needs.
 
   Scenario: The unit list is complete, ordered and Coretax ready
@@ -20,7 +20,7 @@ Feature: Unit master
     And unit "TIN" is also written "TINS"
     And unit "CAN" is "Can" with Coretax code "UM.0033"
     And unit "CAN" is also written "CANS"
-    And unit "LBR" is also written "SHEET"
+    And unit "SHT" is also written "SHEET"
     And unit "PKT" is also written "PACK"
     And unit "PACK" is not listed
     And no alias equals a unit code
@@ -29,7 +29,7 @@ Feature: Unit master
     When the user lists units
     Then unit "OTH" is listed but retired
 
-  Scenario Outline: Every other spelling resolves to one unit
+  Scenario Outline: Every other spelling resolves to the same unit
     When the user lists units
     Then unit "<unit>" is also written "<alias>"
 
@@ -40,8 +40,9 @@ Feature: Unit master
       | PCS  | EA      |
       | CAN  | CANS    |
       | TIN  | TINS    |
-      | LBR  | SHEET   |
-      | LBR  | LEMBAR  |
+      | SHT  | SHEET   |
+      | SHT  | LEMBAR  |
+      | SHT  | LBR     |
       | PKT  | PACK    |
       | MTR  | METER   |
       | BOX  | CARTON  |
@@ -69,7 +70,7 @@ Feature: Unit master
     When the user lists units
     Then every Coretax code from UM.0001 to UM.0033 is filed, only "UM.0033" by several units
 
-  Scenario Outline: An alias is stored in its one normal form
+  Scenario Outline: An alias is stored in its normal form
     When an operator adds the alias "<typed>" to unit "PCS"
     Then it is stored as "<stored>"
 

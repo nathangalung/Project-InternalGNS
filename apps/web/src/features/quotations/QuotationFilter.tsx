@@ -18,28 +18,20 @@ type QuotationFilterProps = {
     startDate: string
     endDate: string
     statuses: StatusFilter[]
-    minHarga: string
-    maxHarga: string
+    minTotal: string
+    maxTotal: string
   }) => void
   initialValues?: {
     preset: DatePreset
     startDate?: string
     endDate?: string
     statuses: StatusFilter[]
-    minHarga: string
-    maxHarga: string
+    minTotal: string
+    maxTotal: string
   }
   // Hidden for roles seeing no total.
   showTotalRange?: boolean
 }
-
-// Port of legacy ca-phone inputs.
-const amountWrapper =
-  "flex h-11 overflow-hidden rounded-md border-[1.5px] border-transparent bg-dark-200 transition-[border-color,box-shadow] duration-200 focus-within:border-primary-600 focus-within:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]"
-const amountPrefix =
-  "flex items-center whitespace-nowrap border-r border-dark-300 px-3 text-sm font-medium text-dark-600"
-const amountInput =
-  "min-w-0 flex-1 border-none bg-transparent px-3 text-sm text-dark-900 outline-none placeholder:text-dark-500"
 
 export default function QuotationFilter({
   onClose,
@@ -47,19 +39,19 @@ export default function QuotationFilter({
   initialValues,
   showTotalRange = true,
 }: QuotationFilterProps) {
-  const seed = presetRange("30-hari")
-  const [preset, setPreset] = useState<DatePreset>(initialValues?.preset ?? "semua")
+  const seed = presetRange("last-30-days")
+  const [preset, setPreset] = useState<DatePreset>(initialValues?.preset ?? "all")
   const [startDate, setStartDate] = useState<string>(initialValues?.startDate ?? seed.start)
   const [endDate, setEndDate] = useState<string>(initialValues?.endDate ?? seed.end)
   const [activeStatuses, setActiveStatuses] = useState<StatusFilter[]>(
     initialValues?.statuses ?? [],
   )
-  const [minHarga, setMinHarga] = useState(initialValues?.minHarga ?? "")
-  const [maxHarga, setMaxHarga] = useState(initialValues?.maxHarga ?? "")
+  const [minTotal, setMinTotal] = useState(initialValues?.minTotal ?? "")
+  const [maxTotal, setMaxTotal] = useState(initialValues?.maxTotal ?? "")
 
   function pickPreset(p: DatePreset) {
     setPreset(p)
-    if (p !== "kustom") {
+    if (p !== "custom") {
       const r = presetRange(p)
       setStartDate(r.start)
       setEndDate(r.end)
@@ -69,14 +61,13 @@ export default function QuotationFilter({
   const toggleStatus = (s: StatusFilter) =>
     setActiveStatuses((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
 
-  const dirty =
-    preset !== "semua" || activeStatuses.length > 0 || minHarga !== "" || maxHarga !== ""
+  const dirty = preset !== "all" || activeStatuses.length > 0 || minTotal !== "" || maxTotal !== ""
 
   const handleReset = () => {
-    pickPreset("semua")
+    pickPreset("all")
     setActiveStatuses([])
-    setMinHarga("")
-    setMaxHarga("")
+    setMinTotal("")
+    setMaxTotal("")
   }
 
   const dateHeadingId = useId()
@@ -84,7 +75,7 @@ export default function QuotationFilter({
   const amountId = useId()
 
   const handleApply = () => {
-    onApply?.({ preset, startDate, endDate, statuses: activeStatuses, minHarga, maxHarga })
+    onApply?.({ preset, startDate, endDate, statuses: activeStatuses, minTotal, maxTotal })
     onClose()
   }
 
@@ -98,7 +89,7 @@ export default function QuotationFilter({
           onReset={handleReset}
           onCancel={onClose}
           onApply={handleApply}
-          error={rangeError(startDate, endDate) ?? totalError(minHarga, maxHarga)}
+          error={rangeError(startDate, endDate) ?? totalError(minTotal, maxTotal)}
         />
       }
     >
@@ -124,7 +115,7 @@ export default function QuotationFilter({
                   className={presetChip(isActive)}
                 >
                   {label}
-                  {key === "kustom" ? (
+                  {key === "custom" ? (
                     <span className={isActive ? "text-primary-700" : "text-dark-500"}>
                       <IconCalendar />
                     </span>
@@ -132,7 +123,7 @@ export default function QuotationFilter({
                     <svg aria-hidden="true" width="14" height="11" viewBox="0 0 14 11" fill="none">
                       <path
                         d="M1 5.5L4.5 9L13 1"
-                        stroke="#630ED4"
+                        stroke="var(--color-primary-700)"
                         strokeWidth="2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -151,7 +142,7 @@ export default function QuotationFilter({
             value={startDate}
             onChange={(v) => {
               setStartDate(v)
-              setPreset("kustom")
+              setPreset("custom")
             }}
           />
           <DateInput
@@ -159,7 +150,7 @@ export default function QuotationFilter({
             value={endDate}
             onChange={(v) => {
               setEndDate(v)
-              setPreset("kustom")
+              setPreset("custom")
             }}
           />
         </div>
@@ -206,24 +197,24 @@ export default function QuotationFilter({
         </div>
       </div>
 
-      {/* Rentang Total Penawaran */}
+      {/* Rentang Total Quotation */}
       {showTotalRange && (
         <div className={ui.modalSection}>
-          <div className={ui.modalSectionHeading}>Rentang Total Penawaran</div>
+          <div className={ui.modalSectionHeading}>Rentang Total Quotation</div>
           <div className={ui.row2}>
             {[
-              { key: "min", label: "Min Total", value: minHarga, set: setMinHarga },
-              { key: "max", label: "Max Total", value: maxHarga, set: setMaxHarga },
+              { key: "min", label: "Min Total", value: minTotal, set: setMinTotal },
+              { key: "max", label: "Max Total", value: maxTotal, set: setMaxTotal },
             ].map(({ key, label, value, set }) => (
               <div className={ui.field} key={key}>
                 <label htmlFor={`${amountId}-${key}`} className={ui.fieldLabel}>
                   {label}
                 </label>
-                <div className={amountWrapper}>
-                  <span className={amountPrefix}>Rp</span>
+                <div className={ui.prefixWrap}>
+                  <span className={ui.prefixLabel}>Rp</span>
                   <input
                     id={`${amountId}-${key}`}
-                    className={amountInput}
+                    className={ui.prefixInput}
                     type="text"
                     inputMode="numeric"
                     value={value}

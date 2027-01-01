@@ -14,8 +14,8 @@ import (
 func TestRepo_ShippingLine_AddressWithoutCost(t *testing.T) {
 	addr := "Pelabuhan Tanjung Priok"
 	blank := "   "
-	zero := "0"
-	four := 4
+	cost0 := "0"
+	days4 := 4
 
 	tests := []struct {
 		name     string
@@ -24,10 +24,10 @@ func TestRepo_ShippingLine_AddressWithoutCost(t *testing.T) {
 		days     *int
 		wantLine bool
 	}{
-		{"address with no cost keeps the line", &addr, nil, &four, true},
-		{"address with zero cost keeps the line", &addr, &zero, &four, true},
-		{"days alone keep the line", nil, nil, &four, true},
-		{"days with a blank address keep the line", &blank, &zero, &four, true},
+		{"address with no cost keeps the line", &addr, nil, &days4, true},
+		{"address with cost 0 keeps the line", &addr, &cost0, &days4, true},
+		{"days alone keep the line", nil, nil, &days4, true},
+		{"days with a blank address keep the line", &blank, &cost0, &days4, true},
 		{"blank address with no cost or days has no line", &blank, nil, nil, false},
 		{"nothing has no line", nil, nil, nil, false},
 	}
@@ -42,7 +42,7 @@ func TestRepo_ShippingLine_AddressWithoutCost(t *testing.T) {
 		t.Helper()
 		d, err := repo.GetDetail(ctx, id)
 		require.NoError(t, err)
-		assert.Equal(t, d.TotalProduk, d.Total, "a Rp 0 line adds nothing to the total")
+		assert.Equal(t, d.ProductTotal, d.Total, "a Rp 0 line adds nothing to the total")
 		var ship *quotations.QuotationItem
 		for i := range d.Items {
 			if d.Items[i].ItemType == "shipping" {
@@ -60,7 +60,7 @@ func TestRepo_ShippingLine_AddressWithoutCost(t *testing.T) {
 		}
 		assert.Equal(t, "0.00", ship.SellingPrice)
 		require.NotNil(t, ship.ShippingDays)
-		assert.Equal(t, four, *ship.ShippingDays)
+		assert.Equal(t, days4, *ship.ShippingDays)
 	}
 
 	for _, tc := range tests {

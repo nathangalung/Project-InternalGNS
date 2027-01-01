@@ -41,7 +41,7 @@ func parseFilter(r *http.Request) ListFilter {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	rows, total, err := h.repo.List(r.Context(), parseFilter(r))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, total, rows)
@@ -51,7 +51,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 	s, err := h.repo.Summary(r.Context(), parseFilter(r))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
@@ -74,7 +74,7 @@ func balanceKey(w http.ResponseWriter, r *http.Request) (int64, int16, bool) {
 	return item, int16(unit), true
 }
 
-// Get handles one balance.
+// Get handles a balance.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	item, unit, ok := balanceKey(w, r)
 	if !ok {
@@ -87,7 +87,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, b)
 }
 
-// Movements handles one balance's ledger.
+// Movements handles a balance's ledger.
 func (h *Handler) Movements(w http.ResponseWriter, r *http.Request) {
 	item, unit, ok := balanceKey(w, r)
 	if !ok {
@@ -100,7 +100,7 @@ func (h *Handler) Movements(w http.ResponseWriter, r *http.Request) {
 	limit, offset := paginate.Parse(r)
 	rows, total, err := h.repo.Movements(r.Context(), item, unit, limit, offset)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, total, rows)
@@ -166,7 +166,7 @@ func created(w http.ResponseWriter, r *http.Request, m Movement, err error) {
 	case errors.As(err, &pg) && pg.Code == db.SQLStateVersionMismatch:
 		httperr.Render(w, httperr.VersionConflict())
 	case err != nil:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 	default:
 		httpx.WriteJSON(w, http.StatusCreated, m)
 	}

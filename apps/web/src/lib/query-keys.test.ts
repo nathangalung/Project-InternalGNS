@@ -10,7 +10,6 @@ describe("queryKeys", () => {
   it("puts every key of a resource under its all prefix", () => {
     const cases: [readonly unknown[], readonly unknown[]][] = [
       [queryKeys.clients.all, queryKeys.clients.list({ limit: 10 })],
-      [queryKeys.clients.all, queryKeys.clients.summary()],
       [queryKeys.clients.all, queryKeys.clients.detail(1)],
       [queryKeys.clients.all, queryKeys.clients.search("a")],
       [queryKeys.clients.all, queryKeys.clients.contacts(1)],
@@ -19,7 +18,7 @@ describe("queryKeys", () => {
       [queryKeys.items.all, queryKeys.items.list()],
       [queryKeys.items.all, queryKeys.items.detail(1)],
       [queryKeys.items.all, queryKeys.items.search("a")],
-      [queryKeys.items.all, queryKeys.items.searchAdvanced("a")],
+      [queryKeys.items.all, queryKeys.items.catalogSearch("a")],
       [queryKeys.items.all, queryKeys.items.vendors(1)],
       [queryKeys.items.all, queryKeys.items.priceHistory(1, 5)],
       [queryKeys.items.all, queryKeys.items.images(1)],
@@ -66,12 +65,12 @@ describe("queryKeys", () => {
   })
 
   it("separates params that change the result", () => {
-    expect(queryKeys.items.searchAdvanced("bolt", 0.3, 10, true)).not.toEqual(
-      queryKeys.items.searchAdvanced("bolt", 0.3, 10, false),
+    expect(queryKeys.items.catalogSearch("bolt", 0.3, 10, true)).not.toEqual(
+      queryKeys.items.catalogSearch("bolt", 0.3, 10, false),
     )
-    expect(queryKeys.items.searchAdvanced("bolt")).toEqual([
+    expect(queryKeys.items.catalogSearch("bolt")).toEqual([
       "items",
-      "search-advanced",
+      "catalog-search",
       "bolt",
       null,
       null,

@@ -25,7 +25,7 @@ func TestMigration00150_LineOrder(t *testing.T) {
 		VALUES ('m150@test.local', 'Budi', 'x', 'operational', TRUE, 1, 1) RETURNING id`).Scan(&budi))
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount, created_by, updated_by)
+		                        discount_pct, product_total, total, total_discount, created_by, updated_by)
 		VALUES ('M150-lama', 1, 'PT Uji', 0, 2000, 2000, 0, 1, 1) RETURNING id`).Scan(&quotation))
 	_, err = tx.Exec(ctx, `
 		INSERT INTO quotation_items (quotation_id, line_number, item_type, requested_name,

@@ -88,7 +88,7 @@ describe("FilePreviewModal", () => {
     expect(onDownload).toHaveBeenCalledTimes(1)
   })
 
-  it("closes on Tutup", async () => {
+  it("closes on its close button", async () => {
     await open("lembar.pdf")
     button("Tutup").click()
     expect(onClose).toHaveBeenCalled()

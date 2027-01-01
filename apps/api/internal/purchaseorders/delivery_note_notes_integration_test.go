@@ -228,7 +228,7 @@ func TestHandler_UpdateDeliveryNote_DatabaseFault(t *testing.T) {
 	res := testutil.DoJSON(t, srv, http.MethodPatch, notesPath(1), body, map[string]string{"If-Match": "1"})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusInternalServerError, res.StatusCode)
-	assert.Equal(t, "internal server error", readProblem(t, res).Detail)
+	assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", readProblem(t, res).Detail)
 }
 
 // A client with no address.
@@ -244,7 +244,7 @@ func TestHandler_ListItems_ClientWithoutAddress(t *testing.T) {
 	var items []purchaseorders.PurchaseOrderItem
 	readJSON(t, res, &items)
 	require.Len(t, items, 2)
-	assert.Equal(t, "Kirim ke: Gudang Cakung", items[0].DnNoteDefault)
+	assert.Equal(t, "Deliver to: Gudang Cakung", items[0].DnNoteDefault)
 }
 
 // Ubah PO keeps notes by line id.
@@ -281,10 +281,10 @@ func TestHandler_ListItems_NoteDefaults(t *testing.T) {
 	}{
 		{"the shipping address is the Address", new("Dermaga Koja Utara"),
 			[]string{"", "Gudang Cakung", "dermaga koja utara"},
-			[]string{"", "Kirim ke: Gudang Cakung", ""}},
-		{"two places fall back to the client", nil,
+			[]string{"", "Deliver to: Gudang Cakung", ""}},
+		{"different places fall back to the client", nil,
 			[]string{"Gudang Cakung", "Pelabuhan Tanjung Priok"},
-			[]string{"Kirim ke: Gudang Cakung", "Kirim ke: Pelabuhan Tanjung Priok"}},
+			[]string{"Deliver to: Gudang Cakung", "Deliver to: Pelabuhan Tanjung Priok"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -365,6 +365,27 @@ func TestDeliveryNote_PrintsAddressAndNotes(t *testing.T) {
 	assert.Contains(t, text, "Notes")
 	assert.NotContains(t, text, "Tujuan")
 	assert.Contains(t, text, "Serahkan ke mualim")
-	assert.Equal(t, 1, strings.Count(text, "Kirim ke:"), "only the line going elsewhere says where")
+	assert.Equal(t, 1, strings.Count(text, "Deliver to:"), "only the line going elsewhere says where")
 	assert.Contains(t, text, "Gudang Cakung")
+}
+
+// A long PO number prints whole.
+func TestDeliveryNote_PrintsLongPONumber(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	poID := poWithDestinations(t, tx, new("Dermaga Koja Utara"), []string{""})
+	poNo := "PO/SHIPYARD-BATAM/PROCUREMENT/2027/01/0123-REV3"
+	_, err := tx.Exec(ctx, `UPDATE purchase_orders SET po_number = $1 WHERE id = $2`, poNo, poID)
+	require.NoError(t, err)
+
+	srv := execServer(t, tx, poTemplatesRoot(t))
+	res := doJSON(t, srv, http.MethodGet, fmt.Sprintf("/purchase-orders/%d/delivery-note.pdf", poID), nil)
+	defer res.Body.Close()
+	if _, err := exec.LookPath("lualatex"); err != nil {
+		t.Skip("lualatex not installed; the PDF body is not checked")
+	}
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	pdf, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+
+	assert.Contains(t, strings.Join(strings.Fields(pdfText(t, pdf)), ""), poNo)
 }

@@ -6,7 +6,7 @@ AS $function$
 DECLARE
   v_number TEXT;
 BEGIN
-  -- One full cycle visits every number once.
+  -- A full cycle visits every number once.
   FOR i IN 1..9999 LOOP
     v_number := LPAD(nextval('company_client_number_seq')::TEXT, 4, '0');
     IF NOT EXISTS (SELECT 1 FROM company_client WHERE number = v_number) THEN

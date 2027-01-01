@@ -32,17 +32,17 @@ func TestBuildCoretaxWorkbook_Fills(t *testing.T) {
 	itemsByID := map[int64][]InvoiceItem{
 		1: {
 			{ItemName: "Life jacket", Qty: "4", UnitPrice: "1450000",
-				Dpp: new("5510000"), DppNilaiLain: new("5050833.33"),
+				Dpp: new("5510000"), OtherTaxBase: new("5050833.33"),
 				PpnRate: new("12"), PpnAmount: new("606100"),
 				UnitCoretaxCode: new("UM.0021")},
 			{ItemName: "Beacon", Qty: "1", UnitPrice: "2000000",
-				Dpp: new("2000000"), DppNilaiLain: new("1833333.33"),
+				Dpp: new("2000000"), OtherTaxBase: new("1833333.33"),
 				PpnRate: new("12"), PpnAmount: new("220000"),
 				UnitCoretaxCode: new("UM.0021")},
 		},
 		2: {
 			{ItemName: "Manual", Qty: "1", UnitPrice: "16400000",
-				Dpp: new("15580000"), DppNilaiLain: new("14281666.67"),
+				Dpp: new("15580000"), OtherTaxBase: new("14281666.67"),
 				PpnRate: new("12"), PpnAmount: new("1713800"),
 				UnitCoretaxCode: new("UM.0021")},
 		},
@@ -63,22 +63,22 @@ func TestBuildCoretaxWorkbook_Fills(t *testing.T) {
 	}
 	defer func() { _ = f.Close() }()
 
-	// Only the two sheets the converter reads.
-	if got, want := f.GetSheetList(), []string{coretaxSheetFaktur, coretaxSheetDetail}; !slices.Equal(got, want) {
+	// Only the 2 sheets the converter reads.
+	if got, want := f.GetSheetList(), []string{coretaxSheetTaxInvoice, coretaxSheetDetail}; !slices.Equal(got, want) {
 		t.Fatalf("sheets = %v, want %v", got, want)
 	}
 
-	fakturRows, _ := f.GetRows(coretaxSheetFaktur)
+	taxInvoiceRows, _ := f.GetRows(coretaxSheetTaxInvoice)
 	// Rows: NPWP, blank, header, then invoices.
-	dataFaktur := 0
-	for i, row := range fakturRows {
+	wantTaxInvoiceRows := 0
+	for i, row := range taxInvoiceRows {
 		if i < 3 || len(row) == 0 || row[0] == "" || row[0] == coretaxEndMarker {
 			continue
 		}
-		dataFaktur++
+		wantTaxInvoiceRows++
 	}
-	if dataFaktur != len(invs) {
-		t.Fatalf("Faktur data rows = %d, want %d", dataFaktur, len(invs))
+	if wantTaxInvoiceRows != len(invs) {
+		t.Fatalf("Faktur data rows = %d, want %d", wantTaxInvoiceRows, len(invs))
 	}
 
 	detailRows, _ := f.GetRows(coretaxSheetDetail)
@@ -86,22 +86,22 @@ func TestBuildCoretaxWorkbook_Fills(t *testing.T) {
 	for _, items := range itemsByID {
 		totalLines += len(items)
 	}
-	dataDetail := len(detailRows) - 2 // minus header and END
-	if dataDetail != totalLines {
-		t.Fatalf("DetailFaktur data rows = %d, want %d", dataDetail, totalLines)
+	wantDetailRows := len(detailRows) - 2 // minus header and END
+	if wantDetailRows != totalLines {
+		t.Fatalf("DetailFaktur data rows = %d, want %d", wantDetailRows, totalLines)
 	}
 
 	// Each row files its invoiced buyer.
 	for row, want := range map[int][2]string{4: {"PT. Test Buyer", "Jakarta"}, 5: {"PT. Nama Lama", "Bekasi"}} {
-		name, _ := f.GetCellValue(coretaxSheetFaktur, fmt.Sprintf("O%d", row))
-		addr, _ := f.GetCellValue(coretaxSheetFaktur, fmt.Sprintf("P%d", row))
+		name, _ := f.GetCellValue(coretaxSheetTaxInvoice, fmt.Sprintf("O%d", row))
+		addr, _ := f.GetCellValue(coretaxSheetTaxInvoice, fmt.Sprintf("P%d", row))
 		if name != want[0] || addr != want[1] {
 			t.Fatalf("row %d buyer = %q, %q; want %q, %q", row, name, addr, want[0], want[1])
 		}
 	}
 
 	// NPWP header populated.
-	if v, _ := f.GetCellValue(coretaxSheetFaktur, "C1"); v != settings.SellerTIN {
+	if v, _ := f.GetCellValue(coretaxSheetTaxInvoice, "C1"); v != settings.SellerTIN {
 		t.Fatalf("NPWP header = %q, want %q", v, settings.SellerTIN)
 	}
 
@@ -131,10 +131,10 @@ func TestBuildCoretaxWorkbook_EmptySellerTIN(t *testing.T) {
 	}
 	f, _ := excelize.OpenReader(bytes.NewReader(out))
 	defer func() { _ = f.Close() }()
-	if v, _ := f.GetCellValue(coretaxSheetFaktur, "C1"); v != "" {
+	if v, _ := f.GetCellValue(coretaxSheetTaxInvoice, "C1"); v != "" {
 		t.Fatalf("NPWP header = %q, want empty", v)
 	}
-	rows, _ := f.GetRows(coretaxSheetFaktur)
+	rows, _ := f.GetRows(coretaxSheetTaxInvoice)
 	for i, row := range rows {
 		if i >= 3 && len(row) > 0 && row[0] != "" && row[0] != coretaxEndMarker {
 			t.Fatalf("expected no data rows, found %v", row)
@@ -155,7 +155,7 @@ func TestBuildCoretaxWorkbook_ColumnsFitCells(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	defer func() { _ = f.Close() }()
-	for _, sheet := range []string{coretaxSheetFaktur, coretaxSheetDetail} {
+	for _, sheet := range []string{coretaxSheetTaxInvoice, coretaxSheetDetail} {
 		rows, err := f.GetRows(sheet)
 		if err != nil {
 			t.Fatalf("%s rows: %v", sheet, err)

@@ -18,14 +18,14 @@ import (
 
 var invSeq atomic.Int64
 
-// bill files one invoice.
+// bill files an invoice.
 func bill(t *testing.T, ctx context.Context, tx pgx.Tx, quotation int64, po *int64, on, status, dpp, ship string) {
 	t.Helper()
 	no := fmt.Sprintf("INV-LABA-%d-%d", time.Now().UnixNano(), invSeq.Add(1))
 	var id int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO invoices (invoice_no, quotation_id, po_id, company_client_id, buyer_name,
-		                      invoice_date, due_date, subtotal, dpp, dpp_nilai_lain,
+		                      invoice_date, due_date, subtotal, dpp, other_tax_base,
 		                      ppn_amount, total, status, created_by, updated_by)
 		VALUES ($1, $2, $3, 1, 'PT Uji', $4::date, $4::date + 30, $5::numeric, $5::numeric, 0,
 		        0, $5::numeric, $6, 1, 1)
@@ -60,7 +60,7 @@ func bought(t *testing.T, ctx context.Context, tx pgx.Tx, line int64, qty, price
 	var item int64
 	require.NoError(t, tx.QueryRow(ctx, `SELECT offered_item_id FROM purchase_order_items WHERE id = $1`, line).Scan(&item))
 	testutil.RecordPurchase(t, ctx, tx, "received", []testutil.PurchaseLine{{
-		ItemID: item, Qty: qty, Price: price, Share: share, PoItemID: line, PoQty: qty,
+		ItemID: item, Qty: qty, Price: price, ShippingShare: share, PoItemID: line, PoQty: qty,
 	}})
 }
 
@@ -70,7 +70,7 @@ func unPOed(t *testing.T, ctx context.Context, tx pgx.Tx, cost string) int64 {
 	var q int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount, created_by, updated_by)
+		                        discount_pct, product_total, total, total_discount, created_by, updated_by)
 		VALUES ($1, 1, 'PT Uji', 0, 0, 0, 0, 1, 1) RETURNING id`,
 		fmt.Sprintf("SQ-LABA-%d", invSeq.Add(1))).Scan(&q))
 	_, err := tx.Exec(ctx, `
@@ -81,7 +81,7 @@ func unPOed(t *testing.T, ctx context.Context, tx pgx.Tx, cost string) int64 {
 	return q
 }
 
-// seriesCase is one window read.
+// seriesCase is a window read.
 type seriesCase struct {
 	metric, from, to, interval string
 	want                       map[string]string

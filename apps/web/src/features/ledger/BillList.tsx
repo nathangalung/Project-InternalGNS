@@ -14,28 +14,29 @@ import { filterChips } from "@/lib/filter-chips"
 import { formatDate, formatNumber, formatRupiah, PENDING_FIGURE, toNum } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
 import { managesInvoices } from "@/lib/rbac"
-import { chip, linkAction, ui } from "@/lib/ui"
+import { linkAction, ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
-import type { BillAging, PayableRow, ReceivableRow } from "@/types/api"
+import type { BillAging, BillState, PayableRow, ReceivableRow } from "@/types/api"
 import type { BillSide } from "./api"
-import { type Bill, billParams, lateText, STATE_BADGE, STATE_CHIPS, STATE_LABEL } from "./helpers"
+import { type Bill, billParams, lateText, STATE_BADGE, STATE_LABEL, STATE_OPTIONS } from "./bills"
 import { useAging, usePayables, useReceivables } from "./hooks"
-import { BILL_FILTERS, billListSchema } from "./list-search"
-import { DeleteOpeningModal, OpeningModal } from "./OpeningModal"
+import { BILL_FILTERS, type BillStateFilter, billListSchema } from "./list-search"
+import { DeleteOpeningInvoiceModal, OpeningInvoiceModal } from "./OpeningInvoiceModal"
 import PaymentModal from "./PaymentModal"
 import TaxModal from "./TaxModal"
 
 const LATE_CARDS: [keyof BillAging, string, StatTone][] = [
   ["current", "Belum Jatuh Tempo", "green"],
-  ["late30", "Terlambat 1 sampai 30 Hari", "gold"],
-  ["late60", "Terlambat 31 sampai 60 Hari", "gold"],
-  ["lateMore", "Terlambat Lebih dari 60 Hari", "red"],
+  ["late1To30", "Terlambat 1-30 Hari", "gold"],
+  ["late31To60", "Terlambat 31-60 Hari", "gold"],
+  ["lateOver60", "Terlambat 60+ Hari", "red"],
 ]
 
 const isPayable = (r: ReceivableRow | PayableRow): r is PayableRow => "purchaseId" in r
 
 // Typed by hand, no quotation behind it.
-const isOpening = (r: ReceivableRow | PayableRow) => !isPayable(r) && r.quotationId === undefined
+const isOpeningInvoice = (r: ReceivableRow | PayableRow) =>
+  !isPayable(r) && r.quotationId === undefined
 
 // The row as something to pay.
 function billOf(r: ReceivableRow | PayableRow): Bill {
@@ -102,7 +103,7 @@ function BillList({
     filters,
     BILL_FILTERS,
     {
-      state: (v) => `Status: ${STATE_CHIPS[side].find((s) => s.value === v)?.label ?? v}`,
+      state: (v) => (v === "all" ? "Semua Status" : `Status: ${STATE_LABEL[v as BillState]}`),
       late: () => "Terlambat",
     },
     list.patchFilters,
@@ -115,14 +116,14 @@ function BillList({
         <div className={ui.pageHeader}>
           <div>
             <h1 className={ui.pageTitle}>{both ? "Piutang & Hutang" : "Piutang"}</h1>
-            <p className="m-0 mt-1 text-sm text-dark-500">
+            <p className="m-0 mt-1 text-sm text-dark-600">
               {inward
-                ? "Invoice yang sudah dikirim dan belum lunas, juga uang klien yang harus dikembalikan."
-                : "Pembelian yang harus dibayar ke vendor, jatuh tempo 30 hari setelah tanggal pembelian."}
+                ? "Invoice yang masih draf tidak dihitung di sini."
+                : "Nota jatuh tempo 30 hari setelah tanggal pembelian."}
             </p>
           </div>
           {inward && (
-            <button type="button" className={ui.btnPrimary} onClick={() => setAdding(true)}>
+            <button type="button" className={ui.btnOutline} onClick={() => setAdding(true)}>
               Catat Invoice Lama
             </button>
           )}
@@ -130,11 +131,7 @@ function BillList({
         <BillTabs active={side} />
 
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4">
-          <StatCard
-            label={inward ? "Total Piutang" : "Total Hutang"}
-            value={money(aging?.total)}
-            tone="violet"
-          />
+          <StatCard label={inward ? "Total Piutang" : "Total Hutang"} value={money(aging?.total)} />
           {LATE_CARDS.map(([key, label, tone]) => (
             <StatCard key={key} label={label} value={money(aging?.[key])} tone={tone} />
           ))}
@@ -143,13 +140,11 @@ function BillList({
               label={inward ? "Harus Dikembalikan ke Klien" : "Harus Dikembalikan Vendor"}
               value={money(aging?.overpaid)}
               tone="blue"
-              active={filters.state === "over"}
-              onClick={() => list.applyFilters({ state: "over", late: false })}
             />
           )}
         </div>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-4 max-sm:flex-col max-sm:items-stretch">
           <SearchInput
             value={list.search}
             onChange={list.setSearch}
@@ -159,30 +154,30 @@ function BillList({
                 : "Cari nomor pembelian, nota atau vendor..."
             }
           />
-          <fieldset
+          <select
             aria-label="Status Pembayaran"
-            className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0"
+            className={`${ui.fieldInput} font-sans sm:w-[200px]`}
+            value={filters.state}
+            onChange={(e) =>
+              list.applyFilters({ ...filters, state: e.target.value as BillStateFilter })
+            }
           >
-            {STATE_CHIPS[side].map((s) => (
-              <button
-                key={s.value}
-                type="button"
-                aria-pressed={filters.state === s.value}
-                className={chip(filters.state === s.value)}
-                onClick={() => list.applyFilters({ ...filters, state: s.value })}
-              >
+            {STATE_OPTIONS[side].map((s) => (
+              <option key={s.value} value={s.value}>
                 {s.label}
-              </button>
+              </option>
             ))}
-            <button
-              type="button"
-              aria-pressed={filters.late}
-              className={chip(filters.late)}
-              onClick={() => list.applyFilters({ ...filters, late: !filters.late })}
-            >
-              Terlambat{aging?.lateCount ? ` (${formatNumber(aging.lateCount)})` : ""}
-            </button>
-          </fieldset>
+          </select>
+          <label className="inline-flex items-center gap-2 text-sm text-dark-900">
+            <input
+              type="checkbox"
+              className={`h-4 w-4 ${ui.focusRing}`}
+              checked={filters.late}
+              onChange={(e) => list.applyFilters({ ...filters, late: e.target.checked })}
+            />
+            Hanya yang Terlambat
+            {aging?.lateCount ? ` (${formatNumber(aging.lateCount)})` : ""}
+          </label>
         </div>
 
         <ActiveFilters
@@ -207,16 +202,15 @@ function BillList({
                 <th className={ui.thTight}>Tanggal</th>
                 <SortHeader label="Jatuh Tempo" sortKey="due" {...sorting} />
                 <th className={ui.thTight}>Total</th>
-                <th className={ui.thTight}>Sudah Dibayar</th>
                 <SortHeader label="Sisa" sortKey="amount" first="desc" {...sorting} />
                 <th className={ui.thTight}>Status</th>
                 <th className={ui.thTight}>Aksi</th>
               </tr>
             </thead>
             <tbody>
-              {isLoading && <TableLoadingRow colSpan={9} />}
+              {isLoading && <TableLoadingRow colSpan={8} />}
               {!isLoading && rows.length === 0 && (
-                <TableEmptyRow colSpan={9}>
+                <TableEmptyRow colSpan={8}>
                   {emptyListText(
                     list,
                     inward ? "Tidak ada piutang." : "Tidak ada hutang ke vendor.",
@@ -227,50 +221,58 @@ function BillList({
                 const bill = billOf(r)
                 return (
                   <tr key={bill.id} className={ui.tr}>
-                    <td className={`${ui.tdTightCenter} font-bold [overflow-wrap:anywhere]`}>
+                    <td className={`${ui.tdTight} font-semibold`}>
                       {isPayable(r) ? (
                         <>
-                          <EntityLink kind="purchase" id={r.purchaseId}>
+                          <EntityLink
+                            kind="purchase"
+                            id={r.purchaseId}
+                            className="whitespace-nowrap"
+                          >
                             {r.purchaseNo}
                           </EntityLink>
-                          <span className="block text-[12px] font-normal text-dark-500">
-                            {r.receiptNo ? `Nota ${r.receiptNo}` : r.statusLabel}
+                          <span className="block text-[13px] font-normal text-dark-500">
+                            {r.receiptNo ? `Nota ${r.receiptNo}, ` : ""}
+                            {r.statusLabel}
                             {r.hasReceipt ? "" : ", belum ada berkas nota"}
                           </span>
                         </>
                       ) : (
-                        <EntityLink kind="invoice" quotationId={r.quotationId}>
+                        <EntityLink
+                          kind="invoice"
+                          quotationId={r.quotationId}
+                          className="whitespace-nowrap"
+                        >
                           {r.invoiceNo}
                         </EntityLink>
                       )}
-                      {isOpening(r) && (
-                        <span className="block text-[12px] font-normal text-dark-500">
+                      {isOpeningInvoice(r) && (
+                        <span className="block text-[13px] font-normal text-dark-500">
                           Dicatat manual
                         </span>
                       )}
                     </td>
-                    <td className={ui.tdTightCenter}>{bill.party}</td>
-                    <td className={ui.tdTightCenter}>
+                    <td className={ui.tdTight}>{bill.party}</td>
+                    <td className={`${ui.tdTight} whitespace-nowrap`}>
                       {formatDate(isPayable(r) ? r.purchaseDate : r.invoiceDate)}
                     </td>
-                    <td className={ui.tdTightCenter}>
+                    <td className={`${ui.tdTight} whitespace-nowrap`}>
                       {formatDate(r.dueDate)}
                       {r.daysLate > 0 && (
-                        <span className="block text-[12px] font-semibold text-error">
+                        <span className="block text-[13px] font-semibold text-error">
                           {lateText(r.daysLate)}
                         </span>
                       )}
                     </td>
-                    <td className={ui.tdTightCenter}>{formatRupiah(r.total)}</td>
-                    <td className={ui.tdTightCenter}>{formatRupiah(r.paid)}</td>
-                    <td className={`${ui.tdTightCenter} font-bold text-[#191C1E]`}>
+                    <td className={ui.tdTightNumber}>{formatRupiah(r.total)}</td>
+                    <td className={`${ui.tdTightNumber} font-semibold text-dark-900`}>
                       {formatRupiah(r.due)}
                     </td>
-                    <td className={ui.tdTightCenter}>
+                    <td className={ui.tdTight}>
                       <StatusBadge {...STATE_BADGE[r.state]}>{STATE_LABEL[r.state]}</StatusBadge>
                     </td>
-                    <td className={ui.tdTightCenter}>
-                      <div className="flex flex-col items-center gap-1.5">
+                    <td className={ui.tdTight}>
+                      <div className="flex flex-col items-start gap-1.5 whitespace-nowrap">
                         {(toNum(r.due) > 0 || (toNum(r.due) < 0 && both)) && (
                           <button
                             type="button"
@@ -281,7 +283,7 @@ function BillList({
                             {toNum(r.due) < 0 ? "Uang Kembali" : "Catat Pembayaran"}
                           </button>
                         )}
-                        {both && isOpening(r) && toNum(r.paid) === 0 && (
+                        {both && isOpeningInvoice(r) && toNum(r.paid) === 0 && (
                           <button
                             type="button"
                             className={linkAction}
@@ -298,7 +300,7 @@ function BillList({
                             aria-label={`Faktur pajak ${bill.no}`}
                             onClick={() => setTaxing(r)}
                           >
-                            {r.fakturNo ? "Ubah Faktur" : "Isi Faktur"}
+                            {r.taxInvoiceNo ? "Ubah Faktur" : "Isi Faktur"}
                           </button>
                         )}
                       </div>
@@ -322,8 +324,8 @@ function BillList({
       </div>
 
       {paying && <PaymentModal bill={freshBill(paying, rows)} onClose={() => setPaying(null)} />}
-      {adding && <OpeningModal onClose={() => setAdding(false)} />}
-      {deleting && <DeleteOpeningModal bill={deleting} onClose={() => setDeleting(null)} />}
+      {adding && <OpeningInvoiceModal onClose={() => setAdding(false)} />}
+      {deleting && <DeleteOpeningInvoiceModal bill={deleting} onClose={() => setDeleting(null)} />}
       {taxing && (
         <TaxModal
           row={rows.filter(isPayable).find((r) => r.purchaseId === taxing.purchaseId) ?? taxing}

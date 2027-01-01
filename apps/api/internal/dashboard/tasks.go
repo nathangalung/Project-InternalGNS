@@ -21,9 +21,9 @@ type Task struct {
 }
 
 var (
-	billRoles  = []string{roles.Superadmin, roles.Finance, roles.FinanceInput}
-	headRoles  = []string{roles.Superadmin, roles.Finance}
-	buyerRoles = []string{roles.Superadmin, roles.Operational, roles.OperationalInput}
+	billRoles        = []string{roles.Superadmin, roles.Finance, roles.FinanceInput}
+	financeHeadRoles = []string{roles.Superadmin, roles.Finance}
+	buyerRoles       = []string{roles.Superadmin, roles.Operational, roles.OperationalInput}
 )
 
 // tasks lists the most urgent first.
@@ -32,12 +32,12 @@ var tasks = []struct {
 	roles      []string
 }{
 	{"receivables_late", "dashboard.task_receivables_late", billRoles},
-	{"payables_late", "dashboard.task_payables_late", headRoles},
+	{"payables_late", "dashboard.task_payables_late", financeHeadRoles},
 	{"invoices_due_soon", "dashboard.task_invoices_due_soon", billRoles},
-	{"invoices_awaiting", "dashboard.task_invoices_awaiting", headRoles},
-	{"notas_late", "dashboard.task_notas_late", buyerRoles},
+	{"invoices_awaiting_replacement", "dashboard.task_invoices_awaiting_replacement", financeHeadRoles},
+	{"purchases_late", "dashboard.task_purchases_late", buyerRoles},
 	{"lines_to_order", "dashboard.task_lines_to_order", buyerRoles},
-	{"notas_without_file", "dashboard.task_notas_without_file", buyerRoles},
+	{"purchases_without_receipt", "dashboard.task_purchases_without_receipt", buyerRoles},
 }
 
 // Tasks counts what the role handles.
@@ -60,7 +60,7 @@ func (r *Repo) Tasks(ctx context.Context, role string) ([]Task, error) {
 func (h *Handler) Tasks(w http.ResponseWriter, r *http.Request) {
 	out, err := h.repo.Tasks(r.Context(), deps.CurrentUserRole(r.Context()))
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)

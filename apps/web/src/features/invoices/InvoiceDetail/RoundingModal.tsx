@@ -11,17 +11,19 @@ import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { InvoiceDetail } from "@/types/api"
 import { useUpdateInvoiceRounding } from "../hooks"
-import { roundingProblem } from "./helpers"
+import { roundingProblem } from "./rounding"
 
 // Sesuaikan Total, same invoice number.
 export default function RoundingModal({
-  inv,
+  inv: live,
   onClose,
 }: {
   inv: InvoiceDetail
   onClose: () => void
 }) {
   const id = useId()
+  // As opened, like the total
+  const [inv] = useState(live)
   const [total, setTotal] = useState(() => moneyFromStored(inv.total ?? "0"))
   const [error, setError] = useState<string>()
   const [banner, setBanner] = useState<string | null>(null)
@@ -38,7 +40,9 @@ export default function RoundingModal({
       onClose()
     } catch (err) {
       if (isVersionConflict(err)) {
-        return setBanner("Invoice baru saja diubah orang lain. Cek lagi totalnya, lalu simpan.")
+        return setBanner(
+          "Invoice ini baru saja berubah. Tutup lalu buka lagi untuk melihat yang terbaru.",
+        )
       }
       const split = formErrors(err, ["total"], "Gagal menyesuaikan total.")
       setError(split.fields.total)
@@ -60,7 +64,7 @@ export default function RoundingModal({
         />
       }
     >
-      <p className="m-0 pb-4 text-sm leading-6 text-[#4A4455]">
+      <p className="m-0 pb-4 text-sm leading-6 text-dark-600">
         Untuk beda pembulatan dengan hitungan klien atau faktur pajak. Nomor invoice tetap sama, dan
         faktur di Coretax tidak berubah. Total asli{" "}
         <strong className="text-dark-900">

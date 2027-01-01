@@ -24,7 +24,7 @@ func TestSummary_StripFinancial(t *testing.T) {
 	}
 	s.StripFinancial()
 
-	// Financial figures zeroed.
+	// Financial figures become 0.
 	assert.Equal(t, "0", s.TotalRevenue)
 	assert.Equal(t, "0", s.TotalExpenses)
 	assert.Equal(t, "0", s.TotalProfit)

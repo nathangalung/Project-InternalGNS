@@ -13,7 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Drafts and cancelled skipped, newest five listed.
+// Drafts and cancelled skipped, newest 5 listed.
 func TestRepo_RecentQuotations(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	d := testutil.SeedQuotationHistory(t, ctx, tx, "draft", "sent", "accepted", "cancelled", "revision", "rejected", "accepted", "sent", "sent")

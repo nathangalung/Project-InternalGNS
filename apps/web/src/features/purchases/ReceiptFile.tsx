@@ -35,7 +35,7 @@ export default function ReceiptFile({
   }
 
   return (
-    <span className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
       {key ? (
         <button
           type="button"
@@ -46,7 +46,7 @@ export default function ReceiptFile({
           Lihat Berkas
         </button>
       ) : (
-        !canWrite && <span>-</span>
+        !canWrite && <span>Belum ada berkas nota</span>
       )}
       {canWrite && (
         <>

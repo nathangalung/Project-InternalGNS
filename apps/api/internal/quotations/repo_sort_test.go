@@ -34,7 +34,7 @@ func TestSortableWhitelist(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			order := listq.OrderBy(sortable, tt.sortBy, tt.sortDir, tiebreak)
-			got, _ := listq.New().Data("", order, listq.All())
+			got, _ := listq.New().Select("", order, listq.All())
 			assert.Equal(t, " ORDER BY "+tt.want, got)
 		})
 	}

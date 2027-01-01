@@ -19,19 +19,19 @@ type galleryHandler struct {
 // List returns the gallery with download paths.
 func (g galleryHandler) List(w http.ResponseWriter, r *http.Request) {
 	if g.storage == nil {
-		httperr.Render(w, httperr.ServiceUnavailable("storage not configured"))
+		httperr.Render(w, httperr.ServiceUnavailable("Penyimpanan berkas sedang tidak tersedia. Coba lagi nanti."))
 		return
 	}
 	id, ok := httpx.PathID(w, r, "id", "invalid id")
 	if !ok {
 		return
 	}
-	if _, err := g.repo.GetByID(r.Context(), id); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "item not found") {
+	if _, err := g.repo.GetByID(r.Context(), id); httperr.RenderLookup(r.Context(), w, err, ErrNotFound, "Produk tidak ditemukan. Muat ulang halaman.") {
 		return
 	}
 	images, err := g.repo.Images(r.Context(), id)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range images {
@@ -51,7 +51,7 @@ func (g galleryHandler) Cover(w http.ResponseWriter, r *http.Request) {
 	g.change(w, r, g.repo.SetCover)
 }
 
-// change runs one photo change.
+// change runs a photo change.
 func (g galleryHandler) change(w http.ResponseWriter, r *http.Request,
 	apply func(ctx context.Context, id, imageID, userID int64) error) {
 	id, ok := httpx.PathID(w, r, "id", "invalid id")
@@ -63,7 +63,7 @@ func (g galleryHandler) change(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	if err := apply(r.Context(), id, imageID, deps.CurrentUserID(r.Context())); err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

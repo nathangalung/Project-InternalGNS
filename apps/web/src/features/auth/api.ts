@@ -6,7 +6,7 @@ export async function login(email: string, password: string): Promise<LoginRespo
     path: "/auth/login",
     method: "POST",
     body: { email, password } satisfies LoginInput,
-    // 401 means wrong credentials, not expiry
+    // A 401 means wrong credentials, not expiry
     authed: false,
   })
 }

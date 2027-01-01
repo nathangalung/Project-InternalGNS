@@ -22,7 +22,7 @@ const (
 	incompleteVendorLabel       = "CV Marine Supply"
 )
 
-// Accept a one-vendor catalog quote.
+// Accept a single-vendor catalog quote.
 func acceptedQuotationWithVendor(t *testing.T, tx pgx.Tx, companyID int64) int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -166,7 +166,7 @@ func insertContact(t *testing.T, tx pgx.Tx, companyID int64, name string, email 
 	return id
 }
 
-// quoteLine is one addressed line.
+// quoteLine is an addressed line.
 func quoteLine(ship *string) quotations.CreateItem {
 	return quotations.CreateItem{
 		RequestedName: "Test Product", Qty: "1", UnitID: seedUnitID,
@@ -300,8 +300,8 @@ func TestHandler_OnProgressGate_FillsAddresses(t *testing.T) {
 	items, err := repo.ListItems(ctx, poID)
 	require.NoError(t, err)
 	require.Len(t, items, 2)
-	shipKey := fmt.Sprintf("pengiriman:%d", poID)
-	clientKey := fmt.Sprintf("klien:%d", clientID)
+	shipKey := fmt.Sprintf("shipping:%d", poID)
+	clientKey := fmt.Sprintf("client:%d", clientID)
 	vendorKey := fmt.Sprintf("vendor:%d", vendorID)
 
 	promote := func() *http.Response {
@@ -389,16 +389,9 @@ func gapCodes(is purchaseorders.CompletenessIssue) []purchaseorders.GapCode {
 	return out
 }
 
-// fieldKey is the legacy key.
+// fieldKey is its fields key.
 func fieldKey(is purchaseorders.CompletenessIssue) string {
-	scope := map[purchaseorders.IssueKind]string{
-		purchaseorders.KindPurchaseOrder: "po",
-		purchaseorders.KindClient:        "klien",
-		purchaseorders.KindVendor:        "vendor",
-		purchaseorders.KindShipping:      "pengiriman",
-		purchaseorders.KindLine:          "baris",
-	}[is.Kind]
-	return fmt.Sprintf("%s:%d", scope, is.ID)
+	return fmt.Sprintf("%s:%d", is.Kind, is.ID)
 }
 
 // The client's number gates work.

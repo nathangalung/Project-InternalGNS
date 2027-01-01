@@ -8,7 +8,7 @@ DECLARE
   v_next    SMALLINT;
 BEGIN
   PERFORM fn_quotation_lock_draft(p_quotation_id);
-  PERFORM fn_quotation_part_held(p_quotation_id, 'header', p_user_id);
+  PERFORM fn_quotation_require_part_held(p_quotation_id, 'header', p_user_id);
   IF p_discount_pct < 0 OR p_discount_pct > 100 THEN
     RAISE EXCEPTION 'Diskon harus antara 0 dan 100. Nilai yang dikirim %.', p_discount_pct
       USING ERRCODE = 'P0014';

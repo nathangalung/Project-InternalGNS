@@ -19,8 +19,8 @@ export type InvoiceFilterValues = {
   dueStart: string
   dueEnd: string
   statuses: InvoiceDisplayStatus[]
-  minHarga: string
-  maxHarga: string
+  minTotal: string
+  maxTotal: string
   // Set from the Menunggu Pengganti card.
   awaiting: boolean
 }
@@ -31,28 +31,22 @@ type InvoiceFilterProps = {
   initialValues?: InvoiceFilterValues
 }
 
-const seed = presetRange("30-hari")
+const seed = presetRange("last-30-days")
 const DEFAULTS: InvoiceFilterValues = {
-  createdPreset: "semua",
+  createdPreset: "all",
   createdStart: seed.start,
   createdEnd: seed.end,
-  duePreset: "semua",
+  duePreset: "all",
   dueStart: seed.start,
   dueEnd: seed.end,
   statuses: [],
-  minHarga: "",
-  maxHarga: "",
+  minTotal: "",
+  maxTotal: "",
   awaiting: false,
 }
 
 // Dibatalkan is off by default.
-const STATUS_OPTIONS: InvoiceDisplayStatus[] = [
-  "DRAF",
-  "DIKIRIM",
-  "DIBAYAR",
-  "TERLAMBAT",
-  "DIBATALKAN",
-]
+const STATUS_OPTIONS: InvoiceDisplayStatus[] = ["DRAFT", "SENT", "PAID", "OVERDUE", "CANCELLED"]
 
 type DateRangeBlockProps = {
   heading: string
@@ -64,8 +58,8 @@ type DateRangeBlockProps = {
 
 function DateRangeBlock({ heading, preset, startDate, endDate, onChange }: DateRangeBlockProps) {
   function pick(p: DatePreset) {
-    if (p === "kustom") {
-      onChange({ preset: "kustom", startDate, endDate })
+    if (p === "custom") {
+      onChange({ preset: "custom", startDate, endDate })
       return
     }
     const r = presetRange(p)
@@ -88,7 +82,7 @@ function DateRangeBlock({ heading, preset, startDate, endDate, onChange }: DateR
                 className={presetChip(isActive)}
               >
                 {label}
-                {key === "kustom" ? (
+                {key === "custom" ? (
                   <span className={isActive ? "text-primary-700" : "text-dark-500"}>
                     <IconCalendar />
                   </span>
@@ -96,7 +90,7 @@ function DateRangeBlock({ heading, preset, startDate, endDate, onChange }: DateR
                   <svg aria-hidden="true" width="14" height="11" viewBox="0 0 14 11" fill="none">
                     <path
                       d="M1 5.5L4.5 9L13 1"
-                      stroke="#630ED4"
+                      stroke="var(--color-primary-700)"
                       strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -113,12 +107,12 @@ function DateRangeBlock({ heading, preset, startDate, endDate, onChange }: DateR
         <DateInput
           label="Tanggal Mulai"
           value={startDate}
-          onChange={(v) => onChange({ preset: "kustom", startDate: v, endDate })}
+          onChange={(v) => onChange({ preset: "custom", startDate: v, endDate })}
         />
         <DateInput
           label="Tanggal Selesai"
           value={endDate}
-          onChange={(v) => onChange({ preset: "kustom", startDate, endDate: v })}
+          onChange={(v) => onChange({ preset: "custom", startDate, endDate: v })}
         />
       </div>
     </div>
@@ -144,8 +138,8 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
     initialValues?.statuses ?? DEFAULTS.statuses,
   )
   const fieldId = useId()
-  const [minHarga, setMinHarga] = useState(initialValues?.minHarga ?? DEFAULTS.minHarga)
-  const [maxHarga, setMaxHarga] = useState(initialValues?.maxHarga ?? DEFAULTS.maxHarga)
+  const [minTotal, setMinTotal] = useState(initialValues?.minTotal ?? DEFAULTS.minTotal)
+  const [maxTotal, setMaxTotal] = useState(initialValues?.maxTotal ?? DEFAULTS.maxTotal)
   const [awaiting, setAwaiting] = useState(initialValues?.awaiting ?? DEFAULTS.awaiting)
 
   const dirty =
@@ -156,8 +150,8 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
     dueStart !== DEFAULTS.dueStart ||
     dueEnd !== DEFAULTS.dueEnd ||
     activeStatuses.length > 0 ||
-    minHarga !== DEFAULTS.minHarga ||
-    maxHarga !== DEFAULTS.maxHarga ||
+    minTotal !== DEFAULTS.minTotal ||
+    maxTotal !== DEFAULTS.maxTotal ||
     awaiting
 
   const toggleStatus = (s: InvoiceDisplayStatus) =>
@@ -171,8 +165,8 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
     setDueStart(DEFAULTS.dueStart)
     setDueEnd(DEFAULTS.dueEnd)
     setActiveStatuses([])
-    setMinHarga(DEFAULTS.minHarga)
-    setMaxHarga(DEFAULTS.maxHarga)
+    setMinTotal(DEFAULTS.minTotal)
+    setMaxTotal(DEFAULTS.maxTotal)
     setAwaiting(DEFAULTS.awaiting)
   }
 
@@ -185,9 +179,10 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
       dueStart,
       dueEnd,
       statuses: activeStatuses,
-      minHarga,
-      maxHarga,
-      awaiting,
+      minTotal,
+      maxTotal,
+      // Picking a status leaves it.
+      awaiting: awaiting && activeStatuses.length === 0,
     })
     onClose()
   }
@@ -205,13 +200,13 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
           error={
             rangeError(createdStart, createdEnd) ??
             rangeError(dueStart, dueEnd) ??
-            totalError(minHarga, maxHarga)
+            totalError(minTotal, maxTotal)
           }
         />
       }
     >
       <DateRangeBlock
-        heading="Rentang Tanggal Pembuatan"
+        heading="Rentang Tanggal Invoice"
         preset={createdPreset}
         startDate={createdStart}
         endDate={createdEnd}
@@ -237,8 +232,8 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
         <div className={ui.modalSectionHeading}>Rentang Total Tagihan</div>
         <div className={ui.row2}>
           {[
-            { id: `${fieldId}-min`, label: "Min Total", value: minHarga, set: setMinHarga },
-            { id: `${fieldId}-max`, label: "Max Total", value: maxHarga, set: setMaxHarga },
+            { id: `${fieldId}-min`, label: "Min Total", value: minTotal, set: setMinTotal },
+            { id: `${fieldId}-max`, label: "Max Total", value: maxTotal, set: setMaxTotal },
           ].map(({ id, label, value, set }) => (
             <div className={ui.field} key={id}>
               <label htmlFor={id} className={ui.fieldLabel}>

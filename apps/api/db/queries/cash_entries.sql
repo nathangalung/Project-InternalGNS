@@ -73,7 +73,7 @@ SELECT fn_cash_delete($1, $2);
 SELECT proof_key FROM cash_entries WHERE id = $1;
 
 -- name: cash_entries.history
--- One entry's changes, oldest first, deleted too.
+-- An entry's changes, oldest first, deleted too.
 SELECT h.id, h.entry_id, h.action, h.before, h.after, h.changed_at, u.name AS changed_by_name
 FROM cash_entry_history h
 JOIN users u ON u.id = h.changed_by

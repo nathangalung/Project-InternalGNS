@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest"
 import { ApiError } from "@/lib/api-client"
 import { problem } from "@/test/problem"
 import type { PurchaseOrderItemRow } from "@/types/api"
-import { deliveryNoteChanges, deliveryNoteErrors, deliveryNoteRows } from "./deliveryNote"
-import { PO_CONFLICT_MESSAGE } from "./helpers"
+import {
+  canDownloadDeliveryNote,
+  deliveryNoteChanges,
+  deliveryNoteErrors,
+  deliveryNoteFileName,
+  deliveryNoteRows,
+} from "./deliveryNote"
+import { PO_CONFLICT_MESSAGE } from "./poErrors"
 
 const line = (over: Partial<PurchaseOrderItemRow>): PurchaseOrderItemRow => ({
   id: 1,
@@ -23,15 +29,15 @@ describe("deliveryNoteRows", () => {
         id: 1,
         unitCode: "PCS",
         dnNote: "Serahkan ke mualim",
-        dnNoteDefault: "Kirim ke: Gudang",
+        dnNoteDefault: "Deliver to: Gudang",
       }),
-      line({ id: 2, itemName: "Cat", qty: "1000", dnNoteDefault: "Kirim ke: Gudang Cakung" }),
+      line({ id: 2, itemName: "Cat", qty: "1000", dnNoteDefault: "Deliver to: Gudang Cakung" }),
       line({ id: 3, itemName: "Lampu", qty: "3", dnNote: "" }),
       line({ id: 4, itemType: "shipping", itemName: "Pengiriman" }),
     ])
     expect(rows).toEqual([
       { lineId: 1, name: "Tali Tambang", qty: "2,5", unit: "PCS", note: "Serahkan ke mualim" },
-      { lineId: 2, name: "Cat", qty: "1.000", unit: "", note: "Kirim ke: Gudang Cakung" },
+      { lineId: 2, name: "Cat", qty: "1.000", unit: "", note: "Deliver to: Gudang Cakung" },
       { lineId: 3, name: "Lampu", qty: "3", unit: "", note: "" },
     ])
   })
@@ -43,24 +49,24 @@ describe("deliveryNoteRows", () => {
 
 describe("deliveryNoteChanges", () => {
   const rows = deliveryNoteRows([
-    line({ id: 1, dnNoteDefault: "Kirim ke: Gudang" }),
+    line({ id: 1, dnNoteDefault: "Deliver to: Gudang" }),
     line({ id: 2, dnNote: "Hati hati" }),
   ])
 
   it("is null when nothing changed", () => {
-    expect(deliveryNoteChanges(rows, ["Kirim ke: Gudang", " Hati hati "])).toBeNull()
+    expect(deliveryNoteChanges(rows, ["Deliver to: Gudang", " Hati hati "])).toBeNull()
   })
 
-  it("sends every row once one changed, so the reprint matches the dialog", () => {
-    expect(deliveryNoteChanges(rows, ["Kirim ke: Gudang", "Taruh di dek"])).toEqual([
-      { lineId: 1, note: "Kirim ke: Gudang" },
+  it("sends every row once any changed, so the reprint matches the dialog", () => {
+    expect(deliveryNoteChanges(rows, ["Deliver to: Gudang", "Taruh di dek"])).toEqual([
+      { lineId: 1, note: "Deliver to: Gudang" },
       { lineId: 2, note: "Taruh di dek" },
     ])
   })
 
   it("reads a row with no input as cleared", () => {
-    expect(deliveryNoteChanges(rows, ["Kirim ke: Gudang"])).toEqual([
-      { lineId: 1, note: "Kirim ke: Gudang" },
+    expect(deliveryNoteChanges(rows, ["Deliver to: Gudang"])).toEqual([
+      { lineId: 1, note: "Deliver to: Gudang" },
       { lineId: 2, note: "" },
     ])
   })
@@ -102,5 +108,24 @@ describe("deliveryNoteErrors", () => {
       fields: {},
       banner: "Gagal menyimpan catatan surat jalan.",
     })
+  })
+})
+
+describe("canDownloadDeliveryNote", () => {
+  // The first download issues the number.
+  it.each([
+    ["ON_PROGRESS", true],
+    ["DELIVERED", true],
+    ["PENDING", false],
+    ["UPLOADED", false],
+    ["CANCELLED", false],
+  ] as const)("%s -> %s", (status, ok) => {
+    expect(canDownloadDeliveryNote({ status })).toBe(ok)
+  })
+})
+
+describe("deliveryNoteFileName", () => {
+  it("uses the stored number, safe for a filename", () => {
+    expect(deliveryNoteFileName("DN-2600121/GNS/IX/2026")).toBe("DN-2600121_GNS_IX_2026.pdf")
   })
 })

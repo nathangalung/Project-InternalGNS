@@ -2,14 +2,16 @@ import {
   compact,
   csvOf,
   isoDay,
+  knownValue,
   type ListSchema,
+  type ListSort,
   listSearchValidator,
-  oneOf,
   positiveInt,
   type RawSearch,
   trimmed,
 } from "@/lib/list-search"
-import type { PoOrderState, PoRowStatus, PurchaseStatus } from "@/types/api"
+import type { PoProgressState, PoRowStatus, PurchaseStatus } from "@/types/api"
+import type { PoProgressParams, PurchaseParams } from "./api"
 
 const ID_MAX = Number.MAX_SAFE_INTEGER
 
@@ -83,26 +85,30 @@ export const purchaseListSchema: ListSchema<
 
 export const validatePurchaseSearch = listSearchValidator(purchaseListSchema)
 
-export type OrderView = PoOrderState | "late"
+export type PoProgressView = PoProgressState | "late"
 
-export const ORDER_VIEWS: readonly OrderView[] = ["need", "waiting", "late", "done"]
+export const PO_PROGRESS_VIEWS: readonly PoProgressView[] = ["need", "waiting", "late", "done"]
 
-export type OrderFilterValues = { view: OrderView | null }
+export type PoProgressFilterValues = { view: PoProgressView | null }
 
-function readOrderFilters(raw: RawSearch): OrderFilterValues {
-  return { view: oneOf(raw.status, ORDER_VIEWS) ?? null }
+function readPoProgressFilters(raw: RawSearch): PoProgressFilterValues {
+  return { view: knownValue(raw.status, PO_PROGRESS_VIEWS) ?? null }
 }
 
-export const ORDER_FILTERS = readOrderFilters({})
+export const PO_PROGRESS_FILTERS = readPoProgressFilters({})
 
 // Newest PO first, server side.
-export const orderListSchema: ListSchema<OrderFilterValues, never, { status?: OrderView }> = {
-  filters: ORDER_FILTERS,
-  readFilters: readOrderFilters,
+export const poProgressListSchema: ListSchema<
+  PoProgressFilterValues,
+  never,
+  { status?: PoProgressView }
+> = {
+  filters: PO_PROGRESS_FILTERS,
+  readFilters: readPoProgressFilters,
   writeFilters: (f) => compact({ status: f.view ?? undefined }),
 }
 
-export const validateOrderSearch = listSearchValidator(orderListSchema)
+export const validatePoProgressSearch = listSearchValidator(poProgressListSchema)
 
 export const PO_ROW_STATUSES: readonly PoRowStatus[] = [
   "open",
@@ -117,7 +123,7 @@ export const PO_ROW_STATUSES: readonly PoRowStatus[] = [
 export type PoRowFilterValues = { status: PoRowStatus | null }
 
 function readPoRowFilters(raw: RawSearch): PoRowFilterValues {
-  return { status: oneOf(raw.status, PO_ROW_STATUSES) ?? null }
+  return { status: knownValue(raw.status, PO_ROW_STATUSES) ?? null }
 }
 
 export const poRowSchema: ListSchema<PoRowFilterValues, never, { status?: PoRowStatus }> = {
@@ -148,7 +154,7 @@ export const needListSchema: ListSchema<NeedFilterValues, never, NeedFilterSearc
 export const validateNeedSearch = listSearchValidator(needListSchema)
 
 // PO lines, or a nota again.
-export type PurchaseAddSearch = { needs?: string; again?: number }
+export type PurchaseAddSearch = { needs?: string; reorder?: number }
 
 // PO line ids, repeats dropped.
 export function needIds(csv: string | undefined): number[] {
@@ -162,5 +168,37 @@ export function needIds(csv: string | undefined): number[] {
 
 export function validatePurchaseAddSearch(raw: RawSearch): PurchaseAddSearch {
   const needs = needIds(trimmed(raw.needs)).join(",")
-  return compact({ needs: needs || undefined, again: positiveInt(raw.again, ID_MAX) })
+  return compact({ needs: needs || undefined, reorder: positiveInt(raw.reorder, ID_MAX) })
+}
+
+export function poProgressParams(
+  search: string,
+  view: PoProgressView | null,
+  page: { limit: number; offset: number },
+): PoProgressParams {
+  return {
+    q: search || undefined,
+    ...(view === "late" ? { late: 1 as const } : { state: view ?? undefined }),
+    ...page,
+  }
+}
+
+// List query from screen state.
+export function purchaseParams(
+  search: string,
+  f: PurchaseFilterValues,
+  sort: ListSort<PurchaseSort> | null,
+  page?: { limit: number; offset: number },
+): PurchaseParams {
+  return {
+    q: search || undefined,
+    status: f.statuses.join(",") || undefined,
+    vendorId: f.vendorId ?? undefined,
+    dateFrom: f.dateFrom || undefined,
+    dateTo: f.dateTo || undefined,
+    noReceipt: f.noFile ? 1 : undefined,
+    sortBy: sort?.key,
+    sortDir: sort?.dir,
+    ...page,
+  }
 }

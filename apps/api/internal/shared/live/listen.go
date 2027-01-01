@@ -41,7 +41,7 @@ func Listen(ctx context.Context, pool *pgxpool.Pool, h *Hub, retry time.Duration
 	}
 }
 
-// listenOnce serves one connection, then closes it.
+// listenOnce serves a connection, then closes it.
 func listenOnce(ctx context.Context, pool *pgxpool.Pool, h *Hub, listening func()) error {
 	conn, err := pool.Acquire(ctx)
 	if err != nil {

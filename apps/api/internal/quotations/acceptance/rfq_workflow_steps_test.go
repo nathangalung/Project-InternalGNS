@@ -26,7 +26,7 @@ const (
 	lastDealSell = "120000.00"
 )
 
-// rfqFlow is one RFQ.
+// rfqFlow is an RFQ.
 type rfqFlow struct {
 	part    int
 	brand   string
@@ -68,7 +68,7 @@ func (s *scenarioState) lastDealSoldBearing() error {
 	ctx := context.Background()
 	pool := testutil.Pool(s.t)
 	tag := time.Now().UnixNano()
-	// Unshared five digit parts.
+	// Unshared 5 digit parts.
 	s.flow = rfqFlow{
 		part:    rand.IntN(80000) + 10000,
 		brand:   "SKF" + testutil.LetterTag(tag),
@@ -287,9 +287,9 @@ func (s *scenarioState) sendRefusedFor(n int, what string) error {
 	if err := s.statusEquals(http.StatusUnprocessableEntity); err != nil {
 		return err
 	}
-	want := fmt.Sprintf("%d baris produk belum lengkap", n)
+	want := fmt.Sprintf("Ada %d baris produk belum lengkap", n)
 	if what == "unchecked" {
-		want = fmt.Sprintf("%d produk belum dicek", n)
+		want = fmt.Sprintf("Ada %d produk belum dicek", n)
 	}
 	if !strings.Contains(string(s.body), want) {
 		return fmt.Errorf("refusal %s does not say %q", s.body, want)
@@ -369,7 +369,7 @@ func (s *scenarioState) newProductsMadeOnce() error {
 	m := s.flow.matched
 	part, again, unknown := m[1].Matched.ItemID, m[2].Matched.ItemID, m[3].Matched.ItemID
 	if part != again {
-		return fmt.Errorf("one part number made two products %d and %d", part, again)
+		return fmt.Errorf("the same part number made 2 products %d and %d", part, again)
 	}
 	if part == s.flow.stocked || unknown == s.flow.stocked || unknown == part {
 		return fmt.Errorf("new products %d and %d reuse another row's product", part, unknown)
@@ -455,12 +455,12 @@ func registerRFQWorkflowSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the user uploads the client's RFQ asking for that bearing its own way, another part number twice and a product nothing resembles$`, s.uploadClientRFQ)
 	sc.Step(`^the user matches the rows for that client$`, s.matchClientRows)
 	sc.Step(`^the bearing takes the stocked product, flagged for the clearance it lacks and not for the group header$`, s.bearingTakesStocked)
-	sc.Step(`^the other part number and the unknown request match nothing, each named for a new product on one line without the group header$`, s.unmatchedRowsNamed)
+	sc.Step(`^the other part number and the unknown request match nothing, each named for a new product on a single line without the group header$`, s.unmatchedRowsNamed)
 	sc.Step(`^the user drafts the quotation from the matched rows as the wizard does$`, s.draftFromMatches)
 	sc.Step(`^every line waits for a check, the bearing line starts from the client's last deal and the unmatched lines start without a product$`, s.bearingStartsFromLastDeal)
 	sc.Step(`^sending is refused for (\d+) (incomplete|unchecked) lines$`, s.sendRefusedFor)
 	sc.Step(`^the user opens each unmatched line, creating the product the match names when none matches, and gives it a vendor and prices$`, s.openUnmatchedLines)
-	sc.Step(`^the part number's two lines share one new product and the unknown request has another$`, s.newProductsMadeOnce)
+	sc.Step(`^the part number's 2 lines share a new product and the unknown request has another$`, s.newProductsMadeOnce)
 	sc.Step(`^the user checks every line$`, s.checkEveryLine)
 	sc.Step(`^the user accepts the quotation$`, s.acceptQuotation)
 	sc.Step(`^the purchase order orders every line as offered, with its vendor and price$`, s.poOrdersEveryLine)

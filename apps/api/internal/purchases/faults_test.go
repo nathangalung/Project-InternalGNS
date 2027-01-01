@@ -20,7 +20,7 @@ func TestHandler_DatabaseDown(t *testing.T) {
 		r.Mount("/purchases", purchases.Routes(d))
 	})
 	v := int32(1)
-	valid := nota(1, "2026-12-01", "0", line(1, "1", "1", 0))
+	valid := purchaseInput(1, "2026-12-01", "0", line(1, "1", "1", 0))
 	reason := "Uji"
 	for _, c := range []struct {
 		method, path string
@@ -30,7 +30,7 @@ func TestHandler_DatabaseDown(t *testing.T) {
 		{http.MethodGet, "/purchases", nil, nil},
 		{http.MethodGet, "/purchases/needs", nil, nil},
 		{http.MethodGet, "/purchases/by-po/1", nil, nil},
-		{http.MethodGet, "/purchases/orders", nil, nil},
+		{http.MethodGet, "/purchases/by-po", nil, nil},
 		{http.MethodGet, "/purchases/1", nil, nil},
 		{http.MethodGet, "/purchases/1/history", nil, nil},
 		{http.MethodPost, "/purchases", valid, nil},
@@ -41,7 +41,7 @@ func TestHandler_DatabaseDown(t *testing.T) {
 		t.Run(c.method+" "+c.path, func(t *testing.T) {
 			code, p := call(t, srv, c.method, c.path, c.body, c.ifMatch, nil)
 			assert.Equal(t, http.StatusInternalServerError, code)
-			assert.Equal(t, "internal server error", p.Detail)
+			assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", p.Detail)
 		})
 	}
 }
@@ -50,7 +50,7 @@ func TestHandler_DatabaseDown(t *testing.T) {
 func TestRepo_ReadFaults(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	f := newPO(t, ctx, tx, testutil.POLine{Name: "Gagal Uji", Qty: "2", Price: "2000", Cost: "1000"})
-	id, err := repoOf(t, tx).Save(ctx, 0, 0, nota(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "1", "1", f.lines[0])), seedUser)
+	id, err := repoOf(t, tx).Save(ctx, 0, 0, purchaseInput(testutil.SeedVendorID, "2026-12-01", "0", line(f.items[0], "1", "1", f.lines[0])), seedUser)
 	require.NoError(t, err)
 	reads := map[string]func(*purchases.Repo) error{
 		"list": func(r *purchases.Repo) error {
@@ -70,7 +70,7 @@ func TestRepo_ReadFaults(t *testing.T) {
 			return err
 		},
 		"orders": func(r *purchases.Repo) error {
-			_, _, err := r.Orders(ctx, purchases.OrderFilter{})
+			_, _, err := r.ListByPO(ctx, purchases.PoProgressFilter{})
 			return err
 		},
 		"by po": func(r *purchases.Repo) error {
@@ -85,7 +85,7 @@ func TestRepo_ReadFaults(t *testing.T) {
 				exec := &testutil.CountingExec{Inner: tx, FailAfter: calls}
 				assert.Error(t, read(repoOf(t, exec)), "fail after %d", calls)
 			}
-			// Only get streams two queries.
+			// Only get streams 2 queries.
 			streams := 1
 			if name == "get" {
 				streams = 2

@@ -3,9 +3,9 @@ import { useMemo } from "react"
 import LoadingState from "@/components/shared/LoadingState"
 import NotFoundState from "@/components/shared/NotFoundState"
 import RouteErrorFallback from "@/components/shared/RouteErrorFallback"
-import { clientCardInfo, documentContact } from "@/features/clients/clientCard"
+import { clientCardFields, documentContact } from "@/features/clients/clientCard"
 import { useClient } from "@/features/clients/hooks"
-import { toQuotationData } from "@/features/quotations/adapters"
+import { toQuotationView } from "@/features/quotations/adapters"
 import { useQuotation } from "@/features/quotations/hooks"
 import { belowCostLines, storedLineGaps } from "@/features/quotations/lines"
 import QuotationDetail from "@/features/quotations/QuotationDetail"
@@ -41,15 +41,15 @@ function QuotationDetailRoute() {
 
   const quotation = useMemo(() => {
     if (!detail) return undefined
-    const q = toQuotationData(detail, unitOf)
+    const q = toQuotationView(detail, unitOf)
     return {
       ...q,
-      clientInfo: clientCardInfo(q.clientInfo ?? {}, client, documentContact(detail)),
+      clientCard: clientCardFields(q.clientCard ?? {}, client, documentContact(detail)),
     }
   }, [detail, unitOf, client])
 
-  if (hasNumericId && isPending) return <LoadingState label="Memuat quotation…" />
-  if (error && !isMissing(error)) {
+  if (hasNumericId && isPending) return <LoadingState label="Memuat quotation..." />
+  if (!detail && error && !isMissing(error)) {
     return <RouteErrorFallback error={error} reset={() => void refetch()} />
   }
   if (!detail || !quotation) {

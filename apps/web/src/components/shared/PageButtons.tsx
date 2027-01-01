@@ -7,17 +7,21 @@ type PageButtonsProps = {
   onPage: (n: number) => void
   // Wrapper layout classes
   className?: string
-  // Fades the disabled arrows
-  dimDisabled?: boolean
 }
 
 const pageBtnBase = `flex h-8 w-8 items-center justify-center rounded-sm text-sm transition ${ui.focusRing}`
-const navBtn = `flex items-center justify-center rounded-sm border border-[#CCC3D8] p-2 transition hover:bg-dark-100 disabled:cursor-not-allowed ${ui.focusRing}`
+const navBtn = `flex items-center justify-center rounded-sm border border-dark-300 p-2 transition hover:bg-dark-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent ${ui.focusRing}`
 
 function Chevron({ d }: { d: string }) {
   return (
     <svg width="5" height="8" viewBox="0 0 5 8" fill="none" aria-hidden="true">
-      <path d={d} stroke="#191C1E" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d={d}
+        stroke="var(--color-dark-900)"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }
@@ -28,14 +32,12 @@ export default function PageButtons({
   totalPages,
   onPage,
   className = "flex items-center gap-1",
-  dimDisabled = false,
 }: PageButtonsProps) {
-  const nav = dimDisabled ? `${navBtn} disabled:opacity-40` : navBtn
   return (
     <div className={className}>
       <button
         type="button"
-        className={nav}
+        className={navBtn}
         onClick={() => onPage(Math.max(1, currentPage - 1))}
         disabled={currentPage <= 1}
         aria-label="Halaman sebelumnya"
@@ -45,7 +47,7 @@ export default function PageButtons({
       {getPageNumbers(currentPage, totalPages).map((n, i) =>
         n === null ? (
           <span key={`e${i}`} className="select-none self-center px-0.5 text-[13px] text-dark-500">
-            …
+            ...
           </span>
         ) : (
           <button
@@ -55,8 +57,8 @@ export default function PageButtons({
             aria-current={n === currentPage ? "page" : undefined}
             className={`${pageBtnBase} ${
               n === currentPage
-                ? "bg-primary-700 font-bold text-white"
-                : "font-medium text-[#4A4455] hover:bg-dark-100"
+                ? "bg-primary-700 font-semibold text-white"
+                : "font-medium text-dark-600 hover:bg-dark-100"
             }`}
           >
             {n}
@@ -65,7 +67,7 @@ export default function PageButtons({
       )}
       <button
         type="button"
-        className={nav}
+        className={navBtn}
         onClick={() => onPage(Math.min(totalPages, currentPage + 1))}
         disabled={currentPage >= totalPages}
         aria-label="Halaman berikutnya"

@@ -27,7 +27,7 @@ const MsgPricedDelete = "Baris ini sudah diberi harga jual. Minta kepala operasi
 // ErrNoTx marks a non-transactional executor.
 var ErrNoTx = errors.New("quotations: executor cannot begin a transaction")
 
-// unpriced zeroes new lines.
+// unpriced sets new lines to 0.
 func unpriced(items []CreateItem) {
 	for i := range items {
 		items[i].SellingPrice = "0"
@@ -39,6 +39,7 @@ type storedLine struct {
 	price   string
 	priced  bool
 	offered *int64
+	unit    int16
 }
 
 // UpdateLineKeepingPrice saves a line, keeping its price.
@@ -48,8 +49,8 @@ func (r *Repo) UpdateLineKeepingPrice(ctx context.Context, id, lineID int64, ite
 		refuse = ErrPricedNoOffer
 	}
 	return r.keepingLine(ctx, id, lineID, refuse, func(tx *Repo, stored storedLine) error {
-		// Another product needs a head's price.
-		if !sameItem(item.OfferedItemID, stored.offered) {
+		// New product or unit, reprice.
+		if !sameItem(item.OfferedItemID, stored.offered) || item.UnitID != stored.unit {
 			stored.price = "0"
 		}
 		item.SellingPrice = stored.price
@@ -57,7 +58,7 @@ func (r *Repo) UpdateLineKeepingPrice(ctx context.Context, id, lineID int64, ite
 	})
 }
 
-// sameItem compares two optional item ids.
+// sameItem compares 2 optional item ids.
 func sameItem(a, b *int64) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -101,7 +102,7 @@ func (r *Repo) keepingLine(
 		}
 		stored := storedLine{price: "0"}
 		err = tx.QueryRow(ctx, r.store.Get("quotations.stored_line_price"), id, lineID).
-			Scan(&stored.price, &stored.priced, &stored.offered)
+			Scan(&stored.price, &stored.priced, &stored.offered, &stored.unit)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("stored line price: %w", err)
 		}

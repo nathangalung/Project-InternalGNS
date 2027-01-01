@@ -70,7 +70,7 @@ func line(item int64, qty, price string, poItem int64) purchases.LineInput {
 }
 
 // nota builds a purchase input.
-func nota(vendor int64, date, shipping string, lines ...purchases.LineInput) purchases.Input {
+func purchaseInput(vendor int64, date, shipping string, lines ...purchases.LineInput) purchases.Input {
 	return purchases.Input{VendorID: vendor, PurchaseDate: date, ShippingCost: shipping, Lines: lines}
 }
 
@@ -82,10 +82,10 @@ func repoOf(t testing.TB, exec db.Executor) *purchases.Repo {
 // dec parses a decimal string.
 func dec(s string) decimal.Decimal { return decimal.RequireFromString(s) }
 
-// sameDec compares two decimals.
+// sameDec compares 2 decimals.
 func sameDec(a, b string) bool { return dec(a).Equal(dec(b)) }
 
-// stockOf reads one balance.
+// stockOf reads a balance.
 func stockOf(ctx context.Context, q db.Executor, item int64) (qty, value string, err error) {
 	err = q.QueryRow(ctx, `SELECT COALESCE(SUM(qty), 0)::text, COALESCE(SUM(amount), 0)::text
 		FROM stock_movements WHERE item_id = $1 AND unit_id = $2`, item, testutil.FixtureUnitID).Scan(&qty, &value)
@@ -101,15 +101,15 @@ func poQtys(ctx context.Context, q db.Executor, purchase int64) ([]string, error
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// coverage reads one PO line.
+// coverage reads a PO line.
 func coverage(ctx context.Context, q db.Executor, po, poItem int64) (received, cost, open string, err error) {
 	err = q.QueryRow(ctx, `SELECT received_qty::text, received_cost::text, open_qty::text
 		FROM fn_po_line_coverage($1) WHERE line_id = $2`, po, poItem).Scan(&received, &cost, &open)
 	return
 }
 
-// attachNota gives a nota its file.
-func attachNota(ctx context.Context, q db.Executor, id int64) (v int32, err error) {
+// attachReceipt gives a nota its file.
+func attachReceipt(ctx context.Context, q db.Executor, id int64) (v int32, err error) {
 	err = q.QueryRow(ctx, `UPDATE purchases SET receipt_object_key = 'purchases/' || id || '/uji.pdf'
 		WHERE id = $1 RETURNING row_version`, id).Scan(&v)
 	return

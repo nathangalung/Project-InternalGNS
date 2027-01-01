@@ -40,16 +40,16 @@ func shippingLine(n int16, cost string) QuotationItem {
 }
 
 // header mirrors stored quotation columns.
-func header(totalProduk, total, totalDiscount, subtotal, dpp, ppn, grand string) Quotation {
+func header(productTotal, total, totalDiscount, subtotal, dpp, ppn, grand string) Quotation {
 	return Quotation{
 		QuotationNo:       "Q-26090193/GNS/IX/2026",
 		CompanyClientName: "PT. Pelita Global",
 		DiscountPct:       "10.00",
-		TotalProduk:       totalProduk,
+		ProductTotal:      productTotal,
 		Total:             total,
 		TotalDiscount:     totalDiscount,
 		Subtotal:          subtotal,
-		DppNilaiLain:      dpp,
+		OtherTaxBase:      dpp,
 		PpnAmount:         ppn,
 		GrandTotal:        grand,
 		PPNEnabled:        true,
@@ -64,7 +64,7 @@ var qUnits = map[int16]string{19: "SET", 18: "UNIT"}
 var exportNow = time.Date(2026, 10, 4, 3, 0, 0, 0, time.UTC)
 
 // Printed totals come from the stored header.
-func TestBuildExportData_TotalsFromStoredHeader(t *testing.T) {
+func TestBuildPDFDocument_TotalsFromStoredHeader(t *testing.T) {
 	// subtotal 1.951,15, dpp 1.788,55, ppn 214,63.
 	d := QuotationDetail{
 		Quotation: header("2001.00", "2151.25", "200.10", "1951.15", "1788.55", "214.63", "2165.78"),
@@ -74,14 +74,14 @@ func TestBuildExportData_TotalsFromStoredHeader(t *testing.T) {
 		},
 	}
 
-	got := buildExportData(d, qUnits, "", "", "Director", exportNow)
+	got := buildPDFDocument(d, qUnits, "", "", "Director", exportNow)
 
 	checks := []struct {
 		field, got, want string
 	}{
 		{"Total", got.Total, "Rp2.151,25"},
 		{"Subtotal", got.Subtotal, "Rp1.951,15"},
-		{"DPP", got.DPP, "Rp1.788,55"},
+		{"DPP", got.OtherTaxBase, "Rp1.788,55"},
 		{"PPN", got.PPN, "Rp214,63"},
 		{"GrandTotal", got.GrandTotal, "Rp2.165,78"},
 	}
@@ -105,18 +105,18 @@ func TestBuildExportData_TotalsFromStoredHeader(t *testing.T) {
 }
 
 // Uncharged shipping prints no row.
-func TestBuildExportData_ZeroCostShipping(t *testing.T) {
+func TestBuildPDFDocument_Cost0Shipping(t *testing.T) {
 	for _, cost := range []string{"0.00", "0"} {
 		t.Run(cost, func(t *testing.T) {
-			three := 3
+			days3 := 3
 			ship := shippingLine(2, cost)
-			ship.ShippingDays = &three
+			ship.ShippingDays = &days3
 			d := QuotationDetail{
 				Quotation: header("1000.00", "1000.00", "0.00", "1000.00", "916.67", "110.00", "1110.00"),
 				Items:     []QuotationItem{productLine(1, "ITEM", "1.00", "1000.00", "1000.00"), ship},
 			}
 
-			got := buildExportData(d, qUnits, "", "", "Director", exportNow)
+			got := buildPDFDocument(d, qUnits, "", "", "Director", exportNow)
 
 			if got.Total != "Rp1.000" {
 				t.Errorf("Total = %q, want Rp1.000 with no shipping charge", got.Total)
@@ -132,8 +132,8 @@ func TestBuildExportData_ZeroCostShipping(t *testing.T) {
 }
 
 // Unpriced lines print No Offer.
-func TestBuildExportData_NoOfferIsUnpriced(t *testing.T) {
-	// Unpriced lines add nothing to total_produk.
+func TestBuildPDFDocument_NoOfferIsUnpriced(t *testing.T) {
+	// Unpriced lines add nothing to product_total.
 	linkedUnpriced := productLine(2, "FIRE HOSE COUPLING", "1.00", "0.00", "0.00")
 	pricedUnlinked := productLine(3, "KABEL NYM 3x2.5", "1.00", "500.00", "500.00")
 	pricedUnlinked.OfferedItemID = nil
@@ -151,7 +151,7 @@ func TestBuildExportData_NoOfferIsUnpriced(t *testing.T) {
 		},
 	}
 
-	got := buildExportData(d, qUnits, "", "", "Director", exportNow)
+	got := buildPDFDocument(d, qUnits, "", "", "Director", exportNow)
 
 	cases := []struct {
 		line     int
@@ -171,7 +171,7 @@ func TestBuildExportData_NoOfferIsUnpriced(t *testing.T) {
 }
 
 // Offer column names the supplied item.
-func TestBuildExportData_OfferShowsOfferedItem(t *testing.T) {
+func TestBuildPDFDocument_OfferShowsOfferedItem(t *testing.T) {
 	offered := productLine(1, "LAMPU LED 12W", "1.00", "1000.00", "1000.00")
 	offered.RequestedImpa = new("790268")
 	offered.OfferedName = new("LAMP LED 12W (100W) 220V E-27, COOL WHITE")
@@ -184,7 +184,7 @@ func TestBuildExportData_OfferShowsOfferedItem(t *testing.T) {
 		Items:     []QuotationItem{offered, fallback},
 	}
 
-	got := buildExportData(d, qUnits, "", "", "Director", exportNow)
+	got := buildPDFDocument(d, qUnits, "", "", "Director", exportNow)
 
 	wantOffer := `790269~- LAMP LED 12W (100W) 220V E-27, COOL WHITE`
 	if got.Items[0].Offer != wantOffer {
@@ -203,13 +203,13 @@ func TestBuildExportData_OfferShowsOfferedItem(t *testing.T) {
 }
 
 // Footer terms follow stored data.
-func TestBuildExportData_FooterTerms(t *testing.T) {
+func TestBuildPDFDocument_FooterTerms(t *testing.T) {
 	withDays := func(days *int) QuotationItem {
 		s := shippingLine(2, "100.00")
 		s.ShippingDays = days
 		return s
 	}
-	one, three := 1, 3
+	day1, days3 := 1, 3
 	product := productLine(1, "ITEM", "1.00", "1000.00", "1000.00")
 
 	cases := []struct {
@@ -225,14 +225,14 @@ func TestBuildExportData_FooterTerms(t *testing.T) {
 	}{
 		{
 			name:   "every term set",
-			vessel: new("MV Global Star & Co"), payment: new("30 hari"), validity: &three,
-			items:     []QuotationItem{product, withDays(&three)},
+			vessel: new("MV Global Star & Co"), payment: new("30 hari"), validity: &days3,
+			items:     []QuotationItem{product, withDays(&days3)},
 			wantPlace: `MV~Global~Star~\&~Co`, wantTime: "3 days", wantPayment: "30 hari", wantValidity: "3 days",
 		},
 		{
-			name:     "one day is singular",
-			validity: &one,
-			items:    []QuotationItem{product, withDays(&one)},
+			name:     "a count of 1 day is singular",
+			validity: &day1,
+			items:    []QuotationItem{product, withDays(&day1)},
 			wantTime: "1 day", wantValidity: "1 day",
 		},
 		{
@@ -248,7 +248,7 @@ func TestBuildExportData_FooterTerms(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := header("1000.00", "1100.00", "0.00", "1100.00", "1008.33", "121.00", "1221.00")
 			h.VesselName, h.PaymentTerms, h.ValidityDays = tc.vessel, tc.payment, tc.validity
-			got := buildExportData(QuotationDetail{Quotation: h, Items: tc.items}, qUnits, "", "", "Director", exportNow)
+			got := buildPDFDocument(QuotationDetail{Quotation: h, Items: tc.items}, qUnits, "", "", "Director", exportNow)
 
 			checks := []struct{ field, got, want string }{
 				{"DeliveryPlace", got.DeliveryPlace, tc.wantPlace},
@@ -266,7 +266,7 @@ func TestBuildExportData_FooterTerms(t *testing.T) {
 }
 
 // Delivery place is the shipping address.
-func TestBuildExportData_DeliveryPlace(t *testing.T) {
+func TestBuildPDFDocument_DeliveryPlace(t *testing.T) {
 	withDest := func(dest *string) []QuotationItem {
 		line := shippingLine(2, "0.00")
 		line.ShipDestination = dest
@@ -289,7 +289,7 @@ func TestBuildExportData_DeliveryPlace(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := header("10.00", "10.00", "0.00", "10.00", "9.17", "1.10", "11.10")
 			h.VesselName = tc.vessel
-			got := buildExportData(QuotationDetail{Quotation: h, Items: tc.items}, qUnits, "", "", "Director", exportNow)
+			got := buildPDFDocument(QuotationDetail{Quotation: h, Items: tc.items}, qUnits, "", "", "Director", exportNow)
 			if got.DeliveryPlace != tc.want {
 				t.Errorf("DeliveryPlace = %q, want %q", got.DeliveryPlace, tc.want)
 			}
@@ -297,8 +297,8 @@ func TestBuildExportData_DeliveryPlace(t *testing.T) {
 	}
 }
 
-// Long client names get break points.
-func TestBuildExportData_CompanyNameBreaksLongTokens(t *testing.T) {
+// Long party text gets break points.
+func TestBuildPDFDocument_PartyBreaksLongTokens(t *testing.T) {
 	long := "PT.GlobalMaritimeServicesIndonesia & Co"
 	cases := []struct{ name, client, want string }{
 		{"short name is escaped", "PT Maju & Co", `PT Maju \& Co`},
@@ -308,16 +308,20 @@ func TestBuildExportData_CompanyNameBreaksLongTokens(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := header("1000.00", "1100.00", "0.00", "1100.00", "1008.33", "121.00", "1221.00")
 			h.CompanyClientName = tc.client
-			got := buildExportData(QuotationDetail{Quotation: h}, qUnits, "", "", "Director", exportNow)
+			h.ClientRefNo = &tc.client
+			got := buildPDFDocument(QuotationDetail{Quotation: h}, qUnits, "", "", "Director", exportNow)
 			if got.CompanyName != tc.want {
 				t.Errorf("CompanyName = %q, want %q", got.CompanyName, tc.want)
+			}
+			if got.ClientRefNo != tc.want {
+				t.Errorf("ClientRefNo = %q, want %q", got.ClientRefNo, tc.want)
 			}
 		})
 	}
 }
 
 // The PDF is dated at sending.
-func TestBuildExportData_DatedAtLastSend(t *testing.T) {
+func TestBuildPDFDocument_DatedAtLastSend(t *testing.T) {
 	created := time.Date(2026, 9, 1, 2, 0, 0, 0, time.UTC)
 	now := time.Date(2026, 10, 3, 18, 30, 0, 0, time.UTC) // 4 Oct in WIB
 	draft, sentStatus, revision := StatusDraft, StatusSent, StatusRevision
@@ -361,7 +365,7 @@ func TestBuildExportData_DatedAtLastSend(t *testing.T) {
 			h := header("1000.00", "1100.00", "0.00", "1100.00", "1008.33", "121.00", "1221.00")
 			h.Status, h.CreatedAt = tc.status, created
 			d := QuotationDetail{Quotation: h, History: tc.history}
-			if got := buildExportData(d, qUnits, "", "", "Director", now).DateLine; got != tc.want {
+			if got := buildPDFDocument(d, qUnits, "", "", "Director", now).DateLine; got != tc.want {
 				t.Errorf("DateLine = %q, want %q", got, tc.want)
 			}
 		})
@@ -369,11 +373,11 @@ func TestBuildExportData_DatedAtLastSend(t *testing.T) {
 }
 
 // No status changes what prints.
-func TestBuildExportData_SameForEveryStatus(t *testing.T) {
-	printed := func(s Status) exportData {
+func TestBuildPDFDocument_SameForEveryStatus(t *testing.T) {
+	printed := func(s Status) pdfDocument {
 		d := QuotationDetail{Quotation: header("0", "0", "0", "0", "0", "0", "0")}
 		d.Status = s
-		out := buildExportData(d, qUnits, "", "", "Director", exportNow)
+		out := buildPDFDocument(d, qUnits, "", "", "Director", exportNow)
 		// A draft is dated today.
 		out.DateLine = ""
 		return out
@@ -389,7 +393,7 @@ func TestBuildExportData_SameForEveryStatus(t *testing.T) {
 }
 
 // Untaxed shipping says so on its row.
-func TestBuildExportData_UntaxedShipping(t *testing.T) {
+func TestBuildPDFDocument_UntaxedShipping(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		ppn, ship bool
@@ -406,7 +410,7 @@ func TestBuildExportData_UntaxedShipping(t *testing.T) {
 				Quotation: q,
 				Items:     []QuotationItem{productLine(1, "ITEM", "1.00", "1000.00", "1000.00"), shippingLine(2, "150.00")},
 			}
-			got := buildExportData(d, qUnits, "", "", "Director", exportNow)
+			got := buildPDFDocument(d, qUnits, "", "", "Director", exportNow)
 			if strings.HasSuffix(got.Items[0].Offer, pdfgen.UntaxedShipping) {
 				t.Errorf("product offer %q is marked", got.Items[0].Offer)
 			}
@@ -417,8 +421,8 @@ func TestBuildExportData_UntaxedShipping(t *testing.T) {
 	}
 }
 
-// One row per discount step.
-func TestBuildExportData_DiscountStepRows(t *testing.T) {
+// A row per discount step.
+func TestBuildPDFDocument_DiscountStepRows(t *testing.T) {
 	q := header("2001.00", "2151.25", "245.17", "1906.08", "1747.24", "209.67", "2115.75")
 	q.DiscountPct = "0.00"
 	q.DiscountSteps = []validate.DiscountStep{
@@ -429,7 +433,7 @@ func TestBuildExportData_DiscountStepRows(t *testing.T) {
 	d := QuotationDetail{Quotation: q, Items: []QuotationItem{
 		productLine(1, "PUNCHING TOOL SET", "2.00", "1000.50", "2001.00"),
 	}}
-	got := buildExportData(d, qUnits, "", "", "Director", exportNow)
+	got := buildPDFDocument(d, qUnits, "", "", "Director", exportNow)
 	want := []pdfgen.DiscountRow{{Pct: "5", Amount: "Rp100,05"}, {Amount: "Rp100,10"}, {Pct: "2,5", Amount: "Rp45,02"}}
 	if !reflect.DeepEqual(got.Discounts, want) {
 		t.Errorf("Discounts = %v, want %v", got.Discounts, want)

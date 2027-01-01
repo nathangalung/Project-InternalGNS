@@ -4,10 +4,10 @@ import Modal from "@/components/shared/Modal"
 import PageButtons from "@/components/shared/PageButtons"
 import { formatDate, formatDateTime } from "@/lib/format"
 import { ui } from "@/lib/ui"
-import { deletedSummary, HISTORY_ACTION_LABEL, historyChanges } from "./helpers"
+import { deletedSummary, HISTORY_ACTION_LABEL, historyChanges } from "./entryHistory"
 import { useCashHistory, useDeletedCashEntries } from "./hooks"
 
-const muted = "text-sm text-[#4A4455]"
+const muted = "text-sm text-dark-600"
 
 // Riwayat inside the entry dialog.
 export function CashHistory({ entryId }: { entryId: number }) {
@@ -22,17 +22,17 @@ export function CashHistory({ entryId }: { entryId: number }) {
           retrying={isFetching}
         />
       ) : isPending ? (
-        <p className={muted}>Memuat riwayat…</p>
+        <p className={muted}>Memuat riwayat...</p>
       ) : data.length === 0 ? (
         <p className={muted}>Belum ada riwayat untuk catatan ini.</p>
       ) : (
         <ol className="m-0 flex list-none flex-col gap-3 p-0">
           {data.map((h) => (
-            <li key={h.id} className="text-sm text-[#191C1E]">
+            <li key={h.id} className="text-sm text-dark-900">
               <span className="font-semibold">{HISTORY_ACTION_LABEL[h.action]}</span> oleh{" "}
               {h.changedByName}, {formatDateTime(h.changedAt)}
               {historyChanges(h).map((c) => (
-                <p key={c} className="m-0 mt-0.5 text-xs text-dark-500">
+                <p key={c} className="m-0 mt-0.5 text-[13px] text-dark-500">
                   {c}
                 </p>
               ))}
@@ -73,19 +73,19 @@ export function DeletedCashEntries({ onClose }: { onClose: () => void }) {
             retrying={isFetching}
           />
         ) : isPending ? (
-          <p className={muted}>Memuat catatan terhapus…</p>
+          <p className={muted}>Memuat catatan terhapus...</p>
         ) : data.rows.length === 0 ? (
           <p className={muted}>Belum ada catatan kas yang dihapus.</p>
         ) : (
           <ol className="m-0 flex list-none flex-col gap-3 p-0">
             {data.rows.map((h) => (
-              <li key={h.id} className="text-sm text-[#191C1E]">
+              <li key={h.id} className="text-sm text-dark-900">
                 <span className="font-semibold">{deletedSummary(h.before)}</span>
                 {h.before && <> pada {formatDate(h.before.entryDate)}</>}
-                <p className="m-0 mt-0.5 break-words text-xs text-dark-500">
+                <p className="m-0 mt-0.5 break-words text-[13px] text-dark-500">
                   {h.before?.description}
                 </p>
-                <p className="m-0 mt-0.5 text-xs text-dark-500">
+                <p className="m-0 mt-0.5 text-[13px] text-dark-500">
                   Dihapus oleh {h.changedByName}, {formatDateTime(h.changedAt)}
                 </p>
               </li>

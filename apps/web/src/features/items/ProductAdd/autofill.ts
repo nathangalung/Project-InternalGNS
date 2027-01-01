@@ -1,6 +1,6 @@
 import { formatDate, formatNumber, formatRupiah } from "@/lib/format"
 import type { ItemStockHint, ItemVendorRow, LineRecommendation } from "@/types/api"
-import type { ProductAddFormData, VendorOption } from "./helpers"
+import type { ProductAddForm, VendorOption } from "./productAddForm"
 
 // A vendor from the search.
 type SearchedVendor = { id: number; name: string }
@@ -11,13 +11,13 @@ export function mergeVendorOptions(
   searched: SearchedVendor[],
 ): VendorOption[] {
   const priced = [...linked].sort((a, b) => {
-    if (a.harga > 0 && b.harga > 0) return a.harga - b.harga
-    return Number(b.harga > 0) - Number(a.harga > 0)
+    if (a.price > 0 && b.price > 0) return a.price - b.price
+    return Number(b.price > 0) - Number(a.price > 0)
   })
   const seen = new Set(priced.map((v) => v.vendorId))
   const others = searched
     .filter((v) => !seen.has(v.id))
-    .map((v) => ({ nama: v.name, harga: 0, vendorId: v.id }))
+    .map((v) => ({ name: v.name, price: 0, vendorId: v.id }))
   return [...priced, ...others]
 }
 
@@ -28,10 +28,10 @@ export function withSavedVendors(
   sameItem: boolean,
 ): VendorOption[] {
   const known = new Set(linked.map((v) => v.vendorId))
-  const extra = saved
+  const missingVendors = saved
     .filter((v) => !known.has(v.vendorId))
-    .map((v) => (sameItem ? v : { nama: v.nama, harga: v.harga, vendorId: v.vendorId }))
-  return [...linked, ...extra]
+    .map((v) => (sameItem ? v : { name: v.name, price: v.price, vendorId: v.vendorId }))
+  return [...linked, ...missingVendors]
 }
 
 // Whole rupiah from a decimal.
@@ -41,41 +41,41 @@ function rupiah(v: string): string {
 }
 
 // Only fields the recommendation knows.
-export function recommendationFields(rec: LineRecommendation): Partial<ProductAddFormData> {
-  const out: Partial<ProductAddFormData> = {}
+export function recommendationFields(rec: LineRecommendation): Partial<ProductAddForm> {
+  const out: Partial<ProductAddForm> = {}
   if (rec.vendorName && rec.vendorId !== undefined) {
-    out.namaVendor = rec.vendorName
+    out.vendorName = rec.vendorName
     out.vendorId = rec.vendorId
     out.vendorProductId = rec.vendorProductId
   }
-  if (Number(rec.costPrice) > 0) out.hargaBeli = rupiah(rec.costPrice ?? "")
+  if (Number(rec.costPrice) > 0) out.costPrice = rupiah(rec.costPrice ?? "")
   // Unpriced or expired never carries over.
-  else if (rec.costPrice || rec.costExpiredOn) out.hargaBeli = ""
-  if (rec.sellingPrice) out.hargaJual = rupiah(rec.sellingPrice)
-  else if (rec.sellingExpiredOn) out.hargaJual = ""
+  else if (rec.costPrice || rec.costExpiredOn) out.costPrice = ""
+  if (rec.sellingPrice) out.sellingPrice = rupiah(rec.sellingPrice)
+  else if (rec.sellingExpiredOn) out.sellingPrice = ""
   return out
 }
 
 // Form fields at pick time.
-export type AutofillBase = Pick<ProductAddFormData, "namaVendor" | "hargaBeli" | "hargaJual">
+export type AutofillBase = Pick<ProductAddForm, "vendorName" | "costPrice" | "sellingPrice">
 
 // Late recommendations fill only untouched fields.
 export function applyUntouched(
-  form: ProductAddFormData,
+  form: ProductAddForm,
   base: AutofillBase,
-  fields: Partial<ProductAddFormData>,
-): { form: ProductAddFormData; applied: { beli: boolean; jual: boolean } } {
+  fields: Partial<ProductAddForm>,
+): { form: ProductAddForm; applied: { cost: boolean; selling: boolean } } {
   const next = { ...form }
-  if (fields.namaVendor !== undefined && form.namaVendor === base.namaVendor) {
-    next.namaVendor = fields.namaVendor
+  if (fields.vendorName !== undefined && form.vendorName === base.vendorName) {
+    next.vendorName = fields.vendorName
     next.vendorId = fields.vendorId
     next.vendorProductId = fields.vendorProductId
   }
-  const beli = form.hargaBeli === base.hargaBeli ? fields.hargaBeli : undefined
-  const jual = form.hargaJual === base.hargaJual ? fields.hargaJual : undefined
-  if (beli !== undefined) next.hargaBeli = beli
-  if (jual !== undefined) next.hargaJual = jual
-  return { form: next, applied: { beli: beli !== undefined, jual: jual !== undefined } }
+  const cost = form.costPrice === base.costPrice ? fields.costPrice : undefined
+  const selling = form.sellingPrice === base.sellingPrice ? fields.sellingPrice : undefined
+  if (cost !== undefined) next.costPrice = cost
+  if (selling !== undefined) next.sellingPrice = selling
+  return { form: next, applied: { cost: cost !== undefined, selling: selling !== undefined } }
 }
 
 // Linked vendor, expired price dropped.
@@ -83,8 +83,8 @@ export function linkedVendorOption(r: ItemVendorRow): VendorOption {
   const price = r.costPrice ? Number(r.costPrice) : 0
   const expired = r.priceExpired && price > 0
   return {
-    nama: r.vendorName,
-    harga: expired ? 0 : price,
+    name: r.vendorName,
+    price: expired ? 0 : price,
     vendorId: r.vendorId,
     vendorProductId: r.vendorProductId,
     storeUrl: r.productUrl,
@@ -121,7 +121,7 @@ export function offerHint(rec: LineRecommendation | null | undefined, bought = t
 // Looks wrong from here.
 const ODD_RATIO = 3
 
-// One outlier cannot mislead.
+// An outlier cannot mislead.
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b)
   const mid = sorted.length >> 1
@@ -142,7 +142,8 @@ export function costWarning(
   if (other?.costs.includes(cost)) {
     return `Harga ini sama dengan harga per ${other.code}. Pastikan ini harga per ${unitCode}.`
   }
-  const known = costs.filter((c) => c > 0 && c !== cost)
+  const own = costs.indexOf(cost)
+  const known = costs.filter((c, i) => c > 0 && i !== own)
   if (known.length === 0) return undefined
   const usual = median(known)
   if (cost < usual * ODD_RATIO && usual < cost * ODD_RATIO) return undefined

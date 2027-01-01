@@ -21,19 +21,14 @@ export default function RevisionHistoryCard({ quotationId }: RevisionHistoryCard
         return {
           key: rev.id,
           active: isCurrent,
-          date: (
-            <>
-              Versi {rev.version} ·{" "}
-              {isCurrent ? (
-                `${rev.quotationNo} (versi ini)`
-              ) : (
-                <EntityLink kind="quotation" id={rev.id}>
-                  {rev.quotationNo}
-                </EntityLink>
-              )}
-            </>
+          date: isCurrent ? (
+            `${rev.quotationNo} (versi ini)`
+          ) : (
+            <EntityLink kind="quotation" id={rev.id}>
+              {rev.quotationNo}
+            </EntityLink>
           ),
-          action: `${quotationStatusLabel(rev.status)} · ${formatRp(Number(rev.grandTotal))}`,
+          action: `${quotationStatusLabel(rev.status)}, ${formatRp(Number(rev.grandTotal))}`,
         }
       })}
     />

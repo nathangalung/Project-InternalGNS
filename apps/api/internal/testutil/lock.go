@@ -7,7 +7,7 @@ import (
 )
 
 // Cross-package serialization via flock.
-func LockProcessForTests() func() {
+func SerializeTestPackages() func() {
 	path := filepath.Join(os.TempDir(), "internalgns-test.lock")
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

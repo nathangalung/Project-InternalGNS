@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -139,7 +140,7 @@ func TestHandler_RefusesBadInput(t *testing.T) {
 		{"no direction", func(in *cashentries.EntryInput) { in.Direction = "" }, "direction", "Pilih Masuk atau Keluar."},
 		{"no category", func(in *cashentries.EntryInput) { in.Category = "  " }, "category", "Kategori wajib diisi."},
 		{"long category", func(in *cashentries.EntryInput) { in.Category = long(61) }, "category", "Kategori paling banyak 60 karakter."},
-		{"zero amount", func(in *cashentries.EntryInput) { in.Amount = "0" }, "amount", "Jumlah harus berupa angka lebih dari 0."},
+		{"amount 0", func(in *cashentries.EntryInput) { in.Amount = "0" }, "amount", "Jumlah harus berupa angka lebih dari 0."},
 		{"text amount", func(in *cashentries.EntryInput) { in.Amount = "NaN" }, "amount", "Jumlah harus berupa angka lebih dari 0."},
 		{"huge amount", func(in *cashentries.EntryInput) { in.Amount = "1e17" }, "amount", "Jumlah terlalu besar."},
 		{"no note", func(in *cashentries.EntryInput) { in.Description = "" }, "description", "Keterangan wajib diisi."},
@@ -158,7 +159,7 @@ func TestHandler_RefusesBadInput(t *testing.T) {
 	}
 }
 
-// Summary covers every match, not one page.
+// Summary covers every match, not just a page.
 func TestHandler_ListAndSummary(t *testing.T) {
 	srv, _ := server(t, roles.Finance)
 	tag := fmt.Sprintf("Kategori Uji %d", seedUserID)
@@ -186,7 +187,8 @@ func TestHandler_ListAndSummary(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &s))
 	assert.Equal(t, cashentries.Summary{TotalIn: "1000.00", TotalOut: "350.50", Net: "649.50"}, s)
 
-	code, raw, header = call(t, srv, http.MethodGet, "/cash-entries/?direction=out&q=bank&category="+urlQuery(tag), nil, nil)
+	// Kategori ignores letter case.
+	code, raw, header = call(t, srv, http.MethodGet, "/cash-entries/?direction=out&q=bank&category="+urlQuery(strings.ToUpper(tag)), nil, nil)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, "1", header.Get("X-Total-Count"), string(raw))
 

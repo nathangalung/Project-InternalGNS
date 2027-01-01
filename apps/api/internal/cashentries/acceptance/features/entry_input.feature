@@ -1,9 +1,9 @@
-Feature: Kas Lain entry input
+Feature: Cash entry input
   Every entry needs a date, Masuk or Keluar, a category, an amount above
-  zero and a note. Text is trimmed and the amount is kept to the sen.
+  0 and a note. Text is trimmed and the amount is kept to the sen.
 
   Background:
-    Given the Kas Lain book is empty
+    Given the cash book is empty
     And I act as finance_input
 
   Scenario: A valid entry is stored with its author
@@ -13,7 +13,7 @@ Feature: Kas Lain entry input
     And the entry stores "direction" as "out"
     And the entry was created by finance_input
 
-  Scenario Outline: An amount above zero is kept to the sen
+  Scenario Outline: An amount above 0 is kept to the sen
     When I post an entry with "amount" set to "<typed>"
     Then the response status is 201
     And the entry stores "amount" as "<stored>"
@@ -27,7 +27,7 @@ Feature: Kas Lain entry input
       | 200000.50           | 200000.50           |
       | 9999999999999998    | 9999999999999998.00 |
 
-  Scenario Outline: An amount that is not above zero or not a number is refused on its field
+  Scenario Outline: An amount that is not above 0 or not a number is refused on its field
     When I post an entry with "amount" set to "<typed>"
     Then the field "amount" is refused
     And the book holds 0 entries

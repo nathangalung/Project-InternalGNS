@@ -2,7 +2,7 @@
 
 The schema history for InternalGNS. The Go binary embeds this folder
 (`migrations.go`) and applies pending migrations on every boot, under a
-Postgres advisory lock so two instances cannot migrate at once
+Postgres advisory lock so 2 instances cannot migrate at once
 (`internal/shared/db/migrate.go`).
 
 ## Layout
@@ -17,18 +17,18 @@ db/
 
 ## Rules
 
-- **Never edit an applied migration.** Add a new one.
+- **Never edit an applied migration.** Add a new migration.
 - **Number order is apply order.** Goose runs without out-of-order, so it
-  refuses a migration numbered below one a database has already applied. A
-  new migration takes the next number above the highest on the branch
+  refuses a migration numbered below any already applied. A new
+  migration takes the next number above the highest on the branch
   (`make migrate-new` does this).
-- **Retired numbers stay empty.** 00049, 00058 and 00060 were never merged.
-  Do not reuse them; goose skips the gaps.
+- **Retired numbers stay empty.** Numbers 00049, 00058 and 00060 were never
+  merged. Do not reuse them; goose skips the gaps.
 - **Wrap plpgsql in `-- +goose StatementBegin` / `-- +goose StatementEnd`.**
   Goose splits on `;` otherwise.
 - **After changing a function, run `make db-functions-dump`** and commit the
   refreshed `db/functions/<name>.sql` with the migration. The drift test fails
-  when the two disagree.
+  when they disagree.
 - **A new query key goes into `db/queries/required.go`** in the same commit.
 - Seeds are not goose migrations and never run in production.
 
@@ -40,7 +40,7 @@ From the repo root:
 make migrate                  # apply pending migrations and create the superadmin
 make migrate-up               # raw goose up
 make migrate-status           # applied and pending
-make migrate-down             # roll back the last one (dev only)
+make migrate-down             # roll back the last migration (dev only)
 make migrate-new NAME=add_x   # next numbered file
 make db-functions-dump        # refresh db/functions from the dev database
 make seed-dev                 # migrate, then load every seed (dev only)

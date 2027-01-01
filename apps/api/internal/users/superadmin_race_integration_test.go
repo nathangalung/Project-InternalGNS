@@ -16,7 +16,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/users"
 )
 
-// soleSuperadminPair parks others, keeps two superadmins.
+// soleSuperadminPair parks others, keeps 2 superadmins.
 func soleSuperadminPair(t *testing.T, repo *users.Repo) (users.User, users.User) {
 	t.Helper()
 	pool := testutil.Pool(t)
@@ -58,7 +58,7 @@ func soleSuperadminPair(t *testing.T, repo *users.Repo) (users.User, users.User)
 	return mk("a"), mk("b")
 }
 
-// D12: Update serialises on the superadmin guard.
+// Update serialises on the superadmin guard.
 func TestRepo_Update_SerialisesOnTheSuperadminGuard(t *testing.T) {
 	testutil.RequireDB(t)
 	pool := testutil.Pool(t)
@@ -88,8 +88,8 @@ func TestRepo_Update_SerialisesOnTheSuperadminGuard(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// Racing demotions keep one superadmin.
-func TestRepo_Update_ConcurrentDemotionsKeepOneSuperadmin(t *testing.T) {
+// Racing demotions keep a superadmin.
+func TestRepo_Update_ConcurrentDemotionsKeepLastSuperadmin(t *testing.T) {
 	testutil.RequireDB(t)
 	pool := testutil.Pool(t)
 	repo := users.NewRepo(pool, testutil.Store(t))
@@ -116,7 +116,7 @@ func TestRepo_Update_ConcurrentDemotionsKeepOneSuperadmin(t *testing.T) {
 			refused++
 		}
 	}
-	assert.Equal(t, 1, refused, "exactly one demotion must be refused")
+	assert.Equal(t, 1, refused, "exactly 1 demotion must be refused")
 
 	var active int
 	require.NoError(t, pool.QueryRow(context.Background(),

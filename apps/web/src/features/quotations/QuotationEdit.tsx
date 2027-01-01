@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import LoadError from "@/components/shared/LoadError"
 import LoadingState from "@/components/shared/LoadingState"
 import Modal from "@/components/shared/Modal"
 import NavTrail from "@/components/shared/NavTrail"
@@ -7,11 +8,10 @@ import NotFoundState from "@/components/shared/NotFoundState"
 import StateMessage from "@/components/shared/StateMessage"
 import UnsavedDialog from "@/components/shared/UnsavedDialog"
 import { useMe } from "@/features/auth/hooks"
-import { clientCardInfo, documentContact, pickedContact } from "@/features/clients/clientCard"
-import { getCompanyInitials } from "@/features/clients/helpers"
+import { clientCardFields, documentContact, pickedContact } from "@/features/clients/clientCard"
 import { useClient, useClientContacts } from "@/features/clients/hooks"
 import ProductAdd from "@/features/items/ProductAdd"
-import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
+import type { ProductAddForm } from "@/features/items/ProductAdd/productAddForm"
 import * as quotationsApi from "@/features/quotations/api"
 import {
   useChangeQuotationClient,
@@ -25,7 +25,7 @@ import { useUnits } from "@/features/units/hooks"
 import { resolveUnit } from "@/features/units/match"
 import { useNavTrail } from "@/hooks/useNavTrail"
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard"
-import { errorMessage } from "@/lib/errors"
+import { errorMessage, problemCode } from "@/lib/errors"
 import { formatRupiah as formatRp, type StepValue } from "@/lib/format"
 import { listCrumb, pageCrumb } from "@/lib/nav-trail"
 import { canWriteCatalog, setsPrices } from "@/lib/rbac"
@@ -35,15 +35,16 @@ import type { QuotationDetail } from "@/types/api"
 import { toItemInput } from "./adapters"
 import ClientChangeModal from "./ClientChangeModal"
 import DiscountModal from "./DiscountModal"
-import { HEADER_PART, headerInput, linePart, lockOwners, saveDraft } from "./live"
+import { HEADER_PART, headerInput, linePart, lockOwners, saveDraft } from "./draftEdit"
 import Step1Client, { type Client } from "./Step1Client"
 import Step2Product from "./Step2Product"
 import Step3Shipping from "./Step3Shipping"
 import Step4Summary from "./Step4Summary"
 import { isEditable, quotationStatusLabel } from "./status"
 import { useQuotationWizard } from "./useQuotationWizard"
+import WizardSteps from "./WizardSteps"
 import { type ProductItem, seedFromDetail, WIZARD_STEPS as steps, upsertProduct } from "./wizard"
-import { qe, stepLabel, stepNum, stepPill } from "./wizard-styles"
+import { wizardClasses } from "./wizard-styles"
 
 type QuotationEditProps = {
   quotationId: string
@@ -55,7 +56,14 @@ type QuotationEditProps = {
 
 // Who else holds the header
 const headerNotice =
-  "rounded-md border border-[rgba(245,158,11,0.3)] bg-[rgba(245,158,11,0.08)] px-3.5 py-2.5 text-xs font-medium text-[#92400E]"
+  "rounded-lg border border-warning/40 bg-warning/6 px-4 py-3 text-sm text-accent-800"
+
+// A renewal was refused
+const LOST_HEADER =
+  "Klien, pengiriman, syarat dan diskon sempat dibuka pengguna lain saat halaman ini tidak aktif. Isian yang belum Anda ubah mengikuti data terbaru. Periksa lagi sebelum menyimpan."
+const LOST_LINE =
+  "Produk ini sempat dibuka pengguna lain saat halaman ini tidak aktif, jadi perubahan di sini tidak dapat disimpan. Tutup lalu buka lagi untuk melihat isi terbaru."
+const RELOAD_FAILED = "Gagal memuat data terbaru quotation ini. Coba lagi."
 
 // Live multi-user edit of a draft.
 export default function QuotationEdit({ quotationId, startStep, startLine }: QuotationEditProps) {
@@ -92,21 +100,19 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     setProdPageSize,
     prodPage,
     setProdPage,
-    isRowDropdownOpen,
-    setIsRowDropdownOpen,
     shippingAddress,
     setShippingAddress,
     shippingTime,
     setShippingTime,
     shippingCost,
     setShippingCost,
-    jatuhTempo,
-    setJatuhTempo,
-    berlakuSampai,
-    setBerlakuSampai,
+    paymentTerms,
+    setPaymentTerms,
+    validityDays,
+    setValidityDays,
     clientRefNo,
     setClientRefNo,
-    gates: { isAlamatOk, isWaktuFilled, isTenggatWaktuFilled },
+    gates: { isAddressValid, isShippingTimeFilled, areTermsFilled },
     summary,
     unitByText,
     fixLines,
@@ -119,7 +125,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   const numericQuotationId = Number(quotationId)
   const hasNumericQuotationId = Number.isInteger(numericQuotationId) && numericQuotationId > 0
   const qid = hasNumericQuotationId ? numericQuotationId : undefined
-  const { data: detail, isPending: isDetailPending } = useQuotation(qid)
+  const { data: detail, isPending: isDetailPending, refetch } = useQuotation(qid)
   const quotationNo = detail?.quotationNo
   // Fallback without a trail.
   const trailFallback = useMemo(
@@ -134,12 +140,22 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   const live = useLiveChange(qid)
   // Line waiting for delete confirmation
   const [pendingDelete, setPendingDelete] = useState<number | null>(null)
-  const locks = useEditLocks(qid)
+  // A lapsed claim reloads.
+  const locks = useEditLocks(qid, async (part, err) => {
+    const reload = refetch()
+    if (problemCode(err) !== "edit_locked") return
+    if (part !== HEADER_PART) toast.error(LOST_LINE)
+    else toast.error((await reload).isSuccess ? LOST_HEADER : RELOAD_FAILED)
+  })
   const { data: me } = useMe()
   const editable = detail ? isEditable(detail.status) : false
   useQuotationLive(editable ? qid : undefined, detail?.locks, me?.id)
   const owners = useMemo(() => lockOwners(detail?.locks ?? [], me?.id), [detail?.locks, me?.id])
-  const holdsHeader = locks.holds(HEADER_PART)
+  // Editable once read after claiming.
+  const [headerRead, setHeaderRead] = useState(false)
+  const headerClaimed = locks.holds(HEADER_PART)
+  if (headerRead && !headerClaimed) setHeaderRead(false)
+  const holdsHeader = headerClaimed && headerRead
   // Contacts of the quotation's own client.
   const { data: contacts = [] } = useClientContacts(detail?.companyClientId)
   const { data: clientRow } = useClient(detail?.companyClientId)
@@ -150,22 +166,21 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     const contactId = selectedContactId ?? detail.contactId
     // Stored contact reads server channels.
     const stored = contactId === detail.contactId
-    const info = clientCardInfo(
-      { narahubung: stored ? detail.contactName : undefined },
+    const clientCard = clientCardFields(
+      { contactName: stored ? detail.contactName : undefined },
       clientRow,
       stored ? documentContact(detail) : pickedContact(contacts, contactId),
     )
     return {
       id: String(detail.companyClientId),
       name: detail.companyClientName,
-      narahubung: info.narahubung ?? "",
+      contactName: clientCard.contactName ?? "",
       country: clientRow?.countryCode ?? "",
-      initials: getCompanyInitials(detail.companyClientName),
-      phone: info.phone,
-      email: info.email,
-      nomorTKU: info.nomorTKU,
-      npwp: info.npwp,
-      lokasi: info.lokasi,
+      phone: clientCard.phone,
+      email: clientCard.email,
+      tkuId: clientCard.tkuId,
+      npwp: clientCard.npwp,
+      address: clientCard.address,
     }
   }, [detail, clientRow, contacts, selectedContactId])
   const clientOptions = lockedClient ? [lockedClient] : []
@@ -185,8 +200,6 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   // Seed once, then follow the server.
   const hydrated = useRef(false)
   const [seeded, setSeeded] = useState(false)
-  const holdsHeaderRef = useRef(holdsHeader)
-  holdsHeaderRef.current = holdsHeader
   useEffect(() => {
     if (!detail || !unitsData) return
     if (!hydrated.current) {
@@ -195,18 +208,37 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
       setSeeded(true)
       return
     }
-    syncFromServer(toSeed(detail), !holdsHeaderRef.current)
+    syncFromServer(toSeed(detail))
   }, [detail, unitsData, seed, syncFromServer, toSeed])
+
+  const { acquire, release } = locks
+
+  // Fresh header under its claim.
+  const claimHeader = useCallback(
+    async (quiet = false): Promise<QuotationDetail | null> => {
+      if (!(await acquire(HEADER_PART, { quiet }))) return null
+      const fresh = await refetch()
+      if (!fresh.isSuccess) {
+        void release(HEADER_PART)
+        toast.error(RELOAD_FAILED)
+        return null
+      }
+      syncFromServer(toSeed(fresh.data))
+      setHeaderRead(true)
+      return fresh.data
+    },
+    [acquire, release, refetch, syncFromServer, toSeed],
+  )
 
   // Quietly, retried when their hold ends.
   const onHeaderStep = step >= 3
-  const { acquire, release } = locks
+  const [headerFailed, setHeaderFailed] = useState(false)
   // Keeps Simpan from reclaiming the header.
   const leaving = useRef(false)
   useEffect(() => {
     if (!editable || !onHeaderStep || holdsHeader || owners.header || leaving.current) return
-    void acquire(HEADER_PART, { quiet: true })
-  }, [editable, onHeaderStep, holdsHeader, owners.header, acquire])
+    void claimHeader(true).then((d) => setHeaderFailed(!d))
+  }, [editable, onHeaderStep, holdsHeader, owners.header, claimHeader])
 
   const headerFields = {
     discountPct,
@@ -216,23 +248,25 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     shippingAddress,
     shippingTime,
     shippingCost,
-    jatuhTempo,
-    berlakuSampai,
+    paymentTerms,
+    validityDays,
     clientRefNo,
   }
 
   // Header input not saved yet
-  const headerDirty =
+  const headerTyped =
     detail !== undefined &&
     seeded &&
-    ((holdsHeader &&
-      JSON.stringify(headerInput(detail, headerFields)) !==
-        JSON.stringify(headerInput(detail, toSeed(detail)))) ||
-      selectedContactId !== (detail.contactId || undefined))
-  const { blocker, release: allowLeave } = useUnsavedGuard(headerDirty)
+    JSON.stringify(headerInput(detail, headerFields)) !==
+      JSON.stringify(headerInput(detail, toSeed(detail)))
+  const contactPicked =
+    detail !== undefined && seeded && selectedContactId !== (detail.contactId || undefined)
+  const { blocker, release: allowLeave } = useUnsavedGuard(
+    headerTyped || contactPicked || showProductAdd,
+  )
 
   const {
-    totalHargaBeli: summaryTotalHargaBeli,
+    totalCost: summaryTotalCost,
     total: summaryTotal,
     discounts,
     productGross,
@@ -257,13 +291,33 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   }
 
   function lineInput(p: ProductItem) {
-    return toItemInput(p, resolveUnit(unitByText, p.satuan)?.id ?? 0, pricing)
+    return toItemInput(p, resolveUnit(unitByText, p.unit)?.id ?? 0, pricing)
   }
 
-  // Claim a line, then open it.
+  // Claim first, then read fresh.
+  async function readLine(id: number): Promise<ProductItem | undefined> {
+    const part = linePart(id)
+    if (!(await acquire(part))) return undefined
+    const fresh = await refetch()
+    const line = fresh.data && toSeed(fresh.data).products.find((x) => x.id === id)
+    if (fresh.isSuccess && line && !dialogOpen.current) return line
+    void release(part)
+    if (!fresh.isSuccess) toast.error(RELOAD_FAILED)
+    else if (!line) toast.error("Produk ini sudah dihapus dari draf.")
+    return undefined
+  }
+
+  // A single line opens at once.
+  const opening = useRef(false)
+  const dialogOpen = useRef(showProductAdd)
+  dialogOpen.current = showProductAdd
   async function openLine(p: ProductItem) {
-    if (!(await acquire(linePart(p.id)))) return
-    setEditingProduct(p)
+    if (opening.current) return
+    opening.current = true
+    const line = await readLine(p.id)
+    opening.current = false
+    if (!line) return
+    setEditingProduct(line)
     setShowProductAdd(true)
   }
 
@@ -278,7 +332,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     if (line) void openLine(line)
   })
 
-  async function saveLine(data: ProductAddFormData): Promise<boolean> {
+  async function saveLine(data: ProductAddForm): Promise<boolean> {
     if (qid === undefined) return false
     const editing = editingProduct
     const [line] = upsertProduct(editing ? [editing] : [], editing, data)
@@ -304,7 +358,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   // Claimed so no saved contact is overwritten.
   async function pickContact(id: number | undefined) {
     if (id === selectedContactId) return
-    if (!holdsHeader && !(await acquire(HEADER_PART))) return
+    if (!holdsHeader && !(await claimHeader())) return
     setSelectedContactId(id)
   }
 
@@ -345,7 +399,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
 
   async function openDiscount() {
     if (!holdsHeader) {
-      if (!(await acquire(HEADER_PART))) return
+      if (!(await claimHeader())) return
       discountClaim.current = true
     }
     setShowDiscountModal(true)
@@ -370,7 +424,11 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
       discountPct: val,
       discountSteps: steps,
     })
-    void change(() => quotationsApi.updateHeader(qid, input)).finally(() => {
+    void change(() => quotationsApi.updateHeader(qid, input)).then((saved) => {
+      if (!saved) {
+        setDiscountPct(discountPct)
+        setDiscountSteps(discountSteps)
+      }
       if (own) void release(HEADER_PART)
     })
   }
@@ -379,10 +437,13 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   async function savePpn(on: boolean) {
     if (!detail || qid === undefined) return
     const own = !holdsHeader
-    if (own && !(await acquire(HEADER_PART))) return
+    const base = own ? await claimHeader() : detail
+    if (!base) return
+    const fields = own ? toSeed(base) : headerFields
     setPpnEnabled(on)
-    const input = headerInput(detail, { ...headerFields, ppnEnabled: on })
-    void change(() => quotationsApi.updateHeader(qid, input)).finally(() => {
+    const input = headerInput(base, { ...fields, ppnEnabled: on })
+    void change(() => quotationsApi.updateHeader(qid, input)).then((saved) => {
+      if (!saved) setPpnEnabled(fields.ppnEnabled)
       if (own) void release(HEADER_PART)
     })
   }
@@ -434,11 +495,16 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
   }
 
   // Header needs address and both terms.
-  const headerReady = isAlamatOk && isTenggatWaktuFilled
+  const headerReady = isAddressValid && areTermsFilled
   const saving = live.isPending || updateContactMutation.isPending
 
   async function handleSave() {
     if (!detail || qid === undefined) return
+    // Typed before losing the claim.
+    if (headerTyped && !holdsHeader) {
+      if (await claimHeader()) toast.error(LOST_HEADER)
+      return
+    }
     const input = headerInput(detail, headerFields)
     const saved = await saveDraft({
       holdsHeader,
@@ -464,7 +530,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
       />
     )
   }
-  if (!detail) return <LoadingState label="Memuat quotation…" />
+  if (!detail) return <LoadingState label="Memuat quotation..." />
   if (!editable) {
     return (
       <StateMessage
@@ -490,21 +556,19 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
     <>
       <div className={ui.pageContent}>
         {/* Header & Stepper */}
-        <div className={qe.headerSection}>
-          <div className={qe.headerLeft}>
+        <div className={wizardClasses.headerSection}>
+          <div className={wizardClasses.headerLeft}>
             <NavTrail current={`Ubah Quotation ${detail.quotationNo}`} fallback={trailFallback} />
-            <div className={qe.titleRow}>
-              <h1 className={qe.title}>
-                Ubah Quotation <span className="inline-block">{detail.quotationNo}</span>
-              </h1>
-            </div>
+            <h1 className={ui.detailTitle}>
+              Ubah Quotation <span className="inline-block">{detail.quotationNo}</span>
+            </h1>
           </div>
 
-          <div className={qe.headerActions}>
+          <div className={wizardClasses.headerActions}>
             {step > 1 && (
               <button
                 type="button"
-                className={`${ui.btnOutline} w-[148px]`}
+                className={`${ui.btnOutline} sm:min-w-[120px]`}
                 onClick={() => setStep(step - 1)}
               >
                 <svg
@@ -526,7 +590,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             {step < steps.length && (
               <button
                 type="button"
-                className={`${ui.btnPrimary} w-[148px]`}
+                className={`${ui.btnPrimary} sm:min-w-[120px]`}
                 onClick={() => setStep(step + 1)}
                 disabled={isNextDisabled}
               >
@@ -550,7 +614,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             {step === steps.length && (
               <button
                 type="button"
-                className={`${qe.submit} w-[148px]`}
+                className={`${ui.btnPrimary} min-w-[148px]`}
                 disabled={(holdsHeader && !headerReady) || saving}
                 onClick={() => void handleSave()}
               >
@@ -560,26 +624,20 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
           </div>
         </div>
 
-        <div className={qe.stepper}>
-          {steps.map((s, i) => (
-            <div key={s.n} className="contents">
-              <div className={qe.stepSlot}>
-                <div className={stepPill(i === step - 1)}>
-                  <span className={stepNum(i === step - 1)}>{s.n}</span>
-                </div>
-                <span className={stepLabel(i === step - 1)}>{s.label}</span>
-              </div>
-              {i < steps.length - 1 && <div key={`line-${i}`} className={qe.stepConnector} />}
-            </div>
-          ))}
-        </div>
+        <WizardSteps steps={steps} current={step} />
 
         {/* Render Step Components */}
         {(onHeaderStep || step === 1) && owners.header && (
           <div role="status" className={headerNotice}>
-            Klien, narahubung, pengiriman, tenggat waktu dan diskon sedang diubah oleh{" "}
-            {owners.header}. Bagian ini dapat diubah lagi setelah selesai.
+            Klien, narahubung, pengiriman, syarat pembayaran, masa berlaku dan diskon sedang diubah
+            oleh {owners.header}. Bagian ini dapat diubah lagi setelah selesai.
           </div>
+        )}
+        {onHeaderStep && headerFailed && !holdsHeader && !owners.header && (
+          <LoadError
+            message="Bagian ini belum dapat diubah karena data terbaru gagal dimuat."
+            onRetry={() => void claimHeader().then((d) => setHeaderFailed(!d))}
+          />
         )}
         {step === 1 && (
           <Step1Client
@@ -616,13 +674,11 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             setProdPageSize={setProdPageSize}
             prodPage={prodPage}
             setProdPage={setProdPage}
-            isRowDropdownOpen={isRowDropdownOpen}
-            setIsRowDropdownOpen={setIsRowDropdownOpen}
             setShowDiscountModal={(show) => (show ? void openDiscount() : closeDiscount(false))}
             discountPct={discountPct}
             discountSteps={discountSteps}
             formatRp={formatRp}
-            summaryTotalHargaBeli={summaryTotalHargaBeli}
+            summaryTotalCost={summaryTotalCost}
             summaryTotal={summaryTotal}
             discounts={discounts}
             summaryProfit={summaryProfit}
@@ -647,9 +703,8 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             setShippingTime={setShippingTime}
             shippingCost={shippingCost}
             setShippingCost={setShippingCost}
-            isAlamatOk={isAlamatOk}
-            isWaktuFilled={isWaktuFilled}
-            formatRp={formatRp}
+            isAddressValid={isAddressValid}
+            isShippingTimeFilled={isShippingTimeFilled}
             withPPN={ppnEnabled}
             shippingPpn={shippingPpn}
             setShippingPpn={pricing ? setShippingPpn : undefined}
@@ -660,10 +715,10 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
           <Step4Summary
             pricing={pricing}
             terms={{
-              jatuhTempo,
-              setJatuhTempo,
-              berlakuSampai,
-              setBerlakuSampai,
+              paymentTerms,
+              setPaymentTerms,
+              validityDays,
+              setValidityDays,
               clientRefNo,
               setClientRefNo,
             }}
@@ -672,8 +727,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             shippingTime={shippingTime}
             shippingCost={shippingCost}
             products={products}
-            formatRp={formatRp}
-            summaryTotalHargaBeli={summaryTotalHargaBeli}
+            summaryTotalCost={summaryTotalCost}
             summaryTotal={summaryTotal}
             discounts={discounts}
             summarySubTotal={summarySubTotal}
@@ -701,9 +755,10 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
         onSuccess={saveDiscount}
       />
       <ProductAdd
+        key={editingProduct?.id}
         pricing={pricing}
         open={showProductAdd}
-        initialData={editingProduct}
+        initialLine={editingProduct}
         onOpenChange={setLineOpen}
         onSuccess={saveLine}
         clientId={detail?.companyClientId}
@@ -740,7 +795,7 @@ export default function QuotationEdit({ quotationId, startStep, startLine }: Quo
             </>
           }
         >
-          <p className="m-0 text-sm leading-6 text-[#4A4455]">
+          <p className="m-0 text-sm leading-6 text-dark-600">
             Produk ini langsung dihapus dari draf dan tidak dapat dikembalikan.
           </p>
         </Modal>

@@ -107,19 +107,17 @@ func TestAttachmentRoutes_Refusals(t *testing.T) {
 		detail             string
 	}{
 		{name: "upload for a missing invoice", method: http.MethodGet,
-			path: "/invoices/99999999/attachment/upload-url?fileName=a.pdf", want: http.StatusNotFound, detail: "invoice not found"},
+			path: "/invoices/99999999/attachment/upload-url?fileName=a.pdf", want: http.StatusNotFound, detail: "Invoice tidak ditemukan. Muat ulang halaman."},
 		{name: "download for a missing invoice", method: http.MethodGet,
-			path: "/invoices/99999999/attachment/download-url", want: http.StatusNotFound, detail: "invoice not found"},
+			path: "/invoices/99999999/attachment/download-url", want: http.StatusNotFound, detail: "Invoice tidak ditemukan. Muat ulang halaman."},
 		{name: "save for a missing invoice", method: http.MethodPatch,
-			path: "/invoices/99999999/attachment", body: map[string]string{"objectKey": other}, want: http.StatusNotFound, detail: "invoice not found"},
+			path: "/invoices/99999999/attachment", body: map[string]string{"objectKey": other}, want: http.StatusNotFound, detail: "Invoice tidak ditemukan. Muat ulang halaman."},
 		{name: "another invoice's key", method: http.MethodPatch,
 			path: base + "/attachment", body: map[string]string{"objectKey": other}, want: http.StatusUnprocessableEntity},
 		{name: "a payment proof key is not the attachment", method: http.MethodPatch,
 			path: base + "/attachment", body: map[string]string{"objectKey": proof}, want: http.StatusUnprocessableEntity},
-		{name: "no payment proof yet", method: http.MethodGet,
-			path: base + "/payment-proof/download-url", want: http.StatusNotFound, detail: "no payment proof"},
-		{name: "proof for a missing invoice", method: http.MethodGet,
-			path: "/invoices/99999999/payment-proof/download-url", want: http.StatusNotFound, detail: "invoice not found"},
+		{name: "proof of a missing move", method: http.MethodGet,
+			path: "/invoices/history/99999999/payment-proof/download-url", want: http.StatusNotFound, detail: "Pembayaran ini tidak punya bukti."},
 		{name: "the proof key is saved only by paying", method: http.MethodPatch,
 			path: base + "/payment-proof", body: map[string]string{"objectKey": proof}, want: http.StatusNotFound},
 	}
@@ -134,7 +132,7 @@ func TestAttachmentRoutes_Refusals(t *testing.T) {
 	}
 }
 
-// Paid invoice serves its proof.
+// Each payment keeps its proof.
 func TestPaymentProofRoutes_ServePaidProof(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, _, invID := deliveredPOWithInvoice(t, tx)
@@ -148,12 +146,33 @@ func TestPaymentProofRoutes_ServePaidProof(t *testing.T) {
 
 	repo := invoices.NewRepo(tx, testutil.Store(t))
 	require.NoError(t, repo.ChangeStatus(ctx, invID, move(invoices.StatusSent), seedUserID))
-	require.NoError(t, repo.ChangeStatus(ctx, invID,
-		invoices.ChangeStatusRequest{Status: invoices.StatusPaid, PaymentProofKey: &key}, seedUserID))
+	pay := func(key string) {
+		t.Helper()
+		require.NoError(t, repo.ChangeStatus(ctx, invID,
+			invoices.ChangeStatusRequest{Status: invoices.StatusPaid, PaymentProofKey: &key}, seedUserID))
+	}
+	pay(key)
+	// Wrong payment, recorded again.
+	_, err := tx.Exec(ctx, `SELECT fn_cash_delete(id, $2) FROM cash_entries WHERE invoice_id = $1`, invID, seedUserID)
+	require.NoError(t, err)
+	second := storage.OwnerFolder("invoices", invID, "payment") + "1700000001-ulang.pdf"
+	pay(second)
 
-	code, body = call(t, srv, http.MethodGet, base+"/payment-proof/download-url", nil)
-	require.Equal(t, http.StatusOK, code, body)
-	assert.Contains(t, body["downloadUrl"], url.QueryEscape(key))
+	history, err := repo.History(ctx, invID)
+	require.NoError(t, err)
+	var served []string
+	for _, h := range history {
+		path := "/invoices/history/" + strconv.FormatInt(h.ID, 10) + "/payment-proof/download-url"
+		code, body = call(t, srv, http.MethodGet, path, nil)
+		if h.PaymentProofKey == nil {
+			assert.Equal(t, http.StatusNotFound, code, body)
+			continue
+		}
+		require.Equal(t, http.StatusOK, code, body)
+		assert.Contains(t, body["downloadUrl"], url.QueryEscape(*h.PaymentProofKey))
+		served = append(served, *h.PaymentProofKey)
+	}
+	assert.Equal(t, []string{key, second}, served)
 }
 
 // Asset DB failures are 500.
@@ -162,7 +181,7 @@ func TestAssetRoutes_DatabaseFailure(t *testing.T) {
 	for _, path := range []string{
 		"/invoices/1/attachment/upload-url?fileName=a.pdf",
 		"/invoices/1/attachment/download-url",
-		"/invoices/1/payment-proof/download-url",
+		"/invoices/history/1/payment-proof/download-url",
 	} {
 		t.Run(path, func(t *testing.T) {
 			code, body := call(t, srv, http.MethodGet, path, nil)

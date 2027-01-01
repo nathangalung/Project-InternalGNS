@@ -1,25 +1,32 @@
+import type { ReactNode } from "react"
 import { formatRupiah as formatRp } from "@/lib/format"
-import { linkAction, totalFigure } from "@/lib/ui"
+import { linkAction, ui } from "@/lib/ui"
 import type { DiscountLine } from "../discount"
-import { qe } from "../wizard-styles"
+import PpnSwitch from "../PpnSwitch"
 
 interface CostBreakdownProps {
-  hasProducts: boolean
+  hasProducts?: boolean
   // Every line, shipping included, before the discount.
   total: number
-  // One row per discount step
+  // A row per discount step
   discounts: DiscountLine[]
   subTotal: number
-  dppNilaiLain: number
+  otherTaxBase: number
   ppn12: number
   // False when sold without PPN.
   withPPN?: boolean
+  // Editors switch PPN here.
+  onPpnChange?: (on: boolean) => void
   // False bills shipping without PPN.
   shippingPpn?: boolean
   // The shipping charge.
   shipping?: number
+  // Harga beli of every line
+  totalCost?: number
   totalProfit: number
   showProfit?: boolean
+  // False for roles seeing no prices.
+  showPrices?: boolean
   grandTotal: number
   // Small correction the invoice carries
   rounding?: number
@@ -27,105 +34,106 @@ interface CostBreakdownProps {
   onAdjust?: () => void
 }
 
-const row = "flex justify-between text-xs text-[#4B5563]"
-const rowValue = "font-semibold text-[#111827]"
+function Row({
+  label,
+  value,
+  control,
+}: {
+  label: string
+  value: ReactNode
+  // Switch beside the label
+  control?: ReactNode
+}) {
+  return (
+    <div className="flex items-center justify-between gap-6 text-sm">
+      <dt className="flex items-center gap-3 text-dark-600">
+        {control ? <span>{label}</span> : label}
+        {control}
+      </dt>
+      <dd className="whitespace-nowrap font-medium tabular-nums text-dark-900">{value}</dd>
+    </div>
+  )
+}
 
 // Rows as the PDFs print them.
 export default function CostBreakdown({
-  hasProducts,
+  hasProducts = true,
   total,
   discounts,
   subTotal,
-  dppNilaiLain,
+  otherTaxBase,
   ppn12,
   withPPN = true,
+  onPpnChange,
   shippingPpn = true,
   shipping = 0,
+  totalCost,
   totalProfit,
   showProfit = true,
+  showPrices = true,
   grandTotal,
   rounding = 0,
   onAdjust,
 }: CostBreakdownProps) {
+  const ppnSwitch = onPpnChange && <PpnSwitch on={withPPN} onChange={onPpnChange} />
+  const profitShown = hasProducts && showProfit && showPrices
+  const internal = totalCost !== undefined || profitShown
   return (
-    <div>
-      <h2 className={`${qe.sectionTitle} mb-3`}>Rincian Biaya</h2>
-      <div className="rounded-lg border border-[rgba(204,195,216,0.1)] bg-dark-50 p-6">
-        <div className="mb-5 flex flex-col gap-3">
-          {hasProducts && (
-            <div className={row}>
-              <span>Total</span>
-              <span className={rowValue}>{formatRp(total)}</span>
+    <section className="ml-auto w-full max-w-md">
+      <h2 className={`${ui.sectionTitle} mb-3`}>Rincian Biaya</h2>
+      <div className={ui.panel}>
+        {showPrices && (
+          <dl className="flex flex-col gap-2">
+            {hasProducts && <Row label="Total" value={formatRp(total)} />}
+            {hasProducts &&
+              discounts.map((d, i) => (
+                <Row key={`${i}-${d.label}`} label={d.label} value={`- ${formatRp(d.amount)}`} />
+              ))}
+            {hasProducts && <Row label="Sub Total" value={formatRp(subTotal)} />}
+            {withPPN ? (
+              <>
+                <Row label="DPP Nilai Lain" value={formatRp(otherTaxBase)} />
+                <Row label="PPN 12%" value={formatRp(ppn12)} control={ppnSwitch} />
+                {!shippingPpn && shipping > 0 && (
+                  <Row label="Ongkir tanpa PPN" value={formatRp(shipping)} />
+                )}
+              </>
+            ) : (
+              <Row label="PPN" value="Tanpa PPN" control={ppnSwitch} />
+            )}
+            {rounding !== 0 && (
+              <Row
+                label="Pembulatan"
+                value={`${rounding < 0 ? "- " : ""}${formatRp(Math.abs(rounding))}`}
+              />
+            )}
+            <div className="mt-1 flex items-baseline justify-between gap-6 border-t border-dark-200 pt-3 font-semibold text-dark-900">
+              <dt className="text-sm">Grand Total</dt>
+              <dd className="text-lg tabular-nums [overflow-wrap:anywhere]">
+                {formatRp(grandTotal)}
+              </dd>
             </div>
-          )}
-          {hasProducts &&
-            discounts.map((d, i) => (
-              <div key={`${i}-${d.label}`} className={row}>
-                <span>{d.label}</span>
-                <span className="font-semibold text-[#10B981]">- {formatRp(d.amount)}</span>
-              </div>
-            ))}
-          {hasProducts && (
-            <div className={row}>
-              <span>Sub Total</span>
-              <span className={rowValue}>{formatRp(subTotal)}</span>
-            </div>
-          )}
-          {withPPN ? (
-            <>
-              <div className={row}>
-                <span>DPP Nilai Lain</span>
-                <span className={rowValue}>{formatRp(dppNilaiLain)}</span>
-              </div>
-              <div className={row}>
-                <span>PPN 12%</span>
-                <span className={rowValue}>{formatRp(ppn12)}</span>
-              </div>
-              {!shippingPpn && shipping > 0 && (
-                <div className={row}>
-                  <span>Ongkir tanpa PPN</span>
-                  <span>{formatRp(shipping)}</span>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className={row}>
-              <span>PPN</span>
-              <span className={rowValue}>Tanpa PPN</span>
-            </div>
-          )}
-          {rounding !== 0 && (
-            <div className={row}>
-              <span>Pembulatan</span>
-              <span className={rowValue}>
-                {rounding < 0 ? "- " : ""}
-                {formatRp(Math.abs(rounding))}
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="mb-4 h-px bg-[#E5E7EB]" />
-
-        {hasProducts && showProfit && (
-          <div className="mb-5 flex justify-between text-[11px] font-bold text-[#6B7280]">
-            <span className="uppercase">Total Estimasi Profit</span>
-            <span className="text-xs text-primary-700">{formatRp(totalProfit)}</span>
-          </div>
+          </dl>
         )}
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-[1px] text-[#6B7280]">
-            Grand Total
-          </span>
-          <span className={totalFigure}>{formatRp(grandTotal)}</span>
-          {onAdjust && (
-            <button type="button" className={`${linkAction} self-start`} onClick={onAdjust}>
+        {onAdjust && (
+          <div className="mt-1 flex justify-end">
+            <button type="button" className={linkAction} onClick={onAdjust}>
               Sesuaikan Total
             </button>
-          )}
-        </div>
+          </div>
+        )}
+        {/* Our own figures, never printed. */}
+        {internal && (
+          <dl
+            className={`flex flex-col gap-2 ${showPrices ? "-mx-5 mt-5 border-t border-dark-200 px-5 pt-4" : ""}`}
+          >
+            {totalCost !== undefined && (
+              <Row label="Total Harga Beli" value={formatRp(totalCost)} />
+            )}
+            {profitShown && <Row label="Total Estimasi Profit" value={formatRp(totalProfit)} />}
+          </dl>
+        )}
       </div>
-    </div>
+    </section>
   )
 }

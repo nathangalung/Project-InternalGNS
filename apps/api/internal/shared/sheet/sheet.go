@@ -12,15 +12,20 @@ import (
 
 // Write builds XLSX, money columns numeric.
 func Write(sheetName string, headers []string, rows [][]string, money ...int) ([]byte, error) {
+	return WriteCounts(sheetName, headers, rows, nil, money...)
+}
+
+// WriteCounts adds whole number columns.
+func WriteCounts(sheetName string, headers []string, rows [][]string, counts []int, money ...int) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := write(&buf, sheetName, headers, rows, money...); err != nil {
+	if err := write(&buf, sheetName, headers, rows, counts, money...); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
 }
 
 // write streams the workbook out.
-func write(w io.Writer, sheetName string, headers []string, rows [][]string, money ...int) error {
+func write(w io.Writer, sheetName string, headers []string, rows [][]string, counts []int, money ...int) error {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 
@@ -36,11 +41,11 @@ func write(w io.Writer, sheetName string, headers []string, rows [][]string, mon
 		_ = f.DeleteSheet("Sheet1")
 	}
 
-	// Every cell sits mid-row.
+	// Cells sit mid-row, headers centred.
 	middle := &excelize.Alignment{Vertical: "center"}
 	numFmt := "#,##0.00"
 	styles := []*excelize.Style{
-		{Font: &excelize.Font{Bold: true}, Alignment: middle},
+		{Font: &excelize.Font{Bold: true}, Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"}},
 		{Alignment: middle},
 		{CustomNumFmt: &numFmt, Alignment: middle},
 	}
@@ -51,9 +56,12 @@ func write(w io.Writer, sheetName string, headers []string, rows [][]string, mon
 		}
 	}
 	bold, text, amount := ids[0], ids[1], ids[2]
-	isMoney := make(map[int]bool, len(money))
+	numeric := make(map[int]int, len(money)+len(counts))
 	for _, c := range money {
-		isMoney[c] = true
+		numeric[c] = amount
+	}
+	for _, c := range counts {
+		numeric[c] = text
 	}
 	for c, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(c+1, 1)
@@ -63,9 +71,10 @@ func write(w io.Writer, sheetName string, headers []string, rows [][]string, mon
 	for r, row := range rows {
 		for c, val := range row {
 			cell, _ := excelize.CoordinatesToCellName(c+1, r+2)
-			if v, err := strconv.ParseFloat(val, 64); isMoney[c] && err == nil {
+			style, isNumber := numeric[c]
+			if v, err := strconv.ParseFloat(val, 64); isNumber && err == nil {
 				_ = f.SetCellFloat(sheetName, cell, v, -1, 64)
-				_ = f.SetCellStyle(sheetName, cell, cell, amount)
+				_ = f.SetCellStyle(sheetName, cell, cell, style)
 				continue
 			}
 			_ = f.SetCellStr(sheetName, cell, val)

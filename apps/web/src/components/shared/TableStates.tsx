@@ -9,7 +9,7 @@ export function TableLoadingRow({ colSpan }: { colSpan: number }) {
   return (
     <tr>
       <td colSpan={colSpan} className="p-0">
-        <div className={stateText}>Memuat data…</div>
+        <div className={stateText}>Memuat data...</div>
       </td>
     </tr>
   )

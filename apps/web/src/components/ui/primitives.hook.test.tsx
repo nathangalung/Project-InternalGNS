@@ -50,7 +50,7 @@ describe("ui primitives", () => {
         </SelectContent>
       </Select>,
     )
-    expect(slot("select-trigger").className).toContain("bg-dark-200")
+    expect(slot("select-trigger").className).toContain("border-control")
     expect(slot("select-content").className).toContain("[box-shadow:0_4px_12px_rgba(0,0,0,0.08)]")
     expect(slot("select-content").className).not.toContain("absolute")
     expect(document.querySelector('[role="listbox"]')).not.toBeNull()

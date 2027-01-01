@@ -5,7 +5,7 @@ Feature: Vendor links, reach, retirement and deletion
   Background:
     Given an authenticated user with id 1
 
-  Scenario Outline: Link Toko must be an http or https address with a host
+  Scenario Outline: The store link must be an http or https address with a host
     When the user creates a vendor with Link Toko "<link>"
     Then the response status is 422
     And the storeUrl field error reads "Link toko harus diawali http:// atau https://."
@@ -27,7 +27,7 @@ Feature: Vendor links, reach, retirement and deletion
       | https://toko example.com            |
       | data:text/html,hai                  |
 
-  Scenario Outline: A web address is kept as Link Toko, trimmed
+  Scenario Outline: A web address is kept as the store link, trimmed
     When the user creates a vendor with Link Toko "<link>"
     Then the response status is 201
     And the vendor Link Toko is "<stored>"
@@ -39,12 +39,12 @@ Feature: Vendor links, reach, retirement and deletion
       | HTTPS://Toko.Example/Katalog        | HTTPS://Toko.Example/Katalog        |
       | http://localhost:8080/toko          | http://localhost:8080/toko          |
 
-  Scenario: A padded Link Toko is stored without its padding
+  Scenario: A padded store link is stored without its padding
     When the user creates a vendor with Link Toko "https://toko.example/pad" wrapped in a tab
     Then the response status is 201
     And the vendor Link Toko is "https://toko.example/pad"
 
-  Scenario Outline: Link Toko is capped at 2048 characters
+  Scenario Outline: The store link is capped at 2048 characters
     When the user creates a vendor with a Link Toko <length> characters long
     Then the response status is <status>
 
@@ -53,7 +53,7 @@ Feature: Vendor links, reach, retirement and deletion
       | 2048   | 201    |
       | 2049   | 422    |
 
-  Scenario: A retired vendor still refuses a bad Link Toko
+  Scenario: A retired vendor still refuses a bad store link
     Given an existing vendor
     When the user retires the vendor with Link Toko "ftp://toko.example"
     Then the response status is 422
@@ -75,13 +75,13 @@ Feature: Vendor links, reach, retirement and deletion
     When the user reads the vendor
     Then the vendor is retired
 
-  Scenario: The narahubung is trimmed and optional
-    When the user creates a vendor with narahubung "  Budi Santoso  " and phone "+62 812-1111-2222"
+  Scenario: The contact name is trimmed and optional
+    When the user creates a vendor with contact "  Budi Santoso  " and phone "+62 812-1111-2222"
     Then the response status is 201
-    And the vendor narahubung is "Budi Santoso" and phone "+62 812-1111-2222"
-    When the user saves the vendor with narahubung "   " and phone "0812 1111 2222"
+    And the vendor contact is "Budi Santoso" and phone "+62 812-1111-2222"
+    When the user saves the vendor with contact "   " and phone "0812 1111 2222"
     Then the response status is 200
-    And the vendor narahubung is "" and phone "0812 1111 2222"
+    And the vendor contact is "" and phone "0812 1111 2222"
 
   Scenario Outline: A vendor phone is counted in digits only
     When the user creates a vendor with contact phone "<phone>"
@@ -128,9 +128,9 @@ Feature: Vendor links, reach, retirement and deletion
       | 0 | 1  | Vendor ini sudah dipakai di 1 PO. Nonaktifkan saja.             |
       | 2 | 1  | Vendor ini sudah dipakai di 2 quotation dan 1 PO. Nonaktifkan saja. |
 
-  Scenario: Two lines of one quotation count it once
+  Scenario: Lines of the same quotation count it once
     Given an existing vendor
-    And one quotation uses the vendor on 2 lines
+    And a quotation uses the vendor on 2 lines
     When the user deletes the vendor permanently
     Then the response status is 409
     And the problem is "in_use" reading "Vendor ini sudah dipakai di 1 quotation. Nonaktifkan saja."
@@ -192,7 +192,7 @@ Feature: Vendor links, reach, retirement and deletion
       | finance_input | sortBy=name                        | 200    |
       | finance       | sortBy=totalPurchase&minTotal=0    | 200    |
 
-  Scenario Outline: Finance input sees no harga beli on a vendor
+  Scenario Outline: Finance input sees no cost on a vendor
     Given an existing vendor
     And the vendor offers a product
     When <role> reads the vendor
@@ -207,13 +207,13 @@ Feature: Vendor links, reach, retirement and deletion
       | finance           | carries |
       | finance_input     | omits   |
 
-  Scenario: Quotation Terakhir lists only quotations that reached a client
+  Scenario: Recent quotations list only quotations that reached a client
     Given an existing vendor
     And the vendor is quoted in order "draft, sent, cancelled, accepted, rejected"
     When the user lists the vendor's recent quotations
     Then the response status is 200
     And the recent quotations read "rejected, accepted, sent"
 
-  Scenario: Quotation Terakhir of a missing vendor is not found
+  Scenario: Recent quotations of a missing vendor are not found
     When the user sends GET "/vendors/999999999/quotations"
     Then the response status is 404

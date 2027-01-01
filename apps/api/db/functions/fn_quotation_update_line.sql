@@ -7,8 +7,8 @@ DECLARE
   v_item JSONB;
 BEGIN
   PERFORM fn_quotation_lock_draft(p_quotation_id);
-  PERFORM fn_quotation_line_of(p_quotation_id, p_line_id);
-  PERFORM fn_quotation_part_held(p_quotation_id, 'line:' || p_line_id, p_user_id);
+  PERFORM fn_quotation_require_line(p_quotation_id, p_line_id);
+  PERFORM fn_quotation_require_part_held(p_quotation_id, 'line:' || p_line_id, p_user_id);
   v_item := fn_prepare_quotation_lines(jsonb_build_array(p_item), p_user_id) -> 0;
   PERFORM fn_renew_entered_prices(p_quotation_id, jsonb_build_array(v_item));
 

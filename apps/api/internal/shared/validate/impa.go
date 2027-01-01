@@ -43,7 +43,7 @@ func IMPA(raw string) (code, msg string) {
 // impaInText is a code marked IMPA.
 var impaInText = regexp.MustCompile(`(?i)\bIMPA\s*[:.#]?\s*([0-9]{6})(?:$|[^0-9A-Za-z./-]|[./-](?:$|[^0-9A-Za-z]))`)
 
-// IMPAInText finds the one code marked IMPA.
+// IMPAInText finds the only code marked IMPA.
 func IMPAInText(s string) string {
 	code := ""
 	for _, m := range impaInText.FindAllStringSubmatch(s, -1) {

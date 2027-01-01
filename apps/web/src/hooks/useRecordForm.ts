@@ -1,7 +1,7 @@
 import { useState } from "react"
-import { keepOthers } from "@/lib/record-form"
+import { mergeTypedFields } from "@/lib/record-form"
 
-// Edits one stored record, others' changes kept.
+// Edits a stored record, others' changes kept.
 export function useRecordForm<T extends Record<string, unknown>>(stored: T) {
   const [start, setStart] = useState(stored)
   const [form, setForm] = useState(stored)
@@ -20,7 +20,7 @@ export function useRecordForm<T extends Record<string, unknown>>(stored: T) {
     form,
     dirty,
     set: (patch: Partial<T>) => setForm((f) => ({ ...f, ...patch })),
-    merged: (now: T) => keepOthers(start, form, now),
+    merged: (now: T) => mergeTypedFields(start, form, now),
     // After a save, or Batal
     restart: (now: T) => {
       setStart(now)

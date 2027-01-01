@@ -17,8 +17,8 @@ func EnterPONumber(t testing.TB, ctx context.Context, exec db.Executor, poID int
 	require.NoError(t, err)
 }
 
-// DeliveryOnly marks a quotation's products delivery.
-func DeliveryOnly(t testing.TB, ctx context.Context, exec db.Executor, quotationID int64) {
+// MarkItemsAsDelivery marks a quotation's products delivery.
+func MarkItemsAsDelivery(t testing.TB, ctx context.Context, exec db.Executor, quotationID int64) {
 	t.Helper()
 	_, err := exec.Exec(ctx, `UPDATE items SET kind = 'delivery'
 		WHERE id IN (SELECT offered_item_id FROM quotation_items WHERE quotation_id = $1)`, quotationID)

@@ -16,7 +16,7 @@ Indonesian Coretax.
 - **Database**: PostgreSQL 18 with `pg_trgm`, GENERATED STORED totals,
   row-version triggers for optimistic locking, and plpgsql functions for the
   status machines and document numbers.
-- **Infra**: Podman Compose for dev. Production is one AlmaLinux VPS running
+- **Infra**: Podman Compose for dev. Production is a single AlmaLinux VPS running
   rootful Podman containers from Quadlet units, with Caddy for automatic
   HTTPS and MinIO for uploaded files.
 
@@ -36,8 +36,8 @@ apps/
     db/functions/     current body of every database function
     db/seeds/         master and historical data (dev only)
     db/import/        Excel-to-seed tool (uv)
-    templates/        LaTeX templates, fonts, Coretax workbook
-docs/                 deploy, backup, architecture, ERD
+    templates/        LaTeX templates, fonts, logo, signature
+docs/                 deploy, backup, architecture, example exports
 deploy/               Quadlet units, Caddyfile, env templates
 scripts/              deploy.sh, backup.sh, restore.sh
 compose.dev.yml       dev stack
@@ -46,7 +46,7 @@ Makefile              every task; `make help` lists them
 
 ## Run locally
 
-### 1. Prerequisites
+### Step 1. Prerequisites
 
 | Tool | Version | Notes |
 |------|---------|-------|
@@ -59,7 +59,7 @@ Makefile              every task; `make help` lists them
 
 `make setup` installs `goose` v3.30.2 with `go install` when it is missing.
 
-### 2. First-time setup
+### Step 2. First-time setup
 
 ```bash
 make setup
@@ -76,7 +76,7 @@ Then edit `apps/api/.env`:
 - `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD`: the superadmin created on
   first boot. An existing account keeps its password when these change.
 
-### 3. Database and dev data
+### Step 3. Database and dev data
 
 ```bash
 make seed-dev
@@ -87,9 +87,9 @@ In order, it:
 1. Starts Postgres (`compose.dev.yml`).
 2. Runs `go run ./cmd/api -bootstrap`: applies every migration and creates
    the superadmin from `SUPERADMIN_*`.
-3. Builds `03_historical.sql` on this machine (`make seed-sql`).
+3. Builds `03_historical.sql` on this machine (`make seed-historical-sql`).
 4. Loads every file in `apps/api/db/seeds/`:
-   - `01_master.sql`: 41 units (Coretax UM codes) and 251 countries.
+   - `01_master.sql`: the units (Coretax UM codes) and 251 countries.
    - `03_historical.sql`: clients, contacts, vendors, products, the 2024 to
      2026 quotations, the client POs with their delivery notes and the
      invoices.
@@ -98,14 +98,14 @@ The historical seed carries client data, so it is never committed: it is
 built from `Data/` and the decision files in `apps/api/db/import/local/`,
 which exist only on the operator's machine (`apps/api/db/import/README.md`).
 Without them `make seed-dev` stops and lists what is missing; run `make
-migrate seed` for an empty database with the master data only.
+migrate seed-master` for an empty database with the master data only.
 
 The master seed is idempotent. `03_historical.sql` loads only into empty
-business tables and refuses otherwise; `make reimport-dev` replaces the
-business data of a local database with it in one transaction, keeping
-users, units and countries. `make seed` loads only the master data.
+business tables and refuses otherwise; `make replace-business-data-dev` replaces the
+business data of a local database with it in a single transaction, keeping
+users, units and countries. `make seed-master` loads only the master data.
 
-### 4. Start
+### Step 4. Start
 
 ```bash
 make dev
@@ -115,7 +115,7 @@ Starts Postgres and MinIO, then runs the API on http://localhost:8080 and the
 SPA on http://localhost:5174. Vite proxies `/api` to the API. `Ctrl+C` stops
 both.
 
-### 5. Log in
+### Step 5. Log in
 
 Open http://localhost:5174 and sign in with `SUPERADMIN_EMAIL` and
 `SUPERADMIN_PASSWORD` from `apps/api/.env`. Create operational and finance
@@ -140,19 +140,20 @@ keeps its password.
 | `make migrate-up` / `migrate-status` / `migrate-down` | Raw goose commands |
 | `make migrate-new NAME=xxx` | New migration file |
 | `make db-functions-dump` | Refresh `db/functions` after a function change |
-| `make seed` / `make seed-dev` | Master data only / migrate plus every seed |
-| `make seed-build` / `make seed-sql` | Rebuild the historical seed from `Data/` and `db/import/local/` / only rewrite its SQL |
+| `make seed-master` / `make seed-dev` | Master data only / migrate plus every seed |
+| `make seed-build` / `make seed-historical-sql` | Rebuild the historical seed from `Data/` and `db/import/local/` / only rewrite its SQL |
 | `make api` / `make web` / `make dev` | API, SPA, or both |
 | `make stack-up` / `stack-down` / `stack-logs` / `ps` | Containerized dev stack |
-| `make reset` | Remove the dev stack and its volumes |
+| `make stack-reset` | Remove the dev stack and its volumes |
 | `make build` | API binary and web bundle |
 | `make test` | Go tests, web typecheck and Vitest |
 | `make test-api` | Go tests on the throwaway `gns_citest` database |
 | `make test-web` | Web typecheck and Vitest |
 | `make e2e` | Playwright against the running dev stack |
+| `make export-examples` | Write a file of every export to `docs/export_examples` |
 | `make cover` | Go and web coverage gates |
 | `make lint` / `make lint-fix` | go vet, golangci-lint, Biome / auto-fix |
-| `make fmt` / `make types` | Format / web typecheck |
+| `make fmt` / `make typecheck-web` | Format / web typecheck |
 | `make gen-types` | Regenerate `apps/web/src/types/generated.ts` from the Go DTOs |
 | `make hooks-install` / `hooks-run` | pre-commit hooks |
 | `make images` / `image-api` / `image-web` | API and web images |
@@ -164,7 +165,7 @@ keeps its password.
 
 **Postgres will not start, or a migration fails after a pull:**
 ```bash
-make reset && make seed-dev   # wipes the dev volumes
+make stack-reset && make seed-dev   # wipes the dev volumes
 ```
 
 **Port 5432, 8080 or 5174 in use:** `lsof -i :5432`, then stop that process.

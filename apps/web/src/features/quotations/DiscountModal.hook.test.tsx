@@ -25,7 +25,7 @@ function total(): string {
 }
 
 describe("DiscountModal", () => {
-  it("saves one percent in percent mode", async () => {
+  it("saves a single percent in percent mode", async () => {
     const onSuccess = vi.fn()
     await mount(
       <DiscountModal
@@ -45,7 +45,7 @@ describe("DiscountModal", () => {
     expect(onSuccess).toHaveBeenCalledWith(2.5, null)
   })
 
-  it("stacks three steps and compounds them", async () => {
+  it("stacks several steps and compounds them", async () => {
     const onSuccess = vi.fn()
     await mount(
       <DiscountModal
@@ -112,7 +112,7 @@ describe("DiscountModal", () => {
     expect(onSuccess).toHaveBeenCalledWith(0, null)
   })
 
-  it("stops adding at ten steps", async () => {
+  it("stops adding at 10 steps", async () => {
     await mount(
       <DiscountModal
         open

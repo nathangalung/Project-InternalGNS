@@ -58,7 +58,7 @@ BEGIN
       USING ERRCODE = 'P0014';
   END IF;
 
-  -- The PDF prints the Validity, so what is sent needs one.
+  -- The PDF prints the Validity, so a sent quotation needs it.
   IF p_new_status = 'sent' AND v_validity IS NULL THEN
     RAISE EXCEPTION 'Isi masa berlaku sebelum quotation dikirim.'
       USING ERRCODE = 'P0014';
@@ -77,7 +77,7 @@ BEGIN
            OR fn_cost_missing(offered_item_id, cost_price)
            OR selling_price IS NULL OR selling_price <= 0);
     IF v_incomplete > 0 THEN
-      RAISE EXCEPTION '% baris produk belum lengkap. Isi produk, satuan, vendor, harga beli, dan harga jual sebelum quotation dikirim.', v_incomplete
+      RAISE EXCEPTION 'Ada % baris produk belum lengkap. Isi produk, satuan, vendor, harga beli, dan harga jual sebelum quotation dikirim.', v_incomplete
         USING ERRCODE = 'P0014';
     END IF;
   END IF;
@@ -90,7 +90,7 @@ BEGIN
       AND item_type = 'product'
       AND NOT is_checked;
     IF v_unchecked > 0 THEN
-      RAISE EXCEPTION '% produk belum dicek. Tandai Sudah Dicek di setiap produk sebelum quotation dikirim.', v_unchecked
+      RAISE EXCEPTION 'Ada % produk belum dicek. Tandai Sudah Dicek di setiap produk sebelum quotation dikirim.', v_unchecked
         USING ERRCODE = 'P0014';
     END IF;
   END IF;

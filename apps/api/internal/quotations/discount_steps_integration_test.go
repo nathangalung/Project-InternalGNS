@@ -41,18 +41,18 @@ func TestFnDiscountShares(t *testing.T) {
 	}{
 		{"remainder by fraction, tie to first", "5", "{1,1,1,3}", "{0.84,0.83,0.83,2.50}"},
 		{"largest fractions take the sen", "100", "{30,30.01,40}", "{30.00,30.01,39.99}"},
-		{"equal lines, one sen left", "100", "{100,100,100}", "{33.34,33.33,33.33}"},
+		{"equal lines, 1 sen left", "100", "{100,100,100}", "{33.34,33.33,33.33}"},
 		{"equal halves, tie to first", "100.01", "{5000,5000}", "{50.01,50.00}"},
 		{"fraction tie to larger gross", "0.04", "{0.01,0.03,0.04}", "{0.00,0.02,0.02}"},
-		{"three equal, remainder one", "0.04", "{1,1,1}", "{0.02,0.01,0.01}"},
-		{"three equal, remainder two", "0.05", "{1,1,1}", "{0.02,0.02,0.01}"},
-		{"zero gross lines take nothing", "10", "{0,20,0}", "{0.00,10.00,0.00}"},
+		{"equal lines, remainder 1", "0.04", "{1,1,1}", "{0.02,0.01,0.01}"},
+		{"equal lines, remainder 2", "0.05", "{1,1,1}", "{0.02,0.02,0.01}"},
+		{"gross 0 lines take nothing", "10", "{0,20,0}", "{0.00,10.00,0.00}"},
 		{"no discount", "0", "{10,20}", "{0.00,0.00}"},
 		{"nothing to spread", "0", "{0,0}", "{0,0}"},
 		{"whole gross", "35000", "{30000,5000}", "{30000.00,5000.00}"},
 		{"whole gross, fractional lines", "100", "{33.33,33.33,33.34}", "{33.33,33.33,33.34}"},
-		{"one sen below gross", "99.99", "{33.33,33.33,33.34}", "{33.33,33.33,33.33}"},
-		{"one sen below, small lines", "0.05", "{0.01,0.01,0.01,0.03}", "{0.01,0.01,0.01,0.02}"},
+		{"gross less 1 sen", "99.99", "{33.33,33.33,33.34}", "{33.33,33.33,33.33}"},
+		{"gross less 1 sen, small lines", "0.05", "{0.01,0.01,0.01,0.03}", "{0.01,0.01,0.01,0.02}"},
 		{"no lines", "0", "{}", "{}"},
 	}
 	for _, c := range cases {
@@ -81,7 +81,7 @@ func TestFnDiscountShares_NeverAboveGross(t *testing.T) {
 		gross := make([]int64, 1+rng.IntN(8))
 		var total int64
 		for i := range gross {
-			// Mix tiny, zero, large sen.
+			// Mix tiny, 0, large sen.
 			switch rng.IntN(4) {
 			case 0:
 				gross[i] = rng.Int64N(5)
@@ -111,7 +111,7 @@ func TestFnDiscountShares_NeverAboveGross(t *testing.T) {
 		for i, s := range got {
 			sen := textSen(t, s)
 			assert.GreaterOrEqual(t, sen, int64(0), "case %d line %d", c, i)
-			assert.LessOrEqual(t, sen, gross[i], "case %d line %d: net below zero", c, i)
+			assert.LessOrEqual(t, sen, gross[i], "case %d line %d: net below 0", c, i)
 			sum += sen
 		}
 		assert.Equal(t, nominal, sum, "case %d sum", c)
@@ -183,8 +183,8 @@ func stepLines() []quotations.CreateItem {
 	}
 }
 
-// tenThenNominal is 10% then 100.01.
-func tenThenNominal() []validate.DiscountStep {
+// percentThenNominal is 10% then 100.01.
+func percentThenNominal() []validate.DiscountStep {
 	return []validate.DiscountStep{{Kind: "pct", Value: "10"}, {Kind: "nominal", Value: "100.01"}}
 }
 
@@ -200,7 +200,7 @@ func readSteps(t *testing.T, ctx context.Context, repo *quotations.Repo, id int6
 	d, err := repo.GetDetail(ctx, id)
 	require.NoError(t, err)
 	v := stepsView{pct: d.DiscountPct, steps: d.DiscountSteps, totalDisc: d.TotalDiscount,
-		dpp: d.DppNilaiLain, ppn: d.PpnAmount, subtotal: d.Subtotal, grand: d.GrandTotal}
+		dpp: d.OtherTaxBase, ppn: d.PpnAmount, subtotal: d.Subtotal, grand: d.GrandTotal}
 	for _, it := range d.Items {
 		if it.ItemType == "product" {
 			v.shares = append(v.shares, it.DiscountAmount)
@@ -228,7 +228,7 @@ func TestDiscountSteps_QuotationWriters(t *testing.T) {
 	ctx, repo, tx := newRepo(t)
 	cost := "100000"
 	id, err := repo.Create(ctx, quotations.CreateRequest{
-		CompanyClientID: seedCompanyID, DiscountPct: "15", DiscountSteps: tenThenNominal(),
+		CompanyClientID: seedCompanyID, DiscountPct: "15", DiscountSteps: percentThenNominal(),
 		ShippingCost: &cost, Items: stepLines(),
 	}, seedUserID)
 	require.NoError(t, err)
@@ -248,7 +248,7 @@ func TestDiscountSteps_QuotationWriters(t *testing.T) {
 	assert.Equal(t, []string{"500.00", "500.00", "0.00"}, pct.shares, "percent mode clears shares")
 	assert.Equal(t, "1000.00", pct.totalDisc)
 
-	require.NoError(t, header("0", tenThenNominal()))
+	require.NoError(t, header("0", percentThenNominal()))
 	assert.Equal(t, stepsWant, readSteps(t, ctx, repo, id))
 
 	// Above gross is refused.
@@ -292,8 +292,8 @@ func TestDiscountSteps_QuotationWriters(t *testing.T) {
 	assert.Equal(t, []string{"1100.01", "0.00"}, got.shares)
 }
 
-// One pct step reads unchanged.
-func TestDiscountSteps_SinglePctIsLegacy(t *testing.T) {
+// A single pct step reads unchanged.
+func TestDiscountSteps_SinglePctStaysPercentMode(t *testing.T) {
 	srv := liveServer(t, live.NewHub())
 	create := func(req quotations.CreateRequest) map[string]any {
 		res := doJSON(t, srv, http.MethodPost, "/quotations/", req)
@@ -307,13 +307,13 @@ func TestDiscountSteps_SinglePctIsLegacy(t *testing.T) {
 		}
 		return head
 	}
-	legacy := sampleCreate()
-	legacy.DiscountPct = "12.5"
-	legacy.Items = []quotations.CreateItem{offered()}
-	step := legacy
+	percentMode := sampleCreate()
+	percentMode.DiscountPct = "12.5"
+	percentMode.Items = []quotations.CreateItem{offered()}
+	step := percentMode
 	step.DiscountPct = "0"
 	step.DiscountSteps = []validate.DiscountStep{{Kind: "pct", Value: "12.5"}}
-	want := create(legacy)
+	want := create(percentMode)
 	assert.Equal(t, "12.50", want["discountPct"])
 	assert.NotContains(t, want, "discountSteps")
 	assert.Equal(t, want, create(step))
@@ -326,7 +326,7 @@ func TestDiscountSteps_ReviseAndProtect(t *testing.T) {
 	lines := testutil.OfferLines(t, ctx, tx, stepLines()[:2])
 	id, err := repo.Create(ctx, quotations.CreateRequest{
 		ValidityDays: testutil.Validity(), CompanyClientID: seedCompanyID, DiscountPct: "0",
-		DiscountSteps: tenThenNominal(), ShippingCost: &cost, Items: lines,
+		DiscountSteps: percentThenNominal(), ShippingCost: &cost, Items: lines,
 	}, seedUserID)
 	require.NoError(t, err)
 	want := readSteps(t, ctx, repo, id)

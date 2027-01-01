@@ -16,11 +16,10 @@ type CountryComboboxProps = {
   // Trigger text when nothing matches
   fallback: string
   panelClassName?: string
-  chevronColor?: string
   disabled?: boolean
 }
 
-// Searchable country picker, five rows shown.
+// Searchable country picker, 5 rows shown.
 export default function CountryCombobox({
   code,
   onCodeChange,
@@ -28,7 +27,6 @@ export default function CountryCombobox({
   triggerClassName,
   fallback,
   panelClassName,
-  chevronColor = "currentColor",
   disabled = false,
 }: CountryComboboxProps) {
   const { data: countries } = useCountries()
@@ -58,7 +56,7 @@ export default function CountryCombobox({
           height="12"
           viewBox="0 0 24 24"
           fill="none"
-          stroke={chevronColor}
+          stroke="currentColor"
           strokeWidth="2.5"
           strokeLinecap="round"
           aria-hidden="true"
@@ -71,7 +69,7 @@ export default function CountryCombobox({
           <ComboboxPrimitive.Input
             placeholder="Cari negara..."
             aria-label="Cari negara"
-            className={`w-full rounded-sm border border-[rgba(204,195,216,0.4)] bg-[#F7F7F8] px-3 py-2 font-sans text-[13px] text-[#191C1E] outline-none transition ${ui.fieldFocus}`}
+            className={ui.fieldInput}
           />
         </div>
         <ComboboxPrimitive.Empty>

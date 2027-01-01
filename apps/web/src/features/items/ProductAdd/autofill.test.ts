@@ -11,12 +11,12 @@ import {
   storedCosts,
   withSavedVendors,
 } from "./autofill"
-import type { VendorOption } from "./helpers"
+import type { VendorOption } from "./productAddForm"
 
 describe("mergeVendorOptions", () => {
   const linked: VendorOption[] = [
-    { nama: "Vendor Mahal", harga: 120, vendorId: 2, vendorProductId: 20 },
-    { nama: "Vendor Murah", harga: 100, vendorId: 1, vendorProductId: 10 },
+    { name: "Vendor Mahal", price: 120, vendorId: 2, vendorProductId: 20 },
+    { name: "Vendor Murah", price: 100, vendorId: 1, vendorProductId: 10 },
   ]
 
   it("lists linked vendors cheapest first, then other vendors from the search", () => {
@@ -25,43 +25,43 @@ describe("mergeVendorOptions", () => {
       { id: 3, name: "Vendor Baru" },
     ])
     expect(out).toEqual([
-      { nama: "Vendor Murah", harga: 100, vendorId: 1, vendorProductId: 10 },
-      { nama: "Vendor Mahal", harga: 120, vendorId: 2, vendorProductId: 20 },
-      { nama: "Vendor Baru", harga: 0, vendorId: 3 },
+      { name: "Vendor Murah", price: 100, vendorId: 1, vendorProductId: 10 },
+      { name: "Vendor Mahal", price: 120, vendorId: 2, vendorProductId: 20 },
+      { name: "Vendor Baru", price: 0, vendorId: 3 },
     ])
   })
 
-  it("puts an unpriced link after the priced ones", () => {
-    const out = mergeVendorOptions([{ nama: "Tanpa Harga", harga: 0, vendorId: 5 }, ...linked], [])
-    expect(out.map((v) => v.nama)).toEqual(["Vendor Murah", "Vendor Mahal", "Tanpa Harga"])
+  it("puts an unpriced link after the priced links", () => {
+    const out = mergeVendorOptions([{ name: "Tanpa Harga", price: 0, vendorId: 5 }, ...linked], [])
+    expect(out.map((v) => v.name)).toEqual(["Vendor Murah", "Vendor Mahal", "Tanpa Harga"])
   })
 })
 
 describe("withSavedVendors", () => {
   const linked: VendorOption[] = [
-    { nama: "Vendor Tertaut", harga: 90, vendorId: 1, vendorProductId: 10 },
+    { name: "Vendor Tertaut", price: 90, vendorId: 1, vendorProductId: 10 },
   ]
   const saved: VendorOption = {
-    nama: "Vendor Tersimpan",
-    harga: 80,
+    name: "Vendor Tersimpan",
+    price: 80,
     vendorId: 2,
     vendorProductId: 20,
   }
 
-  it("keeps the saved link while the product is the saved one", () => {
+  it("keeps the saved link while the product is unchanged", () => {
     expect(withSavedVendors(linked, [saved], true)).toEqual([...linked, saved])
   })
 
   it("drops the saved link once the product changes, keeping the vendor", () => {
     const out = withSavedVendors(linked, [saved], false)
-    expect(out).toEqual([...linked, { nama: "Vendor Tersimpan", harga: 80, vendorId: 2 }])
+    expect(out).toEqual([...linked, { name: "Vendor Tersimpan", price: 80, vendorId: 2 }])
     expect(out[1]?.vendorProductId).toBeUndefined()
   })
 
   it("lets a linked vendor win over the saved copy", () => {
     const stale: VendorOption = {
-      nama: "Vendor Tertaut",
-      harga: 70,
+      name: "Vendor Tertaut",
+      price: 70,
       vendorId: 1,
       vendorProductId: 99,
     }
@@ -83,15 +83,15 @@ describe("recommendationFields", () => {
         sellingPrice: "150000.00",
       }),
     ).toEqual({
-      namaVendor: "Vendor Langganan",
+      vendorName: "Vendor Langganan",
       vendorId: 4,
       vendorProductId: 70,
-      hargaBeli: "120000",
-      hargaJual: "150000",
+      costPrice: "120000",
+      sellingPrice: "150000",
     })
   })
 
-  it("leaves harga jual alone for an item never sold", () => {
+  it("leaves the selling price alone for an item never sold", () => {
     expect(
       recommendationFields({
         kind: "goods",
@@ -102,7 +102,7 @@ describe("recommendationFields", () => {
         vendorName: "V",
         costPrice: "50000.00",
       }),
-    ).toEqual({ namaVendor: "V", vendorId: 4, vendorProductId: 70, hargaBeli: "50000" })
+    ).toEqual({ vendorName: "V", vendorId: 4, vendorProductId: 70, costPrice: "50000" })
   })
 
   it("fills nothing without a vendor or a price", () => {
@@ -121,60 +121,64 @@ describe("recommendationFields with unreadable prices", () => {
         sellingPrice: "y",
       }),
     ).toEqual({
-      hargaBeli: "",
-      hargaJual: "",
+      costPrice: "",
+      sellingPrice: "",
     })
   })
 })
 
 describe("applyUntouched", () => {
-  const base = { namaVendor: "", hargaBeli: "", hargaJual: "" }
+  const base = { vendorName: "", costPrice: "", sellingPrice: "" }
   const form = {
-    requestedKodeImpa: "",
-    requestedNama: "A",
-    kodeImpa: "",
-    nama: "A",
-    jumlahProduk: "1",
-    satuan: "PCS",
-    namaVendor: "",
-    hargaBeli: "",
-    hargaJual: "",
+    requestedImpa: "",
+    requestedName: "A",
+    impaCode: "",
+    name: "A",
+    qty: "1",
+    unit: "PCS",
+    vendorName: "",
+    costPrice: "",
+    sellingPrice: "",
   }
   const fields = {
-    namaVendor: "Vendor Rekomendasi",
+    vendorName: "Vendor Rekomendasi",
     vendorId: 4,
     vendorProductId: 40,
-    hargaBeli: "100",
-    hargaJual: "150",
+    costPrice: "100",
+    sellingPrice: "150",
   }
 
   it("fills every field the user has not touched since the pick", () => {
     const out = applyUntouched(form, base, fields)
     expect(out.form).toMatchObject(fields)
-    expect(out.applied).toEqual({ beli: true, jual: true })
+    expect(out.applied).toEqual({ cost: true, selling: true })
   })
 
   it("keeps a vendor and prices the user set before the recommendation arrived", () => {
     const typed = {
       ...form,
-      namaVendor: "Vendor Pilihan",
+      vendorName: "Vendor Pilihan",
       vendorId: 9,
-      hargaBeli: "90",
-      hargaJual: "140",
+      costPrice: "90",
+      sellingPrice: "140",
     }
     const out = applyUntouched(typed, base, fields)
     expect(out.form).toEqual(typed)
-    expect(out.applied).toEqual({ beli: false, jual: false })
+    expect(out.applied).toEqual({ cost: false, selling: false })
   })
 
   it("fills only what the recommendation knows", () => {
-    const out = applyUntouched(form, base, { hargaBeli: "100" })
-    expect([out.form.namaVendor, out.form.hargaBeli, out.form.hargaJual]).toEqual(["", "100", ""])
-    expect(out.applied).toEqual({ beli: true, jual: false })
+    const out = applyUntouched(form, base, { costPrice: "100" })
+    expect([out.form.vendorName, out.form.costPrice, out.form.sellingPrice]).toEqual([
+      "",
+      "100",
+      "",
+    ])
+    expect(out.applied).toEqual({ cost: true, selling: false })
   })
 })
 
-describe("six month price limit", () => {
+describe("price limit of 6 months", () => {
   it("leaves an expired price empty but keeps the vendor", () => {
     expect(
       recommendationFields({
@@ -188,11 +192,11 @@ describe("six month price limit", () => {
         sellingExpiredOn: "2026-01-03",
       }),
     ).toEqual({
-      namaVendor: "PT Lama",
+      vendorName: "PT Lama",
       vendorId: 4,
       vendorProductId: 9,
-      hargaBeli: "",
-      hargaJual: "",
+      costPrice: "",
+      sellingPrice: "",
     })
   })
 
@@ -207,16 +211,16 @@ describe("six month price limit", () => {
       priceExpired: true,
     }
     expect(linkedVendorOption(row)).toEqual({
-      nama: "PT Lama",
-      harga: 0,
+      name: "PT Lama",
+      price: 0,
       vendorId: 4,
       vendorProductId: 9,
       storeUrl: "https://toko.example/a",
       expiredOn: "2026-01-02T03:00:00Z",
     })
     expect(linkedVendorOption({ ...row, priceExpired: false })).toEqual({
-      nama: "PT Lama",
-      harga: 1000,
+      name: "PT Lama",
+      price: 1000,
       vendorId: 4,
       vendorProductId: 9,
       storeUrl: "https://toko.example/a",
@@ -272,10 +276,11 @@ describe("costWarning", () => {
     ["nothing typed", 0, [4000], undefined, undefined],
     ["no price to compare", 76_000, [], undefined, undefined],
     ["its own stored price", 4000, [4000], undefined, undefined],
-    ["under three times", 11_999, [4000], undefined, undefined],
-    ["three times", 12_000, [4000], undefined, "sekitar Rp4.000 per PCS"],
+    ["below 3 times", 11_999, [4000], undefined, undefined],
+    ["exactly 3 times", 12_000, [4000], undefined, "sekitar Rp4.000 per PCS"],
     ["a third", 4000, [12_000], undefined, "sekitar Rp12.000 per PCS"],
-    ["one outlier cannot mislead", 4200, [4000, 3800, 90_000], undefined, undefined],
+    ["a single outlier cannot mislead", 4200, [4000, 3800, 90_000], undefined, undefined],
+    ["the price most vendors charge", 4000, [4000, 4000, 4000, 90_000], undefined, undefined],
     ["an even count", 20_000, [3000, 5000], undefined, "sekitar Rp4.000 per PCS"],
     ["the other unit's price", 32_500, [], box, "sama dengan harga per BOX"],
     ["its own price in this unit", 3000, [], box, undefined],
@@ -285,7 +290,7 @@ describe("costWarning", () => {
     else expect(got).toContain(want)
   })
 
-  it("reads stored prices, blank ones as zero", () => {
+  it("reads stored prices, a blank price as 0", () => {
     expect(storedCosts(undefined)).toEqual([])
     expect(costWarning(9000, [1000], "")).toBe(
       "Harga yang tercatat sekitar Rp1.000. Pastikan harga dan satuannya benar.",

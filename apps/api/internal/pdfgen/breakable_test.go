@@ -29,14 +29,26 @@ func TestLatexBreakable(t *testing.T) {
 	}
 }
 
-// Q-16: long tokens wrap.
+// Other spacing would stop lualatex.
+func TestLatexBreakable_SpaceForControlCharacters(t *testing.T) {
+	for _, c := range "\a\b\t\v\f\r\x1f\x7f\u0085\u2028\u2029" {
+		if got := LatexBreakable("6205" + string(c) + "ZZ"); got != "6205 ZZ" {
+			t.Errorf("LatexBreakable with %U = %q, want a space", c, got)
+		}
+	}
+	if got := LatexBreakable("6205\n\nZZ"); got != "6205\n\nZZ" {
+		t.Errorf("line breaks must stay: %q", got)
+	}
+}
+
+// Long tokens wrap.
 func TestLatexExports_LongTokenWraps(t *testing.T) {
 	long := "SUPERLONGUNBROKENPARTNUMBERWITHOUTANYSPACESXYZ1234567890ABCDEFGH"
 	// The No Offer row stays clean too.
 	items := sampleItems(2)
 	items[0]["Request"] = LatexBreakable(long)
 	items[0]["Offer"] = LatexBreakable(long + " (" + long + ")")
-	log := compileLog(t, "quotation/Quotation.tex.tmpl", quotationData(items))
+	log := compileLog(t, "quotation/Quotation.tex.tmpl", quotationFixture(items))
 	if !producedOutput(log) {
 		t.Skip("lualatex produced no output")
 	}

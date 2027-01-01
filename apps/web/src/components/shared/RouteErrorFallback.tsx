@@ -1,5 +1,5 @@
 import { ui } from "@/lib/ui"
-import { errorCopy } from "./errorDetail"
+import { errorCopy } from "./errorCopy"
 import StateMessage from "./StateMessage"
 
 type RouteErrorFallbackProps = {
@@ -24,7 +24,7 @@ export default function RouteErrorFallback({ error, reset }: RouteErrorFallbackP
     >
       <p>{message}</p>
       {detail && (
-        <p className="mt-2 text-xs whitespace-pre-wrap text-dark-500 [word-break:break-word]">
+        <p className="mt-2 text-[13px] whitespace-pre-wrap text-dark-500 [word-break:break-word]">
           {detail}
         </p>
       )}

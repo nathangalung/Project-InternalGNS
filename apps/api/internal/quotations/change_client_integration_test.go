@@ -68,7 +68,7 @@ func TestRepo_UpdateClient_MovesDraft(t *testing.T) {
 	assert.Equal(t, seedUserID, *h.ChangedBy)
 }
 
-// No contact leaves the draft without one.
+// No contact leaves the draft without a contact.
 func TestRepo_UpdateClient_NoContactSameClient(t *testing.T) {
 	ctx, repo, _ := newRepo(t)
 	id := createWith(t, ctx, repo, offered())
@@ -216,7 +216,7 @@ func TestHandler_ChangeClient_Body(t *testing.T) {
 		{"bad id", "/quotations/abc/client", `{"clientId":1}`, http.StatusBadRequest, ""},
 		{"bad json", base + "/client", `{`, http.StatusBadRequest, ""},
 		{"no client", base + "/client", `{}`, http.StatusUnprocessableEntity, "clientId"},
-		{"zero contact", base + "/client", `{"clientId":1,"contactId":0}`, http.StatusUnprocessableEntity, "contactId"},
+		{"contact 0", base + "/client", `{"clientId":1,"contactId":0}`, http.StatusUnprocessableEntity, "contactId"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

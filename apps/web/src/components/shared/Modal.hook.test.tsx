@@ -1,7 +1,7 @@
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import "@/test/renderHook"
+import { click, type as typeInto } from "@/test/dom"
 import Modal from "./Modal"
 import { modalStackDepth } from "./modalStack"
 import { scrollLockCount } from "./scrollLock"
@@ -54,7 +54,7 @@ function dialogs(): HTMLElement[] {
 }
 
 describe("Modal", () => {
-  it("renders a labelled modal dialog with the legacy shell", async () => {
+  it("renders a labelled modal dialog with its title, width and footer", async () => {
     await mount(
       <Modal title="Filter Klien" onClose={() => {}} footer={<button type="button">OK</button>}>
         <p>Isi</p>
@@ -78,7 +78,7 @@ describe("Modal", () => {
     expect(dialogs()[0].className).toContain("max-w-[min(520px,92vw)]!")
   })
 
-  it("closes on Escape and on the Tutup button", async () => {
+  it("closes on Escape and on the close button", async () => {
     const onClose = vi.fn()
     await mount(
       <Modal title="A" onClose={onClose}>
@@ -93,7 +93,7 @@ describe("Modal", () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
-  it("lets only the topmost of two stacked modals honour Escape", async () => {
+  it("lets only the topmost of the stacked modals honour Escape", async () => {
     const outer = vi.fn()
     const inner = vi.fn()
     await mount(
@@ -121,6 +121,24 @@ describe("Modal", () => {
     expect(modalStackDepth()).toBe(1)
     await press("Escape", document)
     expect(outer).toHaveBeenCalledTimes(1)
+  })
+
+  it("stays open on a click beside it once something is typed", async () => {
+    const onClose = vi.fn()
+    await mount(
+      <Modal title="A" onClose={onClose}>
+        <input aria-label="Nama" />
+      </Modal>,
+    )
+    await nextFrame()
+    const beside = () => document.querySelector('[data-slot="dialog-viewport"]') as HTMLElement
+    await click(beside())
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await typeInto(document.querySelector("input") as HTMLInputElement, "PT Contoh")
+    await click(beside())
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await press("Escape")
+    expect(onClose).toHaveBeenCalledTimes(2)
   })
 
   it("locks main while open and restores it and the opener's focus on unmount", async () => {

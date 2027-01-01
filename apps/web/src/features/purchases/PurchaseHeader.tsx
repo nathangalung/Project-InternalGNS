@@ -6,30 +6,19 @@ import { canWriteCatalog, type Section } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 
 // Head of both purchase lists.
-export default function PurchaseHeader({
-  title,
-  hint,
-  active,
-}: {
-  title: string
-  hint: string
-  active: Section
-}) {
+export default function PurchaseHeader({ title, active }: { title: string; active: Section }) {
   const canWrite = canWriteCatalog(useMe().data?.role)
   const trail = useTrailState()
   return (
     <>
       <div className={ui.pageHeader}>
-        <div>
-          <h1 className={ui.pageTitle}>{title}</h1>
-          <p className="m-0 mt-1 text-sm text-dark-500">{hint}</p>
-        </div>
+        <h1 className={ui.pageTitle}>{title}</h1>
         {canWrite && (
           <div className={ui.pageActions}>
             <Link
               to="/purchase-needs"
               state={trail}
-              className={`${ui.btnPrimary} min-w-[180px] whitespace-nowrap no-underline`}
+              className={`${ui.btnPrimary} whitespace-nowrap no-underline`}
             >
               Tambah Pembelian
             </Link>

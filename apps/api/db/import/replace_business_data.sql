@@ -37,7 +37,7 @@ LANGUAGE sql IMMUTABLE AS $$
            '[^[:alnum:]]+', '', 'g'))
 $$;
 
--- NULL unless one plain mailbox (validate.Email).
+-- NULL unless a plain mailbox (validate.Email).
 CREATE FUNCTION pg_temp.gns_mail(p TEXT) RETURNS TEXT
 LANGUAGE sql IMMUTABLE AS $$
   SELECT m FROM (SELECT regexp_replace(btrim(p), '[\s,;]+$', '') AS m) x
@@ -108,13 +108,13 @@ JOIN carry_item i ON i.id = k.item_id
 JOIN carry_vendor v ON v.id = k.vendor_id;
 
 CREATE TEMP TABLE carry_po_file ON COMMIT DROP AS
-SELECT po.id, cl.norm AS client_norm, cl.name AS client_name, po.po_number, po.file_url,
+SELECT po.id, cl.norm AS client_norm, cl.name AS client_name, po.po_number, po.file_object_key,
        po.file_name, po.file_size, po.uploaded_at,
        cl.test OR pg_temp.gns_test_name(po.po_number)
          OR po.created_by IN (SELECT id FROM test_user) AS test
 FROM purchase_orders po
 JOIN carry_client cl ON cl.id = po.company_client_id
-WHERE po.file_url IS NOT NULL;
+WHERE po.file_object_key IS NOT NULL;
 
 -- Imported documents carry a number or note.
 CREATE TEMP TABLE carry_quotation ON COMMIT DROP AS
@@ -459,7 +459,7 @@ BEGIN
       INSERT INTO item_images (item_id, object_key, created_by, created_at)
       SELECT v_id, v_key, COALESCE(m.created_by, r.created_by),
              COALESCE(m.created_at, r.updated_at)
-      FROM (SELECT 1) one
+      FROM (SELECT 1) single_row
       LEFT JOIN carry_image m ON m.item_id = r.id AND m.object_key = v_key;
       INSERT INTO carry_log VALUES ('photo attached', r.id, v_id, r.name);
     END LOOP;
@@ -474,17 +474,17 @@ END $$;
 -- Trigger off, so updated_at stays put.
 ALTER TABLE purchase_orders DISABLE TRIGGER trg_purchase_orders_updated_at;
 WITH files AS (
-  SELECT DISTINCT ON (p.id) p.id, f.id AS old_id, f.file_url, f.file_name, f.file_size,
+  SELECT DISTINCT ON (p.id) p.id, f.id AS old_id, f.file_object_key, f.file_name, f.file_size,
          f.uploaded_at
   FROM carry_po_file f
   JOIN company_client c ON pg_temp.gns_norm(c.name) = f.client_norm
   JOIN purchase_orders p ON p.company_client_id = c.id
                         AND upper(btrim(p.po_number)) = upper(btrim(f.po_number))
-  WHERE p.file_url IS NULL
+  WHERE p.file_object_key IS NULL
   ORDER BY p.id, f.uploaded_at DESC NULLS LAST, f.id
 ), attached AS (
   UPDATE purchase_orders p
-  SET file_url = f.file_url, file_name = f.file_name, file_size = f.file_size,
+  SET file_object_key = f.file_object_key, file_name = f.file_name, file_size = f.file_size,
       uploaded_at = f.uploaded_at
   FROM files f
   WHERE p.id = f.id

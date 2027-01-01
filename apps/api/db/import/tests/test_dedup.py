@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dedup import resolve_duplicates, similarity
+from dedup import _chain_order, resolve_duplicates, similarity
 
 Record = dict[str, Any]
 
@@ -77,7 +77,7 @@ def test_identical_copies_are_dropped_keeping_the_clean_name() -> None:
     assert kept[0]["aliases"][0]["path"] == "Q-961119 (Port) - Sentra (1).xlsx"
 
 
-def test_identical_content_under_two_numbers_is_one_quotation() -> None:
+def test_identical_content_under_2_numbers_is_the_same_quotation() -> None:
     a = _rec("Q-952119 (Trafo).xlsx", file_number="Q-952119")
     b = _rec("Q-952120 (Trafo).xlsx", file_number="Q-952120")
     kept, dropped = resolve_duplicates([a, b])
@@ -106,7 +106,7 @@ def test_the_copy_with_more_evidence_survives_and_lends_its_vessel() -> None:
     assert dropped["differs"] == ["vessel", "cost"]
 
 
-def test_two_exports_of_one_print_merge_and_the_workbook_leads_the_chain() -> None:
+def test_2_exports_of_a_print_merge_and_the_workbook_leads_the_chain() -> None:
     wb = _rec("Q-956216 (R7707) - IMC.xlsx", grand=12885185.3, lines=[("Bolt", 100.0)])
     a = _rec("Q-956216 (R7707) - IMC - Pak Satu.xlsx", kind="print_only", grand=13018435.25)
     b = _rec("PDF/Q-956216 (R7707) - IMC.xlsx", kind="print_only", grand=13018435.0)
@@ -166,7 +166,7 @@ def test_same_number_different_quotations_stay_separate() -> None:
     assert all("shared_number" in r["flags"] for r in kept)
 
 
-def test_same_lines_for_two_vessels_are_two_quotations() -> None:
+def test_same_lines_for_2_vessels_are_2_quotations() -> None:
     a = _rec("Q-952119 (Trafo - Daidan Mustikawati).xlsx", ref=None)
     b = _rec("Q-952120 (Trafo - Daidan Pertiwi).xlsx", ref=None, file_number="Q-952120")
     a["vessel"], a["vessel_source"] = "MV DAIDAN MUSTIKAWATI", "print"
@@ -220,7 +220,7 @@ def test_revision_suffix_links_even_when_every_line_changed() -> None:
     assert [r["revision"]["index"] for r in kept] == [0, 1]
 
 
-def test_reference_on_one_copy_and_vessel_on_the_other_is_still_a_copy() -> None:
+def test_reference_on_a_copy_and_vessel_on_the_other_is_still_a_copy() -> None:
     a = _rec("Q-965116 (DOL Starter - Marina 12).xlsx", ref=None)
     b = _rec("Q-965116 (DOL Starter).xlsx", ref="V-96-9405-005-E/02")
     a["vessel"], a["vessel_source"] = "TB MARINA 12", "print"
@@ -228,7 +228,7 @@ def test_reference_on_one_copy_and_vessel_on_the_other_is_still_a_copy() -> None
     assert len(kept) == 1 and len(dropped) == 1
 
 
-def test_split_offer_of_one_request_is_not_a_revision() -> None:
+def test_split_offer_of_a_request_is_not_a_revision() -> None:
     a = _rec("Q-963145-O (Kain Majun).xlsx", lines=[("Kain majun", 10.0), ("Helmet", 0.0)])
     b = _rec("Q-963145-O (Welding Helmet).xlsx", lines=[("Kain majun", 0.0), ("Helmet", 90.0)])
     a["lines"][1]["available"] = False
@@ -305,18 +305,18 @@ def test_revision_sheet_joins_its_own_workbook() -> None:
 
 
 def test_stale_revision_sheet_of_another_client_is_dropped() -> None:
-    q502 = _rec("Q-502 (Engine) - Isna.xlsx", client="PT. Isna Agung Permata")
-    q655 = _rec("Q-655 (Filter) - KAS.xlsx", client="PT. Karunia Aman Selalu",
+    engine_quotation = _rec("Q-502 (Engine) - Isna.xlsx", client="PT. Isna Agung Permata")
+    filter_quotation = _rec("Q-655 (Filter) - KAS.xlsx", client="PT. Karunia Aman Selalu",
                 lines=[("Filter SS202", 1.0)])  # fmt: skip
     stale = _rec("Q-655 (Filter) - KAS.xlsx", client="PT. Karunia Aman Selalu",
                  kind="print_only", markers=["sheet:Print revisi"])  # fmt: skip
     stale["id"] = stale["id"].replace("DATA ENTRI", "Print revisi")
     stale["source"]["sheet"] = "Print revisi"
-    stale["revision_of"] = q655["id"]
-    kept, dropped = resolve_duplicates([q502, q655, stale])
-    assert {r["id"] for r in kept} == {q502["id"], q655["id"]}
+    stale["revision_of"] = filter_quotation["id"]
+    kept, dropped = resolve_duplicates([engine_quotation, filter_quotation, stale])
+    assert {r["id"] for r in kept} == {engine_quotation["id"], filter_quotation["id"]}
     assert dropped[0]["reason"].startswith("stale revision sheet")
-    assert q655["excluded_sheets"][0]["sheet"] == "Print revisi"
+    assert filter_quotation["excluded_sheets"][0]["sheet"] == "Print revisi"
 
 
 def test_same_date_without_a_marker_is_left_to_the_owner() -> None:
@@ -376,17 +376,19 @@ def test_revision_without_a_common_line_is_related_not_chained() -> None:
 
 def test_revision_under_another_number_is_related_not_chained() -> None:
     # Q-962056 re-quotes Q-962055's request.
-    q55 = _rec("Q-962055 (V-96-9405-125-E_01 - Gate Valve).xlsx", file_number="Q-962055",
+    gate_valve_quotation = _rec("Q-962055 (V-96-9405-125-E_01 - Gate Valve).xlsx", file_number="Q-962055",
                number="Q-962055/GNS/I/2026", when="2026-01-29", ref="V-96-9405-125-E/01",
                lines=[("Gate valve DN150", 1.0), ("Gate valve DN100", 1.0)])  # fmt: skip
-    q56 = _rec("Q-962056 (V-96-9405-125-E_01 - Revision).xlsx", file_number="Q-962056",
+    renumbered_revision = _rec("Q-962056 (V-96-9405-125-E_01 - Revision).xlsx", file_number="Q-962056",
                number="Q-962056/GNS/II/2026", when="2026-02-02", ref=None, markers=["Revision"],
                lines=[("Gate valve DN150", 0.9), ("Butterfly valve", 1.0)])  # fmt: skip
-    q56["file_name"]["refs"] = ["V-96-9405-125-E_01"]
-    kept, _ = resolve_duplicates([q55, q56])
+    renumbered_revision["file_name"]["refs"] = ["V-96-9405-125-E_01"]
+    kept, _ = resolve_duplicates([gate_valve_quotation, renumbered_revision])
     assert all(r["revision"] is None for r in kept)
-    assert q56["related_to"] == [{"id": q55["id"], "relation": "revision_under_other_number"}]
-    assert "revision_of_other_number" in q56["flags"]
+    assert renumbered_revision["related_to"] == [
+        {"id": gate_valve_quotation["id"], "relation": "revision_under_other_number"}
+    ]
+    assert "revision_of_other_number" in renumbered_revision["flags"]
 
 
 def test_same_lines_for_another_client_are_kept_and_flagged() -> None:
@@ -395,3 +397,17 @@ def test_same_lines_for_another_client_are_kept_and_flagged() -> None:
     kept, dropped = resolve_duplicates([a, b])
     assert dropped == [] and len(kept) == 2
     assert all("same_lines_as_other_client" in r["flags"] for r in kept)
+
+
+def _chained(path: str, modified: str | None) -> dict:
+    return {
+        "date": "2026-07-13",
+        "file_name": {"markers": []},
+        "source": {"kind": "data_entry", "files": [path], "modified": modified},
+    }
+
+
+def test_revisions_of_the_same_day_follow_the_saved_time() -> None:
+    later = _chained("A later saved.xlsx", "2026-08-03T10:29:45")
+    earlier = _chained("B earlier saved.xlsx", "2026-07-13T04:54:10")
+    assert sorted([later, earlier], key=_chain_order) == [earlier, later]

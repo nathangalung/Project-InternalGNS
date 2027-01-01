@@ -27,13 +27,13 @@ func txClient(t *testing.T, ctx context.Context, tx pgx.Tx) int64 {
 	return id
 }
 
-// txOffer writes a one-line quotation.
+// txOffer writes a single-line quotation.
 func txOffer(t *testing.T, ctx context.Context, tx pgx.Tx, client int64, status, request string, item int64, link *int64) {
 	t.Helper()
 	var id int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        status, created_by, updated_by)
 		VALUES ($1, $2, 'PT Riwayat', 0, 0, 0, 0, $3, $4, $4) RETURNING id`,
 		fmt.Sprintf("SQ-IMPOR-%d", time.Now().UnixNano()), client, status, seedUserID).Scan(&id))
@@ -115,7 +115,7 @@ func TestRepo_MatchRows_PartNumbers(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 	tag := testutil.LetterTag(time.Now().UnixNano())
-	// Five digit parts no other fixture holds.
+	// Part numbers no other fixture holds.
 	n := rand.IntN(80000) + 10000
 	part, wrong, missing := n, n+1, n+2
 
@@ -173,6 +173,128 @@ func TestRepo_MatchRows_NearHistory(t *testing.T) {
 	out, err = repo.MatchRows(ctx, items.MatchRowsRequest{Rows: rows[:1], ClientID: &other}, 0.5, seedUserID)
 	require.NoError(t, err)
 	assert.NotEqual(t, "HISTORY", out[0].Source)
+}
+
+// Size and exact name win.
+func TestRepo_MatchRows_NearHistoryKeepsSize(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	repo := items.NewRepo(tx, testutil.Store(t))
+	tag := testutil.LetterTag(time.Now().UnixNano())
+	client := txClient(t, ctx, tx)
+	cases := []struct{ name, past, older, request, catalog string }{
+		{"inches", "CAMLOCK %s ALUMINUM TYPE A 2 INCH", "", "CAMLOCK %s ALUMINUM TYPE A 3 INCH", ""},
+		{"decimals", "ELECTRODE %s E6013 SIZE 2.6 MM", "", "ELECTRODE %s E6013 SIZE 3.2 MM", ""},
+		{"swapped sizes", "SANDBLAST NOZZLE %s BRASS HEAVY DUTY M12 X 10", "", "SANDBLAST NOZZLE %s BRASS HEAVY DUTY M10X12", "Sandblast Nozzle %s Brass Heavy Duty M10 X 12"},
+		{"a second size", "CHAIN BLOCK %s HEAVY DUTY 3 TON", "", "CHAIN BLOCK %s HEAVY DUTY 3 TON X 6 METER", "Chain Block %s Heavy Duty 3 Ton 6 Meter"},
+		{"a seal and clearance", "BALL BEARING %s DEEP GROOVE 6205", "", "BALL BEARING %s DEEP GROOVE 6205 2RS C3", "Ball Bearing Deep Groove %s 6205 2RS C3"},
+		{"a size only in the request", "GATE VALVE %s BRONZE", "", "GATE VALVE %s BRONZE 2\"", "Gate Valve Bronze %s 2 Inch"},
+		{"the very name", "SOCKET WRENCH %s SET", "", "SOCKET WRENCH %s", ""},
+		{"a worse hit in the right size", "VALVE %s BRASS PN16 HEAVY 2 INCH", "VALVE %s BRASS PN16 HEAVY 3 INCH YELLOW HANDLE", "VALVE %s BRASS PN16 HEAVY 3 INCH", ""},
+	}
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			own := fmt.Sprintf("%s%c", tag, 'A'+i)
+			other, _ := txPricedItem(t, ctx, tx, repo, "Offer Other Size "+own)
+			txOffer(t, ctx, tx, client, "accepted", fmt.Sprintf(c.past, own), other, nil)
+			request := fmt.Sprintf(c.request, own)
+			name, source := request, "CATALOG_SIMILAR"
+			if c.catalog != "" {
+				name = fmt.Sprintf(c.catalog, own)
+			}
+			if c.older != "" {
+				name, source = "Offer Right Size "+own, "HISTORY"
+			}
+			want, _ := txPricedItem(t, ctx, tx, repo, name)
+			if c.older != "" {
+				txOffer(t, ctx, tx, client, "sent", fmt.Sprintf(c.older, own), want, nil)
+			}
+			out, err := repo.MatchRows(ctx, items.MatchRowsRequest{
+				Rows: []items.MatchRowInput{{Name: request}}, ClientID: &client}, 0.5, seedUserID)
+			require.NoError(t, err)
+			require.NotNil(t, out[0].Matched)
+			assert.Equal(t, want, out[0].Matched.ItemID)
+			assert.Equal(t, source, out[0].Source)
+		})
+	}
+}
+
+// Near text has limits too.
+func TestRepo_MatchRows_NearHistoryRules(t *testing.T) {
+	const past = "HAND CLEANER PASTE ORANGE %s"
+	const longer = past + " FOR OIL AND GREASE IN THE ENGINE WORKSHOP"
+	cases := []struct {
+		name, past, request, newer string
+		// Product named like the request.
+		named, retired bool
+		coded          bool
+		change         string
+		want           bool
+	}{
+		{name: "the request adds words", past: past, request: longer, want: true},
+		{name: "a typing mistake", past: longer, request: "HAND CLEANNER PASTE ORANGE %s FOR OIL AND GREASE IN THE ENGINE WORKSHOP", want: true},
+		{name: "the closest text beats a newer offer", past: longer, request: longer + " AREA", newer: past, want: true},
+		{name: "a retired product of that name", past: past, request: longer, named: true, retired: true, want: true},
+		{name: "a code with no holder", past: past, request: longer, named: true, coded: true, want: true},
+		{name: "a line not offered", past: past, request: longer,
+			change: "UPDATE quotation_items SET is_available = FALSE, selling_price = 0 WHERE offered_item_id = $1"},
+		{name: "a draft line without a vendor", past: past, request: longer,
+			change: "UPDATE quotations SET status = 'draft' WHERE id IN (SELECT quotation_id FROM quotation_items WHERE offered_item_id = $1)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx, tx := testutil.BeginTx(t)
+			repo := items.NewRepo(tx, testutil.Store(t))
+			tag := testutil.LetterTag(time.Now().UnixNano())
+			client := txClient(t, ctx, tx)
+			offered, _ := txPricedItem(t, ctx, tx, repo, "Sabun Tangan "+tag)
+			txOffer(t, ctx, tx, client, "sent", fmt.Sprintf(c.past, tag), offered, nil)
+			if c.newer != "" {
+				other, _ := txPricedItem(t, ctx, tx, repo, "Sabun Lain "+tag)
+				txOffer(t, ctx, tx, client, "sent", fmt.Sprintf(c.newer, tag), other, nil)
+			}
+			if c.change != "" {
+				_, err := tx.Exec(ctx, c.change, offered)
+				require.NoError(t, err)
+			}
+			row := items.MatchRowInput{Name: fmt.Sprintf(c.request, tag)}
+			if c.named {
+				active := !c.retired
+				_, err := repo.Create(ctx, items.CreateItemRequest{Name: row.Name, IsActive: &active}, seedUserID)
+				require.NoError(t, err)
+			}
+			if c.coded {
+				row.IMPACode = uniqueIMPA(t)
+			}
+			out, err := repo.MatchRows(ctx, items.MatchRowsRequest{
+				Rows: []items.MatchRowInput{row}, ClientID: &client}, 0.5, seedUserID)
+			require.NoError(t, err)
+			if !c.want {
+				assert.NotEqual(t, "HISTORY", out[0].Source)
+				return
+			}
+			require.NotNil(t, out[0].Matched)
+			assert.Equal(t, offered, out[0].Matched.ItemID)
+			assert.Equal(t, "HISTORY", out[0].Source)
+			assert.NotEmpty(t, out[0].Review)
+		})
+	}
+}
+
+// A repeated part number still counts once.
+func TestRepo_MatchRows_NearHistoryRepeatedNumber(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	repo := items.NewRepo(tx, testutil.Store(t))
+	tag := testutil.LetterTag(time.Now().UnixNano())
+	client := txClient(t, ctx, tx)
+	want, _ := txPricedItem(t, ctx, tx, repo, "Offer Bearing "+tag)
+	txOffer(t, ctx, tx, client, "accepted", "BALL BEARING "+tag+" DEEP GROOVE 6205ZZ", want, nil)
+	out, err := repo.MatchRows(ctx, items.MatchRowsRequest{
+		Rows:     []items.MatchRowInput{{Name: "BALL BEARING " + tag + " DEEP GROOVE 6205ZZ BEARING 6205ZZ"}},
+		ClientID: &client}, 0.5, seedUserID)
+	require.NoError(t, err)
+	require.NotNil(t, out[0].Matched)
+	assert.Equal(t, want, out[0].Matched.ItemID)
+	assert.Equal(t, "HISTORY", out[0].Source)
 }
 
 // txCodedItem creates an item holding code.
@@ -260,7 +382,7 @@ func TestRepo_MatchRows_HistoryByTextNotRow(t *testing.T) {
 		offered[i] = item
 	}
 
-	// New RFQ: same lines, new ones between.
+	// New RFQ: same lines, new lines between.
 	rows := make([]items.MatchRowInput, 0, 61*len(requests))
 	at := make([]int, len(requests))
 	for i, req := range requests {

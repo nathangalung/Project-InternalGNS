@@ -16,7 +16,7 @@ function ClientDetailRoute() {
   const { data, isLoading, error, refetch } = useClient(numericId)
 
   if (!data) {
-    if (isLoading) return <LoadingState label="Memuat data klien…" />
+    if (isLoading) return <LoadingState label="Memuat data klien..." />
     if (error && !isMissing(error)) {
       return <RouteErrorFallback error={error} reset={() => void refetch()} />
     }

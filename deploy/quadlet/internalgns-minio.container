@@ -1,0 +1,28 @@
+[Unit]
+Description=InternalGNS MinIO (Silo)
+
+[Container]
+ContainerName=internalgns-minio
+# Silo, the maintained MinIO fork.
+Image=docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+EnvironmentFile=/etc/internalgns/minio.env
+Volume=internalgns-minio.volume:/data
+# Internal, the API proxies bytes.
+Network=internalgns.network
+Exec=server /data --console-address :9001
+NoNewPrivileges=true
+PodmanArgs=--cpus=0.5 --memory=512m
+# Fails fast, unlike mcli ready.
+HealthCmd=silo healthcheck --timeout 5s cluster
+HealthInterval=15s
+HealthTimeout=5s
+HealthRetries=5
+Notify=healthy
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

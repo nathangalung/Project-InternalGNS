@@ -1,5 +1,5 @@
 -- name: profit.po
--- One PO, cancelled ones too.
+-- A PO, cancelled POs too.
 SELECT po.id                  AS po_id,
        p.sales_value::text    AS sales_value,
        p.estimated_cost::text AS estimated_cost,
@@ -11,7 +11,8 @@ SELECT po.id                  AS po_id,
        -- Planned Jasa not bought yet.
        po.purchase_tracked AND EXISTS (
          SELECT 1 FROM fn_po_line_coverage(po.id) c
-         JOIN items it ON it.id = c.item_id AND it.kind <> 'goods'
+         JOIN purchase_order_items pi ON pi.id = c.line_id
+         JOIN items it ON it.id = c.item_id AND COALESCE(pi.billed_kind, it.kind) <> 'goods'
          WHERE c.billed AND c.open_qty > 0 AND c.cost_price > 0) AS service_uncounted
 FROM purchase_orders po
 CROSS JOIN LATERAL fn_po_profit(po.id) p

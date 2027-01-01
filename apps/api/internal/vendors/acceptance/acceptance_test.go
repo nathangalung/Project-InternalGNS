@@ -186,7 +186,7 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		sc.Step(`^the vendor name reflects the update$`, state.vendorNameMatches)
 		sc.Step(`^the user lists items for vendor (\d+)$`, state.listItemsForVendor)
 		sc.Step(`^the items list contains at least (\d+) row(?:s)?$`, state.itemsListAtLeast)
-		registerRuleSteps(sc, state)
+		registerContactSteps(sc, state)
 		registerDeleteSteps(sc, state)
 		registerLinkSteps(sc, state)
 		registerUsageSteps(sc, state)

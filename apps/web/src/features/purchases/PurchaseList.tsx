@@ -7,23 +7,31 @@ import SearchInput from "@/components/shared/SearchInput"
 import SortHeader from "@/components/shared/SortHeader"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
+import { useMe } from "@/features/auth/hooks"
 import { useVendor } from "@/features/vendors/hooks"
 import { filterChips } from "@/lib/filter-chips"
 import { formatDate, formatRupiah } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
+import { canWriteCatalog } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
-import { PURCHASE_BADGE, PURCHASE_STATUS_LABEL, purchaseParams, purchaseView } from "./helpers"
 import { usePurchases } from "./hooks"
-import { PURCHASE_FILTERS, purchaseListSchema } from "./list-search"
-import NoNotaBadge from "./NoNotaBadge"
+import { PURCHASE_FILTERS, purchaseListSchema, purchaseParams } from "./list-search"
 import PurchaseFilter from "./PurchaseFilter"
 import PurchaseHeader from "./PurchaseHeader"
+import {
+  missingReceipt,
+  PURCHASE_BADGE,
+  PURCHASE_STATUS_LABEL,
+  purchaseView,
+} from "./purchaseStatus"
+import ReceiptFile from "./ReceiptFile"
 
-// Per Nota, stock ones included.
+// Per Nota, stock notas included.
 export default function PurchaseList() {
   const [showFilter, setShowFilter] = useState(false)
-  const list = useListScreen(purchaseListSchema, "/purchases/notas")
+  const canWrite = canWriteCatalog(useMe().data?.role)
+  const list = useListScreen(purchaseListSchema, "/purchases/receipts")
   const { debouncedSearch, filters, sort, itemsPerPage, startIndex } = list
   const params = useMemo(
     () =>
@@ -44,7 +52,7 @@ export default function PurchaseList() {
       vendorId: () => `Vendor: ${vendor?.name ?? "terpilih"}`,
       dateFrom: (v) => `Dari: ${formatDate(v)}`,
       dateTo: (v) => `Sampai: ${formatDate(v)}`,
-      noFile: () => "Belum Ada Nota",
+      noFile: () => "Belum Ada Berkas Nota",
     },
     list.patchFilters,
   )
@@ -59,11 +67,7 @@ export default function PurchaseList() {
   return (
     <>
       <div className={ui.pageContent}>
-        <PurchaseHeader
-          title="Catatan Pembelian"
-          hint="Nota pembelian dari vendor, untuk PO maupun stok."
-          active="purchase-notas"
-        />
+        <PurchaseHeader title="Catatan Pembelian" active="purchase-receipts" />
 
         <div className="flex items-center gap-4">
           <SearchInput
@@ -100,9 +104,9 @@ export default function PurchaseList() {
                   onSort={list.setSort}
                   className="w-[130px]"
                 />
-                <th className={`${ui.thCenter} w-[200px]`}>Vendor</th>
-                <th className={`${ui.thCenter} w-[140px]`}>Perkiraan Tiba</th>
-                <th className={`${ui.thCenter} w-[150px]`}>No. Nota</th>
+                <th className={`${ui.th} w-[200px]`}>Vendor</th>
+                <th className={`${ui.th} w-[140px]`}>Perkiraan Tiba</th>
+                <th className={`${ui.th} w-[150px]`}>No. Nota</th>
                 <SortHeader
                   label="Total"
                   sortKey="total"
@@ -110,7 +114,7 @@ export default function PurchaseList() {
                   onSort={list.setSort}
                   className="w-[160px]"
                 />
-                <th className={`${ui.thCenter} w-[130px]`}>Status</th>
+                <th className={`${ui.th} w-[130px]`}>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -123,30 +127,32 @@ export default function PurchaseList() {
               {!isLoading &&
                 rows.map((r) => (
                   <tr key={r.id} className={ui.tr}>
-                    <td className={`${ui.tdCenter} whitespace-nowrap`}>
+                    <td className={`${ui.td} whitespace-nowrap`}>
                       <EntityLink kind="purchase" id={r.id}>
                         {r.purchaseNo}
                       </EntityLink>
                     </td>
-                    <td className={ui.tdCenter}>{formatDate(r.purchaseDate)}</td>
-                    <td className={ui.tdCenter}>
+                    <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.purchaseDate)}</td>
+                    <td className={ui.td}>
                       <EntityLink kind="vendor" id={r.vendorId} tone="name">
                         {r.vendorName}
                       </EntityLink>
                     </td>
-                    <td className={ui.tdCenter}>
+                    <td className={`${ui.td} whitespace-nowrap`}>
                       {r.expectedDate ? formatDate(r.expectedDate) : "-"}
                     </td>
-                    <td className={ui.tdCenter}>
-                      <span className="flex flex-col items-center gap-1">
+                    <td className={ui.td}>
+                      <span className="flex flex-col items-start gap-1">
                         {r.receiptNo ?? "-"}
-                        <NoNotaBadge p={r} />
+                        {(r.receiptObjectKey || missingReceipt(r)) && (
+                          <ReceiptFile p={r} canWrite={canWrite} />
+                        )}
                       </span>
                     </td>
-                    <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>
+                    <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
                       {formatRupiah(r.total)}
                     </td>
-                    <td className={ui.tdCenter}>
+                    <td className={ui.td}>
                       <StatusBadge {...PURCHASE_BADGE[purchaseView(r)]}>
                         {r.statusLabel}
                       </StatusBadge>

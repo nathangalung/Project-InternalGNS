@@ -17,7 +17,7 @@ export default function SaveFooter({
   return (
     <>
       {banner && (
-        <span role="alert" className="flex-1 text-[12px] text-error">
+        <span role="alert" className="flex-1 text-[13px] text-error">
           {banner}
         </span>
       )}

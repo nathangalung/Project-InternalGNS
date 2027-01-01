@@ -26,7 +26,7 @@ import {
   useItemImageDownloadUrl,
   useItemPriceHistory,
   useItemRecentQuotations,
-  useItemSearchAdvanced,
+  useItemSearch,
   useItems,
   useItemVendors,
   useLineRecommendation,
@@ -107,18 +107,26 @@ describe("item queries", () => {
   })
 
   it("searches only a non-blank term, with its paging", async () => {
-    m.searchAdvanced.mockResolvedValue({ hits: [], total: 0, counts: {} } as never)
-    const blank = renderQueryHook(() => useItemSearchAdvanced(" "))
+    m.searchItems.mockResolvedValue({ hits: [], total: 0 } as never)
+    const blank = renderQueryHook(() => useItemSearch(" "))
     await until(() => expect(blank.result.current.fetchStatus).toBe("idle"))
-    const { result } = renderQueryHook(() =>
-      useItemSearchAdvanced("baut", { limit: 10, offset: 20 }),
-    )
+    const { result } = renderQueryHook(() => useItemSearch("baut", { limit: 10, offset: 20 }))
     await until(() => expect(result.current.isSuccess).toBe(true))
-    expect(m.searchAdvanced).toHaveBeenCalledTimes(1)
-    expect(m.searchAdvanced).toHaveBeenCalledWith("baut", { limit: 10, offset: 20 })
+    expect(m.searchItems).toHaveBeenCalledTimes(1)
+    expect(m.searchItems).toHaveBeenCalledWith("baut", { limit: 10, offset: 20 })
   })
 
-  // MD-02: every vendor stays reachable.
+  it("searches again for another unit", async () => {
+    m.searchItems.mockResolvedValue({ hits: [], total: 0 } as never)
+    let unitId = 8
+    const { rerender } = renderQueryHook(() => useItemSearch("baut", { unitId }))
+    await until(() => expect(m.searchItems).toHaveBeenCalledWith("baut", { unitId: 8 }))
+    unitId = 9
+    rerender(undefined)
+    await until(() => expect(m.searchItems).toHaveBeenCalledWith("baut", { unitId: 9 }))
+  })
+
+  // Every vendor stays reachable.
   it("asks the server for active vendors matching the trimmed term", async () => {
     vendors.list.mockResolvedValue({ rows: [], total: 0 })
     const { result } = renderQueryHook(() => useActiveVendorOptions("  sinar  "))
@@ -143,7 +151,7 @@ describe("item writes", () => {
   })
 
   // Lists printing the item name.
-  it("refreshes items and vendors after an update", async () => {
+  it("refreshes items, vendors and quotations after an update", async () => {
     m.update.mockResolvedValue({ id: 9 } as never)
     const { qc, result } = renderQueryHook(() => useUpdateItem())
     const quotations = queryKeys.quotations.list()
@@ -153,11 +161,11 @@ describe("item writes", () => {
     await settle(() =>
       result.current.mutateAsync({ id: 9, input: { name: "Baut", isActive: true } }),
     )
-    expect(invalidated(qc, keys)).toEqual([detail, vendorDetail, vendorQuotations])
+    expect(invalidated(qc, keys)).toEqual(keys)
   })
 
   // A rename shows wherever the name does.
-  it("refreshes items and vendors after a rename", async () => {
+  it("refreshes items, vendors and quotations after a rename", async () => {
     m.rename.mockResolvedValue({ id: 9 } as never)
     const { qc, result } = renderQueryHook(() => useRenameItem())
     const quotations = queryKeys.quotations.list()
@@ -165,7 +173,7 @@ describe("item writes", () => {
     seed(qc, keys)
     await settle(() => result.current.mutateAsync({ id: 9, name: "Baut Baja" }))
     expect(m.rename).toHaveBeenCalledWith(9, "Baut Baja")
-    expect(invalidated(qc, keys)).toEqual([detail, vendorDetail])
+    expect(invalidated(qc, keys)).toEqual(keys)
   })
 
   // The dialog shows it inline.
@@ -186,19 +194,17 @@ describe("item writes", () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  // Vendor detail, counts change too.
-  it("refreshes the item's vendors and every vendor view after linking one", async () => {
+  // Recommended prices change too.
+  it("refreshes every item and vendor view after linking a vendor", async () => {
     m.addVendor.mockResolvedValue({ id: 1 } as never)
     const { qc, result } = renderQueryHook(() => useAddVendorToItem())
     const itemVendors = queryKeys.items.vendors(9)
-    const otherItem = queryKeys.items.vendors(10)
-    seed(qc, [itemVendors, otherItem, vendorDetail, detail])
+    const recommendation = [...detail, "recommendation", 0, 0]
+    const keys = [itemVendors, recommendation, vendorDetail]
+    seed(qc, keys)
     await settle(() => result.current.mutateAsync({ itemId: 9, input: { vendorId: 4 } }))
     expect(m.addVendor).toHaveBeenCalledWith(9, { vendorId: 4 })
-    expect(invalidated(qc, [itemVendors, otherItem, vendorDetail, detail])).toEqual([
-      itemVendors,
-      vendorDetail,
-    ])
+    expect(invalidated(qc, keys)).toEqual(keys)
   })
 
   // Document lines read the link live.
@@ -277,8 +283,8 @@ describe("useAddItemImages", () => {
     expect(vi.mocked(uploadWithFreshKey).mock.calls[0][1]).toBe(small)
   })
 
-  // MD-13: refused files skip storage.
-  it("stops at an oversize photo, keeping the ones already added", async () => {
+  // Refused files skip storage.
+  it("stops at an oversize photo, keeping the photos already added", async () => {
     m.presignImageUpload.mockResolvedValue({
       uploadUrl: "/u",
       objectKey: "items/9/a.webp",
@@ -459,8 +465,8 @@ describe("ProductAdd lookups", () => {
     ],
     [
       "catalog search",
-      () => m.searchAdvanced.mockRejectedValue(fail),
-      () => useItemSearchAdvanced("baut", { limit: 10 }, INLINE_LOOKUP),
+      () => m.searchItems.mockRejectedValue(fail),
+      () => useItemSearch("baut", { limit: 10 }, INLINE_LOOKUP),
     ],
     [
       "vendor search",

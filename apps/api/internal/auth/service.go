@@ -152,6 +152,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (Session, e
 		if rerr := s.users.RecordFailedLogin(ctx, email); rerr != nil {
 			slog.ErrorContext(ctx, "record failed login", "error", rerr, "user_id", u.ID)
 		}
+		slog.WarnContext(ctx, "login failed", "user_id", u.ID)
 		return Session{}, ErrInvalidCredentials
 	}
 	// Claim row-locks the account, then issues.
@@ -165,11 +166,13 @@ func (s *Service) Login(ctx context.Context, email, password string) (Session, e
 		return err
 	})
 	if errors.Is(err, users.ErrNotFound) {
+		slog.WarnContext(ctx, "login failed", "user_id", u.ID)
 		return Session{}, ErrInvalidCredentials
 	}
 	if err != nil {
 		return Session{}, err
 	}
+	slog.InfoContext(ctx, "login", "user_id", u.ID)
 	return resp, nil
 }
 
@@ -178,6 +181,8 @@ func (s *Service) rejectUnknown(ctx context.Context, email, password string) err
 	s.wait(ctx, loginBackoff(s.unknownMisses.count(email)))
 	_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(password))
 	s.unknownMisses.miss(email)
+	// Never log the typed address.
+	slog.WarnContext(ctx, "login failed")
 	return ErrInvalidCredentials
 }
 
@@ -231,9 +236,9 @@ func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 
 	// Owner row is share-locked first.
 	var (
-		resp    Session
-		verdict error
-		blast   int64
+		resp         Session
+		verdict      error
+		replayedUser int64
 	)
 	err := s.users.InTx(ctx, func(q *users.Repo, tx db.Executor) error {
 		rr := s.refresh.on(tx)
@@ -242,7 +247,7 @@ func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 		}
 		red, err := rr.redeem(ctx, hash)
 		if errors.Is(err, pgx.ErrNoRows) {
-			verdict, blast, err = s.refusal(ctx, rr, hash)
+			verdict, replayedUser, err = s.refusal(ctx, rr, hash)
 			return err
 		}
 		if err != nil {
@@ -262,11 +267,12 @@ func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	// Blast runs alone, locking users before refresh_tokens.
-	if blast != 0 {
-		if err := s.endSessions(ctx, blast); err != nil {
+	// Runs alone, locking users before refresh_tokens.
+	if replayedUser != 0 {
+		if err := s.endSessions(ctx, replayedUser); err != nil {
 			return Session{}, err
 		}
+		slog.WarnContext(ctx, "refresh token replayed", "user_id", replayedUser)
 	}
 	if verdict != nil {
 		return Session{}, verdict
@@ -274,15 +280,15 @@ func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 	return resp, nil
 }
 
-// endSessions runs the reuse blast.
+// endSessions ends a replayed token's sessions.
 func (s *Service) endSessions(ctx context.Context, userID int64) error {
 	return s.users.InTx(ctx, func(_ *users.Repo, tx db.Executor) error {
 		return s.refresh.on(tx).endSessions(ctx, userID)
 	})
 }
 
-// refusal explains unredeemable tokens, blast is user.
-func (s *Service) refusal(ctx context.Context, rr *RefreshRepo, hash []byte) (verdict error, blast int64, err error) {
+// refusal explains unredeemable tokens.
+func (s *Service) refusal(ctx context.Context, rr *RefreshRepo, hash []byte) (verdict error, replayedUser int64, err error) {
 	st, err := rr.lookup(ctx, hash)
 	if err != nil {
 		return nil, 0, fmt.Errorf("look up refresh token: %w", err)

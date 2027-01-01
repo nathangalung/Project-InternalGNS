@@ -28,7 +28,7 @@ func insertItem(t *testing.T, clean *testutil.Cleaner, name string, active bool)
 }
 
 // Name layer honours isActive.
-func TestHandler_SearchAdvanced_InactiveByName(t *testing.T) {
+func TestHandler_Search_InactiveByName(t *testing.T) {
 	clean := testutil.NewCleaner(t)
 	srv := newSrv(t)
 
@@ -48,10 +48,10 @@ func TestHandler_SearchAdvanced_InactiveByName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			res := doJSON(t, srv, http.MethodGet,
-				"/items/search-advanced?q="+url.QueryEscape(token)+"&limit=20"+tt.filter, nil)
+				"/items/search?q="+url.QueryEscape(token)+"&limit=20"+tt.filter, nil)
 			defer res.Body.Close()
 			require.Equal(t, http.StatusOK, res.StatusCode)
-			var body items.AdvancedSearchResponse
+			var body items.ItemSearchResponse
 			require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
 
 			got := map[int64]bool{}

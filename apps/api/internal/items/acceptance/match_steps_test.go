@@ -18,7 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// matchFixture holds one scenario's catalog.
+// matchFixture holds a scenario's catalog.
 type matchFixture struct {
 	s        *scenarioState
 	tag      string
@@ -98,7 +98,7 @@ func (f *matchFixture) product(name string) (int64, error) {
 	return id, nil
 }
 
-// client makes or reuses one.
+// client makes or reuses a client.
 func (f *matchFixture) client(label string) (int64, error) {
 	if id, ok := f.clients[label]; ok {
 		return id, nil
@@ -115,13 +115,13 @@ func (f *matchFixture) client(label string) (int64, error) {
 	return id, nil
 }
 
-// pastLine is one filed request.
+// pastLine is a filed request.
 type pastLine struct {
 	client, status, product, request, code string
 	vendor, offered                        bool
 }
 
-// quoted files one past line.
+// quoted files a past line.
 func (f *matchFixture) quoted(l pastLine) error {
 	ctx := context.Background()
 	pool := testutil.Pool(f.s.t)
@@ -137,7 +137,7 @@ func (f *matchFixture) quoted(l pastLine) error {
 	var qid int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name, discount_pct,
-		                        total_produk, total, total_discount, status, created_by, updated_by)
+		                        product_total, total, total_discount, status, created_by, updated_by)
 		VALUES ($1, $2, 'PT Cocok', 0, 0, 0, 0, $3, 1, 1) RETURNING id`,
 		fmt.Sprintf("SQ-COCOK-%s-%d", f.tag, f.quotes), clientID, l.status).Scan(&qid); err != nil {
 		return fmt.Errorf("insert quotation: %w", err)
@@ -215,7 +215,7 @@ func (f *matchFixture) matchTable(t *godog.Table) error {
 	return f.match(rows)
 }
 
-// matchSpread spaces two texts.
+// matchSpread spaces 2 texts.
 func (f *matchFixture) matchSpread(first, second string, gap int) error {
 	rows := make([]items.MatchRowInput, gap+1)
 	rows[0] = items.MatchRowInput{Name: f.expand(first), Qty: 1}
@@ -223,7 +223,7 @@ func (f *matchFixture) matchSpread(first, second string, gap int) error {
 	return f.match(rows)
 }
 
-// matchWithNul breaks one row.
+// matchWithNul breaks a row.
 func (f *matchFixture) matchWithNul(n, bad int) error {
 	rows := make([]items.MatchRowInput, n)
 	for i := range rows {
@@ -450,7 +450,7 @@ func matchedName(r items.MatchRowResult) string {
 	return r.Matched.ItemName
 }
 
-// longRow repeats one word.
+// longRow repeats a word.
 func (f *matchFixture) longRow(times int, word string) error {
 	text := strings.TrimSpace(strings.Repeat(f.expand(word)+" ", times))
 	return f.match([]items.MatchRowInput{{Name: text, Qty: 1}})
@@ -463,7 +463,7 @@ func (f *matchFixture) noProductLike(text string) error {
 		return err
 	}
 	if n != 0 {
-		return fmt.Errorf("%d products name %q", n, f.expand(text))
+		return fmt.Errorf("got %d products named %q", n, f.expand(text))
 	}
 	return nil
 }
@@ -519,7 +519,7 @@ func registerMatchSteps(sc *godog.ScenarioContext, s *scenarioState) {
 		func(c, p, r string) error {
 			return f.quoted(pastLine{client: c, status: "draft", product: p, request: r, offered: true})
 		})
-	sc.Step(`^client (\w+) had a sent quotation marking "([^"]*)" Tidak Ditawarkan for "([^"]*)"$`,
+	sc.Step(`^client (\w+) had a sent quotation marking "([^"]*)" as no offer for "([^"]*)"$`,
 		func(c, p, r string) error {
 			return f.quoted(pastLine{client: c, status: "sent", product: p, request: r, vendor: true})
 		})
@@ -553,7 +553,7 @@ func registerMatchSteps(sc *godog.ScenarioContext, s *scenarioState) {
 		func(a, b string, at int) error { return f.matchSpread(a, b, at-1) })
 	sc.Step(`^the user matches (\d+) new rows where row (\d+) holds a NUL byte$`, f.matchWithNul)
 	sc.Step(`^the user matches (\d+) blank rows$`, f.matchBlank)
-	sc.Step(`^the user matches one row repeating "([^"]*)" (\d+) times$`,
+	sc.Step(`^the user matches a row repeating "([^"]*)" (\d+) times$`,
 		func(w string, n int) error { return f.longRow(n, w) })
 	sc.Step(`^row (\d+) takes "([^"]*)"$`, f.takes)
 	sc.Step(`^row (\d+) takes no product$`, f.takesNothing)
@@ -597,7 +597,7 @@ func (f *matchFixture) sameAsBefore() error {
 	return nil
 }
 
-// matchSpreadCoded spaces two coded rows.
+// matchSpreadCoded spaces 2 coded rows.
 func (f *matchFixture) matchSpreadCoded(first, c1, second, c2 string, at int) error {
 	rows := make([]items.MatchRowInput, at)
 	rows[0] = items.MatchRowInput{Name: f.expand(first), IMPACode: f.expand(c1), Qty: 1}

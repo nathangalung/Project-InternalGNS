@@ -1,4 +1,4 @@
-import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
+import type { ProductAddForm } from "@/features/items/ProductAdd/productAddForm"
 import { resolveUnit, type UnitIndex } from "@/features/units/match"
 import {
   computeTaxBreakdown,
@@ -15,23 +15,23 @@ import { type DiscountLine, filedLines, fromApiSteps, linesTotal, previewLines }
 import { type LineProblem, parseQty, qtyIssue } from "./lines"
 import type { LineAuthor } from "./types"
 
-// One wizard product line.
+// A wizard product line.
 export type ProductItem = {
   id: number
   itemId?: number
   requestedItemId?: number
   vendorId?: number
   vendorProductId?: number
-  nama: string
-  kodeImpa: string
-  requestedNama: string
-  requestedKodeImpa: string
+  name: string
+  impaCode: string
+  requestedName: string
+  requestedImpa: string
   vendor: string
-  jumlah: number
-  satuan: string
+  qty: number
+  unit: string
   // Null while blank
-  hargaBeli: number | null
-  hargaJual: number
+  costPrice: number | null
+  sellingPrice: number
   // Requested but not offered (Tidak Ditawarkan)
   noOffer?: boolean
   // Absent keeps the stored link.
@@ -51,16 +51,16 @@ export type ProductItem = {
 }
 
 export const WIZARD_STEPS = [
-  { n: 1, label: "KLIEN" },
-  { n: 2, label: "PRODUK" },
-  { n: 3, label: "PENGIRIMAN" },
-  { n: 4, label: "RINGKASAN" },
+  { n: 1, label: "Klien" },
+  { n: 2, label: "Produk" },
+  { n: 3, label: "Pengiriman" },
+  { n: 4, label: "Ringkasan" },
 ]
 
 export type WizardGates = {
-  isAlamatOk: boolean
-  isWaktuFilled: boolean
-  isTenggatWaktuFilled: boolean
+  isAddressValid: boolean
+  isShippingTimeFilled: boolean
+  areTermsFilled: boolean
   hasContent: boolean
 }
 
@@ -68,18 +68,18 @@ export type WizardGates = {
 export function wizardGates(input: {
   shippingAddress: string
   shippingTime: string
-  jatuhTempo: string
-  berlakuSampai: string
+  paymentTerms: string
+  validityDays: string
   productCount: number
   addressRequired?: boolean
 }): WizardGates {
-  const isAlamatOk = input.addressRequired
+  const isAddressValid = input.addressRequired
     ? isValidAddress(input.shippingAddress)
     : optionalAddressError(input.shippingAddress) === null
   return {
-    isAlamatOk,
-    isWaktuFilled: isAlamatOk && input.shippingTime.trim().length > 0,
-    isTenggatWaktuFilled: termsReady(input.jatuhTempo, input.berlakuSampai),
+    isAddressValid,
+    isShippingTimeFilled: isAddressValid && input.shippingTime.trim().length > 0,
+    areTermsFilled: termsReady(input.paymentTerms, input.validityDays),
     hasContent: input.productCount > 0 || isValidAddress(input.shippingAddress),
   }
 }
@@ -124,12 +124,12 @@ export function validityInput(typed: string): number | undefined {
 
 // total includes shipping, subTotal minus discount.
 export type WizardSummary = {
-  totalHargaBeli: number
+  totalCost: number
   // Product lines before the discount
   productGross: number
   total: number
-  nominalDiskon: number
-  // One row per discount step
+  totalDiscount: number
+  // A row per discount step
   discounts: DiscountLine[]
   subTotal: number
   dpp: number
@@ -149,33 +149,33 @@ export function wizardSummary(
 ): WizardSummary {
   // Tidak Ditawarkan lines add nothing.
   const offered = products.filter((p) => !p.noOffer)
-  const totalHargaBeli = offered.reduce((sum, p) => sum + (p.hargaBeli ?? 0) * p.jumlah, 0)
+  const totalCost = offered.reduce((sum, p) => sum + (p.costPrice ?? 0) * p.qty, 0)
   // Per line, as the server stores.
-  const gross = offered.map((p) => lineNet(p.jumlah, p.hargaJual))
+  const gross = offered.map((p) => lineNet(p.qty, p.sellingPrice))
   const grossTotal = sumRupiah(gross)
   const steps = discountSteps ? previewLines(discountSteps, grossTotal) : null
   // shortcut: preview caps, server refuses above.
   const shares = steps ? discountShares(Math.min(linesTotal(steps), grossTotal), gross) : null
   const nets = shares
     ? gross.map((g, i) => sumRupiah([g, -shares[i]]))
-    : offered.map((p) => lineNet(p.jumlah, p.hargaJual, discountPct))
+    : offered.map((p) => lineNet(p.qty, p.sellingPrice, discountPct))
   const productNet = sumRupiah(nets)
-  const nominalDiskon = sumRupiah(gross.map((g, i) => g - nets[i]))
+  const totalDiscount = sumRupiah(gross.map((g, i) => g - nets[i]))
   const shipping = Number(shippingCost) || 0
   const tax = shippingPpn
     ? computeTaxBreakdown([...nets, shipping], withPPN)
     : computeTaxBreakdown(nets, withPPN, shipping)
   return {
-    totalHargaBeli,
+    totalCost,
     productGross: grossTotal,
-    total: sumRupiah([tax.subtotal, nominalDiskon]),
-    nominalDiskon,
-    discounts: steps ?? filedLines(discountPct, nominalDiskon, undefined),
+    total: sumRupiah([tax.subtotal, totalDiscount]),
+    totalDiscount,
+    discounts: steps ?? filedLines(discountPct, totalDiscount, undefined),
     subTotal: tax.subtotal,
-    dpp: tax.dppNilaiLain,
+    dpp: tax.otherTaxBase,
     ppn: tax.ppnAmount,
     grandTotal: tax.grandTotal,
-    profit: offered.length > 0 ? productNet - totalHargaBeli : 0,
+    profit: offered.length > 0 ? productNet - totalCost : 0,
   }
 }
 
@@ -183,8 +183,8 @@ export function wizardSummary(
 export function upsertProduct(
   products: ProductItem[],
   editing: ProductItem | null,
-  data: ProductAddFormData,
-  // Line the new one goes above
+  data: ProductAddForm,
+  // The new line goes above it
   before?: number,
 ): ProductItem[] {
   const fields = productFields(data)
@@ -217,30 +217,30 @@ export function positionError(typed: string, total: number): string | null {
     : `Nomor harus antara 1 dan ${total}.`
 }
 
-// One past the highest id.
+// Next after the highest id.
 export function nextLineId(products: { id: number }[]): number {
   return products.reduce((m, p) => Math.max(m, p.id), 0) + 1
 }
 
 // Qty kept as typed for validation.
 export function productFields(
-  data: ProductAddFormData,
+  data: ProductAddForm,
 ): Omit<ProductItem, "id" | "noOffer" | "checked" | "newName" | "createdBy" | "editedBy"> {
-  const nama = data.nama.trim()
+  const name = data.name.trim()
   return {
     itemId: data.itemId,
     requestedItemId: data.requestedItemId,
     vendorId: data.vendorId,
     vendorProductId: data.vendorProductId,
-    nama,
-    kodeImpa: normalizeImpa(data.kodeImpa),
-    requestedNama: data.requestedNama.trim() || nama,
-    requestedKodeImpa: normalizeImpa(data.requestedKodeImpa),
-    vendor: data.namaVendor,
-    jumlah: parseQty(data.jumlahProduk),
-    satuan: data.satuan,
-    hargaBeli: data.hargaBeli.trim() === "" ? null : Number(data.hargaBeli) || 0,
-    hargaJual: Number(data.hargaJual) || 0,
+    name,
+    impaCode: normalizeImpa(data.impaCode),
+    requestedName: data.requestedName.trim() || name,
+    requestedImpa: normalizeImpa(data.requestedImpa),
+    vendor: data.vendorName,
+    qty: parseQty(data.qty),
+    unit: data.unit,
+    costPrice: data.costPrice.trim() === "" ? null : Number(data.costPrice) || 0,
+    sellingPrice: Number(data.sellingPrice) || 0,
     productUrl: data.productUrl,
     kind: data.kind,
     internalNote: data.internalNote?.trim(),
@@ -248,33 +248,33 @@ export function productFields(
 }
 
 // Unknown or retired units block saving.
-export function unitIssue(satuan: string, unitByText: UnitIndex): string | null {
+export function unitIssue(unitText: string, unitByText: UnitIndex): string | null {
   // Same lookup as the submit.
-  const unit = resolveUnit(unitByText, satuan)
+  const unit = resolveUnit(unitByText, unitText)
   if (unit?.isActive) return null
   if (unit) return `Satuan ${unit.code} sudah tidak dipakai.`
-  const code = satuan.trim()
+  const code = unitText.trim()
   return code ? `Satuan "${code}" tidak dikenal.` : "Satuan belum diisi."
 }
 
 // Lines with an unknown unit.
 export function countUnknownUnits(products: ProductItem[], unitByText: UnitIndex): number {
-  return products.filter((p) => unitIssue(p.satuan, unitByText) !== null).length
+  return products.filter((p) => unitIssue(p.unit, unitByText) !== null).length
 }
 
 // Lines a save refuses
 export function linesToFix(
   products: ProductItem[],
   unitByText: UnitIndex,
-  allowZeroQty = false,
+  allowQty0 = false,
 ): LineProblem[] {
   return products.flatMap((p, i) => {
     const problems: string[] = []
-    if (qtyIssue(p.jumlah, allowZeroQty)) problems.push("jumlah")
-    if (unitIssue(p.satuan, unitByText) !== null) problems.push("satuan")
+    if (qtyIssue(p.qty, allowQty0)) problems.push("jumlah")
+    if (unitIssue(p.unit, unitByText) !== null) problems.push("satuan")
     if (problems.length === 0) return []
     return [
-      { id: p.id, position: i + 1, name: p.nama || p.requestedNama || "Tanpa nama", problems },
+      { id: p.id, position: i + 1, name: p.name || p.requestedName || "Tanpa nama", problems },
     ]
   })
 }
@@ -290,8 +290,8 @@ export type WizardSeed = {
   shippingAddress: string
   shippingTime: string
   shippingCost: string
-  berlakuSampai: string
-  jatuhTempo: string
+  validityDays: string
+  paymentTerms: string
   // The client's own RFQ or PO number
   clientRefNo: string
   // Taxed at 12%, or sold without PPN
@@ -322,9 +322,9 @@ export function seedFromDetail(d: QuotationDetail, unitNameById: Map<number, str
     shippingAddress: ship?.shipDestination ?? "",
     shippingTime: ship?.shippingDays ? String(ship.shippingDays) : "",
     shippingCost: Number.isFinite(cost) ? String(cost) : "",
-    berlakuSampai: d.validityDays ? String(d.validityDays) : "",
+    validityDays: d.validityDays ? String(d.validityDays) : "",
     // Words stay as stored
-    jatuhTempo: /^(\d+) days$/.exec(terms)?.[1] ?? terms,
+    paymentTerms: /^(\d+) days$/.exec(terms)?.[1] ?? terms,
     clientRefNo: d.clientRefNo ?? "",
     ppnEnabled: d.ppnEnabled,
     shippingPpn: d.shippingPpn,

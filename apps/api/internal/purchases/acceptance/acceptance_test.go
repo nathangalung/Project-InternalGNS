@@ -87,7 +87,7 @@ type state struct {
 	body        []byte
 	vendors     map[string]int64
 	lines       map[string]poLine
-	notas       map[string]*purchases.Purchase
+	purchases   map[string]*purchases.Purchase
 }
 
 func (s *state) actAs(role string) (err error) {
@@ -95,7 +95,7 @@ func (s *state) actAs(role string) (err error) {
 	return err
 }
 
-// do sends one request.
+// do sends a request.
 func (s *state) do(auth, method, path string, body any, ifMatch int32) (int, []byte, error) {
 	var rdr io.Reader
 	if body != nil {
@@ -141,8 +141,8 @@ func (s *state) read(path string, out any) error {
 	return json.Unmarshal(body, out)
 }
 
-func (s *state) nota(alias string) (*purchases.Purchase, error) {
-	p := s.notas[alias]
+func (s *state) purchase(alias string) (*purchases.Purchase, error) {
+	p := s.purchases[alias]
 	if p == nil {
 		return nil, fmt.Errorf("unknown purchase %q", alias)
 	}
@@ -151,7 +151,7 @@ func (s *state) nota(alias string) (*purchases.Purchase, error) {
 
 // fresh reloads a nota.
 func (s *state) fresh(alias string) (*purchases.Purchase, error) {
-	p, err := s.nota(alias)
+	p, err := s.purchase(alias)
 	if err != nil {
 		return nil, err
 	}
@@ -225,8 +225,8 @@ func (s *state) serviceNeeded(qty, name, cost, price string) error {
 }
 
 // input builds a nota body.
-func (s *state) input(vendor, date, receipt, ongkir string, tbl *godog.Table) (purchases.Input, error) {
-	in := purchases.Input{VendorID: s.vendors[vendor], PurchaseDate: date, ShippingCost: ongkir}
+func (s *state) input(vendor, date, receipt, shipping string, tbl *godog.Table) (purchases.Input, error) {
+	in := purchases.Input{VendorID: s.vendors[vendor], PurchaseDate: date, ShippingCost: shipping}
 	if in.VendorID == 0 {
 		return in, fmt.Errorf("unknown vendor %q", vendor)
 	}
@@ -254,12 +254,12 @@ func (s *state) remember(alias string) error {
 	if err := json.Unmarshal(s.body, &p); err != nil {
 		return fmt.Errorf("decode purchase: %w body=%s", err, s.body)
 	}
-	s.notas[alias] = &p
+	s.purchases[alias] = &p
 	return nil
 }
 
-func (s *state) record(receive, alias, vendor, date, receipt, ongkir string, tbl *godog.Table) error {
-	in, err := s.input(vendor, date, receipt, ongkir, tbl)
+func (s *state) record(receive, alias, vendor, date, receipt, shipping string, tbl *godog.Table) error {
+	in, err := s.input(vendor, date, receipt, shipping, tbl)
 	if err != nil {
 		return err
 	}
@@ -281,7 +281,7 @@ func (s *state) record(receive, alias, vendor, date, receipt, ongkir string, tbl
 
 // attach gives a nota its file.
 func (s *state) attach(alias string) error {
-	p, err := s.nota(alias)
+	p, err := s.purchase(alias)
 	if err != nil {
 		return err
 	}
@@ -372,14 +372,14 @@ func (s *state) statusLabel(alias, label string) error {
 }
 
 // edited resends with new ongkir.
-func (s *state) edited(alias, ongkir string) (purchases.Input, int32, error) {
+func (s *state) edited(alias, shipping string) (purchases.Input, int32, error) {
 	p, err := s.fresh(alias)
 	if err != nil {
 		return purchases.Input{}, 0, err
 	}
 	in := purchases.Input{
 		VendorID: p.VendorID, PurchaseDate: p.PurchaseDate, ReceiptNo: p.ReceiptNo,
-		ShippingCost: ongkir, Notes: p.Notes,
+		ShippingCost: shipping, Notes: p.Notes,
 	}
 	for _, l := range p.Lines {
 		in.Lines = append(in.Lines, purchases.LineInput{
@@ -389,12 +389,12 @@ func (s *state) edited(alias, ongkir string) (purchases.Input, int32, error) {
 	return in, p.RowVersion, nil
 }
 
-func (s *state) edit(alias, ongkir string) error {
-	in, version, err := s.edited(alias, ongkir)
+func (s *state) edit(alias, shipping string) error {
+	in, version, err := s.edited(alias, shipping)
 	if err != nil {
 		return err
 	}
-	if err := s.send(http.MethodPut, "/purchases/"+strconv.FormatInt(s.notas[alias].ID, 10), in, version); err != nil {
+	if err := s.send(http.MethodPut, "/purchases/"+strconv.FormatInt(s.purchases[alias].ID, 10), in, version); err != nil {
 		return err
 	}
 	if s.status == http.StatusOK {
@@ -404,12 +404,12 @@ func (s *state) edit(alias, ongkir string) error {
 }
 
 // othersEdit leaves my version stale.
-func (s *state) othersEdit(alias, ongkir string) error {
-	in, version, err := s.edited(alias, ongkir)
+func (s *state) othersEdit(alias, shipping string) error {
+	in, version, err := s.edited(alias, shipping)
 	if err != nil {
 		return err
 	}
-	code, body, err := s.do(s.admin, http.MethodPut, "/purchases/"+strconv.FormatInt(s.notas[alias].ID, 10), in, version)
+	code, body, err := s.do(s.admin, http.MethodPut, "/purchases/"+strconv.FormatInt(s.purchases[alias].ID, 10), in, version)
 	if err == nil && code != http.StatusOK {
 		err = fmt.Errorf("other edit: %d %s", code, body)
 	}
@@ -417,7 +417,7 @@ func (s *state) othersEdit(alias, ongkir string) error {
 }
 
 func (s *state) move(alias string, in purchases.StatusInput) error {
-	p, err := s.nota(alias)
+	p, err := s.purchase(alias)
 	if err != nil {
 		return err
 	}
@@ -566,7 +566,7 @@ func (s *state) moveToStock(qty, alias string, n int) error {
 	return s.send(http.MethodPost, path, purchases.MoveToStockInput{Qty: qty}, p.RowVersion)
 }
 
-func (s *state) opname(qty int, name string) error {
+func (s *state) stockCount(qty int, name string) error {
 	l, err := s.line(name)
 	if err != nil {
 		return err
@@ -676,7 +676,7 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 	return func(sc *godog.ScenarioContext) {
 		s := &state{suite: su}
 		sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-			s.vendors, s.lines, s.notas = map[string]int64{}, map[string]poLine{}, map[string]*purchases.Purchase{}
+			s.vendors, s.lines, s.purchases = map[string]int64{}, map[string]poLine{}, map[string]*purchases.Purchase{}
 			s.status, s.body = 0, nil
 			var err error
 			if s.admin, err = s.token("superadmin"); err != nil {
@@ -685,9 +685,9 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 			return ctx, s.actAs("superadmin")
 		})
 		sc.Step(`^vendor "([^"]*)" exists$`, s.vendorExists)
-		sc.Step(`^a PO needs (\d+) "([^"]*)" at harga beli "([^"]*)" and harga jual "([^"]*)"$`, s.goodsNeeded)
-		sc.Step(`^a PO needs (\d+) "([^"]*)" as a service at harga beli "([^"]*)" and harga jual "([^"]*)"$`, s.serviceNeeded)
-		sc.Step(`^I record( and receive)? purchase "([^"]*)" from "([^"]*)" on "([^"]*)"(?: with nota "([^"]*)" and| with) ongkir "([^"]*)":$`, s.record)
+		sc.Step(`^a PO needs (\d+) "([^"]*)" at cost "([^"]*)" and selling price "([^"]*)"$`, s.goodsNeeded)
+		sc.Step(`^a PO needs (\d+) "([^"]*)" as a service at cost "([^"]*)" and selling price "([^"]*)"$`, s.serviceNeeded)
+		sc.Step(`^I record( and receive)? purchase "([^"]*)" from "([^"]*)" on "([^"]*)"(?: with receipt "([^"]*)" and| with) shipping "([^"]*)":$`, s.record)
 		sc.Step(`^I act as (\w+)$`, s.actAs)
 		sc.Step(`^I call (GET|POST|PUT|PATCH) "([^"]*)"$`, s.call)
 		sc.Step(`^the response status is (\d+)$`, s.expect)
@@ -697,19 +697,19 @@ func initScenario(su *suite) func(*godog.ScenarioContext) {
 		sc.Step(`^the problem detail contains "([^"]*)"$`, s.detailHas)
 		sc.Step(`^the problem code is "([^"]*)"$`, s.problemCode)
 		sc.Step(`^purchase "([^"]*)" is (Dipesan|Diterima|Dibatalkan)$`, s.statusLabel)
-		sc.Step(`^I edit purchase "([^"]*)" setting ongkir to "([^"]*)"$`, s.edit)
-		sc.Step(`^someone else edits purchase "([^"]*)" setting ongkir to "([^"]*)"$`, s.othersEdit)
+		sc.Step(`^I edit purchase "([^"]*)" setting shipping to "([^"]*)"$`, s.edit)
+		sc.Step(`^someone else edits purchase "([^"]*)" setting shipping to "([^"]*)"$`, s.othersEdit)
 		sc.Step(`^I receive purchase "([^"]*)"$`, s.receive)
-		sc.Step(`^purchase "([^"]*)" has its nota file$`, s.attach)
+		sc.Step(`^purchase "([^"]*)" has its receipt file$`, s.attach)
 		sc.Step(`^I cancel purchase "([^"]*)" because "([^"]*)"$`, s.cancel)
-		sc.Step(`^purchase "([^"]*)" line (\d+) carries ongkir "([^"]*)" and harga modal "([^"]*)"$`, s.carries)
+		sc.Step(`^purchase "([^"]*)" line (\d+) carries shipping "([^"]*)" and unit cost "([^"]*)"$`, s.carries)
 		sc.Step(`^purchase "([^"]*)" line (\d+) keeps (\S+) for the PO and (\S+) for stock$`, s.keeps)
 		sc.Step(`^purchase "([^"]*)" line (\d+) is (\S+) for stock$`, s.stockLine)
 		sc.Step(`^the PO line of "([^"]*)" has (\S+) ordered and (\S+) received(?: at cost "([^"]*)")?$`, s.poLineHas)
 		sc.Step(`^stock of "([^"]*)" is (\S+) worth "([^"]*)"$`, s.stockIs)
-		sc.Step(`^the PO of "([^"]*)" is Aktual with profit "([^"]*)"$`, s.profitIs)
+		sc.Step(`^the PO of "([^"]*)" is actual with profit "([^"]*)"$`, s.profitIs)
 		sc.Step(`^I move (\S+) of purchase "([^"]*)" line (\d+) to stock$`, s.moveToStock)
-		sc.Step(`^(\d+) "([^"]*)" leave stock by opname$`, s.opname)
+		sc.Step(`^(\d+) "([^"]*)" leave stock by a stock count$`, s.stockCount)
 		sc.Step(`^the PO of "([^"]*)" is delivered$`, s.delivered)
 		sc.Step(`^I list what the PO of "([^"]*)" still needs$`, s.listNeeds)
 		sc.Step(`^"([^"]*)" needs (\S+) with (\S+) ordered, (\S+) covered and (\S+) in stock$`, s.needIs)

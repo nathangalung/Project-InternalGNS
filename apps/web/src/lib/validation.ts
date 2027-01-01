@@ -19,6 +19,11 @@ export function digitsOnly(s: string): string {
   return s.replace(/[^0-9]/g, "")
 }
 
+// Digits with a leading +.
+export function phoneInput(s: string): string {
+  return (s.trim().startsWith("+") ? "+" : "") + digitsOnly(s)
+}
+
 // Counts digits, ignores separators.
 export function isValidPhone(s: string): boolean {
   const n = digitsOnly(s).length
@@ -62,10 +67,22 @@ export function optionalNpwpError(s: string, countryCode: string): string | null
   return /^[0-9. -]+$/.test(t) && digitsOnly(t).length === 16 ? null : NPWP_ERROR
 }
 
+export const TKU_ERROR = "Nomor TKU harus 22 digit angka dan diawali NPWP klien."
+
+// Mirrors validate.ClientTKU.
+export function optionalTkuError(s: string, npwp: string, countryCode: string): string | null {
+  const t = s.trim()
+  const indonesian = countryCode === "" || countryCode.toUpperCase() === "IDN"
+  if (t === "" || !indonesian) return null
+  const digits = digitsOnly(t)
+  const ok = /^[0-9. -]+$/.test(t) && digits.length === 22 && digits.startsWith(digitsOnly(npwp))
+  return ok ? null : TKU_ERROR
+}
+
 // Mirrors clients.MsgContactReach.
 export const CONTACT_REACH_ERROR = "Isi email atau nomor telepon."
 
-// Email or phone, at least one.
+// At least an email or phone.
 export function contactReachError(email: string, phone: string): string | null {
   return email.trim() === "" && phone.trim() === "" ? CONTACT_REACH_ERROR : null
 }

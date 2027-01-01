@@ -23,7 +23,7 @@ Feature: Dashboard financial figures
     And revenue is 0 and equals the paid DPP sum
     And net profit is 0
 
-  Scenario: A cancelled invoice and its Pengganti count as one invoice
+  Scenario: A cancelled invoice and its replacement count as a single invoice
     Given an invoice for 2 units at 100000 costing 40000 each
     And the invoice is cancelled and replaced
     When finance reads the dashboard summary
@@ -31,7 +31,7 @@ Feature: Dashboard financial figures
     And the dashboard counts 1 invoice
     And the invoice tiles read "draft:1,sent:0,overdue:0,paid:0,cancelled:1"
 
-  Scenario: Ditolak counts only rejected quotations
+  Scenario: The rejected tile counts only rejected quotations
     Given a quotation in status "rejected"
     And a quotation in status "cancelled"
     When operational reads the dashboard summary
@@ -46,7 +46,7 @@ Feature: Dashboard financial figures
     And the purchase order tiles read "PENDING:0,UPLOADED:0,ON_PROGRESS:0,DELIVERED:1,CANCELLED:0"
     And the invoice tiles read ""
 
-  Scenario: A past-due sent invoice is Terlambat
+  Scenario: A past-due sent invoice is overdue
     Given an invoice for 2 units at 100000 costing 40000 each
     And the invoice is sent
     And the invoice is past its due date
@@ -108,13 +108,13 @@ Feature: Dashboard financial figures
     And each summary total equals the sum of its monthly column
     And the summary revenue equals the paid DPP sum for the current year
 
-  Scenario: An empty year exports zeros for every month
+  Scenario: An empty year exports 0 for every month
     When finance exports the dashboard for year 2031
     Then the response status is 200
     And the monthly sheet lists the 12 months of 2031
     And every summary and monthly figure is 0
 
-  Scenario: An empty domain reads as zeros
+  Scenario: An empty domain reads as 0
     When finance reads the dashboard summary
     Then the response status is 200
     And every summary figure is 0
@@ -133,7 +133,7 @@ Feature: Dashboard financial figures
       | 2031-03-31T16:30:00Z | day      | 2031-03-31 | 2031-04-02 | 2031-03-31:1  |
       | 2031-03-31T17:30:00Z | day      | 2031-03-31 | 2031-04-02 | 2031-04-01:1  |
 
-  Scenario: A legacy stored Terlambat with a future due date is Terlambat everywhere
+  Scenario: A legacy stored overdue with a future due date is overdue everywhere
     Given an invoice for 2 units at 100000 costing 40000 each
     And the invoice is stored as overdue and due in 3 days
     When finance reads the dashboard summary
@@ -142,7 +142,7 @@ Feature: Dashboard financial figures
     And the invoice tiles read "draft:0,sent:0,overdue:1,paid:0,cancelled:0"
     And the overdue and due soon counts match the tables
 
-  Scenario: A sent invoice due in 3 days is due soon, not Terlambat
+  Scenario: A sent invoice due in 3 days is due soon, not overdue
     Given an invoice for 2 units at 100000 costing 40000 each
     And the invoice is sent
     And the invoice is due in 3 days
@@ -151,7 +151,7 @@ Feature: Dashboard financial figures
     And the dashboard counts 0 overdue and 1 due soon invoices
     And the overdue and due soon counts match the tables
 
-  Scenario Outline: More series gated by role, before the range is read
+  Scenario Outline: Series are gated by role before the range is read
     When <role> reads the "<metric>" series
     Then the response status is <status>
 
@@ -170,12 +170,12 @@ Feature: Dashboard financial figures
     When operational reads the "profit" series by month from "2031-05-01" to "2031-03-01"
     Then the response status is 403
 
-  Scenario: A cancelled invoice waits for its Pengganti
+  Scenario: A cancelled invoice waits for its replacement
     Given an invoice for 2 units at 100000 costing 40000 each
     And the invoice is cancelled
     Then the dashboard counts 1 invoices awaiting replacement
 
-  Scenario Outline: Laba Bersih leaves shipping out while Pendapatan keeps it
+  Scenario Outline: Net profit leaves shipping out while revenue keeps it
     Given an invoice for 2 units at 100000 costing 40000 each with shipping 50000 <tax>
     And the invoice is paid
     When finance reads the dashboard summary
@@ -201,7 +201,7 @@ Feature: Dashboard financial figures
     And this month's "expenses" series reads 80000
     And this month's "profit" series reads 120000
 
-  Scenario: The export's Laba Bersih leaves shipping out too
+  Scenario: The export's net profit leaves shipping out too
     Given an invoice for 2 units at 100000 costing 40000 each with shipping 50000 with PPN
     And the invoice is paid
     When finance exports the dashboard for the current year
@@ -210,19 +210,19 @@ Feature: Dashboard financial figures
     And the export total "Total Pendapatan" is 250000
     And each summary total equals the sum of its monthly column
 
-  Scenario: Kas Lain never moves the dashboard figures
+  Scenario: Cash entries never move the dashboard figures
     Given an invoice for 2 units at 100000 costing 40000 each
     And the invoice is paid
     And finance has read the dashboard summary
-    When finance records Kas Lain of 5000000 in and 1250000 out today
+    When finance records cash entries of 5000000 in and 1250000 out today
     And finance reads the dashboard summary
     Then the financial figures are unchanged
     And this month's "profit" series reads 120000
     And this month's "revenue" series reads 200000
 
-  Scenario: A paid Pengganti books once and the cancelled invoice books nothing
+  Scenario: A paid replacement books once and the cancelled invoice books nothing
     Given an invoice for 2 units at 100000 costing 40000 each
-    And the invoice is cancelled and its Pengganti is paid
+    And the invoice is cancelled and its replacement is paid
     When finance reads the dashboard summary
     Then the response status is 200
     And revenue is 200000.00 and equals the paid DPP sum

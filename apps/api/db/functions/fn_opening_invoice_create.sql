@@ -15,7 +15,7 @@ BEGIN
     RAISE EXCEPTION 'Klien tidak ditemukan atau sudah nonaktif. Pilih klien lain.'
       USING ERRCODE = 'P0014', COLUMN = 'clientId';
   END IF;
-  -- Imported bills may carry two old numbers.
+  -- Imported bills may carry 2 old numbers.
   SELECT invoice_no INTO v_used FROM invoices
   WHERE lower(invoice_no) = lower(v_no) OR lower(v_no) = ANY(string_to_array(lower(legacy_no), ', '))
   ORDER BY id LIMIT 1;
@@ -47,7 +47,7 @@ BEGIN
   END IF;
   -- No DPP, so revenue skips it.
   INSERT INTO invoices (invoice_no, company_client_id, buyer_name, buyer_npwp, buyer_address, contact_id,
-                        invoice_date, due_date, subtotal, dpp, dpp_nilai_lain, ppn_amount, total,
+                        invoice_date, due_date, subtotal, dpp, other_tax_base, ppn_amount, total,
                         status, ppn_enabled, shipping_ppn, created_by, updated_by)
   VALUES (v_no, p_client_id, v_cc.name, v_cc.npwp, v_cc.address,
           (SELECT id FROM company_contacts WHERE company_id = p_client_id AND is_active ORDER BY id LIMIT 1),

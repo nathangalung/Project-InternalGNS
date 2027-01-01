@@ -36,7 +36,7 @@ export default function Pagination({
           value={itemsPerPage}
           options={rowsPerPageOptions}
           onChange={onItemsPerPage}
-          triggerClassName={`flex items-center justify-between gap-2 rounded-sm border border-dark-200 bg-white px-3 py-1.5 text-sm leading-6 text-[#4A4455] ${ui.focusRing}`}
+          triggerClassName={`flex items-center justify-between gap-2 whitespace-nowrap rounded-sm border border-dark-200 bg-white px-3 py-1.5 text-sm leading-6 text-dark-600 ${ui.focusRing}`}
         />
         {isLoading ? (
           <span
@@ -44,7 +44,7 @@ export default function Pagination({
             className="h-4 w-40 rounded-sm bg-dark-100 motion-safe:animate-pulse"
           />
         ) : (
-          <span className="text-sm text-[#4A4455]">
+          <span className="text-sm text-dark-600">
             Menampilkan {totalItems === 0 ? 0 : startIndex + 1}-
             {Math.min(startIndex + itemsPerPage, totalItems)} dari {totalItems} {resourceLabel}
           </span>

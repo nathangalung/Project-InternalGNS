@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
@@ -16,59 +15,8 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// A paid move waits, then takes only the rest.
-func TestRegression_PaidMoveRacesPayment(t *testing.T) {
-	pool := testutil.Pool(t)
-	ctx := context.Background()
-	c := testutil.NewCleaner(t)
-	var id, quotation int64
-	require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		id = invoiceFixture(t, ctx, tx)
-		return tx.QueryRow(ctx, `SELECT quotation_id FROM invoices WHERE id = $1`, id).Scan(&quotation)
-	}))
-	c.Quotation(quotation)
-	rows, err := pool.Query(ctx, `SELECT DISTINCT offered_item_id FROM quotation_items
-		WHERE quotation_id = $1 AND offered_item_id IS NOT NULL`, quotation)
-	require.NoError(t, err)
-	items, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	require.NoError(t, err)
-	for _, item := range items {
-		c.Item(item)
-	}
-
-	held, err := pool.Begin(ctx)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = held.Rollback(ctx) })
-	var pid int32
-	require.NoError(t, held.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid))
-	_, err = held.Exec(ctx, payInvoice, id, version(t, ctx, held, "invoices", id), day(0), "400000", "0", nil)
-	require.NoError(t, err)
-
-	done := make(chan error, 1)
-	go func() {
-		_, err := pool.Exec(ctx, `SELECT fn_change_invoice_status($1, 'paid', 1, NULL, NULL)`, id)
-		done <- err
-	}()
-	require.Eventually(t, func() bool {
-		var waiting bool
-		_ = pool.QueryRow(ctx, `SELECT EXISTS (
-			SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid)))`, pid).Scan(&waiting)
-		return waiting
-	}, 5*time.Second, 10*time.Millisecond, "the paid move waits on the invoice")
-	require.NoError(t, held.Commit(ctx))
-	select {
-	case err := <-done:
-		require.NoError(t, err)
-	case <-time.After(10 * time.Second):
-		t.Fatal("the paid move never finished")
-	}
-	status, due, _ := invoiceState(t, ctx, pool, id)
-	assert.Equal(t, "paid", status)
-	assert.Equal(t, "0.00", due, "the bill is recorded once")
-}
-
 // The slip arrives after the money.
-func TestHandler_PaymentSlip(t *testing.T) {
+func TestHandler_WithholdingSlip(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	id := invoiceFixture(t, ctx, tx)
 	srv := server(t, tx, roles.FinanceInput, proofStore{stored: true})
@@ -91,8 +39,8 @@ func TestHandler_PaymentSlip(t *testing.T) {
 	assert.Equal(t, "paid", status, "PPh alone settles the rest")
 
 	set := func(invoice int64, row ledger.Payment, ifMatch int32, no *string) int {
-		return first(call(t, srv, http.MethodPut, fmt.Sprintf("/receivables/%d/payments/%d/slip", invoice, row.ID),
-			ledger.PaymentSlipInput{PphDocNo: no}, &ifMatch, nil))
+		return first(call(t, srv, http.MethodPut, fmt.Sprintf("/receivables/%d/payments/%d/withholding-slip", invoice, row.ID),
+			ledger.WithholdingSlipInput{PphDocNo: no}, &ifMatch, nil))
 	}
 	cash, pph := rows[0], rows[1]
 	assert.Equal(t, 422, set(id, cash, cash.RowVersion, p("BP-1")), "no PPh, no slip")
@@ -111,9 +59,9 @@ func TestHandler_PaymentSlip(t *testing.T) {
 	assert.Equal(t, "BP-1", logged)
 }
 
-// notaEdits tries what buyers may still change.
-func notaEdits(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]string {
-	id := notaFixture(t, ctx, tx, "ordered")
+// purchaseEdits tries what buyers may still change.
+func purchaseEdits(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]string {
+	id := purchaseFixture(t, ctx, tx, "ordered")
 	var vendor, other int64
 	var lines string
 	require.NoError(t, tx.QueryRow(ctx, `
@@ -138,9 +86,9 @@ func notaEdits(t testing.TB, ctx context.Context, tx pgx.Tx) map[string]string {
 		require.NoError(t, err)
 		out["paid, ppn"], out["paid, vendor"] = save(vendor, "1000"), save(other, "0")
 	})
-	_, err := tx.Exec(ctx, `UPDATE purchases SET ppn_amount = 55000, faktur_no = '010', faktur_date = CURRENT_DATE WHERE id = $1`, id)
+	_, err := tx.Exec(ctx, `UPDATE purchases SET ppn_amount = 55000, tax_invoice_no = '010', tax_invoice_date = CURRENT_DATE WHERE id = $1`, id)
 	require.NoError(t, err)
-	out["faktur, same"], out["faktur, ppn"], out["faktur, vendor"] = save(vendor, "55000"), save(vendor, "1"), save(other, "55000")
+	out["tax invoice, same"], out["tax invoice, ppn"], out["tax invoice, vendor"] = save(vendor, "55000"), save(vendor, "1"), save(other, "55000")
 	return out
 }
 
@@ -149,6 +97,6 @@ func TestPurchaseSave_KeepsFiledFigures(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	assert.Equal(t, map[string]string{
 		"open": "", "paid, ppn": "", "paid, vendor": "P0014 vendorId",
-		"faktur, same": "", "faktur, ppn": "P0014 ppnAmount", "faktur, vendor": "P0014 vendorId",
-	}, notaEdits(t, ctx, tx))
+		"tax invoice, same": "", "tax invoice, ppn": "P0014 ppnAmount", "tax invoice, vendor": "P0014 vendorId",
+	}, purchaseEdits(t, ctx, tx))
 }

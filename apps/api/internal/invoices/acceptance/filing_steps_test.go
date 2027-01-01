@@ -17,7 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// coretaxLine is one filed GoodService.
+// coretaxLine is a filed GoodService.
 type coretaxLine struct {
 	Price         string `xml:"Price"`
 	Qty           string `xml:"Qty"`
@@ -213,14 +213,14 @@ func (s *scenarioState) invoiceEffectiveStatus(want string) error {
 	return nil
 }
 
-// listedEffectiveStatus reads the one row.
+// listedEffectiveStatus reads the only row.
 func (s *scenarioState) listedEffectiveStatus(want string) error {
 	var rows []invoices.Invoice
 	if err := json.Unmarshal(s.body, &rows); err != nil {
 		return err
 	}
 	if len(rows) != 1 || string(rows[0].EffectiveStatus) != want {
-		return fmt.Errorf("want one row with effective status %s body=%s", want, s.body)
+		return fmt.Errorf("want 1 row with effective status %s body=%s", want, s.body)
 	}
 	return nil
 }

@@ -61,17 +61,17 @@ BEGIN
 
   -- Every element becomes a product line.
   IF jsonb_array_length(p_items) = 0 THEN
-    RAISE EXCEPTION 'PO harus memiliki minimal satu baris produk.'
+    RAISE EXCEPTION 'PO harus memiliki minimal 1 baris produk.'
       USING ERRCODE = 'P0014';
   END IF;
 
-  -- One line, one cost owner.
+  -- Each line has a single cost owner.
   IF EXISTS (
     SELECT 1 FROM jsonb_array_elements(p_items) AS e
     WHERE NULLIF(e->>'id', '') IS NOT NULL
     GROUP BY e->>'id' HAVING COUNT(*) > 1
   ) THEN
-    RAISE EXCEPTION 'Baris PO terkirim dua kali. Muat ulang halaman.'
+    RAISE EXCEPTION 'Baris PO terkirim 2 kali. Muat ulang halaman.'
       USING ERRCODE = 'P0014';
   END IF;
 
@@ -130,7 +130,7 @@ BEGIN
   WHERE po_id = p_po_id AND vendor_product_id IS NOT NULL;
 
   -- What each link cost on this PO before the edit.
-  SELECT COALESCE(jsonb_object_agg(vendor_product_id::TEXT, cost_price), '{}') INTO v_old_costs
+  SELECT COALESCE(jsonb_object_agg(vendor_product_id || ':' || cost_price, TRUE), '{}') INTO v_old_costs
   FROM purchase_order_items
   WHERE po_id = p_po_id AND vendor_product_id IS NOT NULL AND cost_price IS NOT NULL;
 
@@ -146,7 +146,7 @@ BEGIN
   FROM purchase_order_items
   WHERE po_id = p_po_id AND item_type = 'product';
 
-  -- Units, kept by line id: a line may keep a retired one.
+  -- Units, kept by line id: a line may keep a retired unit.
   SELECT COALESCE(jsonb_object_agg(id::TEXT, unit_id), '{}') INTO v_old_units
   FROM purchase_order_items
   WHERE po_id = p_po_id AND unit_id IS NOT NULL;
@@ -177,7 +177,7 @@ BEGIN
     v_offered := v_offers[v_line];
     v_link    := NULLIF(it->>'vendorProductId','')::BIGINT;
     v_vendor  := NULLIF(it->>'vendorId','')::BIGINT;
-    v_priced  := fn_price_in_unit(v_offered, NULLIF(it->>'unitId','')::SMALLINT);
+    v_priced  := fn_item_sold_in_unit(v_offered, NULLIF(it->>'unitId','')::SMALLINT);
     -- Same vendor, variant link.
     IF v_offered IS DISTINCT FROM v_sent AND v_link IS NOT NULL THEN
       SELECT vendor_id INTO v_link_vendor
@@ -218,7 +218,7 @@ BEGIN
          AND product_url IS DISTINCT FROM NULLIF(BTRIM(it->>'productUrl'), '');
     END IF;
 
-    -- A line keeps its stored unit, retired or not, but picks no retired one.
+    -- A line keeps its stored unit, retired or not, but picks no retired unit.
     PERFORM fn_refuse_retired_unit(
       NULLIF(it->>'unitId','')::SMALLINT, (v_old_units->>(it->>'id'))::SMALLINT, NULL);
 
@@ -280,7 +280,7 @@ BEGIN
       UPDATE vendor_products
          SET cost_price = v_cost, last_quoted_at = NOW(), updated_by = p_user_id
        WHERE id = v_link
-         AND (v_old_costs->>(v_link::TEXT))::NUMERIC IS DISTINCT FROM v_cost
+         AND NOT v_old_costs ? (v_link || ':' || v_cost::NUMERIC(15,2))
          AND (cost_price IS DISTINCT FROM v_cost OR NOT fn_price_is_fresh(last_quoted_at::date));
     END IF;
   END LOOP;
@@ -331,7 +331,7 @@ BEGIN
     SELECT 1 FROM purchase_order_items
     WHERE po_id = p_po_id AND item_type = 'product' AND total_selling > 0
   ) THEN
-    RAISE EXCEPTION 'Jumlah semua baris produk masih 0. Isi jumlah minimal satu baris produk.'
+    RAISE EXCEPTION 'Jumlah semua baris produk masih 0. Isi jumlah minimal 1 baris produk.'
       USING ERRCODE = 'P0014';
   END IF;
 

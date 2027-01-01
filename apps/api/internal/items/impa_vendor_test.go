@@ -70,7 +70,7 @@ func matchRows(t *testing.T, req items.MatchRowsRequest) items.MatchRowsResponse
 	return out
 }
 
-// IMPA codes are normalized (MD-03).
+// IMPA codes are normalized.
 func TestHandler_IMPA_NormalisedOnWrite(t *testing.T) {
 	code := uniqueIMPA(t)
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: new("  " + code + " ")})
@@ -92,7 +92,7 @@ func TestHandler_IMPA_NormalisedOnWrite(t *testing.T) {
 	assert.Nil(t, blank.IMPACode, "a blank code is no code")
 }
 
-// Import matches IMPA ignoring case (MD-03).
+// Import matches IMPA ignoring case.
 func TestHandler_MatchRows_IMPAIgnoresCase(t *testing.T) {
 	code := uniqueIMPA(t)
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("IMPA"), IMPACode: new(code)})
@@ -137,7 +137,7 @@ func requireIMPATaken(t *testing.T, res *http.Response, msg string) {
 	assert.Equal(t, map[string]string{"impaCode": "Kode IMPA ini sudah dipakai produk aktif lain."}, p.Fields, msg)
 }
 
-// One active item per IMPA (MD-04).
+// Single active item per IMPA.
 func TestHandler_IMPA_DuplicateActiveIsConflict(t *testing.T) {
 	code := uniqueIMPA(t)
 	createItem(t, items.CreateItemRequest{Name: uniqueItemName("OWNER"), IMPACode: new(code)})
@@ -162,10 +162,10 @@ func TestHandler_IMPA_DuplicateActiveIsConflict(t *testing.T) {
 	retired := createItem(t, items.CreateItemRequest{
 		Name: uniqueItemName("RETIRED"), IMPACode: new(code), IsActive: &inactive,
 	})
-	assert.False(t, retired.IsActive, "an inactive item may keep a code an active one owns")
+	assert.False(t, retired.IsActive, "an inactive item may keep a code an active item owns")
 }
 
-// Deactivated vendor prices never attach (MD-01).
+// Deactivated vendor prices never attach.
 func TestHandler_MatchRows_SkipsDeactivatedVendorPrice(t *testing.T) {
 	code := uniqueIMPA(t)
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("PRICED"), IMPACode: new(code)})
@@ -200,7 +200,7 @@ func TestHandler_MatchRows_SkipsDeactivatedVendorPrice(t *testing.T) {
 	assert.Nil(t, m.CostPrice)
 }
 
-// Linking needs an active vendor (MD-11).
+// Linking needs an active vendor.
 func TestHandler_AddVendor_RequiresActiveVendor(t *testing.T) {
 	it := createItem(t, items.CreateItemRequest{Name: uniqueItemName("LINK")})
 	cases := []struct {

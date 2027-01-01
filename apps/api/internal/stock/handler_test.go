@@ -192,8 +192,8 @@ func TestHandler_OpeningRefusals(t *testing.T) {
 	}{
 		{"no product", stock.OpeningInput{UnitID: unit, Qty: "1", UnitCost: "1"}, "itemId", "Pilih produk."},
 		{"no unit", stock.OpeningInput{ItemID: goods, Qty: "1", UnitCost: "1"}, "unitId", "Pilih satuan."},
-		{"zero qty", opening(goods, "0", "1"), "qty", "Jumlah harus berupa angka lebih dari 0."},
-		{"three decimals", opening(goods, "1.255", "1"), "qty", "Jumlah paling banyak 2 angka di belakang koma."},
+		{"qty 0", opening(goods, "0", "1"), "qty", "Jumlah harus berupa angka lebih dari 0."},
+		{"more than 2 decimals", opening(goods, "1.255", "1"), "qty", "Jumlah paling banyak 2 angka di belakang koma."},
 		{"negative cost", opening(goods, "1", "-1"), "unitCost", "Harga per satuan harus berupa angka 0 atau lebih."},
 		{"bad date", stock.OpeningInput{ItemID: goods, UnitID: unit, Qty: "1", UnitCost: "1", MovementDate: &bad},
 			"movementDate", "Tanggal wajib diisi dengan format yang benar."},
@@ -280,7 +280,7 @@ func TestHandler_Adjust(t *testing.T) {
 		{"retired unit", stock.AdjustInput{ItemID: item, UnitID: retired, ExpectedQty: "0", CountedQty: "1", Reason: "x", UnitCost: &cost},
 			"unitId", "Satuan UJIRA sudah tidak dipakai. Pilih satuan lain."},
 	}
-	// 500 characters still fit.
+	// Exactly 500 characters still fit.
 	ok := adjust("2", "1", nil)
 	ok.Reason = edge
 	write(t, srv, "/stock/adjustments", ok)
@@ -338,7 +338,7 @@ func TestHandler_TakeReturn(t *testing.T) {
 	notes, err = pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
 	assert.Contains(t, notes, "Ambil dari stok 4 "+u+" Ambil Uji Baut")
-	assert.Contains(t, notes, "1 "+u+" Ambil Uji Baut dikembalikan ke stok")
+	assert.Contains(t, notes, "Dikembalikan ke stok: 1 "+u+" Ambil Uji Baut")
 }
 
 // Each refused take names why.
@@ -404,14 +404,14 @@ func TestHandler_ListAndSummary(t *testing.T) {
 	assert.Equal(t, []int64{b, a}, []int64{rows[0].ItemID, rows[1].ItemID})
 	rows, _ = listed(t, srv, "/stock?q="+tag+"&empty=1&sortBy=qty&sortDir=asc")
 	assert.Equal(t, c, rows[0].ItemID)
-	assert.Nil(t, rows[0].AvgCost, "absent at zero qty")
+	assert.Nil(t, rows[0].AvgCost, "absent at 0 qty")
 	assert.Equal(t, "0.00", rows[0].Value)
 
 	code, raw, _ := call(t, srv, http.MethodGet, "/stock/summary?q="+tag, nil)
 	require.Equal(t, http.StatusOK, code)
 	var s stock.Summary
 	require.NoError(t, json.Unmarshal(raw, &s))
-	assert.Equal(t, stock.Summary{TotalValue: "700.00", ProductCount: 2}, s)
+	assert.Equal(t, stock.Summary{TotalValue: "700.00"}, s)
 }
 
 // Ledger keeps running balance.
@@ -485,4 +485,22 @@ func TestHandler_ErrorPaths(t *testing.T) {
 			assert.Equal(t, http.StatusInternalServerError, code, string(raw))
 		})
 	}
+}
+
+// Opening follows its unit's product.
+func TestHandler_Opening_UsesProductOfItsUnit(t *testing.T) {
+	srv, ctx, tx := server(t)
+	box := named(t, ctx, tx, "Sarung Tangan Stok Uji", "goods")
+	in := opening(box, "50", "2000")
+	in.UnitID = testutil.UnitID(t, ctx, tx, "PCS")
+	require.NotEqual(t, unit, in.UnitID)
+	m := write(t, srv, "/stock/opening", in)
+
+	var held, sibling int64
+	require.NoError(t, tx.QueryRow(ctx, `SELECT item_id, fn_item_unit_sibling($2, $3) FROM stock_movements WHERE id = $1`,
+		m.ID, box, in.UnitID).Scan(&held, &sibling))
+	assert.NotEqual(t, box, held)
+	assert.Equal(t, sibling, held, "where a new PCS line points")
+	p := refused(t, srv, "/stock/opening", in, http.StatusConflict)
+	assert.Contains(t, p.Detail, "sudah tercatat")
 }

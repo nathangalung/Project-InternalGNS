@@ -6,7 +6,7 @@ import Modal from "@/components/shared/Modal"
 import { type DatePreset, presetRange, rangeError } from "@/lib/date-range"
 import { totalError } from "@/lib/list-search"
 import { chip, presetChip, ui } from "@/lib/ui"
-import { PO_LABEL, PO_STATUS_ORDER } from "./PurchaseOrderDetail/helpers"
+import { PO_LABEL, PO_STATUS_ORDER } from "./PurchaseOrderDetail/poStatus"
 import type { PoStatus } from "./types"
 
 export type { DatePreset }
@@ -16,8 +16,8 @@ export type PoFilterValues = {
   startDate: string
   endDate: string
   statuses: PoStatus[]
-  minHarga: string
-  maxHarga: string
+  minTotal: string
+  maxTotal: string
 }
 
 type PurchaseOrderFilterProps = {
@@ -28,14 +28,14 @@ type PurchaseOrderFilterProps = {
   showTotalRange?: boolean
 }
 
-const seed = presetRange("30-hari")
+const seed = presetRange("last-30-days")
 const DEFAULTS: PoFilterValues = {
-  preset: "semua",
+  preset: "all",
   startDate: seed.start,
   endDate: seed.end,
   statuses: [],
-  minHarga: "",
-  maxHarga: "",
+  minTotal: "",
+  maxTotal: "",
 }
 
 // PO_LABEL labels match badges.
@@ -56,20 +56,20 @@ export default function PurchaseOrderFilter({
   const [activeStatuses, setActiveStatuses] = useState<PoStatus[]>(
     initialValues?.statuses ?? DEFAULTS.statuses,
   )
-  const [minHarga, setMinHarga] = useState(initialValues?.minHarga ?? DEFAULTS.minHarga)
-  const [maxHarga, setMaxHarga] = useState(initialValues?.maxHarga ?? DEFAULTS.maxHarga)
+  const [minTotal, setMinTotal] = useState(initialValues?.minTotal ?? DEFAULTS.minTotal)
+  const [maxTotal, setMaxTotal] = useState(initialValues?.maxTotal ?? DEFAULTS.maxTotal)
 
   const dirty =
     preset !== DEFAULTS.preset ||
     startDate !== DEFAULTS.startDate ||
     endDate !== DEFAULTS.endDate ||
     activeStatuses.length > 0 ||
-    minHarga !== DEFAULTS.minHarga ||
-    maxHarga !== DEFAULTS.maxHarga
+    minTotal !== DEFAULTS.minTotal ||
+    maxTotal !== DEFAULTS.maxTotal
 
   function handlePresetClick(next: DatePreset) {
     setPreset(next)
-    if (next !== "kustom") {
+    if (next !== "custom") {
       const range = presetRange(next)
       setStartDate(range.start)
       setEndDate(range.end)
@@ -78,11 +78,11 @@ export default function PurchaseOrderFilter({
 
   function handleStartChange(v: string) {
     setStartDate(v)
-    setPreset("kustom")
+    setPreset("custom")
   }
   function handleEndChange(v: string) {
     setEndDate(v)
-    setPreset("kustom")
+    setPreset("custom")
   }
 
   const toggleStatus = (s: PoStatus) =>
@@ -93,12 +93,12 @@ export default function PurchaseOrderFilter({
     setStartDate(DEFAULTS.startDate)
     setEndDate(DEFAULTS.endDate)
     setActiveStatuses([])
-    setMinHarga(DEFAULTS.minHarga)
-    setMaxHarga(DEFAULTS.maxHarga)
+    setMinTotal(DEFAULTS.minTotal)
+    setMaxTotal(DEFAULTS.maxTotal)
   }
 
   const handleApply = () => {
-    onApply({ preset, startDate, endDate, statuses: activeStatuses, minHarga, maxHarga })
+    onApply({ preset, startDate, endDate, statuses: activeStatuses, minTotal, maxTotal })
     onClose()
   }
 
@@ -112,7 +112,7 @@ export default function PurchaseOrderFilter({
           canReset={dirty}
           onCancel={onClose}
           onApply={handleApply}
-          error={rangeError(startDate, endDate) ?? totalError(minHarga, maxHarga)}
+          error={rangeError(startDate, endDate) ?? totalError(minTotal, maxTotal)}
         />
       }
     >
@@ -131,7 +131,7 @@ export default function PurchaseOrderFilter({
                   className={presetChip(isActive)}
                 >
                   {label}
-                  {key === "kustom" ? (
+                  {key === "custom" ? (
                     <span className={isActive ? "text-primary-700" : "text-dark-500"}>
                       <IconCalendar />
                     </span>
@@ -139,7 +139,7 @@ export default function PurchaseOrderFilter({
                     <svg aria-hidden="true" width="14" height="11" viewBox="0 0 14 11" fill="none">
                       <path
                         d="M1 5.5L4.5 9L13 1"
-                        stroke="#630ED4"
+                        stroke="var(--color-primary-700)"
                         strokeWidth="2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -190,8 +190,8 @@ export default function PurchaseOrderFilter({
           <div className={ui.modalSectionHeading}>Rentang Total PO</div>
           <div className={ui.row2}>
             {[
-              { id: "po-filter-min", label: "Min Total", value: minHarga, set: setMinHarga },
-              { id: "po-filter-max", label: "Max Total", value: maxHarga, set: setMaxHarga },
+              { id: "po-filter-min", label: "Min Total", value: minTotal, set: setMinTotal },
+              { id: "po-filter-max", label: "Max Total", value: maxTotal, set: setMaxTotal },
             ].map(({ id, label, value, set }) => (
               <div className={ui.field} key={id}>
                 <label htmlFor={id} className={ui.fieldLabel}>

@@ -11,7 +11,7 @@ import (
 )
 
 // Items lock before vendor links.
-func TestRegression_ReceivingSaveLocksItemsFirst(t *testing.T) {
+func TestReceive_LocksItemsBeforeVendorLinks(t *testing.T) {
 	pool := testutil.Pool(t)
 	ctx := context.Background()
 	clean := testutil.NewCleaner(t)
@@ -20,7 +20,7 @@ func TestRegression_ReceivingSaveLocksItemsFirst(t *testing.T) {
 	clean.Item(item)
 	// Leaves the link at 0.
 	r := repoOf(t, pool)
-	_, err := r.Save(ctx, 0, 0, nota(vendor, "2026-12-01", "0", line(item, "1", "1000", 0)), seedUser)
+	_, err := r.Save(ctx, 0, 0, purchaseInput(vendor, "2026-12-01", "0", line(item, "1", "1000", 0)), seedUser)
 	require.NoError(t, err)
 
 	held, err := pool.Begin(ctx)
@@ -33,7 +33,7 @@ func TestRegression_ReceivingSaveLocksItemsFirst(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		in := nota(vendor, "2026-12-01", "0", line(item, "3", "1000", 0))
+		in := purchaseInput(vendor, "2026-12-01", "0", line(item, "3", "1000", 0))
 		_, err := saveReceived(ctx, r, pool, in)
 		done <- err
 	}()

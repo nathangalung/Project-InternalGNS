@@ -58,7 +58,7 @@ func TestRepo_ListVendors_PriceExpired(t *testing.T) {
 }
 
 // A confirmed price is fresh.
-func TestRegression_ConfirmedSamePriceIsFreshAgain(t *testing.T) {
+func TestRepo_AddVendor_ConfirmedPriceIsFresh(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 	it, err := repo.Create(ctx, items.CreateItemRequest{Name: uniqueItemName("KONFIRMASI")}, seedUserID)
@@ -126,13 +126,13 @@ func TestLinkVendorItem_FirstPriceRenewsDate(t *testing.T) {
 }
 
 // Price history shows fresh deals.
-func TestRepo_SuggestSellingPrices_FreshOnly(t *testing.T) {
+func TestRepo_PriceHistory_FreshOnly(t *testing.T) {
 	ctx, f := newBuyFixture(t)
 	it := f.item(t, ctx)
 	l := f.link(t, ctx, "A", it, "9000", "1 day")
 	f.deal(t, ctx, f.clientX, it, l, "15000", 8)
 	f.deal(t, ctx, f.clientX, it, l, "17000", 1)
-	hist, err := items.NewRepo(f.tx, testutil.Store(t)).SuggestSellingPrices(ctx, it, 5)
+	hist, err := items.NewRepo(f.tx, testutil.Store(t)).PriceHistory(ctx, it, 5)
 	require.NoError(t, err)
 	require.Len(t, hist, 1)
 	assert.Equal(t, "17000.00", hist[0].SellingPrice)
@@ -170,7 +170,7 @@ func TestRepo_Recommend_StockHints(t *testing.T) {
 }
 
 // Search hits show held qty.
-func TestHandler_SearchAdvanced_StockHints(t *testing.T) {
+func TestHandler_Search_StockHints(t *testing.T) {
 	pool := testutil.Pool(t)
 	cleaner := testutil.NewCleaner(t)
 	ctx := context.Background()
@@ -183,12 +183,12 @@ func TestHandler_SearchAdvanced_StockHints(t *testing.T) {
 	value := "30000"
 	testutil.PostStock(t, ctx, pool, it, "opening", "3", &value, nil, nil)
 
-	res := doJSON(t, mountedSrv(t, pool), http.MethodGet, "/items/search-advanced?q="+url.QueryEscape(name), nil)
+	res := doJSON(t, mountedSrv(t, pool), http.MethodGet, "/items/search?q="+url.QueryEscape(name), nil)
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
-	var body items.AdvancedSearchResponse
+	var body items.ItemSearchResponse
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
-	var hit *items.AdvancedSearchHit
+	var hit *items.ItemSearchHit
 	for i := range body.Hits {
 		if body.Hits[i].ID == it {
 			hit = &body.Hits[i]

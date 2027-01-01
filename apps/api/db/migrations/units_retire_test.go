@@ -17,7 +17,7 @@ import (
 
 const retiredOTH = "Satuan OTH sudah tidak dipakai. Pilih satuan lain."
 
-// quotationWithLine makes a one line quotation.
+// quotationWithLine makes a single line quotation.
 func quotationWithLine(ctx context.Context, t *testing.T, tx pgx.Tx, name string, send bool) (int64, int64) {
 	t.Helper()
 	repo := quotations.NewRepo(tx, testutil.Store(t))
@@ -64,7 +64,7 @@ func TestMigration00122_CanAndRetiredOTH(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	draft, _ := quotationWithLine(ctx, t, tx, "Migrasi 00122 draft", false)
 	sent, _ := quotationWithLine(ctx, t, tx, "Migrasi 00122 sent", true)
-	beforeCan(ctx, t, tx)
+	beforeCanUnit(ctx, t, tx)
 
 	oth := unitID(ctx, t, tx, "OTH")
 	var item int64
@@ -76,7 +76,7 @@ func TestMigration00122_CanAndRetiredOTH(t *testing.T) {
 		WHERE quotation_id = ANY($2) AND item_type = 'product'`, oth, []int64{draft, sent})
 	require.NoError(t, err)
 
-	_, err = tx.Exec(ctx, upSQL(t, canMigration))
+	_, err = tx.Exec(ctx, upSQL(t, canUnitMigration))
 	require.NoError(t, err)
 
 	var def *int16

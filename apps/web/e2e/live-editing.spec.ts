@@ -6,7 +6,7 @@ import { expect, test } from "./support/seed"
 import { signedInContext } from "./support/session"
 import { xlsx } from "./support/xlsx"
 
-// Two users edit one draft live.
+// Both users edit the same draft.
 
 const operationalName = e2eUsers.operational.name
 
@@ -25,7 +25,7 @@ async function toStep(page: Page, step: number): Promise<void> {
 }
 
 test.describe("live quotation editing", () => {
-  test("two editors change different lines at once and see each other live", async ({
+  test("editors change different lines at once and see each other live", async ({
     browser,
     page,
     seed,
@@ -51,7 +51,7 @@ test.describe("live quotation editing", () => {
       await other.page.getByRole("button", { name: "Ubah produk 2" }).click()
       const theirs = other.page.getByRole("dialog", { name: "Ubah Produk Quotation" })
       await expect(theirs).toBeVisible()
-      await expect(page.getByText(`Sedang diedit oleh ${operationalName}`)).toBeVisible()
+      await expect(page.getByText(`Sedang diubah oleh ${operationalName}`)).toBeVisible()
       await expect(page.getByRole("button", { name: "Ubah produk 2" })).toBeDisabled()
       await expect(page.getByRole("button", { name: "Hapus produk 2" })).toBeDisabled()
 
@@ -74,10 +74,10 @@ test.describe("live quotation editing", () => {
             .map((it) => Number(it.qty)),
         )
         .toEqual([6, 9])
-      await expect(page.getByText(`Sedang diedit oleh ${operationalName}`)).toHaveCount(0)
+      await expect(page.getByText(`Sedang diubah oleh ${operationalName}`)).toHaveCount(0)
       await expect(page.getByRole("button", { name: "Ubah produk 2" })).toBeEnabled()
       for (const p of [page, other.page]) {
-        await expect(p.locator("main")).toContainText("PRODUK 1")
+        await expect(p.locator("main")).toContainText("Produk 1")
         await expect.poll(() => p.locator("main").innerText()).toMatch(/\b6\b[\s\S]*\b9\b/)
       }
     } finally {
@@ -85,7 +85,7 @@ test.describe("live quotation editing", () => {
     }
   })
 
-  test("the header is edited by one person at a time", async ({ browser, page, seed }) => {
+  test("the header is edited by a single person at a time", async ({ browser, page, seed }) => {
     const client = await seed.client()
     const item = await seed.item()
     const q = await seed.quotation({ client, lines: [{ item, qty: 1, price: 25_000 }] })
@@ -94,23 +94,23 @@ test.describe("live quotation editing", () => {
       // Operational editor holds the header first.
       await other.page.goto(`/quotations/${q.id}/edit`)
       await toStep(other.page, 4)
-      await expect(other.page.getByLabel(/BERLAKU SAMPAI/)).toBeEnabled()
+      await expect(other.page.getByLabel(/Masa Berlaku/)).toBeEnabled()
 
       await page.goto(`/quotations/${q.id}/edit`)
       await toStep(page, 4)
       await expect(
         page.getByText(
-          `Klien, narahubung, pengiriman, tenggat waktu dan diskon sedang diubah oleh ${operationalName}`,
+          `Klien, narahubung, pengiriman, syarat pembayaran, masa berlaku dan diskon sedang diubah oleh ${operationalName}`,
         ),
       ).toBeVisible()
-      await expect(page.getByLabel(/BERLAKU SAMPAI/)).toBeDisabled()
+      await expect(page.getByLabel(/Masa Berlaku/)).toBeDisabled()
 
       // Their save frees the header.
-      await other.page.getByLabel(/BERLAKU SAMPAI/).fill("21")
+      await other.page.getByLabel(/Masa Berlaku/).fill("21")
       await other.page.getByRole("button", { name: "Simpan" }).click()
       await expect(other.page).toHaveURL(new RegExp(`/quotations/${q.id}$`), { timeout: 15_000 })
-      await expect(page.getByLabel(/BERLAKU SAMPAI/)).toBeEnabled()
-      await expect(page.getByLabel(/BERLAKU SAMPAI/)).toHaveValue("21")
+      await expect(page.getByLabel(/Masa Berlaku/)).toBeEnabled()
+      await expect(page.getByLabel(/Masa Berlaku/)).toHaveValue("21")
       await expect.poll(async () => (await seed.getQuotation(q.id)).validityDays).toBe(21)
     } finally {
       await other.close()
@@ -139,7 +139,7 @@ test.describe("live quotation editing", () => {
       await page.goto(`/quotations/${q.id}/edit`)
       await expect(
         page.getByText(
-          `Klien, narahubung, pengiriman, tenggat waktu dan diskon sedang diubah oleh ${operationalName}`,
+          `Klien, narahubung, pengiriman, syarat pembayaran, masa berlaku dan diskon sedang diubah oleh ${operationalName}`,
         ),
       ).toBeVisible()
       const pick = page.getByRole("button", { name: new RegExp(`^${second}`) })
@@ -147,7 +147,7 @@ test.describe("live quotation editing", () => {
       await expect(pick).toHaveAttribute("aria-pressed", "false")
 
       await toStep(other.page, 4)
-      await expect(other.page.getByLabel(/BERLAKU SAMPAI/)).toBeEnabled()
+      await expect(other.page.getByLabel(/Masa Berlaku/)).toBeEnabled()
 
       // Their save frees the contact here.
       await other.page.getByRole("button", { name: "Simpan" }).click()
@@ -179,7 +179,9 @@ test.describe("live quotation editing", () => {
       await page.goto(`/quotations/${q.id}/edit`)
       await page.getByRole("button", { name: "Ganti Klien" }).click()
       await expect(
-        other.page.getByText(/^Klien, narahubung, pengiriman, tenggat waktu dan diskon sedang/),
+        other.page.getByText(
+          /^Klien, narahubung, pengiriman, syarat pembayaran, masa berlaku dan diskon sedang/,
+        ),
       ).toBeVisible()
       await expect(theirChange).toHaveCount(0)
 
@@ -246,10 +248,10 @@ test.describe("live quotation editing", () => {
     await page.getByRole("button", { name: "Hapus produk 1" }).click()
     await ask.getByRole("button", { name: "Batal" }).click()
     await expect(ask).toBeHidden()
-    await expect(page.locator("main")).toContainText("PRODUK 2")
+    await expect(page.locator("main")).toContainText("Produk 2")
     await page.getByRole("button", { name: "Hapus produk 1" }).click()
     await ask.getByRole("button", { name: "Hapus Produk" }).click()
-    await expect(page.locator("main")).not.toContainText("PRODUK 2")
+    await expect(page.locator("main")).not.toContainText("Produk 2")
     await expect
       .poll(async () =>
         (await seed.getQuotation(q.id)).items
@@ -335,16 +337,16 @@ test.describe("live quotation editing", () => {
 
     await page.goto(`/quotations/${q.id}/edit`)
     await toStep(page, 2)
-    await expect(page.locator("main")).toContainText("PRODUK 1")
+    await expect(page.locator("main")).toContainText("Produk 1")
     // A second line and new terms.
     await seed.extendQuotation(q.id, {
       client,
       lines: [{ item, qty: 3, price: 30_000 }],
       validityDays: 45,
     })
-    await expect(page.locator("main")).toContainText("PRODUK 2")
+    await expect(page.locator("main")).toContainText("Produk 2")
     for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Lanjut" }).click()
-    await expect(page.getByLabel(/BERLAKU SAMPAI/)).toHaveValue("45")
+    await expect(page.getByLabel(/Masa Berlaku/)).toHaveValue("45")
   })
 
   test("requests changed elsewhere show up in the open card", async ({ page, seed }) => {

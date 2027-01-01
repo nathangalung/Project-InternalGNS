@@ -5,38 +5,38 @@
 % Scalable fonts for the underlined 13pt title.
 \RequirePackage{fix-cm}
 
-% Portrait, so all three print alike.
+% Portrait, so all 3 print alike.
 \documentclass[a4paper]{article}
 
 \usepackage{fontspec}
-% No calt: it turns hyphens into minuses.
+% Glyphs the main font lacks.
+\directlua{luaotfload.add_fallback("docfallback", {"DejaVu Sans:mode=node;"})}
+% calt and tlig swap characters.
 \setmainfont{Plus Jakarta Sans}[
-  RawFeature     = -calt,
+  RawFeature     = {-calt;-tlig;fallback=docfallback},
   BoldFont       = Plus Jakarta Sans Bold,
   ItalicFont     = Plus Jakarta Sans Italic,
   BoldItalicFont = Plus Jakarta Sans Bold Italic,
 ]
 
-% One margin, header and page count inside.
+% Same margin, header and page count inside.
 \usepackage[a4paper, margin=0.75cm, includehead, includefoot, headheight=9.7pt, headsep=6pt, footskip=14pt]{geometry}
 \usepackage{graphicx}
 \usepackage{longtable}
 \usepackage{array}
 \usepackage{tabularx}
+\usepackage{varwidth}
 \usepackage{colortbl}
 \usepackage{xcolor}
-\usepackage{booktabs}
 \usepackage{ragged2e}
 \usepackage{fancyhdr}
 \usepackage{lastpage}
-\usepackage{multirow}
-\usepackage{makecell}
 \usepackage{hyperref}
 \usepackage{microtype}
 
 \hypersetup{colorlinks=true, urlcolor=blue, linkcolor=black}
 
-% Shared sizes, same in all three documents.
+% Shared sizes, same in all 3 documents.
 \newsavebox{\DocAddrBox}
 \newsavebox{\DocContactBox}
 \newsavebox{\DocLogoBox}
@@ -75,7 +75,7 @@
   \fancyhf{}
   \renewcommand{\headrulewidth}{0.4pt}
   \fancyhead[L]{\footnotesize\textbf{PT. GLOBAL NIAGA SAKTI} \quad|\quad INVOICE}
-  \fancyhead[R]{\footnotesize [[.InvoiceNo]] \quad|\quad [[.PONo]]}
+  \fancyhead[R]{\footnotesize [[.InvoiceNo]]}
   \fancyfoot[C]{\footnotesize \thepage\ of \pageref{LastPage}}
 }
 \pagestyle{mainpages}
@@ -98,7 +98,7 @@
   \vspace{0pt}
   \raggedleft
   {\DocHeadSize
-  Telp. +62 21-5099 6969 (ext. 1249)\\
+  Tel. +62 21-5099 6969 (ext. 1249)\\
   WA. +62 811-980-982/+62 811-999-0991\\
   Email: sales@globalsakti.com\\
   Website: www.globalsakti.com\par
@@ -140,9 +140,10 @@
 \begin{minipage}[t]{0.44\textwidth}
   \raggedleft
   {\DocPartySize
-  \begin{tabular}[t]{@{}l@{\,}l@{\,}l@{}}
-[[if .ReplacesInvoiceNo]]    Pengganti dari & : & [[.ReplacesInvoiceNo]] \\[1pt]
-[[end]]    PO No        & : & [[.PONo]] \\[1pt]
+  % Short values stay flush, long wrap.
+  \begin{tabular}[t]{@{}l@{\,}l@{\,}>{\raggedright\hyphenpenalty=10000\arraybackslash}V{5.6cm}@{}}
+[[if .ReplacesInvoiceNo]]    Replaces     & : & [[.ReplacesInvoiceNo]] \\[1pt]
+[[end]]    PO No.       & : & [[.PONo]] \\[1pt]
     PO Date      & : & [[.PODate]] \\[1pt]
     Invoice Date & : & [[.InvoiceDate]] \\[1pt]
     Due Date     & : & [[.DueDate]] \\
@@ -160,7 +161,7 @@
 \setlength{\LTright}{0pt}
 
 \newlength{\INcol}\setlength{\INcol}{0.6cm}
-\newlength{\IQcol}\setlength{\IQcol}{0.8cm}
+\newlength{\IQcol}\setlength{\IQcol}{1.2cm}
 \newlength{\IUcol}\setlength{\IUcol}{0.9cm}
 % Unit price up to Rp999.999.999.
 \newlength{\IPcol}\setlength{\IPcol}{2.0cm}
@@ -211,15 +212,15 @@
 % Quotation rows, Total includes the shipping line.
 \multicolumn{5}{|r|}{\DocCellSize Total} &
   \multicolumn{2}{r|}{\DocCellSize [[.Total]]} \\
-[[range .Discounts]]\multicolumn{5}{|r|}{\DocCellSize Diskon Produk[[if .Pct]] [[.Pct]]\%[[end]]} &
+[[range .Discounts]]\multicolumn{5}{|r|}{\DocCellSize Product Discount[[if .Pct]] [[.Pct]]\%[[end]]} &
   \multicolumn{2}{r|}{\DocCellSize -[[.Amount]]} \\
-[[end]]\multicolumn{5}{|r|}{\DocCellSize Sub Total} &
+[[end]]\multicolumn{5}{|r|}{\DocCellSize Subtotal} &
   \multicolumn{2}{r|}{\DocCellSize [[.Subtotal]]} \\
 [[if .WithPPN]]\multicolumn{5}{|r|}{\DocCellSize DPP Nilai Lain} &
-  \multicolumn{2}{r|}{\DocCellSize [[.DPPNilaiLain]]} \\
+  \multicolumn{2}{r|}{\DocCellSize [[.OtherTaxBase]]} \\
 \multicolumn{5}{|r|}{\DocCellSize PPN 12\%} &
   \multicolumn{2}{r|}{\DocCellSize [[.PPN]]} \\
-[[end]][[if .Rounding]]\multicolumn{5}{|r|}{\DocCellSize Pembulatan} &
+[[end]][[if .Rounding]]\multicolumn{5}{|r|}{\DocCellSize Rounding} &
   \multicolumn{2}{r|}{\DocCellSize [[.Rounding]]} \\
 [[end]]\hline
 \multicolumn{5}{|r|}{\DocCellSize\bfseries Grand Total} &
@@ -237,7 +238,7 @@
   \begin{tabularx}{\linewidth}[t]{@{}l@{\;}l@{\;}>{\raggedright\hyphenpenalty=10000\arraybackslash}X@{}}
     PAYMENT TERMS  & : & [[.PaymentTerms]] \\[3pt]
     BANK           & : & [[.BankName]] \\[3pt]
-    ACCOUNT NO     & : & [[.BankAccountNo]] \\[3pt]
+    ACCOUNT NO.    & : & [[.BankAccountNo]] \\[3pt]
     ACCOUNT NAME   & : & [[.BankAccountName]] \\
   \end{tabularx}
 \end{minipage}%

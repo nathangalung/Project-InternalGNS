@@ -9,7 +9,7 @@ import (
 )
 
 // Named response keeps map bytes.
-func TestUpdatedResponse_MatchesLegacyMap(t *testing.T) {
+func TestUpdatedResponse_WireShape(t *testing.T) {
 	got, err := json.Marshal(UpdatedResponse{ID: 9, RowVersion: 4})
 	require.NoError(t, err)
 	want, err := json.Marshal(map[string]any{"id": int64(9), "rowVersion": int32(4)})

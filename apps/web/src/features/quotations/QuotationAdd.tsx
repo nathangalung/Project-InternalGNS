@@ -24,8 +24,9 @@ import Step3Shipping from "./Step3Shipping"
 import Step4Summary from "./Step4Summary"
 import { useClientPicker } from "./useClientPicker"
 import { useQuotationWizard } from "./useQuotationWizard"
+import WizardSteps from "./WizardSteps"
 import { WIZARD_STEPS as steps, termsInput, validityInput } from "./wizard"
-import { qe, stepLabel, stepNum, stepPill } from "./wizard-styles"
+import { wizardClasses } from "./wizard-styles"
 import { defaultContact, withContact } from "./wizardClient"
 
 // Opened without a trail.
@@ -74,21 +75,19 @@ export default function QuotationAdd() {
     setProdPageSize,
     prodPage,
     setProdPage,
-    isRowDropdownOpen,
-    setIsRowDropdownOpen,
     shippingAddress,
     setShippingAddress,
     shippingTime,
     setShippingTime,
     shippingCost,
     setShippingCost,
-    jatuhTempo,
-    setJatuhTempo,
-    berlakuSampai,
-    setBerlakuSampai,
+    paymentTerms,
+    setPaymentTerms,
+    validityDays,
+    setValidityDays,
     clientRefNo,
     setClientRefNo,
-    gates: { isAlamatOk, isWaktuFilled, isTenggatWaktuFilled, hasContent },
+    gates: { isAddressValid, isShippingTimeFilled, areTermsFilled, hasContent },
     summary,
     unitByText,
     unitsOk,
@@ -124,19 +123,20 @@ export default function QuotationAdd() {
     products.length > 0 &&
     invalidQty === 0 &&
     unitsOk &&
-    isTenggatWaktuFilled &&
+    areTermsFilled &&
     hasContent &&
-    isAlamatOk
+    isAddressValid
 
   const { blocker, release } = useUnsavedGuard(
-    products.length > 0 ||
-      [shippingAddress, shippingTime, jatuhTempo, berlakuSampai, clientRefNo].some(
+    showProductAdd ||
+      products.length > 0 ||
+      [shippingAddress, shippingTime, paymentTerms, validityDays, clientRefNo].some(
         (v) => v.trim() !== "",
       ),
   )
 
   function buildItems(): QuotationItemInput[] {
-    return products.map((p) => toItemInput(p, resolveUnit(unitByText, p.satuan)?.id ?? 0, pricing))
+    return products.map((p) => toItemInput(p, resolveUnit(unitByText, p.unit)?.id ?? 0, pricing))
   }
 
   function handleSubmit() {
@@ -146,8 +146,8 @@ export default function QuotationAdd() {
       companyClientId: numericClientId,
       contactId: selectedContactId,
       clientRefNo: clientRefNo.trim() || undefined,
-      paymentTerms: termsInput(jatuhTempo),
-      validityDays: validityInput(berlakuSampai),
+      paymentTerms: termsInput(paymentTerms),
+      validityDays: validityInput(validityDays),
       discountPct: String(discountPct),
       discountSteps: pricing ? toApiSteps(discountSteps) : undefined,
       ppnEnabled: pricing ? ppnEnabled : undefined,
@@ -167,7 +167,7 @@ export default function QuotationAdd() {
   }
 
   const {
-    totalHargaBeli: summaryTotalHargaBeli,
+    totalCost: summaryTotalCost,
     total: summaryTotal,
     discounts,
     productGross,
@@ -182,19 +182,17 @@ export default function QuotationAdd() {
     <>
       <div className={ui.pageContent}>
         {/* Header & Stepper */}
-        <div className={qe.headerSection}>
-          <div className={qe.headerLeft}>
+        <div className={wizardClasses.headerSection}>
+          <div className={wizardClasses.headerLeft}>
             <NavTrail current="Tambah Quotation" fallback={fallback} />
-            <div className={qe.titleRow}>
-              <h1 className={qe.title}>Tambah Quotation Baru</h1>
-            </div>
+            <h1 className={ui.detailTitle}>Tambah Quotation Baru</h1>
           </div>
 
-          <div className={qe.headerActions}>
+          <div className={wizardClasses.headerActions}>
             {step > 1 && (
               <button
                 type="button"
-                className={`${ui.btnOutline} w-[148px]`}
+                className={`${ui.btnOutline} sm:min-w-[120px]`}
                 onClick={() => setStep(step - 1)}
               >
                 <svg
@@ -216,7 +214,7 @@ export default function QuotationAdd() {
             {step < steps.length && (
               <button
                 type="button"
-                className={`${ui.btnPrimary} w-[148px]`}
+                className={`${ui.btnPrimary} sm:min-w-[120px]`}
                 onClick={() => setStep(step + 1)}
                 disabled={isNextDisabled || contactUnreachable}
               >
@@ -240,29 +238,17 @@ export default function QuotationAdd() {
             {step === steps.length && (
               <button
                 type="button"
-                className={`${qe.submit} w-[180px]`}
+                className={`${ui.btnPrimary} min-w-[148px]`}
                 onClick={handleSubmit}
                 disabled={!canSubmit || createQuotation.isPending}
               >
-                {createQuotation.isPending ? "Menyimpan..." : "Buat Penawaran"}
+                {createQuotation.isPending ? "Menyimpan..." : "Buat Quotation"}
               </button>
             )}
           </div>
         </div>
 
-        <div className={qe.stepper}>
-          {steps.map((s, i) => (
-            <div key={s.n} className="contents">
-              <div className={qe.stepSlot}>
-                <div className={stepPill(i === step - 1)}>
-                  <span className={stepNum(i === step - 1)}>{s.n}</span>
-                </div>
-                <span className={stepLabel(i === step - 1)}>{s.label}</span>
-              </div>
-              {i < steps.length - 1 && <div key={`line-${i}`} className={qe.stepConnector} />}
-            </div>
-          ))}
-        </div>
+        <WizardSteps steps={steps} current={step} />
 
         {/* Render Step Components */}
         {step === 1 && (
@@ -297,13 +283,11 @@ export default function QuotationAdd() {
             setProdPageSize={setProdPageSize}
             prodPage={prodPage}
             setProdPage={setProdPage}
-            isRowDropdownOpen={isRowDropdownOpen}
-            setIsRowDropdownOpen={setIsRowDropdownOpen}
             setShowDiscountModal={setShowDiscountModal}
             discountPct={discountPct}
             discountSteps={discountSteps}
             formatRp={formatRp}
-            summaryTotalHargaBeli={summaryTotalHargaBeli}
+            summaryTotalCost={summaryTotalCost}
             summaryTotal={summaryTotal}
             discounts={discounts}
             summaryProfit={summaryProfit}
@@ -315,7 +299,7 @@ export default function QuotationAdd() {
             shippingPpn={shippingPpn}
             shippingCost={shippingCost}
             setWithPPN={pricing ? setPpnEnabled : undefined}
-            onImportProducts={(newProds) => setProducts((prev) => [...prev, ...newProds])}
+            onImportProducts={(savedProducts) => setProducts((prev) => [...prev, ...savedProducts])}
             qtyErrors={qtyErrors}
           />
         )}
@@ -328,9 +312,8 @@ export default function QuotationAdd() {
             setShippingTime={setShippingTime}
             shippingCost={shippingCost}
             setShippingCost={setShippingCost}
-            isAlamatOk={isAlamatOk}
-            isWaktuFilled={isWaktuFilled}
-            formatRp={formatRp}
+            isAddressValid={isAddressValid}
+            isShippingTimeFilled={isShippingTimeFilled}
             withPPN={ppnEnabled}
             shippingPpn={shippingPpn}
             setShippingPpn={pricing ? setShippingPpn : undefined}
@@ -340,10 +323,10 @@ export default function QuotationAdd() {
           <Step4Summary
             pricing={pricing}
             terms={{
-              jatuhTempo,
-              setJatuhTempo,
-              berlakuSampai,
-              setBerlakuSampai,
+              paymentTerms,
+              setPaymentTerms,
+              validityDays,
+              setValidityDays,
               clientRefNo,
               setClientRefNo,
             }}
@@ -352,8 +335,7 @@ export default function QuotationAdd() {
             shippingTime={shippingTime}
             shippingCost={shippingCost}
             products={products}
-            formatRp={formatRp}
-            summaryTotalHargaBeli={summaryTotalHargaBeli}
+            summaryTotalCost={summaryTotalCost}
             summaryTotal={summaryTotal}
             discounts={discounts}
             summarySubTotal={summarySubTotal}
@@ -366,7 +348,7 @@ export default function QuotationAdd() {
             linesToFix={fixLines}
             linesToComplete={unsentLines}
             onGoToProducts={() => setStep(2)}
-            noProductsText="Tambahkan minimal satu produk sebelum membuat penawaran."
+            noProductsText="Tambahkan minimal 1 produk sebelum membuat quotation."
           />
         )}
       </div>
@@ -397,7 +379,7 @@ export default function QuotationAdd() {
       <ProductAdd
         pricing={pricing}
         open={showProductAdd}
-        initialData={editingProduct}
+        initialLine={editingProduct}
         onOpenChange={setProductAddOpen}
         onSuccess={(data) => {
           saveProduct(data)

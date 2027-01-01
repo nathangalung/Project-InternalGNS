@@ -15,29 +15,16 @@ export default function PasswordChecklist({
 }: PasswordChecklistProps) {
   if (!alwaysShow && value.length === 0) return null
 
-  const passedCount = PASSWORD_RULES.filter((r) => r.test(value)).length
-
   return (
     <div id={id} className="mt-2.5">
-      <div className="mb-2.5 flex gap-1">
-        {PASSWORD_RULES.map((_, i) => (
-          <div
-            key={i}
-            className={`h-[3px] flex-1 rounded-full transition-colors duration-200 ${
-              i < passedCount ? "bg-[#10B981]" : "bg-dark-200"
-            }`}
-          />
-        ))}
-      </div>
-
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {PASSWORD_RULES.map((rule) => {
           const ok = rule.test(value)
           return (
             <li
               key={rule.key}
-              className={`flex items-center gap-2 text-[12px] font-medium transition-colors duration-150 ${
-                ok ? "text-[#047857]" : "text-dark-400"
+              className={`flex items-center gap-2 text-[13px] transition-colors duration-150 ${
+                ok ? "text-emerald-700" : "text-dark-600"
               }`}
             >
               {ok ? (
@@ -51,7 +38,7 @@ export default function PasswordChecklist({
                 >
                   <path
                     d="M1 5.5L4.5 9L13 1"
-                    stroke="#10B981"
+                    stroke="var(--color-emerald-500)"
                     strokeWidth="2.4"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -71,7 +58,7 @@ export default function PasswordChecklist({
                     y1="7"
                     x2="11"
                     y2="7"
-                    stroke="#CBD5E1"
+                    stroke="var(--color-dark-300)"
                     strokeWidth="2"
                     strokeLinecap="round"
                   />
@@ -83,7 +70,7 @@ export default function PasswordChecklist({
         })}
       </ul>
       {passwordTooLong(value) && (
-        <p role="alert" className="mt-1.5 text-[12px] font-medium text-[#DC2626]">
+        <p role="alert" className="mt-1.5 text-[13px] font-medium text-error">
           {PASSWORD_TOO_LONG_MESSAGE}
         </p>
       )}

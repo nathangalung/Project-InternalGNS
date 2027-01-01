@@ -1,13 +1,10 @@
 import { useId, useState } from "react"
 import FieldError from "@/components/shared/FieldError"
-import { contactEmailError, contactUpdateBody } from "@/features/clients/helpers"
+import { contactEmailError, contactUpdateBody } from "@/features/clients/contactForm"
 import { useUpdateContact } from "@/features/clients/hooks"
 import { ui } from "@/lib/ui"
 import { contactReachError, optionalEmailError, optionalPhoneError } from "@/lib/validation"
 import type { ContactRow } from "@/types/api"
-
-const inputCls =
-  "w-full rounded-md border border-[rgba(203,213,225,0.6)] bg-white px-3 py-2 text-sm text-[#191C1E] outline-none focus:border-primary-700"
 
 type ContactCompletionProps = {
   clientId: number
@@ -42,16 +39,13 @@ export default function ContactCompletion({ clientId, contact }: ContactCompleti
   }
 
   return (
-    <div className="mt-3 rounded-md border border-[rgba(245,158,11,0.4)] bg-[rgba(245,158,11,0.06)] p-4">
-      <p className="m-0 mb-3 text-[13px] font-semibold text-[#B45309]">
-        {contact.name} belum punya email atau nomor telepon. Lengkapi salah satu dulu.
+    <div className="mt-3 rounded-md border border-warning/40 bg-warning/6 p-4">
+      <p className="m-0 mb-3 text-[13px] font-semibold text-accent-800">
+        {contact.name} belum bisa dihubungi. Lengkapi email atau nomor teleponnya dulu.
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
-        <div>
-          <label
-            htmlFor={`${fid}-email`}
-            className="mb-1 block text-xs font-semibold text-[#4A4455]"
-          >
+        <div className={ui.field}>
+          <label htmlFor={`${fid}-email`} className={ui.fieldLabel}>
             Email
           </label>
           <input
@@ -65,15 +59,12 @@ export default function ContactCompletion({ clientId, contact }: ContactCompleti
             aria-invalid={emailError ? true : undefined}
             aria-describedby={emailError ? `${fid}-email-error` : undefined}
             placeholder="email@perusahaan.com"
-            className={inputCls}
+            className={ui.fieldInput}
           />
           <FieldError id={`${fid}-email-error`} message={emailError} />
         </div>
-        <div>
-          <label
-            htmlFor={`${fid}-phone`}
-            className="mb-1 block text-xs font-semibold text-[#4A4455]"
-          >
+        <div className={ui.field}>
+          <label htmlFor={`${fid}-phone`} className={ui.fieldLabel}>
             Nomor Telepon
           </label>
           <input
@@ -84,7 +75,7 @@ export default function ContactCompletion({ clientId, contact }: ContactCompleti
             aria-invalid={phoneError ? true : undefined}
             aria-describedby={phoneError ? `${fid}-phone-error` : undefined}
             placeholder="081234567890"
-            className={inputCls}
+            className={ui.fieldInput}
           />
           <FieldError id={`${fid}-phone-error`} message={phoneError} />
         </div>
@@ -94,7 +85,7 @@ export default function ContactCompletion({ clientId, contact }: ContactCompleti
           type="button"
           onClick={save}
           disabled={!canSave || update.isPending}
-          className={`${ui.modalSubmit} px-4 py-2 text-[13px]`}
+          className={ui.btnPrimary}
         >
           {update.isPending ? "Menyimpan..." : "Simpan Narahubung"}
         </button>

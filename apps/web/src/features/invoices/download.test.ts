@@ -32,22 +32,34 @@ describe("transferErrorMessage", () => {
 
   it.each<[string, unknown, string]>([
     ["English statusText on a 500", new ApiError(500, null, "Download failed: Internal"), fallback],
-    ["404 detail in English", new ApiError(404, detail(404, "invoice not found"), "x"), fallback],
     [
-      "409 detail",
+      "detail of a 404 in English",
+      new ApiError(404, detail(404, "invoice not found"), "x"),
+      fallback,
+    ],
+    [
+      "detail of a 409",
       new ApiError(409, detail(409, "Invoice dibatalkan."), "x"),
       "Invoice dibatalkan.",
     ],
     [
-      "422 detail",
+      "detail of a 422",
       new ApiError(422, detail(422, "Data belum lengkap."), "x"),
       "Data belum lengkap.",
     ],
-    ["422 blank detail", new ApiError(422, detail(422, "  "), "x"), fallback],
-    ["422 field messages", new ApiError(422, fields, "x"), "Unggah ulang."],
-    ["422 blank fields", new ApiError(422, problem(422, { fields: { a: "  " } }), "x"), fallback],
-    ["422 title only", new ApiError(422, problem(422, { title: "Unprocessable" }), "x"), fallback],
-    ["409 without a body", new ApiError(409, null, "Conflict"), fallback],
+    ["blank detail of a 422", new ApiError(422, detail(422, "  "), "x"), fallback],
+    ["field messages of a 422", new ApiError(422, fields, "x"), "Unggah ulang."],
+    [
+      "blank fields of a 422",
+      new ApiError(422, problem(422, { fields: { a: "  " } }), "x"),
+      fallback,
+    ],
+    [
+      "title only of a 422",
+      new ApiError(422, problem(422, { title: "Unprocessable" }), "x"),
+      fallback,
+    ],
+    ["a 409 without a body", new ApiError(409, null, "Conflict"), fallback],
     ["network TypeError", new TypeError("Failed to fetch"), fallback],
   ])("%s", (_name, err, want) => {
     expect(transferErrorMessage(err, fallback)).toBe(want)

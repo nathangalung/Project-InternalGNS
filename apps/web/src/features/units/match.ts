@@ -69,7 +69,7 @@ export function matchUnits(units: readonly UnitRow[], query: string, limit = 5):
   return [...hits.filter((u) => exact(u, q)), ...hits.filter((u) => !exact(u, q))].slice(0, limit)
 }
 
-// Current units plus the line's retired one.
+// Current units plus the line's own.
 export function unitChoices(units: readonly UnitRow[] | undefined, kept: string): string[] {
   return (units ?? []).filter((u) => u.isActive || u.code === kept).map((u) => u.code)
 }

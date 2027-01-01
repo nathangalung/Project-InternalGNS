@@ -73,7 +73,7 @@ describe("validateAsset per kind", () => {
     )
   })
 
-  it("takes a nota as a PDF or photo only", () => {
+  it("takes a receipt as a PDF or photo only", () => {
     expect(() => validateAsset("purchaseReceipt", file("a.JPG", 10, "image/jpeg"))).not.toThrow()
     expect(() =>
       validateAsset("purchaseReceipt", file("a.pdf", 10, "application/pdf")),

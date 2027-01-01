@@ -34,7 +34,7 @@ func limitBy(requestLimit int) func(http.Handler) http.Handler {
 		httprate.WithLimitCounter(newMonotonicCounter(time.Now)))
 }
 
-// Office shares one IP, so cookie limits.
+// Office shares the same IP, so cookie limits.
 const (
 	refreshPerIP     = 300
 	refreshPerCookie = 20
@@ -71,7 +71,7 @@ const (
 	passwordPerUser = 5
 )
 
-// loginBodyMax bounds the two-field login body.
+// loginBodyMax bounds the 2-field login body.
 const loginBodyMax = 4 << 10
 
 // errLoginTooLarge marks an oversized body.

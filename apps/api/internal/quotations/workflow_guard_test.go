@@ -17,7 +17,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// saveLineAs claims and saves one line.
+// saveLineAs claims and saves a line.
 func saveLineAs(t *testing.T, srv *httptest.Server, role string, id, lineID int64, item quotations.CreateItem) *http.Response {
 	t.Helper()
 	base := idPath(id, "")
@@ -63,7 +63,7 @@ func TestHandler_InputLineSaveKeepsHeadPrice(t *testing.T) {
 		{"input clears the product", roles.OperationalInput, func(t *testing.T, it *quotations.CreateItem) {
 			it.OfferedItemID, it.VendorProductID = nil, nil
 		}, "0.00"},
-		{"input changes harga beli", roles.OperationalInput, func(t *testing.T, it *quotations.CreateItem) {
+		{"input changes cost", roles.OperationalInput, func(t *testing.T, it *quotations.CreateItem) {
 			it.CostPrice = new("900000")
 		}, "1500000.00"},
 		{"input changes the vendor", roles.OperationalInput, func(t *testing.T, it *quotations.CreateItem) {

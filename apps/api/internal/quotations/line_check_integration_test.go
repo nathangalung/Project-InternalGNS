@@ -57,7 +57,7 @@ func TestLineCheck_SendGate(t *testing.T) {
 	err = attempt(t, ctx, tx, func() error {
 		return repo.ChangeStatus(ctx, id, quotations.StatusSent, nil, seedUserID)
 	})
-	assert.Equal(t, "2 produk belum dicek. Tandai Sudah Dicek di setiap produk sebelum quotation dikirim.",
+	assert.Equal(t, "Ada 2 produk belum dicek. Tandai Sudah Dicek di setiap produk sebelum quotation dikirim.",
 		detailError(t, err), "a line not offered counts too")
 
 	for _, it := range d.Items[1:3] {

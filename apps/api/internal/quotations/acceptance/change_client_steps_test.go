@@ -98,14 +98,14 @@ func registerChangeClientSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^a sister company of the same holding$`, s.sisterOfHolding)
 	sc.Step(`^the user claims the header$`, func() error { return s.claimHeaderOf(s.lastID) })
 	sc.Step(`^the user claims the header of the new revision$`, func() error { return s.claimHeaderOf(s.newID) })
-	sc.Step(`^the user moves the quotation to the sister company with its narahubung$`, func() error {
+	sc.Step(`^the user moves the quotation to the sister company with its contact$`, func() error {
 		return s.moveQuotation(s.lastID, s.sisterContact)
 	})
-	sc.Step(`^the user moves the quotation to the sister company with the first client's narahubung$`, s.moveWithForeignContact)
+	sc.Step(`^the user moves the quotation to the sister company with the first client's contact$`, s.moveWithForeignContact)
 	sc.Step(`^the user moves the new revision to the sister company$`, func() error {
 		return s.moveQuotation(s.newID, s.sisterContact)
 	})
-	sc.Step(`^the quotation names the sister company and its narahubung$`, s.namesSister)
+	sc.Step(`^the quotation names the sister company and its contact$`, s.namesSister)
 	sc.Step(`^the quotation history ends noting "([^"]+)"$`, s.historyEndsNoting)
 	sc.Step(`^the original quotation keeps its client$`, s.originalKeepsClient)
 }

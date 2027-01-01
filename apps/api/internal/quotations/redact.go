@@ -8,9 +8,9 @@ func (q *Quotation) redact(role string) {
 	if roles.SeesSelling(role) {
 		return
 	}
-	q.DiscountPct, q.TotalProduk, q.Total, q.TotalDiscount = "", "", "", ""
+	q.DiscountPct, q.ProductTotal, q.Total, q.TotalDiscount = "", "", "", ""
 	q.DiscountSteps = nil
-	q.Subtotal, q.DppNilaiLain, q.PpnAmount, q.GrandTotal = "", "", "", ""
+	q.Subtotal, q.OtherTaxBase, q.PpnAmount, q.GrandTotal = "", "", "", ""
 }
 
 func (it *QuotationItem) redact(role string) {
@@ -37,16 +37,16 @@ func (d *QuotationDetail) redact(role string) {
 func (r *ListRow) redact(role string) {
 	if !roles.SeesSelling(role) {
 		r.GrandTotal, r.Subtotal, r.TotalDiscount = "", "", ""
-		r.TotalProduk, r.ShippingTotal, r.PpnAmount = "", "", ""
+		r.ProductTotal, r.ShippingTotal, r.PpnAmount = "", "", ""
 	}
 	if !roles.SeesCost(role) {
-		r.TotalHargaBeli = ""
+		r.TotalCost = ""
 	}
 }
 
 func (r *RevisionRow) redact(role string) {
 	if !roles.SeesSelling(role) {
-		r.GrandTotal, r.TotalProduk = "", ""
+		r.GrandTotal, r.ProductTotal = "", ""
 	}
 }
 

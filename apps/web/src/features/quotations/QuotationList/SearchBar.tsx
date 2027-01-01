@@ -14,7 +14,7 @@ export default function SearchBar({ search, onSearch, onOpenFilter }: SearchBarP
       <SearchInput
         value={search}
         onChange={onSearch}
-        placeholder="Cari penawaran, klien, atau nomor..."
+        placeholder="Cari nomor quotation atau klien..."
       />
       <FilterButton onClick={onOpenFilter} />
     </div>

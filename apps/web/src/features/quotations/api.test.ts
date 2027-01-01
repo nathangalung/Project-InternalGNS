@@ -26,7 +26,7 @@ describe("quotations api", () => {
   it.each<[string, Parameters<typeof api.list>[0], string]>([
     ["no params", undefined, "/quotations"],
     [
-      "statuses go out as one status list",
+      "statuses go out as a single status list",
       { q: "Q-1", statuses: ["draft", "sent"], dateFrom: "2026-09-01", limit: 10 },
       "/quotations?q=Q-1&dateFrom=2026-09-01&limit=10&status=draft%2Csent",
     ],
@@ -72,7 +72,22 @@ describe("quotations api", () => {
     [
       "lock a part",
       () => api.lockPart(5, "line:7"),
-      { path: "/quotations/5/locks", method: "POST", body: { part: "line:7" } },
+      {
+        path: "/quotations/5/locks",
+        method: "POST",
+        body: { part: "line:7" },
+        savesNothing: true,
+      },
+    ],
+    [
+      "renew a part",
+      () => api.lockPart(5, "header", true),
+      {
+        path: "/quotations/5/locks",
+        method: "POST",
+        body: { part: "header", renew: true },
+        savesNothing: true,
+      },
     ],
     [
       "unlock a part",

@@ -9,7 +9,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/assetproxy"
 )
 
-// Attach binds keys to records (MD-14).
+// Attach binds keys to records.
 func TestHandler_AddImage_RejectsForeignKey(t *testing.T) {
 	srv := newSrv(t)
 	cases := []struct {

@@ -41,12 +41,12 @@ func unnamedResponses(t *testing.T, pattern string) (bad []string, seen int) {
 		Mode: packages.NeedName | packages.NeedTypes | packages.NeedSyntax | packages.NeedTypesInfo,
 		Dir:  "../..",
 	}
-	// One at a time: go/types races otherwise.
+	// Not parallel, go/types races otherwise.
 	var pkgs []*packages.Package
 	for _, l := range list {
-		one, err := packages.Load(cfg, l.PkgPath)
+		loaded, err := packages.Load(cfg, l.PkgPath)
 		require.NoError(t, err)
-		pkgs = append(pkgs, one...)
+		pkgs = append(pkgs, loaded...)
 	}
 	for _, p := range pkgs {
 		require.Emptyf(t, p.Errors, "load %s", p.PkgPath)

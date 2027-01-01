@@ -42,17 +42,17 @@ BEGIN
     company_client_id, company_client_name, contact_id, contact_name,
     client_ref_no, vessel_name, status, notes,
     payment_terms, validity_days, discount_pct, discount_steps,
-    total_produk, total, total_discount,
-    dpp_nilai_lain, ppn_amount, grand_total,
+    product_total, total, total_discount,
+    other_tax_base, ppn_amount, grand_total,
     created_by, updated_by, ppn_enabled, shipping_ppn
   ) VALUES (
     v_new_no, v_rev + 1, v_orig.id,
     v_orig.company_client_id, v_orig.company_client_name, v_orig.contact_id, v_orig.contact_name,
     v_orig.client_ref_no, v_orig.vessel_name, 'draft', v_orig.notes,
     v_orig.payment_terms, v_orig.validity_days, v_orig.discount_pct, v_orig.discount_steps,
-    v_orig.total_produk, v_orig.total, v_orig.total_discount,
+    v_orig.product_total, v_orig.total, v_orig.total_discount,
     -- The lines are copied as they are, so their tax is too.
-    v_orig.dpp_nilai_lain, v_orig.ppn_amount, v_orig.grand_total,
+    v_orig.other_tax_base, v_orig.ppn_amount, v_orig.grand_total,
     p_user_id, p_user_id, v_orig.ppn_enabled, v_orig.shipping_ppn
   ) RETURNING id INTO v_new_id;
 
@@ -78,7 +78,7 @@ BEGIN
   PERFORM set_config('gns.learn_match', 'off', true);
 
   -- Vendor cost sync stays off: the copy quotes no new price.
-  -- A retired unit is left out, so the revision asks for a current one.
+  -- A retired unit is left out, so the revision asks for a current unit.
   INSERT INTO quotation_items (
     quotation_id, line_number, item_type,
     requested_item_id, requested_impa, requested_name,

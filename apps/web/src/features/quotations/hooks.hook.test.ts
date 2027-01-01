@@ -195,14 +195,16 @@ describe("useChangeQuotationStatus", () => {
     expect(m.changeStatus).not.toHaveBeenCalled()
   })
 
-  // Q-8: accepting lists the PO.
+  // Accepting lists the PO.
   it("refreshes purchase orders as well after accepting", async () => {
     m.changeStatus.mockResolvedValue(undefined)
     const { qc, result } = renderQueryHook(() => useChangeQuotationStatus())
-    seed(qc, [...deps, poList, invoices])
+    // The PO is bought next.
+    const after = [...deps, poList, ["purchases", "needs", {}], ["profit", "report"]]
+    seed(qc, [...after, invoices])
     await settle(() => result.current.mutateAsync({ id: 5, status: "accepted", rowVersion: 3 }))
     expect(m.changeStatus).toHaveBeenCalledWith(5, "accepted", 3, undefined)
-    expect(invalidated(qc, [...deps, poList, invoices])).toEqual([...deps, poList])
+    expect(invalidated(qc, [...after, invoices])).toEqual(after)
   })
 
   it("stays quiet when the note is rejected, since the modal shows it", async () => {
@@ -394,7 +396,8 @@ describe("useEditLocks", () => {
     vi.useFakeTimers()
     m.lockPart.mockResolvedValue({ part: "line:1", expiresAt: "" })
     m.unlockPart.mockResolvedValue(undefined)
-    const { result, unmount } = renderQueryHook(() => useEditLocks(5))
+    const onLost = vi.fn()
+    const { result, unmount } = renderQueryHook(() => useEditLocks(5, onLost))
     let ok = false
     await act(async () => {
       ok = await result.current.acquire("line:1")
@@ -406,18 +409,27 @@ describe("useEditLocks", () => {
     })
 
     // A refused renewal drops the part.
+    const refused = new ApiError(
+      409,
+      problem(409, { code: "edit_locked" }),
+      "Sedang diubah oleh Budi.",
+    )
     m.lockPart.mockImplementation((_id, part) =>
-      part === "header"
-        ? Promise.reject(
-            new ApiError(409, problem(409, { code: "edit_locked" }), "Sedang diubah oleh Budi."),
-          )
-        : Promise.resolve({ part, expiresAt: "" }),
+      part === "header" ? Promise.reject(refused) : Promise.resolve({ part, expiresAt: "" }),
     )
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS)
     })
     expect(m.lockPart).toHaveBeenCalledTimes(4)
+    // Claims anew only when asked.
+    expect(m.lockPart.mock.calls.map(([, part, renew]) => [part, renew ?? false])).toEqual([
+      ["line:1", false],
+      ["header", false],
+      ["line:1", true],
+      ["header", true],
+    ])
     expect(result.current.holds("header")).toBe(false)
+    expect(onLost.mock.calls).toEqual([["header", refused]])
 
     await act(async () => {
       await result.current.release("line:1")
@@ -571,7 +583,7 @@ describe("useLiveChange", () => {
     expect(invalidated(qc, keys)).toEqual([qDetail, qList, dash, itemVendors, vendorItems])
   })
 
-  // One reload per own save.
+  // A reload per own save.
   it("lets a reload already in flight finish", async () => {
     const { qc, result } = renderQueryHook(() => useLiveChange(5))
     const spy = vi.spyOn(qc, "invalidateQueries")

@@ -45,7 +45,7 @@ func TestItemsToJSONB_Empty(t *testing.T) {
 }
 
 // Named responses keep map bytes.
-func TestWriteResponses_MatchLegacyMaps(t *testing.T) {
+func TestWriteResponses_WireShape(t *testing.T) {
 	tests := []struct {
 		name string
 		got  any

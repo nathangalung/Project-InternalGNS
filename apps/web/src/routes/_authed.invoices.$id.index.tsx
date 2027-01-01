@@ -36,9 +36,9 @@ function InvoiceDetailRoute() {
   const exact = useInvoice(quotationId ? invoiceId : undefined)
   const query = invoiceId ? exact : newest
 
-  if (quotationId && query.isPending) return <LoadingState label="Memuat data invoice…" />
+  if (quotationId && query.isPending) return <LoadingState label="Memuat data invoice..." />
 
-  if (query.error && !isMissing(query.error)) {
+  if (!query.data && query.error && !isMissing(query.error)) {
     return <RouteErrorFallback error={query.error} reset={() => void query.refetch()} />
   }
 

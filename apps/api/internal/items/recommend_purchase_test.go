@@ -26,14 +26,14 @@ type buyFixture struct {
 	itemPrefix string
 }
 
-// recWant is one expected row.
+// recWant is an expected row.
 type recWant struct {
 	vendor                   string // vendors key, empty for none
 	cost, purchased, costExp *string
 	sell, sellExp            *string
 }
 
-// buyCase builds one item.
+// buyCase builds an item.
 type buyCase struct {
 	name  string
 	build func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant)
@@ -102,8 +102,8 @@ func (f *buyFixture) deal(t *testing.T, ctx context.Context, client, item, link 
 }
 
 const (
-	sixMonths     = "(CURRENT_DATE - INTERVAL '6 months')"
-	pastSixMonths = "(CURRENT_DATE - INTERVAL '6 months')::date - 1"
+	freshLimit     = "(CURRENT_DATE - INTERVAL '6 months')"
+	pastFreshLimit = "(CURRENT_DATE - INTERVAL '6 months')::date - 1"
 )
 
 var buyCases = []buyCase{
@@ -152,23 +152,23 @@ var buyCases = []buyCase{
 	{"a purchase exactly 6 months old still counts", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
 		it := f.item(t, ctx)
 		f.link(t, ctx, "A", it, "9000", "1 day")
-		f.buy(t, ctx, "B", it, defaultUnitID, sixMonths, "received", "1", "7000", "0")
-		return it, nil, recWant{vendor: "B", cost: new("7000.00"), purchased: f.day(t, ctx, sixMonths)}
+		f.buy(t, ctx, "B", it, defaultUnitID, freshLimit, "received", "1", "7000", "0")
+		return it, nil, recWant{vendor: "B", cost: new("7000.00"), purchased: f.day(t, ctx, freshLimit)}
 	}},
 	{"an expired purchase falls to a fresh link", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
 		it := f.item(t, ctx)
 		f.link(t, ctx, "A", it, "9000", "1 day")
-		f.buy(t, ctx, "B", it, defaultUnitID, pastSixMonths, "received", "1", "7000", "0")
+		f.buy(t, ctx, "B", it, defaultUnitID, pastFreshLimit, "received", "1", "7000", "0")
 		return it, nil, recWant{vendor: "A", cost: new("9000.00")}
 	}},
 	{"no fresh price names the vendor only", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
 		it := f.item(t, ctx)
 		f.link(t, ctx, "A", it, "9000", "8 months")
-		f.buy(t, ctx, "B", it, defaultUnitID, pastSixMonths, "received", "1", "7000", "0")
+		f.buy(t, ctx, "B", it, defaultUnitID, pastFreshLimit, "received", "1", "7000", "0")
 		_, err := f.tx.Exec(ctx, `UPDATE vendor_products SET last_quoted_at = NOW() - INTERVAL '9 months'
 			WHERE item_id = $1 AND vendor_id = $2`, it, f.vendors["B"])
 		require.NoError(t, err)
-		return it, nil, recWant{vendor: "B", costExp: f.day(t, ctx, pastSixMonths)}
+		return it, nil, recWant{vendor: "B", costExp: f.day(t, ctx, pastFreshLimit)}
 	}},
 	{"an expired link names its date", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
 		it := f.item(t, ctx)
@@ -176,7 +176,7 @@ var buyCases = []buyCase{
 		f.link(t, ctx, "B", it, "9500", "7 months")
 		return it, nil, recWant{vendor: "A", costExp: f.day(t, ctx, "NOW() - INTERVAL '7 months'")}
 	}},
-	{"a fresh link beats a cheaper expired one", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
+	{"a fresh link beats a cheaper expired link", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
 		it := f.item(t, ctx)
 		f.link(t, ctx, "A", it, "5000", "7 months")
 		f.link(t, ctx, "B", it, "8000", "1 month")
@@ -203,7 +203,7 @@ var buyCases = []buyCase{
 		f.deal(t, ctx, f.clientY, it, l, "17000", 1)
 		return it, &f.clientX, recWant{vendor: "A", cost: new("9000.00"), sell: new("17000.00")}
 	}},
-	{"the client's older fresh vendor beats its newer expired one", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
+	{"the client's older fresh vendor beats its newer expired vendor", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
 		it := f.item(t, ctx)
 		fresh := f.link(t, ctx, "A", it, "9000", "2 months")
 		stale := f.link(t, ctx, "C", it, "5000", "7 months")
@@ -219,7 +219,7 @@ var buyCases = []buyCase{
 		on := f.deal(t, ctx, f.clientX, it, l, "16000", 8)
 		return it, &f.clientX, recWant{vendor: "A", cost: new("9000.00"), sellExp: &on}
 	}},
-	{"an unpriced link keeps today's zero", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
+	{"an unpriced link keeps today's 0", func(t *testing.T, ctx context.Context, f *buyFixture) (int64, *int64, recWant) {
 		it := f.item(t, ctx)
 		f.link(t, ctx, "A", it, "0", "9 months")
 		return it, nil, recWant{vendor: "A", cost: new("0.00")}
@@ -294,14 +294,14 @@ func diffRec(f *buyFixture, got items.Recommendation, want recWant) string {
 	return ""
 }
 
-// readRec reads one item.
+// readRec reads an item.
 func readRec(ctx context.Context, repo *items.Repo, c builtCase) (items.Recommendation, error) {
 	recs, err := repo.Recommend(ctx, c.client, []int64{c.item}, make([]*int16, 1))
 	if err != nil {
 		return items.Recommendation{}, err
 	}
 	if len(recs) != 1 {
-		return items.Recommendation{}, fmt.Errorf("%d rows", len(recs))
+		return items.Recommendation{}, fmt.Errorf("got %d rows", len(recs))
 	}
 	return recs[0], nil
 }
@@ -342,7 +342,7 @@ func TestMutation_RecommendPurchase(t *testing.T) {
 	testutil.KillMutants(t, ctx, f.tx, "fn_recommend_lines.sql", []testutil.Mutant{
 		{"cancelled purchases count", "AND p.status <> 'cancelled'", ""},
 		{"ordered purchases ignored", "p.status <> 'cancelled'", "p.status = 'received'"},
-		{"price without ongkir", "pl.line_total + pl.shipping_share", "pl.line_total"},
+		{"price without shipping", "pl.line_total + pl.shipping_share", "pl.line_total"},
 		{"oldest purchase wins", "p.purchase_date DESC", "p.purchase_date ASC"},
 		{"earlier purchase wins a tie", "p.id DESC", "p.id ASC"},
 		{"unit ignored", "pl.unit_id = COALESCE(bi.default_unit_id, pl.unit_id)", "TRUE"},
@@ -358,7 +358,7 @@ func TestMutation_RecommendPurchase(t *testing.T) {
 		{"cheapest ignores freshness", "ORDER BY cl.item_id, cl.usable DESC,", "ORDER BY cl.item_id,"},
 		{"no expired cost date", "CASE WHEN pk.priced AND NOT pk.fresh THEN pk.last_priced_on END", "NULL::date"},
 		{"no expired selling date", "CASE WHEN pk.selling_price IS NULL THEN pk.sold_on END", "NULL::date"},
-		{"unpriced link loses its zero", "WHEN pk.fresh OR NOT pk.priced", "WHEN pk.fresh"},
+		{"unpriced link loses its 0", "WHEN pk.fresh OR NOT pk.priced", "WHEN pk.fresh"},
 	}, func(ctx context.Context, sp pgx.Tx) bool {
 		return firstBuyMismatch(ctx, f, sp, testutil.Store(t), built) != ""
 	})

@@ -40,15 +40,15 @@ Feature: Login, session refresh and session revocation
     And the account has no failed login attempts
 
   Scenario: A rate-limited login answers problem+json
-    When someone logs in as one unknown email 11 times from one address, all but the last at once
+    When someone logs in as the same unknown email 11 times from the same address, all but the last at once
     Then the response status is 429
     And the response is problem+json
 
-  Scenario: An office signs in from one address
-    When 6 colleagues log in with the right password from one address
+  Scenario: An office signs in from a shared address
+    When 6 colleagues log in with the right password from the same address
     Then the response status is 200
 
-  Scenario: Refresh rotates the token and the old one is single-use
+  Scenario: Refresh rotates the token and the old token is single-use
     Given the account is logged in
     When the account refreshes its session
     Then the response status is 200
@@ -308,7 +308,7 @@ Feature: Login, session refresh and session revocation
       | a superadmin changes the account role to "finance"        |
       | a superadmin deactivates the account                      |
 
-  Scenario: Logging out on one device keeps the other signed in
+  Scenario: Logging out on a device keeps the other signed in
     Given the account is logged in
     And the account is logged in on a second device
     When the account logs out
@@ -375,7 +375,7 @@ Feature: Login, session refresh and session revocation
     Then the response status is 401
     And the problem detail is "Email atau kata sandi salah."
 
-  Scenario: Misses under every spelling reach one count and a login clears it
+  Scenario: Misses under every spelling reach the same count and a login clears it
     Given the account has failed to log in 3 times spelling its email in upper case
     And the account has failed to log in 2 times
     Then the account has 5 failed login attempts
@@ -384,7 +384,7 @@ Feature: Login, session refresh and session revocation
     And the account has no failed login attempts
 
   Scenario: The per-account login budget covers every spelling but not another address
-    Given the account logs in 10 times from one address
+    Given the account logs in 10 times from the same address
     When the account logs in again from that address with its email in upper case
     Then the response status is 429
     And the response is problem+json
@@ -392,7 +392,7 @@ Feature: Login, session refresh and session revocation
     When the account logs in from another address
     Then the response status is 200
 
-  Scenario: A replayed cookie runs out of refreshes without blocking the live one
+  Scenario: A replayed cookie runs out of refreshes without blocking the live cookie
     Given the account is logged in
     And the account refreshed its session
     When the account replays the first refresh token 19 times inside the grace

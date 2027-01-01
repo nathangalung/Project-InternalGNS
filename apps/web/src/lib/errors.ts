@@ -3,6 +3,8 @@ import { ApiError } from "@/lib/api-client"
 // Browser errors are English, so fallback.
 export function errorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
+    // Server faults speak English.
+    if (err.status >= 500) return fallback
     const msg = err.message?.trim()
     if (msg && msg.length > 0) return msg
     return fallback
@@ -15,7 +17,7 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
-// 400 or 404 means not found.
+// A 400 or 404 means not found.
 export function isMissing(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 400 || err.status === 404)
 }

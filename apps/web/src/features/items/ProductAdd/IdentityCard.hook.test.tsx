@@ -4,17 +4,17 @@ import Modal from "@/components/shared/Modal"
 import { IMPA_ERROR, impaCodeError } from "@/lib/impa"
 import type { LookupFailure } from "@/lib/lookup"
 import { button, byRole, click, mount, press, type, unmount } from "@/test/dom"
+import IdentityCard from "./IdentityCard"
 import {
   type CatalogItem,
   type DropdownKey,
   INITIAL_FORM,
-  type ProductAddFormData,
-} from "./helpers"
-import IdentityCard from "./IdentityCard"
+  type ProductAddForm,
+} from "./productAddForm"
 
 const CATALOG: CatalogItem[] = [
-  { id: 1, kode: "330212", nama: "Baut Baja" },
-  { id: 2, kode: "", nama: "Mur Kuningan" },
+  { id: 1, impaCode: "330212", name: "Baut Baja" },
+  { id: 2, impaCode: "", name: "Mur Kuningan" },
 ]
 
 type Spies = {
@@ -34,9 +34,9 @@ function Harness({
   failure?: LookupFailure | null
   po?: boolean
 }) {
-  const [form, setForm] = useState<ProductAddFormData>(INITIAL_FORM)
+  const [form, setForm] = useState<ProductAddForm>(INITIAL_FORM)
   const [open, setOpen] = useState<DropdownKey | null>(null)
-  const change = (key: keyof ProductAddFormData, value: string) =>
+  const change = (key: keyof ProductAddForm, value: string) =>
     setForm((f) => ({ ...f, [key]: value }))
   return (
     <Modal title="Tambah Produk ke Quotation" onClose={spies.onClose}>
@@ -46,20 +46,20 @@ function Harness({
         productCatalog={matches}
         productMatches={matches}
         productOpen={open === "product"}
-        satuanOptions={["PCS", "KG"]}
+        unitOptions={["PCS", "KG"]}
         setOpenDropdown={setOpen}
         closeIfMatch={(key) => setOpen((d) => (d === key ? null : d))}
-        isProductFilled={form.nama.trim().length > 0}
-        isSatuanFilled={form.satuan.length > 0}
+        isProductFilled={form.name.trim().length > 0}
+        isUnitFilled={form.unit.length > 0}
         onAddProductNew={spies.onAddNew}
         onPickProduct={(p) => {
           spies.onPickProduct(p)
-          setForm((f) => ({ ...f, itemId: p.id, kodeImpa: p.kode, nama: p.nama }))
+          setForm((f) => ({ ...f, itemId: p.id, impaCode: p.impaCode, name: p.name }))
         }}
-        requestImpaError={impaCodeError(form.requestedKodeImpa)}
+        requestImpaError={impaCodeError(form.requestedImpa)}
         productFailure={failure}
         offerCodeEditable={po}
-        offerCodeError={po ? impaCodeError(form.kodeImpa) : null}
+        offerCodeError={po ? impaCodeError(form.impaCode) : null}
       />
       <output>{JSON.stringify(form)}</output>
     </Modal>
@@ -77,14 +77,14 @@ function field(label: string): HTMLInputElement {
   return el
 }
 
-function form(): ProductAddFormData {
+function form(): ProductAddForm {
   return JSON.parse(document.querySelector("output")?.textContent ?? "{}")
 }
 
 afterEach(unmount)
 
 describe("IdentityCard pickers", () => {
-  it("keeps the request code in its own field and names a bad one", async () => {
+  it("keeps the request code in its own field and names a bad code", async () => {
     await mount(<Harness spies={spies()} matches={[]} />)
     const code = field("Kode IMPA Request")
     await type(code, "19010")
@@ -92,8 +92,8 @@ describe("IdentityCard pickers", () => {
     expect(document.body.textContent).toContain(IMPA_ERROR)
     await type(code, "190106")
     expect(code.hasAttribute("aria-invalid")).toBe(false)
-    expect(form().requestedKodeImpa).toBe("190106")
-    expect(form().requestedNama).toBe("")
+    expect(form().requestedImpa).toBe("190106")
+    expect(form().requestedName).toBe("")
   })
 
   it("says a catalog lookup failed instead of claiming no match, and retries it", async () => {
@@ -111,13 +111,13 @@ describe("IdentityCard pickers", () => {
     expect(button("Tambah Produk Baru")).toBeTruthy()
   })
 
-  it("picks an offer with the pointer and reaches Tambah Produk Baru", async () => {
+  it("picks an offer with the pointer and reaches the add product row", async () => {
     const s = spies()
     await mount(<Harness spies={s} matches={CATALOG} />)
     await type(field("Nama Produk Offer"), "mur")
     await click(byRole("option")[1])
     expect(s.onPickProduct).toHaveBeenCalledWith(CATALOG[1])
-    expect([form().kodeImpa, form().nama]).toEqual(["", "Mur Kuningan"])
+    expect([form().impaCode, form().name]).toEqual(["", "Mur Kuningan"])
     expect(field("Kode IMPA Offer").value).toBe("-")
 
     await type(field("Nama Produk Offer"), "zz")
@@ -140,7 +140,7 @@ describe("IdentityCard pickers", () => {
     await press("ArrowDown", unit)
     await press("ArrowDown")
     await press("Enter")
-    expect(form().satuan).toBe("KG")
+    expect(form().unit).toBe("KG")
   })
 })
 
@@ -153,7 +153,7 @@ describe("IdentityCard request", () => {
     expect(byRole("option")).toEqual([])
     await press("ArrowDown", request)
     await press("Enter", request)
-    expect(form().requestedNama).toBe("Lamp LED 13W E27")
+    expect(form().requestedName).toBe("Lamp LED 13W E27")
     expect(form().requestedItemId).toBeUndefined()
   })
 
@@ -163,7 +163,7 @@ describe("IdentityCard request", () => {
     expect(document.body.textContent).not.toContain("dicetak di Surat Jalan")
   })
 
-  it("lets a PO type its own offer code and names a bad one", async () => {
+  it("lets a PO type its own offer code and names a bad code", async () => {
     await mount(<Harness spies={spies()} matches={CATALOG} po />)
     expect(document.body.textContent).toContain(
       "Nama, kode dan jumlah ini yang dicetak di Surat Jalan dan Invoice.",
@@ -175,6 +175,6 @@ describe("IdentityCard request", () => {
     expect(document.body.textContent).toContain(IMPA_ERROR)
     await type(code, "790269")
     expect(code.hasAttribute("aria-invalid")).toBe(false)
-    expect(form().kodeImpa).toBe("790269")
+    expect(form().impaCode).toBe("790269")
   })
 })

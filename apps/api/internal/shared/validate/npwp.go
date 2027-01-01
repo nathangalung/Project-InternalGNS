@@ -5,8 +5,17 @@ import "strings"
 // NPWPDigits is Coretax's NPWP length.
 const NPWPDigits = 16
 
+// TKUDigits is NPWP plus branch.
+const TKUDigits = 22
+
 // NPWP strips separators and checks the length.
 func NPWP(raw string) (string, bool) {
+	out, ok := taxDigits(raw)
+	return out, ok && len(out) == NPWPDigits
+}
+
+// taxDigits strips separators only.
+func taxDigits(raw string) (string, bool) {
 	var b strings.Builder
 	for _, r := range strings.TrimSpace(raw) {
 		switch {
@@ -17,8 +26,7 @@ func NPWP(raw string) (string, bool) {
 			return "", false
 		}
 	}
-	out := b.String()
-	return out, len(out) == NPWPDigits
+	return b.String(), true
 }
 
 // Indonesian reads blank as IDN.
@@ -46,4 +54,31 @@ func StoredNPWP(countryCode string, npwp *string) *string {
 		return &digits
 	}
 	return npwp
+}
+
+// ClientTKU checks an Indonesian TKU.
+func ClientTKU(countryCode string, npwp, tku *string) string {
+	if tku == nil || strings.TrimSpace(*tku) == "" || !Indonesian(countryCode) {
+		return ""
+	}
+	tin := ""
+	if npwp != nil {
+		tin, _ = NPWP(*npwp)
+	}
+	digits, ok := taxDigits(*tku)
+	if ok && len(digits) == TKUDigits && strings.HasPrefix(digits, tin) {
+		return ""
+	}
+	return "Nomor TKU harus 22 digit angka dan diawali NPWP klien."
+}
+
+// StoredTKU keeps Indonesian digits only.
+func StoredTKU(countryCode string, tku *string) *string {
+	if tku == nil || !Indonesian(countryCode) {
+		return tku
+	}
+	if digits, ok := taxDigits(*tku); ok && len(digits) == TKUDigits {
+		return &digits
+	}
+	return tku
 }

@@ -31,15 +31,15 @@ const (
 // Typed failing query stand-ins.
 var faultSQL = map[string]map[string]string{
 	prepareFault: {
-		"users.get_by_id_admin": `SELECT no_such_column FROM users WHERE id = $1`,
-		"users.auth_context":    `SELECT no_such_column FROM users WHERE id = $1`,
-		"users.lock_status":     `SELECT no_such_column FROM users WHERE email = $1`,
-		"users.update_precheck": `SELECT no_such_column FROM users WHERE id = $1`,
+		"users.get_by_id_any_status": `SELECT no_such_column FROM users WHERE id = $1`,
+		"users.auth_context":         `SELECT no_such_column FROM users WHERE id = $1`,
+		"users.lock_status":          `SELECT no_such_column FROM users WHERE email = $1`,
+		"users.update_precheck":      `SELECT no_such_column FROM users WHERE id = $1`,
 		"users.update": `SELECT no_such_column FROM users WHERE id = $1 AND name = $2 AND email = $3
 			AND role = $4 AND is_active = $5 AND updated_by = $6`,
 	},
 	execFault: {
-		"users.get_by_id_admin":      `SELECT 1 / 0 WHERE $1::bigint IS NOT NULL`,
+		"users.get_by_id_any_status": `SELECT 1 / 0 WHERE $1::bigint IS NOT NULL`,
 		"users.auth_context":         `SELECT (1 / 0)::text AS role, TRUE AS is_active, 1 AS session_version WHERE $1::bigint IS NOT NULL`,
 		"users.reset_login_attempts": `SELECT 1 / 0 WHERE $1::bigint IS NOT NULL AND $2::text IS NOT NULL`,
 		"users.create": `SELECT 1 / 0 WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL AND $3::text IS NOT NULL
@@ -63,7 +63,7 @@ func storeWith(t *testing.T, overrides map[string]string) queries.Store {
 	return store
 }
 
-// faulty swaps in one stand-in.
+// faulty swaps in a stand-in.
 func faulty(t *testing.T, code, key string) queries.Store {
 	t.Helper()
 	sql, ok := faultSQL[code][key]
@@ -96,12 +96,12 @@ func TestRepo_StorageFailuresSurface(t *testing.T) {
 		// inTx calls run in their own savepoint.
 		inTx bool
 	}{
-		{prepareFault, "users.get_by_id_admin", "read user", func(ctx context.Context, r *users.Repo, u users.User) error {
-			_, err := r.GetByIDAdmin(ctx, u.ID)
+		{prepareFault, "users.get_by_id_any_status", "read user", func(ctx context.Context, r *users.Repo, u users.User) error {
+			_, err := r.GetByIDAnyStatus(ctx, u.ID)
 			return err
 		}, false},
-		{execFault, "users.get_by_id_admin", "read user", func(ctx context.Context, r *users.Repo, u users.User) error {
-			_, err := r.GetByIDAdmin(ctx, u.ID)
+		{execFault, "users.get_by_id_any_status", "read user", func(ctx context.Context, r *users.Repo, u users.User) error {
+			_, err := r.GetByIDAnyStatus(ctx, u.ID)
 			return err
 		}, false},
 		{prepareFault, "users.auth_context", "read auth context", func(ctx context.Context, r *users.Repo, u users.User) error {
@@ -165,7 +165,7 @@ func TestRepo_StorageFailuresSurface(t *testing.T) {
 			if !tc.inTx {
 				return
 			}
-			got, err := users.NewRepo(tx, testutil.Store(t)).GetByIDAdmin(ctx, u.ID)
+			got, err := users.NewRepo(tx, testutil.Store(t)).GetByIDAnyStatus(ctx, u.ID)
 			require.NoError(t, err)
 			assert.Equal(t, u.Name, got.Name, "the failed unit must roll back")
 			assert.Equal(t, u.Role, got.Role, "the failed unit must roll back")
@@ -263,7 +263,7 @@ func TestHandler_Update_RacesKeepTheirAnswers(t *testing.T) {
 			"users.update": `UPDATE users SET name = $2, email = $3, role = $4, is_active = $5, updated_by = $6
 				WHERE id = $1 AND FALSE
 				RETURNING id, email, name, password_hash, role, is_active, created_at, updated_at`,
-		}, false, http.StatusNotFound, "user not found"},
+		}, false, http.StatusNotFound, "Pengguna tidak ditemukan. Muat ulang halaman."},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -301,7 +301,7 @@ func TestHandler_StorageFailuresAre500(t *testing.T) {
 			func(users.User) string { return "/users/?isActive=true" }, nil},
 		{"list rows", "users.list_base", http.MethodGet,
 			func(users.User) string { return "/users/" }, nil},
-		{"get", "users.get_by_id_admin", http.MethodGet,
+		{"get", "users.get_by_id_any_status", http.MethodGet,
 			func(u users.User) string { return fmt.Sprintf("/users/%d", u.ID) }, nil},
 		{"create", "users.create", http.MethodPost,
 			func(users.User) string { return "/users/" },
@@ -332,7 +332,7 @@ func TestHandler_StorageFailuresAre500(t *testing.T) {
 			defer res.Body.Close()
 			assert.Equal(t, http.StatusInternalServerError, res.StatusCode)
 			assert.Equal(t, "application/problem+json", res.Header.Get("Content-Type"))
-			assert.Equal(t, "internal server error", problemDetail(t, res))
+			assert.Equal(t, "Server sedang bermasalah. Coba lagi sebentar lagi.", problemDetail(t, res))
 		})
 	}
 }

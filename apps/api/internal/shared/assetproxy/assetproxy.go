@@ -45,7 +45,7 @@ type PresignFileDownload struct {
 	FileName *string `json:"fileName"`
 }
 
-// Descriptor configures one route set.
+// Descriptor configures a route set.
 type Descriptor struct {
 	Storage *storage.Client
 	// Objects confirms uploads exist, nil without storage.
@@ -80,7 +80,7 @@ func (d Descriptor) folder(id int64) string {
 func Upload(d Descriptor) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if d.Storage == nil {
-			httperr.Render(w, httperr.ServiceUnavailable("storage not configured"))
+			httperr.Render(w, httperr.ServiceUnavailable("Penyimpanan berkas sedang tidak tersedia. Coba lagi nanti."))
 			return
 		}
 		id, ok := httpx.PathID(w, r, "id", "invalid id")
@@ -113,7 +113,7 @@ func Upload(d Descriptor) http.HandlerFunc {
 func Download(d Descriptor) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if d.Storage == nil {
-			httperr.Render(w, httperr.ServiceUnavailable("storage not configured"))
+			httperr.Render(w, httperr.ServiceUnavailable("Penyimpanan berkas sedang tidak tersedia. Coba lagi nanti."))
 			return
 		}
 		id, ok := httpx.PathID(w, r, "id", "invalid id")
@@ -184,12 +184,12 @@ func UpdateKey(d Descriptor) http.HandlerFunc {
 // uploaded confirms the object actually exists.
 func (d Descriptor) uploaded(w http.ResponseWriter, r *http.Request, key string) bool {
 	if d.Objects == nil {
-		httperr.Render(w, httperr.ServiceUnavailable("storage not configured"))
+		httperr.Render(w, httperr.ServiceUnavailable("Penyimpanan berkas sedang tidak tersedia. Coba lagi nanti."))
 		return false
 	}
 	ok, err := d.Objects.ObjectExists(r.Context(), d.Bucket, key)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, fmt.Errorf("asset stat: %w", err))
+		httperr.RenderDBErr(r.Context(), w, fmt.Errorf("asset stat: %w", err))
 		return false
 	}
 	if !ok {
@@ -206,5 +206,5 @@ func renderOwnerErr(ctx context.Context, w http.ResponseWriter, err error, d Des
 		httperr.Render(w, httperr.NotFound(d.NotFoundMsg))
 		return
 	}
-	httperr.RenderDBErrCtx(ctx, w, err)
+	httperr.RenderDBErr(ctx, w, err)
 }

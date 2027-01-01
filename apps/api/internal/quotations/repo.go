@@ -106,13 +106,13 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		return out, err
 	}
 
-	dataSQL, dataArgs := c.Data(
+	listSQL, listArgs := c.Select(
 		r.store.Get("quotations.list_base"),
 		listq.OrderBy(sortable, f.SortBy, f.SortDir, tiebreak),
 		listq.Page(f.Limit, f.Offset),
 	)
 
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return out, err
 	}
@@ -123,7 +123,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	return out, err
 }
 
-// Stats lists every status count, zeros included.
+// Stats lists every status count, 0 included.
 func (r *Repo) Stats(ctx context.Context) ([]StatusCount, error) {
 	rows, err := r.db.Query(ctx, r.store.Get("quotations.stats"))
 	if err != nil {

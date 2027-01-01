@@ -55,7 +55,7 @@ func TestRepo_InvoiceNumberFollowsDeliveryNote(t *testing.T) {
 // Older notes bill from the DN counter.
 func TestRepo_InvoiceNumberForOlderNote(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	qid, poID := uploadedPO(t, tx, oneLineQuotation())
+	qid, poID := uploadedPO(t, tx, singleLineQuotation())
 	const older = "0042/DO-GNS/X/2025"
 	_, err := tx.Exec(ctx, `UPDATE purchase_orders SET delivery_note_number = $2 WHERE id = $1`, poID, older)
 	require.NoError(t, err)
@@ -80,9 +80,47 @@ func TestRepo_InvoiceNumberForOlderNote(t *testing.T) {
 // A PO without a note is refused.
 func TestFnCreateInvoice_RefusesPOWithoutNote(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	_, poID := uploadedPO(t, tx, oneLineQuotation())
+	_, poID := uploadedPO(t, tx, singleLineQuotation())
 
 	var id int64
 	err := tx.QueryRow(ctx, `SELECT fn_create_invoice($1, $2)`, poID, seedUserID).Scan(&id)
 	require.ErrorContains(t, err, "belum memiliki nomor surat jalan")
+}
+
+// Delivered in January, billed under December.
+func TestRepo_InvoiceNumberKeepsNoteYear(t *testing.T) {
+	ctx, tx := testutil.BeginTx(t)
+	store := testutil.Store(t)
+	porepo, repo := purchaseorders.NewRepo(tx, store), invoices.NewRepo(tx, store)
+	counters := func() (sum int) {
+		require.NoError(t, tx.QueryRow(ctx,
+			`SELECT COALESCE(SUM(last_seq), 0) FROM doc_counters WHERE doc_type = 'DN'`).Scan(&sum))
+		return sum
+	}
+	before := counters()
+	// Both years reach the same number.
+	for _, period := range []string{"XII/2026", "I/2027"} {
+		qid, poID := uploadedPO(t, tx, singleLineQuotation())
+		require.NoError(t, porepo.Transition(ctx, poID, purchaseorders.StatusOnProgress, "", seedUserID))
+		_, err := tx.Exec(ctx, `UPDATE purchase_orders SET delivery_note_number = 'DN-90071/GNS/' || $2::text,
+			delivery_note_date = '2026-12-31' WHERE id = $1`, poID, period)
+		require.NoError(t, err)
+		require.NoError(t, porepo.Transition(ctx, poID, purchaseorders.StatusDelivered, "", seedUserID))
+
+		inv, err := repo.GetDetailByQuotation(ctx, qid)
+		require.NoError(t, err)
+		assert.Equal(t, "INV-90071/GNS/"+period, inv.InvoiceNo)
+		var today bool
+		require.NoError(t, tx.QueryRow(ctx,
+			`SELECT invoice_date = CURRENT_DATE FROM invoices WHERE id = $1`, inv.ID).Scan(&today))
+		assert.True(t, today, "the invoice is dated the day it is made")
+
+		_, err = tx.Exec(ctx, `UPDATE purchase_order_items SET ship_destination = 'Gudang Uji' WHERE po_id = $1`, poID)
+		require.NoError(t, err)
+		require.NoError(t, repo.ChangeStatus(ctx, inv.ID, move(invoices.StatusCancelled), seedUserID))
+		replacement, err := repo.Replace(ctx, inv.ID, seedUserID)
+		require.NoError(t, err)
+		assert.Equal(t, "INV-90071/GNS/"+period+" Rev.1", replacement.InvoiceNo)
+	}
+	assert.Equal(t, before, counters(), "no number is drawn")
 }

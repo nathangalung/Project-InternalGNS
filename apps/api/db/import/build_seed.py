@@ -2,7 +2,7 @@
 
 Usage: uv run build_seed.py [--as-of YYYY-MM-DD]
 
-Reads out/staged.json, out/products.json, out/pos.json, out/invoices.json
+Reads out/staged.json, out/products.json, out/purchase_orders.json, out/invoices.json
 and the decisions in local/ (impa_enrichment.json and vendor_overrides.json
 when present); writes apps/api/db/seeds/03_historical.sql (the same bytes
 on every run), out/seed_report.md and out/review_vendors.csv. The rules
@@ -24,8 +24,8 @@ from paths import (
     MANIFEST_FILE,
     OUT_DIR,
     OVERRIDES_FILE,
-    POS_FILE,
     PRODUCTS_FILE,
+    PURCHASE_ORDERS_FILE,
     SEED_FILE,
     STAGED_FILE,
     VENDOR_OVERRIDES_FILE,
@@ -40,7 +40,7 @@ VENDOR_REVIEW_FILE = OUT_DIR / "review_vendors.csv"
 SOURCE_DIRS = ("Quotation", "PO", "Invoice")
 # Hand-made decisions, only on the operator's machine.
 LOCAL_INPUTS = (MANIFEST_FILE, OVERRIDES_FILE, VENDOR_OVERRIDES_FILE, ENRICHMENT_FILE)
-BUILD_INPUTS = (STAGED_FILE, PRODUCTS_FILE, POS_FILE, INVOICES_FILE)
+BUILD_INPUTS = (STAGED_FILE, PRODUCTS_FILE, PURCHASE_ORDERS_FILE, INVOICES_FILE)
 STATUSES = ("draft", "sent", "accepted", "revision", "cancelled")
 
 
@@ -59,9 +59,9 @@ def table_counts(model: Model) -> dict[str, int]:
         "quotation_item_requests": 0,
         "item_request_matches": 0,
         "item_images": 0,
-        "purchase_orders": len(model.pos),
-        "purchase_order_items": sum(len(p.lines) for p in model.pos),
-        "po_status_history": sum(len(p.history) for p in model.pos),
+        "purchase_orders": len(model.purchase_orders),
+        "purchase_order_items": sum(len(p.lines) for p in model.purchase_orders),
+        "po_status_history": sum(len(p.history) for p in model.purchase_orders),
         "invoices": len(model.invoices),
         "invoice_items": sum(len(i.lines) for i in model.invoices),
         "invoice_status_history": sum(len(i.history) for i in model.invoices),
@@ -213,7 +213,7 @@ def mapping(model: Model) -> list[str]:
             po.dn_number,
             po.dn_original,
         )
-        for po in model.pos
+        for po in model.purchase_orders
     ]
     out += [
         "",

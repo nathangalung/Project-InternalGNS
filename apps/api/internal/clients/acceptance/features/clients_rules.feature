@@ -5,7 +5,7 @@ Feature: Client numbers, NPWP and contact rules
   Background:
     Given an authenticated user with id 1
 
-  Scenario Outline: A typed client number must be four ASCII digits
+  Scenario Outline: A typed client number must be 4 ASCII digits
     When the user creates a client with number "<number>"
     Then the response status is 422
     And the client number error reads "Nomor klien harus 4 digit dan belum dipakai."
@@ -19,7 +19,7 @@ Feature: Client numbers, NPWP and contact rules
       | ０４２１   |
       | -042   |
 
-  Scenario: The number 0000 is four digits and may be typed
+  Scenario: The number 0000 has 4 digits and may be typed
     Given the client number "0000" is free
     When the user creates a client with number "0000"
     Then the response status is 201
@@ -39,7 +39,7 @@ Feature: Client numbers, NPWP and contact rules
       | a tab    |
       | newlines |
 
-  Scenario: A save with a blank number keeps the stored one
+  Scenario: A save with a blank number keeps the stored number
     Given an existing client
     When the user saves the client with number ""
     Then the response status is 200
@@ -196,7 +196,7 @@ Feature: Client numbers, NPWP and contact rules
       | a tab    |
       | newlines |
 
-  Scenario: One client cannot hold an email twice in another letter case
+  Scenario: The same client cannot hold an email twice in another letter case
     Given an existing client
     And the client has a contact with an email and a title
     When the client adds a contact with the same email in upper case
@@ -212,7 +212,7 @@ Feature: Client numbers, NPWP and contact rules
     And the email field error reads "Email ini sudah dipakai narahubung lain di klien ini."
     And the contact is still listed unchanged
 
-  Scenario: Deleting the first contact makes the next one the client's contact
+  Scenario: Deleting the first contact makes the next contact the client's contact
     Given an existing client
     And the client has a contact with an email and a title
     And the client has a second contact named "Kontak Kedua"

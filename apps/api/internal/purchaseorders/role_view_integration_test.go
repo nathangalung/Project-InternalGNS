@@ -36,7 +36,7 @@ func TestHandler_POByRole(t *testing.T) {
 	_, poID := acceptedQuotationWithPO(t, tx)
 	path := fmt.Sprintf("/purchase-orders/%d", poID)
 
-	selling := []string{"discountPct", "poSubtotal", "poTotalProduk", "poDppNilaiLain", "poPpnAmount", "poGrandTotal", "poTotalDiscount"}
+	selling := []string{"discountPct", "poSubtotal", "poProductTotal", "poOtherTaxBase", "poPpnAmount", "poGrandTotal", "poTotalDiscount"}
 	// PENDING offers only Dibatalkan, heads only.
 	tests := []struct {
 		role                  string

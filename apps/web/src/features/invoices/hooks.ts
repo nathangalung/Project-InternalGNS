@@ -8,7 +8,7 @@ import {
 import * as invApi from "@/features/invoices/api"
 import { ledgerKeys } from "@/features/ledger/api"
 import { invalidateMoney } from "@/features/ledger/hooks"
-import { completenessIssues } from "@/features/purchaseOrders/PurchaseOrderDetail/helpers"
+import { completenessIssues } from "@/features/purchaseOrders/PurchaseOrderDetail/poErrors"
 import { ApiError } from "@/lib/api-client"
 import { errorMessage, isVersionConflict } from "@/lib/errors"
 import { queryKeys } from "@/lib/query-keys"
@@ -50,7 +50,7 @@ export function useInvoiceByQuotation(quotationId: number | undefined) {
   })
 }
 
-// One invoice by id.
+// An invoice by id.
 export function useInvoice(id: number | undefined) {
   return useQuery({
     queryKey: id ? queryKeys.invoices.detail(id) : queryKeys.invoices.all,
@@ -79,7 +79,10 @@ export function useSendInvoice() {
       await invalidate()
       toast.success("Invoice ditandai Dikirim.")
     },
-    onError: (err) => toast.error(errorMessage(err, "Gagal mengubah status invoice.")),
+    onError: async (err) => {
+      await invalidate()
+      toast.error(errorMessage(err, "Gagal mengubah status invoice."))
+    },
   })
 }
 
@@ -123,9 +126,10 @@ export function useReplaceInvoice() {
       toast.success(`Invoice pengganti ${next.invoiceNo} diterbitkan.`)
     },
     // The page lists the PO gate gaps.
-    onError: (err) => {
-      if (!completenessIssues(err))
-        toast.error(errorMessage(err, "Gagal menerbitkan invoice pengganti."))
+    onError: async (err) => {
+      if (completenessIssues(err)) return
+      await invalidateNumber()
+      toast.error(errorMessage(err, "Gagal menerbitkan invoice pengganti."))
     },
   })
 }
@@ -173,19 +177,6 @@ export function useUploadInvoiceAttachment() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.invoices.all }),
     onError: (err) => toast.error(errorMessage(err, "Gagal mengunggah lampiran.")),
-  })
-}
-
-export function useInvoiceAttachmentDownloadUrl(id: number | undefined, objectKey?: string) {
-  return useQuery({
-    queryKey: id
-      ? [...queryKeys.invoices.detail(id), "attachment-url", objectKey]
-      : queryKeys.invoices.all,
-    queryFn:
-      id !== undefined && id > 0 && objectKey
-        ? () => invApi.presignAttachmentDownload(id)
-        : skipToken,
-    staleTime: 4 * 60 * 1000,
   })
 }
 

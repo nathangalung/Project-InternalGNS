@@ -23,7 +23,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// offerFixture is one catalog product.
+// offerFixture is a catalog product.
 type offerFixture struct {
 	item       int64
 	name, impa string
@@ -40,7 +40,7 @@ func newOfferFixture(t *testing.T, ctx context.Context, tx pgx.Tx) offerFixture 
 	return f
 }
 
-// quoteOffering drafts one offered line.
+// quoteOffering drafts an offered line.
 func quoteOffering(t *testing.T, ctx context.Context, tx pgx.Tx, item int64) int64 {
 	t.Helper()
 	id, err := quotations.NewRepo(tx, testutil.Store(t)).Create(ctx, quotations.CreateRequest{
@@ -132,7 +132,7 @@ func TestOfferSnapshot_NoCodeStaysNone(t *testing.T) {
 	assert.Nil(t, line.OfferedImpa, "the code the client never saw stays off")
 }
 
-// quotationPDFText renders one quotation.
+// quotationPDFText renders a quotation.
 func quotationPDFText(t *testing.T, tx pgx.Tx, id int64) string {
 	t.Helper()
 	requireLatex(t)

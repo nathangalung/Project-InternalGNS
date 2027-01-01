@@ -48,7 +48,7 @@ func acceptedQuotationForCompany(t *testing.T, tx pgx.Tx, companyID int64) int64
 	return po.ID
 }
 
-// One PO per quotation.
+// A quotation has 1 PO.
 func TestPurchaseOrders_QuotationIsUnique(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qID, _ := acceptedQuotationWithPO(t, tx)
@@ -83,7 +83,7 @@ func TestPurchaseOrders_ClientPoNumberScopedToClient(t *testing.T) {
 	assert.ErrorIs(t, err, purchaseorders.ErrDuplicatePoNumber)
 }
 
-// Case variants are one number.
+// Case variants are the same number.
 func TestPurchaseOrders_ClientPoNumberIgnoresCase(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	_, first := acceptedQuotationWithPO(t, tx)

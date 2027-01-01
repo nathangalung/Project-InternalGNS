@@ -20,10 +20,10 @@ export function fitWithin(
   }
 }
 
-// Swap the extension for webp.
-function webpName(name: string): string {
+// Swap the extension.
+function renamed(name: string, ext: string): string {
   const dot = name.lastIndexOf(".")
-  return `${dot > 0 ? name.slice(0, dot) : name}.webp`
+  return `${dot > 0 ? name.slice(0, dot) : name}.${ext}`
 }
 
 const NOT_AN_IMAGE = "Berkas ini bukan foto yang bisa dibuka. Pilih foto lain."
@@ -46,9 +46,15 @@ export async function shrinkImage(file: File): Promise<File> {
     const ctx = canvas.getContext("2d")
     if (!ctx) return file
     ctx.drawImage(bitmap, 0, 0, size.width, size.height)
-    const blob = await canvas.convertToBlob({ type: "image/webp", quality: QUALITY })
-    if (blob.type !== "image/webp" || blob.size >= file.size) return file
-    return new File([blob], webpName(file.name), { type: "image/webp" })
+    let blob = await canvas.convertToBlob({ type: "image/webp", quality: QUALITY })
+    // Safari cannot write WebP.
+    if (blob.type !== "image/webp") {
+      if (file.type !== "image/jpeg") return file
+      blob = await canvas.convertToBlob({ type: "image/jpeg", quality: QUALITY })
+    }
+    if (blob.size >= file.size) return file
+    const ext = blob.type === "image/webp" ? "webp" : "jpg"
+    return new File([blob], renamed(file.name, ext), { type: blob.type })
   } catch {
     return file
   } finally {

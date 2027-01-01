@@ -2,12 +2,11 @@ import { useState } from "react"
 import EntityLink from "@/components/shared/EntityLink"
 import HistoryTimeline from "@/components/shared/HistoryTimeline"
 import { useMe } from "@/features/auth/hooks"
-import { getCompanyInitials } from "@/features/clients/helpers"
 import StoreLinkModal from "@/features/items/StoreLinkModal"
 import { downloadQuotationPdf } from "@/features/quotations/hooks"
 import LineProblemList from "@/features/quotations/LineProblemList"
 import { anyUnchecked, type BelowCost, type LineProblem } from "@/features/quotations/lines"
-import type { ProductRow, QuotationData } from "@/features/quotations/types"
+import type { ProductRow, QuotationView } from "@/features/quotations/types"
 import { canWriteCatalog, exportsQuotation, managesPOs, writesQuotation } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import type { QuotationTransition } from "@/types/api"
@@ -16,11 +15,11 @@ import ClientSummaryCard from "./ClientSummaryCard"
 import ContactModal from "./ContactModal"
 import CostBreakdown from "./CostBreakdown"
 import Header from "./Header"
-import { totalLineProfit } from "./helpers"
+import { totalLineProfit } from "./lineProfit"
 import ProductTable from "./ProductTable"
 import ReviseModal from "./ReviseModal"
 import RevisionHistoryCard from "./RevisionHistoryCard"
-import ShippingTable from "./ShippingTable"
+import ShippingSummary from "./ShippingSummary"
 import StatusBar from "./StatusBar"
 import TransitionModal from "./TransitionModal"
 
@@ -28,7 +27,7 @@ type QuotationDetailProps = {
   quotationNo: string
   // Number first issued, if imported
   legacyNo?: string
-  quotation: QuotationData
+  quotation: QuotationView
   // Server moves for the saved status
   transitions: QuotationTransition[]
   canRevise: boolean
@@ -75,8 +74,7 @@ export default function QuotationDetail({
       ? "Klien tidak dapat diganti setelah quotation dikirim. Buat revisi lalu ganti kliennya di draf revisi."
       : undefined
 
-  const totalShip = q.shipping.hargaSatuan
-  const hasProducts = q.products.length > 0
+  const totalShip = q.shipping.unitPrice
 
   return (
     <div className={ui.pageContent}>
@@ -84,8 +82,6 @@ export default function QuotationDetail({
         quotationId={quotationNo}
         legacyNo={legacyNo}
         createdAt={q.createdAt}
-        version={q.version}
-        status={q.status}
         onEdit={isEditable(status) && writesQuotation(me?.role) ? () => onEdit() : undefined}
         onDownload={
           exportsQuotation(me?.role) ? () => downloadQuotationPdf(id, quotationNo) : undefined
@@ -115,19 +111,15 @@ export default function QuotationDetail({
       {isEditable(status) && writesQuotation(me?.role) && gaps.length > 0 && (
         <div
           role="status"
-          className="rounded-lg border border-[rgba(245,158,11,0.4)] bg-[rgba(245,158,11,0.06)] px-5 py-3.5 text-[#92400E]"
+          className="rounded-lg border border-warning/40 bg-warning/6 px-5 py-4 text-accent-800"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm font-medium">
               {anyUnchecked(gaps)
-                ? `${gaps.length} produk belum siap dikirim. Lengkapi yang kurang dan tandai Sudah Dicek sebelum quotation dikirim.`
-                : `${gaps.length} produk belum lengkap. Isi yang kurang sebelum quotation dikirim.`}
+                ? `Ada ${gaps.length} produk belum siap dikirim. Lengkapi yang kurang dan tandai Sudah Dicek sebelum quotation dikirim.`
+                : `Ada ${gaps.length} produk belum lengkap. Isi yang kurang sebelum quotation dikirim.`}
             </span>
-            <button
-              type="button"
-              onClick={() => onEdit(gaps[0].id)}
-              className={`${ui.btnPrimary} px-4`}
-            >
+            <button type="button" onClick={() => onEdit(gaps[0].id)} className={ui.btnOutline}>
               Lengkapi Sekarang
             </button>
           </div>
@@ -137,14 +129,12 @@ export default function QuotationDetail({
       <ClientSummaryCard
         clientName={q.client}
         clientId={q.clientId}
-        clientInitials={getCompanyInitials(q.client)}
-        clientInfo={q.clientInfo}
-        shippingAlamat={q.shipping.alamat}
+        clientCard={q.clientCard}
         onChangeContact={canChangeContact ? () => setChangingContact(true) : undefined}
         clientNote={clientNote}
       />
-      {(q.seesSelling ? totalShip > 0 : q.shipping.nama !== "") && (
-        <ShippingTable shipping={q.shipping} showPrice={q.seesSelling} />
+      {q.shipping.name !== "" && (
+        <ShippingSummary shipping={q.shipping} showPrice={q.seesSelling} />
       )}
       <ProductTable
         products={q.products}
@@ -152,23 +142,29 @@ export default function QuotationDetail({
         showPrices={q.seesSelling}
         onEditStoreLink={canWriteCatalog(me?.role) ? setLinkRow : undefined}
       />
-      {q.seesSelling && (
-        <CostBreakdown
-          hasProducts={hasProducts}
-          total={q.subtotal + q.totalDiscount}
-          discounts={q.discounts}
-          subTotal={q.subtotal}
-          dppNilaiLain={q.dppNilaiLain}
-          ppn12={q.ppnAmount}
-          withPPN={q.ppnEnabled}
-          shippingPpn={q.shippingPpn}
-          shipping={totalShip}
-          totalProfit={totalLineProfit(q.products)}
-          grandTotal={q.totalBayar}
-        />
-      )}
-      <HistoryTimeline title="Riwayat Status" entries={q.history} />
-      <RevisionHistoryCard quotationId={id} />
+      <div className="flex flex-col gap-5 lg:flex-row-reverse lg:items-start">
+        {q.seesSelling && (
+          <div className="w-full lg:max-w-md">
+            <CostBreakdown
+              hasProducts={q.products.length > 0}
+              total={q.subtotal + q.totalDiscount}
+              discounts={q.discounts}
+              subTotal={q.subtotal}
+              otherTaxBase={q.otherTaxBase}
+              ppn12={q.ppnAmount}
+              withPPN={q.ppnEnabled}
+              shippingPpn={q.shippingPpn}
+              shipping={totalShip}
+              totalProfit={totalLineProfit(q.products)}
+              grandTotal={q.grandTotal}
+            />
+          </div>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-5">
+          <HistoryTimeline title="Riwayat Status" entries={q.history} />
+          <RevisionHistoryCard quotationId={id} />
+        </div>
+      </div>
 
       {picked && (
         <TransitionModal

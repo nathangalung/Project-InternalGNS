@@ -26,11 +26,11 @@ type Quotation struct {
 	DiscountPct       string  `db:"discount_pct"        json:"discountPct,omitempty"`
 	// Set means steps, percent 0.
 	DiscountSteps []validate.DiscountStep `db:"discount_steps" json:"discountSteps,omitempty"`
-	TotalProduk   string                  `db:"total_produk"        json:"totalProduk,omitempty"`
+	ProductTotal  string                  `db:"product_total"        json:"productTotal,omitempty"`
 	Total         string                  `db:"total"               json:"total,omitempty"`
 	TotalDiscount string                  `db:"total_discount"      json:"totalDiscount,omitempty"`
 	Subtotal      string                  `db:"subtotal"            json:"subtotal,omitempty"`
-	DppNilaiLain  string                  `db:"dpp_nilai_lain"      json:"dppNilaiLain,omitempty"`
+	OtherTaxBase  string                  `db:"other_tax_base"      json:"otherTaxBase,omitempty"`
 	PpnAmount     string                  `db:"ppn_amount"          json:"ppnAmount,omitempty"`
 	GrandTotal    string                  `db:"grand_total"         json:"grandTotal,omitempty"`
 	Notes         *string                 `db:"notes"               json:"notes,omitempty"`
@@ -111,17 +111,17 @@ type QuotationDetail struct {
 	Locks []EditLock `json:"locks"`
 }
 
-// RevisionRow is one revision chain link.
+// RevisionRow is a revision chain link.
 type RevisionRow struct {
-	ID          int64     `db:"id"            json:"id"`
-	ParentID    *int64    `db:"parent_id"     json:"parentId,omitempty"`
-	QuotationNo string    `db:"quotation_no"  json:"quotationNo"`
-	Version     int16     `db:"version"       json:"version"`
-	Status      Status    `db:"status"        json:"status"`
-	GrandTotal  string    `db:"grand_total"   json:"grandTotal,omitempty"`
-	TotalProduk string    `db:"total_produk"  json:"totalProduk,omitempty"`
-	CreatedAt   time.Time `db:"created_at"    json:"createdAt"`
-	UpdatedAt   time.Time `db:"updated_at"    json:"updatedAt"`
+	ID           int64     `db:"id"            json:"id"`
+	ParentID     *int64    `db:"parent_id"     json:"parentId,omitempty"`
+	QuotationNo  string    `db:"quotation_no"  json:"quotationNo"`
+	Version      int16     `db:"version"       json:"version"`
+	Status       Status    `db:"status"        json:"status"`
+	GrandTotal   string    `db:"grand_total"   json:"grandTotal,omitempty"`
+	ProductTotal string    `db:"product_total"  json:"productTotal,omitempty"`
+	CreatedAt    time.Time `db:"created_at"    json:"createdAt"`
+	UpdatedAt    time.Time `db:"updated_at"    json:"updatedAt"`
 }
 
 // List row shape.
@@ -136,11 +136,11 @@ type ListRow struct {
 	GrandTotal      string    `db:"grand_total"       json:"grandTotal,omitempty"`
 	Subtotal        string    `db:"subtotal"          json:"subtotal,omitempty"`
 	TotalDiscount   string    `db:"total_discount"    json:"totalDiscount,omitempty"`
-	TotalHargaBeli  string    `db:"total_harga_beli"  json:"totalHargaBeli,omitempty"`
+	TotalCost       string    `db:"total_cost"  json:"totalCost,omitempty"`
 	ProductCount    int64     `db:"product_count"     json:"productCount"`
 	CreatedAt       time.Time `db:"created_at"        json:"createdAt"`
 	// The export's breakdown, never sent
-	TotalProduk   string `db:"total_produk"   json:"-"`
+	ProductTotal  string `db:"product_total"   json:"-"`
 	ShippingTotal string `db:"shipping_total" json:"-"`
 	PpnAmount     string `db:"ppn_amount"     json:"-"`
 	PPNEnabled    bool   `db:"ppn_enabled"    json:"-"`
@@ -160,7 +160,7 @@ type StatusCount struct {
 	Count  int64  `db:"count"  json:"count"`
 }
 
-// One line item input.
+// A line item input.
 type CreateItem struct {
 	RequestedItemID *int64  `json:"requestedItemId,omitempty"`
 	RequestedImpa   *string `json:"requestedImpa,omitempty"`
@@ -171,12 +171,11 @@ type CreateItem struct {
 	VendorID *int64 `json:"vendorId,omitempty"`
 	Qty      string `json:"qty"` // numeric as string
 	// UnitID 0 stores no unit.
-	UnitID            int16   `json:"unitId,omitempty"`
-	SellingPrice      string  `json:"sellingPrice,omitempty"` // omitted by roles setting no price
-	CostPrice         *string `json:"costPrice,omitempty"`
-	UpdateVendorPrice bool    `json:"updateVendorPrice,omitempty"`
-	ShipDestination   *string `json:"shipDestination,omitempty"`
-	DueDate           *string `json:"dueDate,omitempty"` // YYYY-MM-DD
+	UnitID          int16   `json:"unitId,omitempty"`
+	SellingPrice    string  `json:"sellingPrice,omitempty"` // omitted by roles setting no price
+	CostPrice       *string `json:"costPrice,omitempty"`
+	ShipDestination *string `json:"shipDestination,omitempty"`
+	DueDate         *string `json:"dueDate,omitempty"` // YYYY-MM-DD
 	// IsAvailable false marks Tidak Ditawarkan
 	IsAvailable *bool `json:"isAvailable,omitempty"`
 	// ProductURL sets Link Produk, blank clears it.
@@ -195,7 +194,7 @@ type CreateRequest struct {
 	VesselName      *string `json:"vesselName,omitempty"`
 	PaymentTerms    *string `json:"paymentTerms,omitempty"`
 	ValidityDays    *int    `json:"validityDays,omitempty"`
-	DiscountPct     string  `json:"discountPct"` // 0 to 100
+	DiscountPct     string  `json:"discountPct"` // From 0 to 100
 	// Absent means percent mode
 	DiscountSteps   []validate.DiscountStep `json:"discountSteps,omitempty"`
 	ShippingAddress *string                 `json:"shippingAddress,omitempty"`
@@ -239,23 +238,22 @@ type ChangeClientRequest struct {
 
 // dbItem mirrors fn_create_quotation keys.
 type dbItem struct {
-	RequestedItemID   *int64  `json:"requested_item_id,omitempty"`
-	RequestedImpa     *string `json:"requested_impa,omitempty"`
-	RequestedName     string  `json:"requested_name"`
-	OfferedItemID     *int64  `json:"offered_item_id,omitempty"`
-	VendorProductID   *int64  `json:"vendor_product_id,omitempty"`
-	VendorID          *int64  `json:"vendor_id,omitempty"`
-	Qty               string  `json:"qty"`
-	UnitID            int16   `json:"unit_id,omitempty"`
-	SellingPrice      string  `json:"selling_price"`
-	CostPrice         *string `json:"cost_price,omitempty"`
-	UpdateVendorPrice bool    `json:"update_vendor_price"`
-	ShipDestination   *string `json:"ship_destination,omitempty"`
-	DueDate           *string `json:"due_date,omitempty"`
-	IsAvailable       *bool   `json:"is_available,omitempty"`
-	ProductURL        *string `json:"product_url,omitempty"`
-	IsChecked         *bool   `json:"is_checked,omitempty"`
-	InternalNote      *string `json:"internal_note,omitempty"`
+	RequestedItemID *int64  `json:"requested_item_id,omitempty"`
+	RequestedImpa   *string `json:"requested_impa,omitempty"`
+	RequestedName   string  `json:"requested_name"`
+	OfferedItemID   *int64  `json:"offered_item_id,omitempty"`
+	VendorProductID *int64  `json:"vendor_product_id,omitempty"`
+	VendorID        *int64  `json:"vendor_id,omitempty"`
+	Qty             string  `json:"qty"`
+	UnitID          int16   `json:"unit_id,omitempty"`
+	SellingPrice    string  `json:"selling_price"`
+	CostPrice       *string `json:"cost_price,omitempty"`
+	ShipDestination *string `json:"ship_destination,omitempty"`
+	DueDate         *string `json:"due_date,omitempty"`
+	IsAvailable     *bool   `json:"is_available,omitempty"`
+	ProductURL      *string `json:"product_url,omitempty"`
+	IsChecked       *bool   `json:"is_checked,omitempty"`
+	InternalNote    *string `json:"internal_note,omitempty"`
 }
 
 // itemsToJSONB serializes items for fn_create_quotation.
@@ -272,7 +270,7 @@ type CreatedResponse struct {
 	ID int64 `json:"id"`
 }
 
-// EditLock is one claimed part.
+// EditLock is a claimed part.
 type EditLock struct {
 	Part      string    `db:"part"       json:"part"`
 	UserID    int64     `db:"user_id"    json:"userId"`
@@ -283,6 +281,8 @@ type EditLock struct {
 // LockRequest claims a part.
 type LockRequest struct {
 	Part string `json:"part"`
+	// Renew refuses a lost claim.
+	Renew bool `json:"renew,omitempty"`
 }
 
 // LockResponse says until when.

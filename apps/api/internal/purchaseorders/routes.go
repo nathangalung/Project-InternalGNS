@@ -29,30 +29,30 @@ func Routes(d deps.Deps) chi.Router {
 	doc := docAsset(d.Storage, repo)
 	r.Get("/", h.List)
 	// Operational input edits only purchase data.
-	header := rolegate.Deny(roles.OperationalInput)
-	r.With(header).Get("/export.xlsx", h.Export)
+	denyOperationalInput := rolegate.Deny(roles.OperationalInput)
+	r.With(denyOperationalInput).Get("/export.xlsx", h.Export)
 	r.Get("/by-quotation/{quotationId}", h.GetByQuotation)
 	r.Get("/{id}", h.Get)
 	r.Get("/{id}/items", h.ListItems)
 	r.Get("/{id}/history", h.History)
-	r.With(header).Get("/{id}/readiness", h.Readiness)
-	r.With(header).Get("/{id}/upload-url", assetproxy.Upload(doc))
+	r.With(denyOperationalInput).Get("/{id}/readiness", h.Readiness)
+	r.With(denyOperationalInput).Get("/{id}/upload-url", assetproxy.Upload(doc))
 	// The PO file carries harga jual.
-	r.With(header).Get("/{id}/download-url", assetproxy.Download(doc))
-	r.With(header).Patch("/{id}/status", h.ChangeStatus)
-	r.With(header).Patch("/{id}/file", h.UpdateFile)
-	r.With(header).Delete("/{id}/file", h.RemoveFile)
-	r.With(header).Patch("/{id}/details", h.UpdateDetails)
+	r.With(denyOperationalInput).Get("/{id}/download-url", assetproxy.Download(doc))
+	r.With(denyOperationalInput).Patch("/{id}/status", h.ChangeStatus)
+	r.With(denyOperationalInput).Patch("/{id}/file", h.UpdateFile)
+	r.With(denyOperationalInput).Delete("/{id}/file", h.RemoveFile)
+	r.With(denyOperationalInput).Patch("/{id}/details", h.UpdateDetails)
 	// Another client of the holding.
-	r.With(header).Patch("/{id}/client", h.ChangeClient)
+	r.With(denyOperationalInput).Patch("/{id}/client", h.ChangeClient)
 	// Delivered cancels are the owner's.
 	ownerOnly := rolegate.Deny(roles.Operational, roles.OperationalInput, roles.Finance, roles.FinanceInput)
 	cancelDoc := cancelAsset(d.Storage, repo)
 	r.With(ownerOnly).Get("/{id}/cancel-document/upload-url", assetproxy.Upload(cancelDoc))
-	r.With(header).Get("/{id}/cancel-document/download-url", assetproxy.Download(cancelDoc))
+	r.With(denyOperationalInput).Get("/{id}/cancel-document/download-url", assetproxy.Download(cancelDoc))
 	r.With(ownerOnly).Post("/{id}/cancel-delivered", h.CancelDelivered)
 	// Row notes, for the roles running POs.
-	r.With(header).Patch("/{id}/delivery-note", h.UpdateDeliveryNote)
+	r.With(denyOperationalInput).Patch("/{id}/delivery-note", h.UpdateDeliveryNote)
 	// The first download of any role issues.
 	r.Get("/{id}/delivery-note/number", h.DeliveryNoteNumber)
 	r.Get("/{id}/labels.xlsx", h.ExportLabels)
@@ -78,7 +78,7 @@ func docAsset(sc *storage.Client, repo *Repo) assetproxy.Descriptor {
 		KeyPrefix:     "po",
 		NamedFile:     true,
 		OwnerNotFound: ErrNotFound,
-		NotFoundMsg:   "purchase order not found",
+		NotFoundMsg:   "PO tidak ditemukan. Muat ulang halaman.",
 		NoAssetMsg:    "no file attached",
 		UploadTTL:     uploadURLExpiry,
 		DownloadTTL:   downloadURLExpiry,
@@ -92,8 +92,8 @@ func docAsset(sc *storage.Client, repo *Repo) assetproxy.Descriptor {
 				return assetproxy.Asset{}, err
 			}
 			var key string
-			if po.FileURL != nil {
-				key = *po.FileURL
+			if po.FileObjectKey != nil {
+				key = *po.FileObjectKey
 			}
 			return assetproxy.Asset{
 				Key:      key,
@@ -112,7 +112,7 @@ func cancelAsset(sc *storage.Client, repo *Repo) assetproxy.Descriptor {
 		if err != nil || po.CancelDocKey == nil {
 			return assetproxy.Asset{}, err
 		}
-		name := "berita-acara" + path.Ext(*po.CancelDocKey)
+		name := "cancellation-report" + path.Ext(*po.CancelDocKey)
 		return assetproxy.Asset{Key: *po.CancelDocKey, FileName: &name}, nil
 	}
 	return d

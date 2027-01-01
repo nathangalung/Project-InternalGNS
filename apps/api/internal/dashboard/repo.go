@@ -14,14 +14,14 @@ import (
 
 // Metric to query key.
 var metricQuery = map[string]string{
-	"quotation": "dashboard.ts_quotation",
-	"invoice":   "dashboard.ts_invoice",
-	"revenue":   "dashboard.ts_revenue",
-	"profit":    "dashboard.ts_profit",
+	"quotation": "dashboard.timeseries_quotation",
+	"invoice":   "dashboard.timeseries_invoice",
+	"revenue":   "dashboard.timeseries_revenue",
+	"profit":    "dashboard.timeseries_profit",
 	// Paid plus delivered unpaid.
-	"profit_delivered": "dashboard.ts_profit_delivered",
-	"expenses":         "dashboard.ts_expenses",
-	"ppn":              "dashboard.ts_ppn",
+	"profit_delivered": "dashboard.timeseries_profit_delivered",
+	"expenses":         "dashboard.timeseries_expenses",
+	"ppn":              "dashboard.timeseries_ppn",
 }
 
 // ErrUnknownMetric flags bad metric param.

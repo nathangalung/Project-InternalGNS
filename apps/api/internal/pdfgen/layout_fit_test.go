@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Plain titles, Pengganti line fits.
+// Plain titles, replacement line fits.
 func TestLatexExports_PlainTitles(t *testing.T) {
 	withShipping := sampleItems(5)
 	withShipping = append(withShipping, map[string]any{
@@ -15,12 +15,12 @@ func TestLatexExports_PlainTitles(t *testing.T) {
 		"UnitPrice": "Rp50.000", "Amount": "Rp50.000",
 	})
 	replacing := func(items []map[string]any) map[string]any {
-		d := invoiceData(items)
+		d := invoiceFixture(items)
 		d["ReplacesInvoiceNo"] = "INV-26400393 1/GNS/IV/2026"
 		return d
 	}
 	const invoice, quote = "invoice/Invoice.tex.tmpl", "quotation/Quotation.tex.tmpl"
-	pengganti := []string{"Pengganti dari", "INV-26400393 1/GNS/IV/2026"}
+	replacement := []string{"Replaces", "INV-26400393 1/GNS/IV/2026"}
 	cases := []struct {
 		name      string
 		tmpl      string
@@ -29,11 +29,11 @@ func TestLatexExports_PlainTitles(t *testing.T) {
 		also      []string
 		wantPages int
 	}{
-		{"five products and shipping", invoice, replacing(withShipping), "INVOICE", pengganti, 1},
-		{"seven products", invoice, replacing(sampleItems(7)), "INVOICE", pengganti, 1},
-		{"multi-page", invoice, replacing(sampleItems(60)), "INVOICE", pengganti, 0},
-		{"quotation", quote, quotationData(sampleItems(2)), "QUOTATION", nil, 1},
-		{"quotation multi-page", quote, quotationData(sampleItems(60)), "QUOTATION", nil, 0},
+		{"sheet of 5 products and shipping", invoice, replacing(withShipping), "INVOICE", replacement, 1},
+		{"sheet of 7 products", invoice, replacing(sampleItems(7)), "INVOICE", replacement, 1},
+		{"multi-page", invoice, replacing(sampleItems(60)), "INVOICE", replacement, 0},
+		{"quotation", quote, quotationFixture(sampleItems(2)), "QUOTATION", nil, 1},
+		{"quotation multi-page", quote, quotationFixture(sampleItems(60)), "QUOTATION", nil, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -59,7 +59,7 @@ func TestLatexExports_PlainTitles(t *testing.T) {
 			// pdftotext may split the title line.
 			text := strings.Join(strings.Fields(string(out)), " ")
 			if got := strings.Count(text, c.title); got < pages {
-				t.Errorf("%s printed %d times over %d page(s), want one per page", c.title, got, pages)
+				t.Errorf("%s printed %d times over %d page(s), want 1 per page", c.title, got, pages)
 			}
 			for _, mark := range []string{"DRAF", "DIBATALKAN", "DITOLAK"} {
 				if strings.Contains(text, mark) {
@@ -75,8 +75,8 @@ func TestLatexExports_PlainTitles(t *testing.T) {
 	}
 }
 
-// A short invoice fits one sheet.
-func TestLatexExports_InvoiceOnePage(t *testing.T) {
+// A short invoice fits a single sheet.
+func TestLatexExports_InvoiceSinglePage(t *testing.T) {
 	withShipping := sampleItems(5)
 	withShipping = append(withShipping, map[string]any{
 		"No": 6, "Qty": "1", "Unit": "", "Name": "Pengiriman", "Description": "Pelabuhan Tanjung Priok",
@@ -86,12 +86,12 @@ func TestLatexExports_InvoiceOnePage(t *testing.T) {
 		name  string
 		items []map[string]any
 	}{
-		{"two items", sampleItems(2)},
-		{"five products and shipping", withShipping},
+		{"sheet of 2 items", sampleItems(2)},
+		{"sheet of 5 products and shipping", withShipping},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			log := compileLog(t, "invoice/Invoice.tex.tmpl", invoiceData(c.items))
+			log := compileLog(t, "invoice/Invoice.tex.tmpl", invoiceFixture(c.items))
 			if !producedOutput(log) {
 				t.Skip("lualatex produced no output")
 			}
@@ -115,13 +115,13 @@ func TestLatexExports_LongPartNumberWraps(t *testing.T) {
 		name, tmpl string
 		data       func(items []map[string]any) map[string]any
 	}{
-		{"invoice A5", "invoice/Invoice.tex.tmpl", invoiceData},
+		{"invoice A5", "invoice/Invoice.tex.tmpl", invoiceFixture},
 		{"invoice A4", "invoice/Invoice.tex.tmpl", func(items []map[string]any) map[string]any {
-			d := invoiceData(items)
+			d := invoiceFixture(items)
 			d["UseA4"] = true
 			return d
 		}},
-		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteData},
+		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", deliveryNoteFixture},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {
@@ -150,13 +150,13 @@ func TestLatexExports_LongDestinationWraps(t *testing.T) {
 		name, tmpl, field string
 		data              func(items []map[string]any) map[string]any
 	}{
-		{"invoice A5", "invoice/Invoice.tex.tmpl", "Description", invoiceData},
+		{"invoice A5", "invoice/Invoice.tex.tmpl", "Description", invoiceFixture},
 		{"invoice A4", "invoice/Invoice.tex.tmpl", "Description", func(items []map[string]any) map[string]any {
-			d := invoiceData(items)
+			d := invoiceFixture(items)
 			d["UseA4"] = true
 			return d
 		}},
-		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "Note", deliveryNoteData},
+		{"delivery note", "delivery_note/DeliveryNote.tex.tmpl", "Note", deliveryNoteFixture},
 	}
 	for _, d := range docs {
 		t.Run(d.name, func(t *testing.T) {
@@ -192,7 +192,7 @@ func TestLatexExports_LongPaymentTermsWraps(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d := invoiceData(sampleItems(2))
+			d := invoiceFixture(sampleItems(2))
 			d["PaymentTerms"] = LatexEscape(c.terms)
 			log, dir := compileDir(t, "invoice/Invoice.tex.tmpl", d)
 			if !producedOutput(log) {

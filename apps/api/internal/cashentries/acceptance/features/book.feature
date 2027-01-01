@@ -1,9 +1,9 @@
-Feature: The Kas Lain book, its totals and filters
+Feature: The cash book, its totals and filters
   The page totals Masuk, Keluar and their difference over the current
   filter. Dates are calendar days in WIB, inclusive at both ends.
 
   Background:
-    Given the Kas Lain book is empty
+    Given the cash book is empty
     And these entries exist:
       | date       | direction | category  | amount     | description            |
       | 2025-10-31 | Keluar    | Gaji      | 3000000    | Gaji Oktober           |
@@ -104,7 +104,7 @@ Feature: The Kas Lain book, its totals and filters
       | 2025-12-31 | Rekening Utama | Masuk  | Pinjaman | Pinjaman akhir tahun | 5,000,000.00 |              | Kas superadmin |
       | 2025-12-01 | Rekening Utama | Keluar | Sewa     | Sewa Desember        | 1,500,000.00 |              | Kas superadmin |
 
-  Scenario: Kas Lain never feeds the financial dashboard
+  Scenario: Cash entries never feed the financial dashboard
     Given I act as superadmin
     And I note the dashboard figures
     When I record a Masuk entry of "900000000" on "2025-12-12" in "Modal" noted "Suntikan modal"

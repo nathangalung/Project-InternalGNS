@@ -90,13 +90,13 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		return out, err
 	}
 
-	dataSQL, dataArgs := c.Data(
+	listSQL, listArgs := c.Select(
 		r.store.Get("vendors.list_base"),
 		listq.OrderBy(sortable, f.SortBy, f.SortDir, tiebreak),
 		listq.Page(f.Limit, f.Offset),
 	)
 
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return out, err
 	}
@@ -108,7 +108,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 }
 
 func (r *Repo) GetByID(ctx context.Context, id int64) (Vendor, error) {
-	return db.One[Vendor](ctx, r.db, ErrNotFound, r.store.Get("vendors.get_by_id"), id)
+	return db.Single[Vendor](ctx, r.db, ErrNotFound, r.store.Get("vendors.get_by_id"), id)
 }
 
 func (r *Repo) Create(ctx context.Context, req CreateVendorRequest, userID int64) (Vendor, error) {
@@ -124,7 +124,7 @@ func (r *Repo) Create(ctx context.Context, req CreateVendorRequest, userID int64
 
 // Update edits a vendor row.
 func (r *Repo) Update(ctx context.Context, id int64, req UpdateVendorRequest, userID int64) (Vendor, error) {
-	return db.One[Vendor](ctx, r.db, ErrNotFound, r.store.Get("vendors.update"),
+	return db.Single[Vendor](ctx, r.db, ErrNotFound, r.store.Get("vendors.update"),
 		id, req.Name, req.Location, req.IsActive, userID,
 		req.StoreURL, req.ContactName, req.Phone, req.Email,
 	)
@@ -166,7 +166,7 @@ type Usage struct {
 	Purchases      int64
 }
 
-// Uses lists non-zero counts for the 409.
+// Uses lists counts above 0 for the 409.
 func (u Usage) Uses() []string {
 	var out []string
 	if u.Quotations > 0 {

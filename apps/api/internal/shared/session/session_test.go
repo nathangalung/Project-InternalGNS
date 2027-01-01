@@ -132,7 +132,7 @@ func TestGuard(t *testing.T) {
 	}
 }
 
-// setCookieFor records one Set-Cookie line.
+// setCookieFor records a Set-Cookie line.
 func setCookieFor(t *testing.T, c session.Cookies, target string, useTLS bool, clear bool) string {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, target, nil)

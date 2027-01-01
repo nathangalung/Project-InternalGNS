@@ -27,7 +27,8 @@ export default function FilePreviewModal({
   const loadFailed = failed || address.isError
 
   function body() {
-    if (kind === "none") {
+    // No name yet, still loading
+    if (kind === "none" && fileName) {
       return (
         <p className="m-0 text-sm text-dark-600">
           Pratinjau tidak tersedia untuk berkas ini. Unduh berkas untuk membukanya.

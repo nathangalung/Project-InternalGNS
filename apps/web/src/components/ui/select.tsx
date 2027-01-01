@@ -1,7 +1,7 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { CheckIcon } from "@/components/document/icons"
+import { cn, type WithClassName } from "@/lib/class-names"
 import { dropdown, field } from "@/lib/ui"
-import { cn, type WithClassName } from "@/lib/utils"
 
 // Select anchored 4px below, not overlapping.
 
@@ -9,7 +9,7 @@ const Select = SelectPrimitive.Root
 
 // Keep trigger focus look while open.
 const openRing =
-  "data-popup-open:border-primary-600 data-popup-open:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]"
+  "data-popup-open:border-primary-600 data-popup-open:ring-3 data-popup-open:ring-primary-100"
 
 function SelectValue({ className, ...props }: WithClassName<SelectPrimitive.Value.Props>) {
   return (
@@ -93,17 +93,21 @@ function SelectContent({
 
 // Option row, bold when chosen.
 function SelectItem({ className, children, ...props }: WithClassName<SelectPrimitive.Item.Props>) {
-  const dd = dropdown()
+  const dropdownClasses = dropdown()
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
-      className={cn(dd.item(), "group outline-none data-highlighted:bg-dark-100", className)}
+      className={cn(
+        dropdownClasses.item(),
+        "group outline-none data-highlighted:bg-dark-100",
+        className,
+      )}
       {...props}
     >
       <SelectPrimitive.ItemText
         className={cn(
-          dd.label(),
-          "group-data-selected:font-bold group-data-selected:text-primary-700",
+          dropdownClasses.label(),
+          "group-data-selected:font-semibold group-data-selected:text-primary-700",
         )}
       >
         {children}

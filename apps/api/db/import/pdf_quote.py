@@ -1,7 +1,7 @@
 """Read an issued quotation PDF (pdftotext -layout text).
 
 The PDF is what the client received. Its header gives the number, the
-client's reference, the date and the contact; its table gives one row
+client's reference, the date and the contact; its table gives a row
 per line (number, quantity, unit, description, unit price, amount) and
 its totals block the total, discount and grand total. A table is only
 trusted when its amounts add up to the printed total, so a reading that
@@ -14,8 +14,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from cell_values import parse_date
 from unit_map import map_unit
-from values import parse_date
 
 _HEADER = {
     "number": re.compile(r"\bNo\.?\s*:\s*(Q-?\S+(?:\s\S+)*?)\s*$", re.IGNORECASE),
@@ -33,7 +33,7 @@ _TOTALS = re.compile(r"^\s{20,}([A-Za-z][A-Za-z ()%\d.]*?)\s+(-?)Rp\.?\s*(\d[\d.
 
 @dataclass
 class PdfLine:
-    """One printed row of the item table."""
+    """A printed row of the item table."""
 
     no: int
     qty: float
@@ -47,7 +47,7 @@ class PdfLine:
 
 @dataclass
 class PdfQuote:
-    """What one issued quotation PDF prints."""
+    """What an issued quotation PDF prints."""
 
     number: str | None = None
     your_ref: str | None = None
@@ -108,7 +108,7 @@ def _row(m: re.Match[str]) -> PdfLine | None:
 
 
 def parse_pdf_quote(text: str) -> PdfQuote:
-    """Header, rows and totals of one quotation PDF's text."""
+    """Header, rows and totals of a quotation PDF's text."""
     q = PdfQuote()
     in_table = False
     for raw in text.splitlines():
@@ -138,7 +138,7 @@ def parse_pdf_quote(text: str) -> PdfQuote:
 
 
 def trusted(q: PdfQuote, grand: float | None) -> bool:
-    """The table adds up to the printed total, and the grand total is the indexed one."""
+    """The table adds up to the printed total, and the grand total matches the index."""
     total = q.items_total
     if not q.lines or total is None or q.grand is None:
         return False

@@ -70,7 +70,7 @@ func TestHandler_UpdateFile_ObjectMustExist(t *testing.T) {
 			name:   "storage fails",
 			store:  &fakeObjects{err: errors.New("minio down")},
 			status: http.StatusInternalServerError,
-			detail: "internal server error",
+			detail: "Server sedang bermasalah. Coba lagi sebentar lagi.",
 		},
 		{
 			name:     "uploaded",
@@ -114,7 +114,7 @@ func TestHandler_UpdateFile_ObjectMustExist(t *testing.T) {
 				want = purchaseorders.StatusUploaded
 			}
 			assert.Equal(t, want, po.Status)
-			assert.Equal(t, tc.uploaded, po.FileURL != nil, "file attached")
+			assert.Equal(t, tc.uploaded, po.FileObjectKey != nil, "file attached")
 		})
 	}
 }

@@ -17,7 +17,7 @@ type PdfSettings struct {
 	QuotationSignerName string
 	BankName            string
 	BankAccountNo       string
-	BankAccountNm       string
+	BankAccountName     string
 	PaymentTerms        string
 }
 

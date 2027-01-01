@@ -258,7 +258,7 @@ func (s *scenarioState) sendAtNotedVersion() error {
 		map[string]string{"If-Match": strconv.FormatInt(int64(s.hunt.version), 10)})
 }
 
-// addLinesAs adds two lines.
+// addLinesAs adds 2 lines.
 func (s *scenarioState) addLinesAs(role string) error {
 	body := quotations.AddLinesRequest{Items: []quotations.CreateItem{
 		offeredLine("ITEM BARU", "1", "10000"),
@@ -268,7 +268,7 @@ func (s *scenarioState) addLinesAs(role string) error {
 	return s.callAs(role, http.MethodPost, idPath(s.lastID, "/lines"), body)
 }
 
-// saveLine sends one line save.
+// saveLine sends a line save.
 func (s *scenarioState) saveLine(role string, n int, item quotations.CreateItem) error {
 	l, err := s.productLine(n)
 	if err != nil {
@@ -315,9 +315,9 @@ func (s *scenarioState) everyLineChecked() error {
 }
 
 func registerLineCheckSteps(sc *godog.ScenarioContext, s *scenarioState) {
-	sc.Step(`^a draft with a checked line, an unchecked line and an unchecked Tidak Ditawarkan line$`, s.draftCheckedUncheckedNoOffer)
-	sc.Step(`^a draft with one unchecked line$`, func() error { return s.draftWithChecks(false) })
-	sc.Step(`^a draft with two unchecked lines$`, func() error { return s.draftWithChecks(false, false) })
+	sc.Step(`^a draft with a checked line, an unchecked line and an unchecked no-offer line$`, s.draftCheckedUncheckedNoOffer)
+	sc.Step(`^a draft with 1 unchecked line$`, func() error { return s.draftWithChecks(false) })
+	sc.Step(`^a draft with 2 unchecked lines$`, func() error { return s.draftWithChecks(false, false) })
 	sc.Step(`^a draft whose second line is unpriced and unchecked$`, s.draftSecondUnpricedUnchecked)
 	sc.Step(`^a draft quotation with shipping$`, s.draftWithShipping)
 	sc.Step(`^the user (checks|unchecks) product line (\d+)$`, func(move string, n int) error { return s.checkAs("", move, n) })
@@ -339,7 +339,7 @@ func registerLineCheckSteps(sc *godog.ScenarioContext, s *scenarioState) {
 	sc.Step(`^the user sends the quotation at the noted version$`, s.sendAtNotedVersion)
 	sc.Step(`^a "([^"]+)" user adds a line without a check and a line marked unchecked$`, s.addLinesAs)
 	sc.Step(`^the user saves product line (\d+) (without a check|marked checked)$`, s.saveLineCheck)
-	sc.Step(`^the user marks product line (\d+) Tidak Ditawarkan$`, s.markLineNoOffer)
+	sc.Step(`^the user marks product line (\d+) as no offer$`, s.markLineNoOffer)
 	sc.Step(`^the user works on the new revision$`, s.workOnNewRevision)
 	sc.Step(`^every product line is checked$`, s.everyLineChecked)
 }

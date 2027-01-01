@@ -1,7 +1,7 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { CheckIcon } from "@/components/document/icons"
+import { cn, type WithClassName } from "@/lib/class-names"
 import { statusMenu } from "@/lib/ui"
-import { cn, type WithClassName } from "@/lib/utils"
 
 // Non-modal menu, no scroll lock.
 
@@ -54,10 +54,7 @@ function DropdownMenuLabel({ className, ...props }: WithClassName<MenuPrimitive.
   return (
     <MenuPrimitive.GroupLabel
       data-slot="dropdown-menu-label"
-      className={cn(
-        "px-5 pb-1 text-overline font-bold uppercase tracking-[0.06em] text-dark-500",
-        className,
-      )}
+      className={cn("px-5 pb-1 text-[13px] font-semibold text-dark-500", className)}
       {...props}
     />
   )

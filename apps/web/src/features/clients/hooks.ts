@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import * as clientsApi from "@/features/clients/api"
-import { contactEmailError } from "@/features/clients/helpers"
+import { contactEmailError } from "@/features/clients/contactForm"
 import { errorMessage } from "@/lib/errors"
 import { type LookupOptions, lookupThrow } from "@/lib/query-client"
 import { queryKeys } from "@/lib/query-keys"
@@ -20,13 +20,6 @@ export function useClients(params: clientsApi.ClientListParams = {}, lookup: Loo
     queryFn: () => clientsApi.list(params),
     ...lookupThrow(lookup),
     placeholderData: keepPreviousData,
-  })
-}
-
-export function useClientSummary() {
-  return useQuery({
-    queryKey: queryKeys.clients.summary(),
-    queryFn: () => clientsApi.summary(),
   })
 }
 
@@ -44,7 +37,7 @@ export function useClientSearch(
   lookup: LookupOptions = {},
 ) {
   return useQuery({
-    queryKey: queryKeys.clients.search(q),
+    queryKey: [...queryKeys.clients.search(q), options],
     queryFn: () => clientsApi.search(q, options),
     enabled: q.trim().length > 0,
     ...lookupThrow(lookup),
@@ -143,7 +136,7 @@ export function useCreateContact() {
     }) => clientsApi.createContact(companyId, input),
     onSuccess: (_, { companyId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.clients.contacts(companyId) })
-      // First contact becomes the main one.
+      // First contact becomes the main.
       void qc.invalidateQueries({ queryKey: queryKeys.clients.lists() })
       void qc.invalidateQueries({ queryKey: queryKeys.clients.detail(companyId) })
     },

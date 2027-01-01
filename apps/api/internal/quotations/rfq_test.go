@@ -57,10 +57,10 @@ var rfqFixtures = []struct {
 		{IMPACode: "370115", Name: "Marine Radio", Qty: 4, Unit: "SET"},
 		{IMPACode: "370116", Name: "Lampu", Qty: 7, Unit: "pcs"},
 	}},
-	{file: "headers-nomor.xlsx", want: []rfqRow{
+	{file: "headers-number-column.xlsx", want: []rfqRow{
 		{IMPACode: "232001", Name: "Sarung Tangan", Qty: 12, Unit: "PSG"},
 	}},
-	{file: "headers-kode.xlsx", want: []rfqRow{
+	{file: "headers-code-column.xlsx", want: []rfqRow{
 		{IMPACode: "150101", Name: "Baut M10", Qty: 1500, Unit: "PCS"},
 	}},
 }
@@ -119,6 +119,17 @@ func TestParseQtyText(t *testing.T) {
 		{"NaN", 0},
 		{"-2", -2},
 		{"1.23,5", 0},
+		{"2,500.00", 2500},
+		{"1,234,567", 1234567},
+		{"1,234,567.5", 1234567.5},
+		{"-2.000", -2000},
+		{"0.125", 0.125},
+		{"0,125", 0.125},
+		{"0.500", 0.5},
+		{"1234.567", 1234.567},
+		// Ambiguous, the Indonesian reading stays.
+		{"1,000", 1},
+		{"2,500", 2.5},
 	}
 	for _, c := range cases {
 		assert.Equal(t, c.want, parseQtyText(c.in), "input %q", c.in)
@@ -274,6 +285,36 @@ func TestParseRFQ_CSV(t *testing.T) {
 			in:   "Nama\tJumlah\nBaut; hitam\t2\n",
 			want: []rfqRow{{Name: "Baut; hitam", Qty: 2}},
 		},
+		{
+			name: "a product code column is no name",
+			in:   "No,Kode Produk,Deskripsi Barang,Qty,Satuan\n1,A-77,Wire Rope 10 mm,5,MTR\n",
+			want: []rfqRow{{Name: "Wire Rope 10 mm", Qty: 5, Unit: "MTR"}},
+		},
+		{
+			name: "name column first",
+			in:   "Deskripsi Barang,Kode Produk,Qty,Satuan\nWire Rope 10 mm,A-77,5,MTR\n",
+			want: []rfqRow{{Name: "Wire Rope 10 mm", Qty: 5, Unit: "MTR"}},
+		},
+		{
+			name: "beside an IMPA column too",
+			in:   "No,IMPA,Kode Produk,Deskripsi Barang,Qty\n1,370115,A-77,Wire Rope,5\n",
+			want: []rfqRow{{IMPACode: "370115", Name: "Wire Rope", Qty: 5}},
+		},
+		{
+			name: "a code and name in the same column",
+			in:   "Kode dan Nama Produk,Qty\nBaut,5\n",
+			want: []rfqRow{{Name: "Baut", Qty: 5}},
+		},
+		{
+			name: "a code and name beside another name",
+			in:   "No,Kode & Nama Barang,Qty,Satuan,Nama Kapal\n1,Baut M8,5,PCS,MV Uji\n",
+			want: []rfqRow{{Name: "Baut M8", Qty: 5, Unit: "PCS"}},
+		},
+		{
+			name: "an ambiguous quantity keeps its text",
+			in:   "Nama,Qty\nBaut,\"1,000\"\nMur,\"2,500.00\"\n",
+			want: []rfqRow{{Name: "Baut", Qty: 1, QtyText: "1,000"}, {Name: "Mur", Qty: 2500}},
+		},
 		{name: "empty file", in: "", err: errRFQEmpty},
 		{name: "blank lines only", in: ",,\n\n", err: errRFQEmpty},
 		{name: "no header", in: "a,b\n1,2\n", err: errRFQNoHeader},
@@ -304,7 +345,7 @@ func TestParseRFQ_CSVTooManyRows(t *testing.T) {
 		fmt.Fprintf(&b, "Baut %d\n", i)
 	}
 	_, err := ParseRFQ("a.csv", []byte(b.String()))
-	require.ErrorIs(t, err, errRFQTooBig)
+	require.ErrorIs(t, err, errRFQSheetTooLarge)
 }
 
 // Names fit 4000, codes and units 500.
@@ -321,7 +362,7 @@ func TestParseRFQ_CellLimits(t *testing.T) {
 	for _, c := range cases {
 		rows, err := ParseRFQ("a.csv", []byte("Nama,Satuan\n"+c.name+","+c.unit+"\n"))
 		if !c.ok {
-			require.ErrorIs(t, err, errRFQTooBig)
+			require.ErrorIs(t, err, errRFQSheetTooLarge)
 			continue
 		}
 		require.NoError(t, err)
@@ -330,7 +371,7 @@ func TestParseRFQ_CellLimits(t *testing.T) {
 	}
 }
 
-// buildXLSX writes one workbook.
+// buildXLSX writes a workbook.
 func buildXLSX(t *testing.T, build func(f *excelize.File)) []byte {
 	t.Helper()
 	f := excelize.NewFile()
@@ -400,18 +441,18 @@ func TestParseRFQ_XLSXRefusals(t *testing.T) {
 		{name: "not a zip", data: []byte("Nama,Jumlah\nBaut,2\n"), err: errRFQFormat},
 		{name: "old xls header", data: []byte("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest"), err: errRFQFormat},
 		{name: "a zip that is no workbook", data: zipOf(t, map[string]string{"a.txt": "x"}), err: errRFQFormat},
-		{name: "unzips past the limit", data: bigPart, err: errRFQTooBig},
-		{name: "too many rows", data: manyRows, err: errRFQTooBig},
-		{name: "too many merged ranges", data: manyMerges, err: errRFQTooBig},
+		{name: "unzips past the limit", data: bigPart, err: errRFQSheetTooLarge},
+		{name: "too many rows", data: manyRows, err: errRFQSheetTooLarge},
+		{name: "too many merged ranges", data: manyMerges, err: errRFQSheetTooLarge},
 		{name: "a merge filling past the cell budget", data: buildXLSX(t, func(f *excelize.File) {
 			setRows(t, f, "A1", []any{"Nama"})
 			require.NoError(t, f.MergeCell("Sheet1", "A1", "BL5001"))
-		}), err: errRFQTooBig},
+		}), err: errRFQSheetTooLarge},
 		{name: "a merge filling past the row cap", data: buildXLSX(t, func(f *excelize.File) {
 			setRows(t, f, "A1", []any{"Nama"}, []any{"Baut"})
 			require.NoError(t, f.MergeCell("Sheet1", "B2", "B5002"))
 			require.NoError(t, f.SetCellValue("Sheet1", "B2", "x"))
-		}), err: errRFQTooBig},
+		}), err: errRFQSheetTooLarge},
 		{name: "empty workbook", data: buildXLSX(t, func(*excelize.File) {}), err: errRFQEmpty},
 		{name: "header without rows", data: buildXLSX(t, func(f *excelize.File) {
 			setRows(t, f, "A1", []any{"Nama", "Jumlah"})
@@ -425,7 +466,7 @@ func TestParseRFQ_XLSXRefusals(t *testing.T) {
 	}
 }
 
-// sheetRows repeats one row template.
+// sheetRows repeats a row template.
 func sheetRows(from, n int, tmpl string) string {
 	var b strings.Builder
 	for r := from; r < from+n; r++ {
@@ -446,23 +487,23 @@ func TestParseRFQ_XLSXExpansion(t *testing.T) {
 		name string
 		data []byte
 	}{
-		{name: "bare cells past the budget", data: extraRows(`<row r="5">` + strings.Repeat("<c/>", rfqMaxUnits) + `</row>`)},
-		{name: "rows padded out to the last column", data: extraRows(sheetRows(5, rfqMaxUnits/excelize.MaxColumns+1, `<row r="{r}"><c r="XFD{r}" s="1"/></row>`))},
+		{name: "bare cells past the budget", data: extraRows(`<row r="5">` + strings.Repeat("<c/>", rfqMaxAllocations) + `</row>`)},
+		{name: "rows padded out to the last column", data: extraRows(sheetRows(5, rfqMaxAllocations/excelize.MaxColumns+1, `<row r="{r}"><c r="XFD{r}" s="1"/></row>`))},
 		{name: "a row numbered past the row cap", data: extraRows(fmt.Sprintf(`<row r="%d"><c r="A%[1]d" s="1"/></row>`, rfqMaxRows+1))},
 		{name: "an unnumbered row holding a far cell", data: extraRows(fmt.Sprintf(`<row><c r="A%d" s="1"/></row>`, rfqMaxRows+1))},
 		{name: "unnumbered rows past the row cap", data: extraRows(strings.Repeat("<row/>", rfqMaxRows))},
 		{name: "styled empty rows past the row cap", data: extraRows(sheetRows(5, rfqMaxRows, `<row r="{r}"><c r="A{r}" s="1"/></row>`))},
 		// encoding/xml keeps the last duplicate attribute.
-		{name: "a duplicate cell r", data: extraRows(sheetRows(5, rfqMaxUnits/excelize.MaxColumns+1, `<row r="{r}"><c r="A{r}" r="XFD{r}" s="1"/></row>`))},
-		{name: "a namespaced cell r", data: extraRows(sheetRows(5, rfqMaxUnits/excelize.MaxColumns+1, `<row r="{r}"><c r="A{r}" x:r="XFD{r}" xmlns:x="u" s="1"/></row>`))},
+		{name: "a duplicate cell r", data: extraRows(sheetRows(5, rfqMaxAllocations/excelize.MaxColumns+1, `<row r="{r}"><c r="A{r}" r="XFD{r}" s="1"/></row>`))},
+		{name: "a namespaced cell r", data: extraRows(sheetRows(5, rfqMaxAllocations/excelize.MaxColumns+1, `<row r="{r}"><c r="A{r}" x:r="XFD{r}" xmlns:x="u" s="1"/></row>`))},
 		{name: "a duplicate row r", data: extraRows(`<row r="5" r="1048000"><c s="1"/></row>`)},
-		{name: "styles past the budget", data: patchPart(t, base, "xl/styles.xml", `</cellXfs>`, strings.Repeat("<xf/>", rfqMaxUnits)+`</cellXfs>`)},
+		{name: "styles past the budget", data: patchPart(t, base, "xl/styles.xml", `</cellXfs>`, strings.Repeat("<xf/>", rfqMaxAllocations)+`</cellXfs>`)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			require.Less(t, len(c.data), rfqMaxBytes)
 			_, err := ParseRFQ("rfq.xlsx", c.data)
-			require.ErrorIs(t, err, errRFQTooBig)
+			require.ErrorIs(t, err, errRFQSheetTooLarge)
 		})
 	}
 }
@@ -494,15 +535,15 @@ func TestParseRFQ_UnsupportedExtension(t *testing.T) {
 }
 
 func TestParseRFQ_XLSXCells(t *testing.T) {
-	thousands := "#,##0"
+	grouped := "#,##0"
 	data := buildXLSX(t, func(f *excelize.File) {
-		style, err := f.NewStyle(&excelize.Style{CustomNumFmt: &thousands})
+		style, err := f.NewStyle(&excelize.Style{CustomNumFmt: &grouped})
 		require.NoError(t, err)
 		setRows(t, f, "A1",
 			[]any{"Nama", "Jumlah", "Satuan", "Catatan"},
-			// A thousands format is no decimal.
+			// A grouped format is no decimal.
 			[]any{"Cat", 1500, "KG"},
-			// A boolean quantity reads as zero.
+			// A boolean quantity reads as 0.
 			[]any{"Kuas", true, "PCS"},
 			// A far column is cut off.
 			[]any{"Lampu", 3, "SET"},
@@ -614,7 +655,7 @@ func TestNumericQty(t *testing.T) {
 }
 
 func TestRFQErrorsAreDistinct(t *testing.T) {
-	all := []error{errRFQFormat, errRFQTooBig, errRFQEmpty, errRFQNoHeader, errRFQNoRows}
+	all := []error{errRFQFormat, errRFQSheetTooLarge, errRFQEmpty, errRFQNoHeader, errRFQNoRows}
 	for i, a := range all {
 		for j, b := range all {
 			assert.Equal(t, i == j, errors.Is(a, b))
@@ -622,7 +663,7 @@ func TestRFQErrorsAreDistinct(t *testing.T) {
 	}
 }
 
-// patchPart rewrites one zip part.
+// patchPart rewrites a zip part.
 func patchPart(t *testing.T, data []byte, part, old, repl string) []byte {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
@@ -651,7 +692,7 @@ func patchPart(t *testing.T, data []byte, part, old, repl string) []byte {
 	return buf.Bytes()
 }
 
-// rawZip stores one part as given.
+// rawZip stores a part as given.
 func rawZip(t *testing.T, method uint16, body []byte, size uint64) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -713,9 +754,9 @@ func TestParseRFQ_MalformedWorkbooks(t *testing.T) {
 
 // A merged quantity reads its source.
 func TestParseRFQ_MergedQuantity(t *testing.T) {
-	thousands := "#,##0"
+	grouped := "#,##0"
 	data := buildXLSX(t, func(f *excelize.File) {
-		style, err := f.NewStyle(&excelize.Style{CustomNumFmt: &thousands})
+		style, err := f.NewStyle(&excelize.Style{CustomNumFmt: &grouped})
 		require.NoError(t, err)
 		setRows(t, f, "A1",
 			[]any{"Nama", "Jumlah"},
@@ -764,9 +805,9 @@ func TestParseRFQ_TextExpansion(t *testing.T) {
 	}
 	wide := fullRow(shared("<t>"+cell+"</t>", spare(1)))
 	// excelize folds part-name case, later wins.
-	twoTables := zipParts(t, fullRow(buildXLSX(t, spare(1))))
-	twoTables["xl/sharedstrings.xml"] = strings.Replace(twoTables["xl/sharedStrings.xml"], `<t>Baut</t>`, `<t>`+cell+`</t>`, 1)
-	// formatted styles one long string.
+	duplicateTables := zipParts(t, fullRow(buildXLSX(t, spare(1))))
+	duplicateTables["xl/sharedstrings.xml"] = strings.Replace(duplicateTables["xl/sharedStrings.xml"], `<t>Baut</t>`, `<t>`+cell+`</t>`, 1)
+	// formatted styles a long string.
 	formatted := func(code string) []byte {
 		return shared("<t>"+cell+"</t>", func(f *excelize.File) {
 			spare(1)(f)
@@ -779,8 +820,8 @@ func TestParseRFQ_TextExpansion(t *testing.T) {
 		name string
 		data []byte
 	}{
-		{name: "one shared string named by every row", data: shared("<t>"+huge+"</t>", named(300))},
-		{name: "a merge repeating one cell down the sheet", data: shared("<t>"+huge+"</t>", func(f *excelize.File) {
+		{name: "a shared string named by every row", data: shared("<t>"+huge+"</t>", named(300))},
+		{name: "a merge repeating a cell down the sheet", data: shared("<t>"+huge+"</t>", func(f *excelize.File) {
 			setRows(t, f, "A1", []any{"Nama"}, []any{"Baut"})
 			require.NoError(t, f.MergeCell("Sheet1", "A2", "A4001"))
 		})},
@@ -792,11 +833,11 @@ func TestParseRFQ_TextExpansion(t *testing.T) {
 			row := append([]any{"Mur"}, slices.Repeat([]any{"Baut"}, rfqMaxCols-1)...)
 			setRows(t, f, "A1", append([][]any{{"Nama"}}, slices.Repeat([][]any{row}, 3)...)...)
 		})},
-		{name: "one long string across a full row", data: wide},
-		{name: "one long string across a full row, strings first", data: partsSorted(t, wide)},
-		{name: "one long string from a second table", data: zipOf(t, twoTables)},
+		{name: "a long string across a full row", data: wide},
+		{name: "a long string across a full row, strings first", data: partsSorted(t, wide)},
+		{name: "a long string from a second table", data: zipOf(t, duplicateTables)},
 		{name: "a text format repeating a long string", data: formatted("@@")},
-		{name: "a text format with a zero placeholder", data: formatted("@0")},
+		{name: "a text format with a 0 placeholder", data: formatted("@0")},
 		{name: "a format past Excel's length", data: formatted(`"` + strings.Repeat("x", 253) + `"@`)},
 	}
 	for _, c := range cases {
@@ -804,7 +845,7 @@ func TestParseRFQ_TextExpansion(t *testing.T) {
 			require.Less(t, len(c.data), rfqMaxBytes)
 			start := time.Now()
 			_, err := ParseRFQ("rfq.xlsx", c.data)
-			require.ErrorIs(t, err, errRFQTooBig)
+			require.ErrorIs(t, err, errRFQSheetTooLarge)
 			assert.Less(t, time.Since(start), 5*time.Second)
 		})
 	}
@@ -836,11 +877,11 @@ func TestProducts_TextLimits(t *testing.T) {
 		err  error
 	}{
 		{name: "fields at the limit", rows: [][]string{header, {long, long, long}}},
-		{name: "a name past the limit", rows: [][]string{header, {"", strings.Repeat("𝔸", rfqMaxName) + "x", ""}}, err: errRFQTooBig},
+		{name: "a name past the limit", rows: [][]string{header, {"", strings.Repeat("𝔸", rfqMaxName) + "x", ""}}, err: errRFQSheetTooLarge},
 		// A long code cell is dropped.
 		{name: "a code past the limit", rows: [][]string{header, {long + "x", "Baut", ""}}},
-		{name: "a unit past the limit", rows: [][]string{header, {"", "Baut", long + "x"}}, err: errRFQTooBig},
-		{name: "kept text past the budget", rows: append([][]string{header}, slices.Repeat([][]string{{"", wide, ""}}, rfqMaxUnzip/len(wide)+1)...), err: errRFQTooBig},
+		{name: "a unit past the limit", rows: [][]string{header, {"", "Baut", long + "x"}}, err: errRFQSheetTooLarge},
+		{name: "kept text past the budget", rows: append([][]string{header}, slices.Repeat([][]string{{"", wide, ""}}, rfqMaxUnzip/len(wide)+1)...), err: errRFQSheetTooLarge},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -907,7 +948,7 @@ func TestParseRFQ_TextThatFits(t *testing.T) {
 			want: []rfqRow{{Name: strings.Repeat("x", 252) + "Baut"}},
 		},
 		{
-			name: "one placeholder per text section",
+			name: "a single placeholder per text section",
 			build: func(f *excelize.File) {
 				code := `@;@`
 				style, err := f.NewStyle(&excelize.Style{CustomNumFmt: &code})
@@ -936,7 +977,7 @@ func TestParseRFQ_TextThatFits(t *testing.T) {
 	}
 }
 
-// A product merged down is one product.
+// A product merged down stays single.
 func TestParseRFQ_ProductMergedDown(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -945,7 +986,7 @@ func TestParseRFQ_ProductMergedDown(t *testing.T) {
 		want   []rfqRow
 	}{
 		{
-			name: "every cell merged over two rows",
+			name: "every cell merged over 2 rows",
 			rows: [][]any{
 				{"1", "Baut M10", 20, "PCS"},
 				{},
@@ -974,7 +1015,7 @@ func TestParseRFQ_ProductMergedDown(t *testing.T) {
 			},
 		},
 		{
-			name: "three rows merged stay one product",
+			name: "merged rows stay a single product",
 			rows: [][]any{
 				{"1", "Kabel NYM 3x2.5", 100, "MTR"},
 				{},

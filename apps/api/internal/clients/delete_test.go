@@ -39,7 +39,7 @@ func txQuotation(t *testing.T, ctx context.Context, tx pgx.Tx, clientID int64, c
 	var id int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name, contact_id,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        status, created_by, updated_by)
 		VALUES ($1, $2, 'PT Fixture', $3, 0, 10000, 10000, 0, 'sent', $4, $4)
 		RETURNING id`,

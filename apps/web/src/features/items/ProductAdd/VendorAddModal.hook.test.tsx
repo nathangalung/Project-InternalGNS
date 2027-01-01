@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it } from "vitest"
 import { STORE_URL_ERROR } from "@/lib/store-link"
 import { EMAIL_ERROR } from "@/lib/validation"
 import { button, mount, unmount } from "@/test/dom"
-import { EMPTY_VENDOR_FORM, type NewVendorForm } from "./helpers"
+import { EMPTY_VENDOR_FORM, type NewVendorForm } from "./productAddForm"
 import VendorAddModal from "./VendorAddModal"
 
 afterEach(unmount)
 
 async function render(patch: Partial<NewVendorForm>) {
-  const form = { ...EMPTY_VENDOR_FORM, nama: "CV Maju", harga: "1000", ...patch }
+  const form = { ...EMPTY_VENDOR_FORM, name: "CV Maju", price: "1000", ...patch }
   await mount(
     <VendorAddModal open form={form} onChange={() => {}} onClose={() => {}} onSubmit={() => {}} />,
   )
@@ -20,13 +20,13 @@ const reachHint = () => document.querySelector<HTMLElement>("p[aria-live=polite]
 
 describe("ProductAdd VendorAddModal", () => {
   it("refuses a vendor with no way to reach it", async () => {
-    const save = await render({ narahubung: "Budi" })
+    const save = await render({ contactName: "Budi" })
     expect(reachHint().className).toContain("text-error")
     expect(save.disabled).toBe(true)
   })
 
   it.each<[string, Partial<NewVendorForm>]>([
-    ["a phone", { telepon: "081234567890" }],
+    ["a phone", { phone: "081234567890" }],
     ["an email", { email: "sales@vendor.example" }],
     ["a link", { link: "https://toko.example" }],
   ])("saves with %s alone", async (_name, patch) => {

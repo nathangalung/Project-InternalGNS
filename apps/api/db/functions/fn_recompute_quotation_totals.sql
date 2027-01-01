@@ -7,7 +7,7 @@ DECLARE
   v_pct          NUMERIC(5,2);
   v_line         RECORD;
   v_net          NUMERIC(15,2);
-  v_total_produk NUMERIC(15,2) := 0;
+  v_product_total NUMERIC(15,2) := 0;
   v_total        NUMERIC(15,2) := 0;
   v_total_disc   NUMERIC(15,2) := 0;
   v_dpp          NUMERIC(15,2) := 0;
@@ -28,7 +28,7 @@ BEGIN
       v_net          := COALESCE(ROUND(v_line.qty * v_line.selling_price, 2) - v_line.discount_share,
                                  ROUND(v_line.qty * v_line.selling_price * (1 - v_pct / 100), 2));
       v_total        := v_total + (v_line.qty * v_line.selling_price);
-      v_total_produk := v_total_produk + (v_line.qty * v_line.selling_price);
+      v_product_total := v_product_total + (v_line.qty * v_line.selling_price);
       v_total_disc   := v_total_disc
                         + ROUND(v_line.qty * v_line.selling_price, 2)
                         - v_net;
@@ -52,10 +52,10 @@ BEGIN
   END IF;
 
   UPDATE quotations
-  SET total_produk   = v_total_produk,
+  SET product_total   = v_product_total,
       total          = v_total,
       total_discount = v_total_disc,
-      dpp_nilai_lain = v_dpp,
+      other_tax_base = v_dpp,
       ppn_amount     = v_ppn,
       grand_total    = v_total - v_total_disc + v_ppn
   WHERE id = p_quotation_id;

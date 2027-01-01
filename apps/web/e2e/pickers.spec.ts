@@ -1,8 +1,8 @@
-import { expect, test } from "./fixtures"
+import { expect, test } from "./support/seed"
 
 // Base UI pickers by keyboard.
 
-test("the unit picker in Filter Produk is driven by the keyboard", async ({ page }) => {
+test("the unit picker in the product filter is driven by the keyboard", async ({ page }) => {
   await page.goto("/products")
   await page.getByRole("main").getByRole("button", { name: "Filter", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Filter Produk" })
@@ -27,11 +27,9 @@ test("the unit picker in Filter Produk is driven by the keyboard", async ({ page
   await expect(dialog).toBeVisible()
 })
 
-test("the year select in the dashboard filter opens, picks and closes", async ({ page }) => {
-  await page.goto("/dashboard-financial")
-  await page.getByRole("main").getByRole("button", { name: "Filter", exact: true }).click()
-  const dialog = page.getByRole("dialog", { name: "Filter Dashboard Finansial" })
-  const year = dialog.getByRole("combobox", { name: /^Pilih Tahun/ })
+test("the dashboard year select opens, picks and closes", async ({ page }) => {
+  await page.goto("/")
+  const year = page.getByRole("combobox", { name: "Tahun" })
   const current = String(new Date().getFullYear())
   await expect(year).toContainText(current)
 
@@ -40,12 +38,13 @@ test("the year select in the dashboard filter opens, picks and closes", async ({
   await expect(page.getByRole("option", { name: current })).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("listbox")).toHaveCount(0)
-  await expect(dialog).toBeVisible()
   await expect(year).toBeFocused()
 
   await page.keyboard.press("ArrowDown")
   await expect(page.getByRole("option", { name: current })).toBeFocused()
   await page.keyboard.press("End")
+  await expect(page.getByRole("option", { name: "Semua Tahun" })).toBeFocused()
+  await page.keyboard.press("ArrowUp")
   await expect(page.getByRole("option", { name: "2024" })).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(page.getByRole("listbox")).toHaveCount(0)
@@ -56,7 +55,7 @@ test("the country code picker searches inside its panel", async ({ page }) => {
   await page.goto("/clients")
   await page.getByRole("main").getByRole("button", { name: "Tambah Klien" }).click()
   const dialog = page.getByRole("dialog", { name: "Tambah Klien" })
-  const country = dialog.getByRole("combobox", { name: /^Kode Negara/ })
+  const country = dialog.getByRole("combobox", { name: /^Negara/ })
   await expect(country).toBeDisabled()
   await dialog.getByLabel("Nama Perusahaan *").fill("Uji Pemilih Negara")
   await expect(country).toHaveText("IDN - Indonesia")
@@ -71,4 +70,20 @@ test("the country code picker searches inside its panel", async ({ page }) => {
   await page.keyboard.press("Enter")
   await expect(country).toHaveText("IDN - Indonesia")
   await expect(dialog).toBeVisible()
+})
+
+test("the client picker pages every client and keeps the search", async ({ page, seed }) => {
+  for (let i = 0; i < 11; i++) await seed.client({ complete: false, label: "Halaman" })
+
+  await page.goto("/quotations/add")
+  const pager = page.getByText(/^Menampilkan \d+-\d+ dari \d+ klien$/)
+  await expect(pager).toHaveText(/^Menampilkan 1-10 dari \d+ klien$/)
+
+  await page.getByRole("button", { name: "Halaman berikutnya" }).click()
+  await expect(pager).toHaveText(/^Menampilkan 11-\d+ dari \d+ klien$/)
+
+  await page.getByLabel("Cari klien").fill(`${seed.prefix} Halaman`)
+  await expect(pager).toHaveText(/^Menampilkan 1-10 dari \d+ klien$/)
+  await page.getByRole("button", { name: "Halaman berikutnya" }).click()
+  await expect(pager).toHaveText(/^Menampilkan 11-\d+ dari \d+ klien$/)
 })

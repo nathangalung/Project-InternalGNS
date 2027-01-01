@@ -11,10 +11,13 @@ type Contact = { id: number; name: string; email?: string; title?: string; phone
 
 // Client contact card locator.
 function contactsCard(page: Page) {
-  return page.getByRole("heading", { name: "Daftar Narahubung" }).locator("xpath=../../..")
+  return page.getByRole("heading", { name: "Daftar Narahubung" }).locator("xpath=../..")
 }
 
-test("Tambah Klien creates a server-numbered client the list finds", async ({ page, seed }) => {
+test("the add client form creates a server-numbered client the list finds", async ({
+  page,
+  seed,
+}) => {
   const name = seed.name("Klien Baru")
   await page.goto("/clients")
   await page.getByRole("button", { name: "Tambah Klien" }).click()
@@ -25,20 +28,20 @@ test("Tambah Klien creates a server-numbered client the list finds", async ({ pa
   await modal.getByLabel("Nama Narahubung *").fill(`${seed.prefix} Rina`)
   // A contact needs phone or email.
   await expect(save).toBeDisabled()
-  await modal.getByLabel("Nomor Telepon (Opsional)").fill("812345678901")
+  await modal.getByLabel("Nomor Telepon").fill("812345678901")
   await save.click()
   await expect(modal).toBeHidden()
   const id = await seed.adopt("client", name)
 
   await page.getByPlaceholder("Cari nama klien...").fill(seed.prefix)
   const row = page.getByRole("row", { name: new RegExp(name) })
-  await expect(row).toContainText("AKTIF")
+  await expect(row).toContainText("Aktif")
   const link = row.getByRole("link", { name, exact: true })
   await expect(link).toHaveAttribute("href", `/clients/${id}`)
   await link.click()
 
-  await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible()
-  // The server assigns the four-digit number.
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
+  // The server assigns the 4 digit number.
   await expect(page.getByText(/^Nomor Klien \d{4}$/)).toBeVisible()
   await expect(contactsCard(page)).toContainText(`${seed.prefix} Rina`)
 })
@@ -54,7 +57,7 @@ test("a contact's email and title can be cleared", async ({ page, seed }) => {
   await card.getByLabel("Email").fill("")
   await card.getByRole("button", { name: "Simpan", exact: true }).click()
 
-  // MD-06: emptied fields are removed.
+  // Emptied fields are removed.
   await expect
     .poll(async () => {
       const [c] = await api<Contact[]>("GET", `/clients/${client.id}/contacts`)
@@ -63,6 +66,25 @@ test("a contact's email and title can be cleared", async ({ page, seed }) => {
     .toEqual([null, null, "81234567890"])
   await expect(card).not.toContainText(client.contactEmail ?? "")
   await expect(card).not.toContainText("Purchasing")
+})
+
+test("a deactivated contact leaves the client's list", async ({ page, seed }) => {
+  const client = await seed.client()
+  await page.goto(`/clients/${client.id}`)
+  const card = contactsCard(page)
+  const button = card.getByRole("button", {
+    name: `Nonaktifkan narahubung ${seed.prefix} Narahubung`,
+  })
+  await button.click()
+  const dialog = page.getByRole("dialog", { name: "Nonaktifkan Narahubung Ini?" })
+  await dialog.getByRole("button", { name: "Batal" }).click()
+  await expect(dialog).toBeHidden()
+
+  await button.click()
+  await dialog.getByRole("button", { name: "Nonaktifkan" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(button).toHaveCount(0)
+  expect(await api<Contact[]>("GET", `/clients/${client.id}/contacts`)).toEqual([])
 })
 
 test("renaming and deactivating a client saves both", async ({ page, seed }) => {
@@ -85,7 +107,7 @@ test("renaming and deactivating a client saves both", async ({ page, seed }) => 
   await openMenu(page, "Clients")
   await page.getByPlaceholder("Cari nama klien...").fill(seed.prefix)
   const row = page.getByRole("row", { name: new RegExp(renamed) })
-  await expect(row).toContainText("NONAKTIF")
+  await expect(row).toContainText("Nonaktif")
   expect(
     idFrom(await row.getByRole("link", { name: renamed, exact: true }).getAttribute("href")),
   ).toBe(client.id)
@@ -97,7 +119,10 @@ test("renaming and deactivating a client saves both", async ({ page, seed }) => 
 })
 
 // Hapus Permanen keeps a used client.
-test("Hapus Permanen deletes an unused client and returns to the list", async ({ page, seed }) => {
+test("permanent delete removes an unused client and returns to the list", async ({
+  page,
+  seed,
+}) => {
   const client = await seed.client()
   await page.goto(`/clients/${client.id}`)
   await page.getByRole("button", { name: "Hapus Permanen" }).click()
@@ -117,7 +142,7 @@ test("Hapus Permanen deletes an unused client and returns to the list", async ({
   await expect(page.getByRole("link", { name: client.name, exact: true })).toHaveCount(0)
 })
 
-test("Hapus Permanen keeps a quoted client and says why", async ({ page, seed }) => {
+test("permanent delete keeps a quoted client and says why", async ({ page, seed }) => {
   const client = await seed.client()
   const item = await seed.item({ vendor: await seed.vendor() })
   await seed.quotation({ client, lines: [{ item, qty: 1, price: 150_000 }] })
@@ -133,7 +158,7 @@ test("Hapus Permanen keeps a quoted client and says why", async ({ page, seed })
   await expect(page).toHaveURL(new RegExp(`/clients/${client.id}$`))
   await dialog.getByRole("button", { name: "Batal" }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole("heading", { name: client.name, level: 2 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: client.name, level: 1 })).toBeVisible()
   await api("GET", `/clients/${client.id}`)
 })
 
@@ -143,7 +168,7 @@ test.describe("as finance input", () => {
   test("finance input cannot delete a client", async ({ page, seed }) => {
     const client = await seed.client()
     await page.goto(`/clients/${client.id}`)
-    await expect(page.getByRole("heading", { name: client.name, level: 2 })).toBeVisible()
+    await expect(page.getByRole("heading", { name: client.name, level: 1 })).toBeVisible()
     await expect(page.getByRole("button", { name: "Hapus Permanen" })).toHaveCount(0)
   })
 })
@@ -156,7 +181,7 @@ test.describe("as finance", () => {
     await page.goto("/clients")
     await page.getByPlaceholder("Cari nama klien...").fill(seed.prefix)
     await page.getByRole("link", { name: client.name, exact: true }).click()
-    await expect(page.getByRole("heading", { name: client.name, level: 2 })).toBeVisible()
+    await expect(page.getByRole("heading", { name: client.name, level: 1 })).toBeVisible()
     await expect(contactsCard(page)).toContainText(`${seed.prefix} Narahubung`)
   })
 })
@@ -176,17 +201,17 @@ test("the status filter separates active and inactive clients", async ({ page, s
   await filter.getByRole("button", { name: "Terapkan" }).click()
   await expect(rows).toHaveCount(1)
   await expect(rows).toContainText(dropped.name)
-  await expect(rows).toContainText("NONAKTIF")
+  await expect(rows).toContainText("Nonaktif")
   await expect(page.getByRole("link", { name: kept.name, exact: true })).toHaveCount(0)
 })
 
-// 1x1 transparent PNG.
+// Transparent PNG of 1x1.
 const tinyPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
   "base64",
 )
 
-test("a logo over 2 MB is refused and a small one is saved", async ({ page, seed }) => {
+test("a logo over 2 MB is refused and a small logo is saved", async ({ page, seed }) => {
   const client = await seed.client()
   await page.goto(`/clients/${client.id}`)
   const input = page.locator('input[type="file"][accept^="image/png"]')
@@ -197,7 +222,7 @@ test("a logo over 2 MB is refused and a small one is saved", async ({ page, seed
     mimeType: "image/png",
     buffer: Buffer.alloc(2 * 1024 * 1024 + 1, 1),
   })
-  // MD-13: rejected file never shows saved.
+  // Rejected file never shows saved.
   await expect(page.getByText("Ukuran logo klien melebihi 2 MB.")).toBeVisible()
   await expect(logo.locator("img")).toHaveCount(0)
 
@@ -220,7 +245,7 @@ const PHONE_ERROR = "Nomor telepon harus 9 sampai 15 digit angka."
 // Taken contact email copy.
 const EMAIL_TAKEN = "Email ini sudah dipakai narahubung lain di klien ini."
 
-test("a refused Tambah Klien is reported once, in the form", async ({ page, seed }) => {
+test("a refused client create is reported once, in the form", async ({ page, seed }) => {
   const detail = "Nomor klien sudah digunakan."
   await page.route("**/api/v1/clients", (route) =>
     route.request().method() === "POST"
@@ -236,13 +261,13 @@ test("a refused Tambah Klien is reported once, in the form", async ({ page, seed
   const modal = page.getByRole("dialog", { name: "Tambah Klien" })
   await modal.getByLabel("Nama Perusahaan *").fill(seed.name("Klien Ditolak"))
   await modal.getByLabel("Nama Narahubung *").fill(`${seed.prefix} Rina`)
-  await modal.getByLabel("Nomor Telepon (Opsional)").fill("812345678901")
+  await modal.getByLabel("Nomor Telepon").fill("812345678901")
   await modal.getByRole("button", { name: "Simpan Data" }).click()
   await expect(modal.getByText(detail)).toBeVisible()
   await expect(page.getByText(detail)).toHaveCount(1)
 })
 
-test("a refused Tambah Narahubung is reported once, as a toast", async ({ page, seed }) => {
+test("a refused contact create is reported once, as a toast", async ({ page, seed }) => {
   const client = await seed.client()
   const detail = "Narahubung ini sudah terdaftar."
   await page.route(`**/api/v1/clients/${client.id}/contacts`, (route) =>
@@ -270,31 +295,31 @@ test("a refused Tambah Narahubung is reported once, as a toast", async ({ page, 
   await expect(card.getByLabel("Nama *")).toHaveValue(`${seed.prefix} Ditolak`)
 })
 
-test("Tambah Klien refuses a 16-digit phone inline", async ({ page, seed }) => {
+test("the add client form refuses a 16-digit phone inline", async ({ page, seed }) => {
   await page.goto("/clients")
   await page.getByRole("button", { name: "Tambah Klien" }).click()
   const modal = page.getByRole("dialog", { name: "Tambah Klien" })
   const save = modal.getByRole("button", { name: "Simpan Data" })
   await modal.getByLabel("Nama Perusahaan *").fill(seed.name("Klien Telepon"))
   await modal.getByLabel("Nama Narahubung *").fill(`${seed.prefix} Rina`)
-  await modal.getByLabel("Nomor Telepon (Opsional)").fill("8123456789012345")
+  await modal.getByLabel("Nomor Telepon").fill("8123456789012345")
   await expect(modal.getByText(PHONE_ERROR)).toBeVisible()
   await expect(save).toBeDisabled()
-  await modal.getByLabel("Nomor Telepon (Opsional)").fill("812345678901")
+  await modal.getByLabel("Nomor Telepon").fill("812345678901")
   await expect(modal.getByText(PHONE_ERROR)).toBeHidden()
   await expect(save).toBeEnabled()
   await modal.getByRole("button", { name: "Batal" }).click()
   await expect(modal).toBeHidden()
 })
 
-test("Tambah Klien refuses an NPWP short of 16 digits inline", async ({ page, seed }) => {
+test("the add client form refuses an NPWP short of 16 digits inline", async ({ page, seed }) => {
   await page.goto("/clients")
   await page.getByRole("button", { name: "Tambah Klien" }).click()
   const modal = page.getByRole("dialog", { name: "Tambah Klien" })
   const save = modal.getByRole("button", { name: "Simpan Data" })
   await modal.getByLabel("Nama Perusahaan *").fill(seed.name("Klien NPWP"))
   await modal.getByLabel("Nama Narahubung *").fill(`${seed.prefix} Rina`)
-  await modal.getByLabel("Nomor Telepon (Opsional)").fill("812345678901")
+  await modal.getByLabel("Nomor Telepon").fill("812345678901")
   await modal.getByLabel("NPWP (Opsional)").fill("012345678901000")
   await expect(modal.getByText("NPWP harus 16 digit angka.")).toBeVisible()
   await expect(save).toBeDisabled()
@@ -353,7 +378,10 @@ test("a contact email is unique per client, not across clients", async ({ page, 
 })
 
 // Shared email on Tambah Klien.
-test("Tambah Klien saves a contact whose email another client uses", async ({ page, seed }) => {
+test("the add client form saves a contact whose email another client uses", async ({
+  page,
+  seed,
+}) => {
   const owner = await seed.client()
   const shared = owner.contactEmail ?? ""
   expect(shared).not.toBe("")
@@ -363,29 +391,17 @@ test("Tambah Klien saves a contact whose email another client uses", async ({ pa
   const modal = page.getByRole("dialog", { name: "Tambah Klien" })
   await modal.getByLabel("Nama Perusahaan *").fill(name)
   await modal.getByLabel("Nama Narahubung *").fill(`${seed.prefix} Rina`)
-  await modal.getByLabel("Email (Opsional)").fill(shared)
+  await modal.getByLabel("Email").fill(shared)
   await modal.getByRole("button", { name: "Simpan Data" }).click()
   await expect(modal).toBeHidden()
   await seed.adopt("client", name)
 })
 
-// Failed summary shows a dash.
-test("the KPI cards show a dash, not zero, without a summary", async ({ page }) => {
-  await page.route("**/api/v1/clients/summary", (route) =>
-    route.fulfill({
-      status: 404,
-      contentType: "application/problem+json",
-      body: JSON.stringify({ type: "about:blank", title: "Tidak ditemukan", status: 404 }),
-    }),
-  )
-  await page.goto("/clients")
-  const card = page.getByText("Total Klien", { exact: true }).locator("xpath=..")
-  await expect(card).toContainText("-")
-  await expect(card).not.toContainText("0")
-})
-
 // Client and vendor totals read PO lines.
-test("Total Pembelian follows the PO lines once they are edited", async ({ page, seed }) => {
+test("the client's purchase total follows the PO lines once they are edited", async ({
+  page,
+  seed,
+}) => {
   const client = await seed.client()
   const vendor = await seed.vendor()
   const item = await seed.item({ vendor, cost: 100_000 })
@@ -415,7 +431,7 @@ test("Total Pembelian follows the PO lines once they are edited", async ({ page,
     { "If-Match": String(po.rowVersion) },
   )
   const edited = await seed.poByQuotation(q.id)
-  // 150.000 plus PPN, quotation says 499.500.
+  // Billed 150.000 plus PPN, quotation says 499.500.
   expect(edited.poGrandTotal).toBe("166500.00")
 
   await page.goto("/clients")
@@ -425,7 +441,7 @@ test("Total Pembelian follows the PO lines once they are edited", async ({ page,
   )
 
   await page.goto("/vendors")
-  await page.getByPlaceholder("Cari nama, negara asal vendor...").fill(vendor.name)
+  await page.getByPlaceholder("Cari nama atau alamat vendor...").fill(vendor.name)
   await expect(page.getByRole("row", { name: new RegExp(vendor.name) })).toContainText(
     rupiah(80_000),
   )
@@ -473,7 +489,7 @@ test("a client status filter shows as a chip that removes it", async ({ page, se
 })
 
 // Main contact must keep a channel.
-test("clearing the only phone of the main contact is refused on Nomor Telepon", async ({
+test("clearing the only phone of the main contact is refused on the phone field", async ({
   page,
   seed,
 }) => {

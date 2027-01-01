@@ -41,7 +41,7 @@ test("a sent quotation shows on its product, vendor and client pages", async ({ 
   await vendorRow.getByRole("link", { name: client.name }).click()
   await expect(page).toHaveURL(new RegExp(`/clients/${client.id}$`))
   const clientRow = section(page).getByRole("row", { name: new RegExp(sent.quotationNo) })
-  await expect(clientRow).toContainText("1 produk")
+  await expect(clientRow.getByRole("cell", { name: "1", exact: true })).toBeVisible()
   await expect(clientRow).toContainText(rupiah(Number(sent.grandTotal)))
   await expect(clientRow).toContainText("Dikirim")
 

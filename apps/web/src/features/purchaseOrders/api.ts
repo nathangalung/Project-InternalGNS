@@ -54,7 +54,7 @@ export function exportXlsx(params: ListParams = {}): Promise<void> {
   const qs = buildQuery(params)
   return downloadXlsx(
     `/purchase-orders/export.xlsx${qs ? `?${qs}` : ""}`,
-    "delivery-note-export.xlsx",
+    "purchase-order-export.xlsx",
   )
 }
 

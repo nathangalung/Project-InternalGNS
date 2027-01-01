@@ -11,7 +11,7 @@ import {
 } from "./wizardClient"
 
 function pick(id: string, name = `Klien ${id}`): PickClient {
-  return { id, name, narahubung: "", country: "ID", initials: "KL" }
+  return { id, name, contactName: "", country: "ID" }
 }
 
 function row(id: number, number: string): ClientRow {
@@ -40,7 +40,7 @@ describe("resolveClient", () => {
   it("falls back to the fetched row", () => {
     const got = resolveClient(listed, "99", row(99, "C-99"))
     expect(got?.id).toBe("99")
-    expect(got?.narahubung).toBe("Budi")
+    expect(got?.contactName).toBe("Budi")
     expect(got?.contactId).toBe(77)
   })
 
@@ -72,22 +72,22 @@ describe("visibleClients", () => {
 describe("withContact", () => {
   const client: PickClient = {
     ...pick("6", "PT Kapal"),
-    narahubung: "Kontak Pertama",
+    contactName: "Kontak Pertama",
     email: "pertama@kapal.co.id",
     phone: "81200000001",
     contactId: 1,
   }
 
-  it("shows the picked contact, not the client's first one", () => {
+  it("shows the picked contact, not the client's first contact", () => {
     const got = withContact(client, { name: "Kontak Dipilih", phone: "81299999999" })
-    expect(got).toMatchObject({ id: "6", name: "PT Kapal", narahubung: "Kontak Dipilih" })
+    expect(got).toMatchObject({ id: "6", name: "PT Kapal", contactName: "Kontak Dipilih" })
     expect(got.phone).toBe("81299999999")
     expect(got.email).toBeUndefined()
   })
 
   it("shows no contact when none is picked", () => {
     const got = withContact(client, undefined)
-    expect(got.narahubung).toBe("")
+    expect(got.contactName).toBe("")
     expect(got.phone).toBeUndefined()
     expect(got.email).toBeUndefined()
   })
@@ -155,7 +155,7 @@ describe("clientChangeReady", () => {
     ["a contact is required when the client has some", { contactId: undefined }, false],
     ["a contact without email or phone", { contactId: 6 }, false],
     ["a contact not of this client", { contactId: 2 }, false],
-    ["a client without contacts moves without one", { contacts: [], contactId: undefined }, true],
+    ["a client without contacts can still move", { contacts: [], contactId: undefined }, true],
     [
       "the same client and contact change nothing",
       { clientId: 1, contacts: [{ id: 2, phone: "8123456789" }], contactId: 2, allowSame: true },

@@ -82,7 +82,7 @@ describe("useCreateUser", () => {
 })
 
 describe("useUpdateUser", () => {
-  // AU-10: sidebar reads me cache.
+  // Sidebar reads me cache.
   it("refreshes users and the signed-in user after an edit", async () => {
     m.update.mockResolvedValue({ id: 3 } as never)
     const { qc, result } = renderQueryHook(() => useUpdateUser())

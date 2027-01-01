@@ -13,7 +13,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// bigImport exceeds one chunk.
+// bigImport exceeds a single chunk.
 const bigImport = 250
 
 // Rows keep their index across chunks.
@@ -81,7 +81,7 @@ func TestRepo_MatchRows_AutoCreateDedupsAcrossChunks(t *testing.T) {
 	require.Len(t, out, len(rows))
 	require.NotNil(t, out[3].Matched)
 	require.NotNil(t, out[140].Matched)
-	assert.Equal(t, out[3].Matched.ItemID, out[140].Matched.ItemID, "one product per normalised name")
+	assert.Equal(t, out[3].Matched.ItemID, out[140].Matched.ItemID, "a single product per normalised name")
 
 	// Later chunks may match earlier products.
 	seen := map[int64]bool{}
@@ -95,14 +95,14 @@ func TestRepo_MatchRows_AutoCreateDedupsAcrossChunks(t *testing.T) {
 	assert.Len(t, seen, len(rows)-1, "only the repeated name shares a product")
 }
 
-// One failing row undoes the import.
+// A failing row undoes the import.
 func TestRepo_MatchRows_FailureKeepsNothing(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 
 	name := uniqueItemName("MR ROLLBACK")
 	rows := append([]items.MatchRowInput{{Name: name, Qty: 1}}, make([]items.MatchRowInput, 99)...)
-	rows = append(rows, items.MatchRowInput{Name: "BAD\x00ROW", Qty: 1}) // NUL fails chunk two
+	rows = append(rows, items.MatchRowInput{Name: "BAD\x00ROW", Qty: 1}) // NUL fails chunk 2
 	_, err := repo.MatchRows(ctx, items.MatchRowsRequest{Rows: rows, AutoCreate: true}, 0.99, seedUserID)
 	require.Error(t, err)
 

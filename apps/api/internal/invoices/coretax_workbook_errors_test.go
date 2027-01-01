@@ -14,15 +14,20 @@ func TestRefusedBuyers(t *testing.T) {
 	moved := "1111111111111111"
 	tku := "0000000000000000000000"
 	typedTku := "0000.0000.0000.0000-000001"
-	otherTku := "1111111111111111000000"
+	otherTku, dash := "1111111111111111000000", "-"
+	typedOther := "1111.1111.1111.1111-000000"
 	buyers := map[int64]clients.Client{
-		1: {ID: 1, Name: "PT Tanpa NPWP", CountryCode: "IDN"},
-		2: {ID: 2, Name: "PT Lengkap", CountryCode: "IDN", NPWP: &npwp, TkuID: &tku},
-		3: {ID: 3, Name: "Foreign Co", CountryCode: "SGP", TkuID: &otherTku},
-		4: {ID: 4, Name: "CV Kosong"},
-		5: {ID: 5, Name: "PT Pindah NPWP", CountryCode: "IDN", NPWP: &moved, TkuID: &otherTku},
-		6: {ID: 6, Name: "PT TKU Diketik", CountryCode: "IDN", NPWP: &npwp, TkuID: &typedTku},
-		7: {ID: 7, Name: "PT Tanpa TKU", CountryCode: "IDN", NPWP: &npwp},
+		1:  {ID: 1, Name: "PT Tanpa NPWP", CountryCode: "IDN"},
+		2:  {ID: 2, Name: "PT Lengkap", CountryCode: "IDN", NPWP: &npwp, TkuID: &tku},
+		3:  {ID: 3, Name: "Foreign Co", CountryCode: "SGP", TkuID: &otherTku},
+		4:  {ID: 4, Name: "CV Kosong"},
+		5:  {ID: 5, Name: "PT Pindah NPWP", CountryCode: "IDN", NPWP: &moved, TkuID: &otherTku},
+		6:  {ID: 6, Name: "PT TKU Diketik", CountryCode: "IDN", NPWP: &npwp, TkuID: &typedTku},
+		7:  {ID: 7, Name: "PT Tanpa TKU", CountryCode: "IDN", NPWP: &npwp},
+		8:  {ID: 8, Name: "PT TKU Lama", CountryCode: "IDN", NPWP: &npwp, TkuID: &otherTku},
+		9:  {ID: 9, Name: "PT TKU Pendek", CountryCode: "IDN", NPWP: &npwp, TkuID: &npwp},
+		10: {ID: 10, Name: "PT TKU Strip", CountryCode: "IDN", NPWP: &npwp, TkuID: &dash},
+		11: {ID: 11, Name: "PT Pindah TKU Diketik", CountryCode: "IDN", NPWP: &moved, TkuID: &typedOther},
 	}
 	var seq int64
 	inv := func(no string, client int64, status Status, withNpwp bool) Invoice {
@@ -46,8 +51,11 @@ func TestRefusedBuyers(t *testing.T) {
 	blank := inv("INV-3", 4, StatusSent, false)
 	unread := inv("INV-4", 2, StatusDraft, false)
 	tkuMoved := inv("INV-6", 5, StatusSent, true)
+	typedMoved := inv("INV-17", 11, StatusSent, true)
 	paid1, paid2 := inv("INV-10", 1, StatusPaid, false), inv("INV-11", 5, StatusPaid, true)
 	overdue := inv("INV-12", 1, StatusOverdue, false)
+	tkuSent, tkuPaid := inv("INV-13", 8, StatusSent, true), inv("INV-14", 8, StatusPaid, true)
+	tkuShort, tkuDash := inv("INV-15", 9, StatusSent, true), inv("INV-16", 10, StatusSent, true)
 	cases := []struct {
 		name string
 		invs []Invoice
@@ -61,8 +69,11 @@ func TestRefusedBuyers(t *testing.T) {
 		{name: "the client's npwp does not reach it", invs: []Invoice{unread},
 			want: buyerRefusal{refused(unread, ReasonNpwpMissing)}},
 		{name: "the invoiced npwp wins over the client", invs: []Invoice{inv("INV-5", 1, StatusSent, true)}},
-		{name: "a TKU on another npwp", invs: []Invoice{tkuMoved},
-			want: buyerRefusal{refused(tkuMoved, ReasonTkuMismatch)}},
+		{name: "a TKU on another npwp, typed with separators too", invs: []Invoice{tkuMoved, typedMoved},
+			want: buyerRefusal{refused(tkuMoved, ReasonTkuMismatch), refused(typedMoved, ReasonTkuMismatch)}},
+		{name: "a bad TKU on the same npwp, paid too", invs: []Invoice{tkuSent, tkuPaid, tkuShort, tkuDash},
+			want: buyerRefusal{refused(tkuSent, ReasonTkuInvalid), refused(tkuPaid, ReasonTkuInvalid),
+				refused(tkuShort, ReasonTkuInvalid), refused(tkuDash, ReasonTkuInvalid)}},
 		{name: "a TKU typed with separators matches", invs: []Invoice{inv("INV-7", 6, StatusSent, true)}},
 		{name: "no TKU takes the npwp", invs: []Invoice{inv("INV-8", 7, StatusSent, true)}},
 		{name: "a foreign buyer has no TKU rule", invs: []Invoice{inv("INV-9", 3, StatusSent, false)}},
@@ -91,10 +102,11 @@ func TestBuyerRefusalMessage(t *testing.T) {
 	t.Parallel()
 	missing := "Ekspor Coretax butuh NPWP 16 digit untuk pembeli Indonesia. " +
 		"Lengkapi NPWP klien, lalu batalkan dan terbitkan ulang invoice berikut: INV-1, INV-2."
-	mismatch := "NPWP klien berubah setelah invoice terbit, jadi ID TKU klien tidak cocok dengan NPWP di invoice. " +
+	mismatch := "NPWP klien berubah setelah invoice terbit, jadi Nomor TKU klien tidak cocok dengan NPWP di invoice. " +
 		"Batalkan lalu terbitkan Pengganti untuk invoice berikut: INV-3."
 	paid := "Invoice lunas berikut tidak menyimpan NPWP pembeli yang cocok untuk Coretax dan tidak dapat diubah lagi: " +
 		"INV-4. Pilih periode ekspor yang tidak memuatnya."
+	invalid := "Perbaiki Nomor TKU di data klien, lalu ekspor lagi. Invoice yang ditolak: INV-5."
 	row := func(no string, reason RefusalReason) CoretaxRefusal {
 		return CoretaxRefusal{InvoiceNo: no, Reason: reason}
 	}
@@ -110,8 +122,9 @@ func TestBuyerRefusalMessage(t *testing.T) {
 		{"none", buyerRefusal{}, ""},
 		{"missing", buyerRefusal{row("INV-1", ReasonNpwpMissing), row("INV-2", ReasonNpwpMissing)}, missing},
 		{"mismatch", buyerRefusal{row("INV-3", ReasonTkuMismatch)}, mismatch},
+		{"invalid TKU", buyerRefusal{row("INV-5", ReasonTkuInvalid)}, invalid},
 		{"paid", buyerRefusal{row("INV-4", ReasonPaid)}, paid},
-		{"all three, grouped", all, missing + " " + mismatch + " " + paid},
+		{"every reason, grouped", all, missing + " " + mismatch + " " + paid},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

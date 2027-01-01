@@ -65,28 +65,25 @@ export default function CompletenessModal({
         </button>
       }
     >
-      <p className="m-0 text-[13px] leading-[1.5] text-[#4A4455]">
+      <p className="m-0 text-sm text-dark-600">
         {lead ?? (
           <>
-            Sebelum mengubah status menjadi <strong className="text-[#6B21A8]">{target}</strong>,
-            lengkapi data berikut. Klik tautan di setiap bagian untuk membuka tempat mengisinya.
+            Lengkapi data berikut sebelum mengubah status menjadi{" "}
+            <strong className="font-semibold text-dark-900">{target}</strong>.
           </>
         )}
       </p>
 
-      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+      <ul className="m-0 flex list-none flex-col divide-y divide-dark-200 p-0">
         {issues.map((issue) => (
-          <li
-            key={`${issue.kind}-${issue.id}`}
-            className="rounded-md border border-accent-200 bg-accent-100 px-3.5 py-3"
-          >
-            <div className="mb-1 text-[13px] font-bold text-accent-900">
+          <li key={`${issue.kind}-${issue.id}`} className="py-3 text-sm text-dark-900">
+            <div className="mb-1 font-semibold">
               {SCOPE[issue.kind]}:{" "}
               {issue.kind === "po" && issue.missing.some((g) => g.code === "po_number") ? (
                 onEnterPoNumber ? (
                   <button
                     type="button"
-                    className={`${ui.entityLink} cursor-pointer border-0 bg-transparent p-0 font-bold`}
+                    className={`${ui.entityLink} cursor-pointer border-0 bg-transparent p-0 font-semibold`}
                     onClick={onEnterPoNumber}
                   >
                     Isi No. PO
@@ -95,8 +92,8 @@ export default function CompletenessModal({
                   "No. PO"
                 )
               ) : issue.kind === "client" || issue.kind === "vendor" ? (
-                <EntityLink kind={issue.kind} id={issue.id} className="font-bold">
-                  {issue.name ?? `#${issue.id}`}
+                <EntityLink kind={issue.kind} id={issue.id} className="font-semibold">
+                  {issue.name ?? "Buka Data"}
                 </EntityLink>
               ) : !editsPo ? (
                 issue.kind === "line" ? (
@@ -110,14 +107,14 @@ export default function CompletenessModal({
                   params={{ id: String(quotationId) }}
                   search={editStep(issue)}
                   state={trail}
-                  className={`${ui.entityLink} font-bold`}
+                  className={`${ui.entityLink} font-semibold`}
                 >
                   {issue.kind === "line" ? lineLabel(issue) : "Ubah PO"}
                 </Link>
               )}
             </div>
             {issue.missing.length > 0 ? (
-              <ul className="m-0 list-disc pl-5 text-xs leading-[1.6] text-accent-900">
+              <ul className="m-0 list-disc pl-5">
                 {issue.missing.map((gap) => (
                   <li key={gap.code}>
                     {gap.label}
@@ -138,7 +135,7 @@ export default function CompletenessModal({
                 ))}
               </ul>
             ) : (
-              <p className="m-0 text-xs leading-[1.6] text-accent-900">{issue.message}</p>
+              <p className="m-0">{issue.message}</p>
             )}
           </li>
         ))}

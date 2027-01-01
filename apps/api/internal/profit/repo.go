@@ -68,9 +68,9 @@ func conditions(f ReportFilter) *listq.Conditions {
 	return c
 }
 
-// PO reads one PO's profit.
+// PO reads a PO's profit.
 func (r *Repo) PO(ctx context.Context, poID int64) (POProfit, error) {
-	return db.One[POProfit](ctx, r.db, ErrNotFound, r.store.Get("profit.po"), poID)
+	return db.Single[POProfit](ctx, r.db, ErrNotFound, r.store.Get("profit.po"), poID)
 }
 
 // Report pages rows with total.
@@ -81,9 +81,9 @@ func (r *Repo) Report(ctx context.Context, f ReportFilter) ([]ReportRow, int64, 
 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count profit report: %w", err)
 	}
-	dataSQL, dataArgs := c.Data(r.store.Get("profit.report_base"),
+	listSQL, listArgs := c.Select(r.store.Get("profit.report_base"),
 		listq.OrderBy(sortable, f.SortBy, f.SortDir, tiebreak), listq.Page(f.Limit, f.Offset))
-	rows, err := r.db.Query(ctx, dataSQL, dataArgs...)
+	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("profit report: %w", err)
 	}

@@ -18,7 +18,7 @@ export function getPageNumbers(current: number, total: number): (number | null)[
   return pages
 }
 
-// Never zero, empty list has page 1.
+// Never 0, empty list has page 1.
 export function pageCount(rows: number, size: number): number {
   return Math.max(1, Math.ceil(rows / size))
 }

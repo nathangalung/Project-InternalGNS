@@ -86,5 +86,5 @@ func TestRepo_UpdateItems_NilItemsSendsEmptyArray(t *testing.T) {
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, "P0014", pgErr.Code)
-	assert.Equal(t, "PO harus memiliki minimal satu baris produk.", pgErr.Message)
+	assert.Equal(t, "PO harus memiliki minimal 1 baris produk.", pgErr.Message)
 }

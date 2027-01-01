@@ -15,7 +15,7 @@ const buffer = 8
 // KindResync tells viewers to reload after reconnect.
 const KindResync = "resync"
 
-// Event is one change to a quotation.
+// Event is a change to a quotation.
 type Event struct {
 	QuotationID int64  `json:"quotationId"`
 	Kind        string `json:"kind"`
@@ -53,7 +53,7 @@ func NewHub() *Hub {
 	return &Hub{subs: map[int64]map[chan Event]struct{}{}}
 }
 
-// Subscribe follows one quotation until stop.
+// Subscribe follows a quotation until stop.
 func (h *Hub) Subscribe(quotationID int64) (<-chan Event, func()) {
 	ch := make(chan Event, buffer)
 	h.mu.Lock()
@@ -69,7 +69,7 @@ func (h *Hub) Subscribe(quotationID int64) (<-chan Event, func()) {
 	return ch, func() { h.drop(quotationID, ch) }
 }
 
-// drop removes one subscriber.
+// drop removes a subscriber.
 func (h *Hub) drop(quotationID int64, ch chan Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -31,7 +31,7 @@ func TestMigration00136_VendorContactColumns(t *testing.T) {
 		require.NoError(t, tx.QueryRow(ctx, `
 			WITH q AS (
 			  INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-			                          discount_pct, total_produk, total, total_discount, created_by, updated_by)
+			                          discount_pct, product_total, total, total_discount, created_by, updated_by)
 			  VALUES ($1, 1, 'PT Uji', 0, 1000, 1000, 0, 1, 1) RETURNING id)
 			INSERT INTO purchase_orders (quotation_id, company_client_id, po_date, status, created_by, updated_by)
 			SELECT q.id, 1, CURRENT_DATE, 'PENDING', 1, 1 FROM q

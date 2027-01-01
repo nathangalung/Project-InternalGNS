@@ -18,12 +18,12 @@ import (
 
 var djpSettings = deps.CoretaxSettings{SellerTIN: "0626381321011000", SellerIDTKU: "0626381321011000000000"}
 
-// djpFixture builds two invoices with three lines.
+// djpFixture builds 2 invoices with 3 lines.
 func djpFixture() ([]Invoice, map[int64][]InvoiceItem, map[int64]clients.Client) {
 	line := func(name, impa string) InvoiceItem {
 		return InvoiceItem{
 			ItemName: name, ItemCode: new(impa), Qty: "1", UnitPrice: "100000",
-			Dpp: new("100000"), DppNilaiLain: new("91666.67"),
+			Dpp: new("100000"), OtherTaxBase: new("91666.67"),
 			PpnRate: new("12"), PpnAmount: new("11000"), UnitCoretaxCode: new("UM.0021"),
 		}
 	}
@@ -75,7 +75,7 @@ func TestCoretaxXML_FollowsDJPSample(t *testing.T) {
 	}
 }
 
-// childNames lists one element's children.
+// childNames lists an element's children.
 func childNames(t *testing.T, body []byte, parent string) []string {
 	t.Helper()
 	dec := xml.NewDecoder(bytes.NewReader(body))
@@ -123,13 +123,13 @@ func TestBuildCoretaxWorkbook_FollowsDJPTemplate(t *testing.T) {
 
 	// Faktur: Baris 1 and 2, then END.
 	for row, want := range map[int]string{4: "1", 5: "2", 6: "END"} {
-		if got := cell(coretaxSheetFaktur, fmt.Sprintf("A%d", row)); got != want {
+		if got := cell(coretaxSheetTaxInvoice, fmt.Sprintf("A%d", row)); got != want {
 			t.Errorf("Faktur A%d = %q, want %q", row, got, want)
 		}
 	}
 	// Optional Faktur fields stay truly empty.
 	for _, col := range []string{"E", "F", "G", "I"} {
-		if typ, _ := f.GetCellType(coretaxSheetFaktur, col+"4"); typ != excelize.CellTypeUnset {
+		if typ, _ := f.GetCellType(coretaxSheetTaxInvoice, col+"4"); typ != excelize.CellTypeUnset {
 			t.Errorf("Faktur %s4 is written (%v), want an empty cell", col, typ)
 		}
 	}
@@ -157,11 +157,11 @@ func TestBuildCoretaxWorkbook_FollowsDJPTemplate(t *testing.T) {
 }
 
 // DJP imports only Normal, Pengganti included.
-func TestCoretax_FilesNormalForPengganti(t *testing.T) {
+func TestCoretax_FilesNormalForReplacement(t *testing.T) {
 	t.Parallel()
 	invs, items, buyers := djpFixture()
 	for i := range invs {
-		invs[i].FakturType = new("Pengganti")
+		invs[i].TaxInvoiceType = new("Pengganti")
 	}
 
 	h := &CoretaxHandler{settings: djpSettings}
@@ -190,7 +190,7 @@ func TestCoretax_FilesNormalForPengganti(t *testing.T) {
 	defer func() { _ = f.Close() }()
 	// Jenis Faktur is column C.
 	for _, ref := range []string{"C4", "C5"} {
-		if got, _ := f.GetCellValue(coretaxSheetFaktur, ref); got != "Normal" {
+		if got, _ := f.GetCellValue(coretaxSheetTaxInvoice, ref); got != "Normal" {
 			t.Errorf("Faktur %s = %q, want Normal", ref, got)
 		}
 	}
@@ -244,7 +244,7 @@ func TestCoretax_UntaxedShippingNotFiled(t *testing.T) {
 			if err != nil {
 				t.Fatalf("detail rows: %v", err)
 			}
-			// Header, one row per good, END.
+			// Header, a row per good, END.
 			if got := len(rows) - 2; got != len(tc.want) {
 				t.Fatalf("DetailFaktur rows = %d, want %d", got, len(tc.want))
 			}

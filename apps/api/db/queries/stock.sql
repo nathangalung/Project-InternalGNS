@@ -14,7 +14,7 @@ WHERE 1=1;
 
 -- name: stock.summary_base
 -- Totals of the filtered balances.
-SELECT COALESCE(SUM(b.value), 0)::text AS total_value, COUNT(*) AS product_count
+SELECT COALESCE(SUM(b.value), 0)::text AS total_value
 FROM v_stock_balances b
 JOIN items i ON i.id = b.item_id
 WHERE 1=1;

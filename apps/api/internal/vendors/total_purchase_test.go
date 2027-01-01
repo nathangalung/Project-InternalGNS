@@ -33,7 +33,7 @@ func TestRepo_TotalPurchase_ExcludesCancelledPO(t *testing.T) {
 	var quotationID int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        status, created_by, updated_by)
 		VALUES ($1, 1, 'PT. IMC Ship Management', 0, 20000, 20000, 0, 'sent', $2, $2)
 		RETURNING id`, "SQ-BATAL-"+name, seedUserID).Scan(&quotationID))
@@ -104,7 +104,7 @@ func TestRepo_TotalPurchase_FollowsPOLines(t *testing.T) {
 	deal := func(name, status string, itemID, vendorProductID int64, qty, cost string) (quotationID, lineID int64) {
 		require.NoError(t, tx.QueryRow(ctx, `
 			INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-			                        discount_pct, total_produk, total, total_discount,
+			                        discount_pct, product_total, total, total_discount,
 			                        status, created_by, updated_by)
 			VALUES ($1, 1, 'PT. IMC Ship Management', 0, 20000, 20000, 0, $2, $3, $3)
 			RETURNING id`, "SQ-UBAH-"+name, status, seedUserID).Scan(&quotationID))

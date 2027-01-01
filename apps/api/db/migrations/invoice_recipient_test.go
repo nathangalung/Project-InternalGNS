@@ -29,7 +29,7 @@ func TestMigration00129_BackfillsRecipient(t *testing.T) {
 		require.NoError(t, tx.QueryRow(ctx, `
 			WITH q AS (
 			  INSERT INTO quotations (quotation_no, company_client_id, company_client_name, contact_id,
-			                          discount_pct, total_produk, total, total_discount, created_by, updated_by)
+			                          discount_pct, product_total, total, total_discount, created_by, updated_by)
 			  VALUES ($1, 1, 'PT Uji', $2, 0, 1000, 1000, 0, 1, 1) RETURNING id)
 			INSERT INTO invoices (invoice_no, quotation_id, company_client_id, buyer_name,
 			                      invoice_date, due_date, status, created_by, updated_by)

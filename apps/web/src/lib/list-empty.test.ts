@@ -4,7 +4,7 @@ import { emptyListText } from "./list-empty"
 describe("emptyListText", () => {
   const empty = "Belum ada Quotation."
 
-  it("names the search term when one is typed", () => {
+  it("names the typed search term", () => {
     expect(emptyListText({ debouncedSearch: "baut", narrowed: true }, empty)).toBe(
       'Tidak ada hasil untuk "baut".',
     )

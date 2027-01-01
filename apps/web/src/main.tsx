@@ -5,9 +5,9 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
 import { MAIN_SCROLL_SELECTOR } from "@/lib/nav-trail"
-import { pasteOneLine } from "@/lib/one-line"
 import { queryClient } from "@/lib/query-client"
 import { startSession } from "@/lib/session"
+import { pasteSingleLine } from "@/lib/single-line"
 import { routeTree } from "./routeTree.gen"
 // Self-hosted Inter, no blocking request.
 import "@fontsource/inter/400.css"
@@ -18,7 +18,7 @@ import "./styles/tailwind.css"
 
 // Before the first route restores.
 startSession()
-document.addEventListener("paste", pasteOneLine, true)
+document.addEventListener("paste", pasteSingleLine, true)
 
 // The shell scrolls main, not window.
 const router = createRouter({

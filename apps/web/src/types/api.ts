@@ -20,7 +20,6 @@ export type {
   ChangeUserPasswordInput,
   ClientRow,
   ClientSearchHit,
-  ClientSummary,
   ContactRow,
   CoretaxRefusal,
   CoretaxRefusalProblem,
@@ -69,7 +68,6 @@ export type {
   OpeningInvoiceInput,
   PayableRow,
   PaymentRow,
-  PaymentSlipInput,
   PoBackendStatus,
   PoCancelDeliveredInput,
   PoCancelReturn,
@@ -87,9 +85,9 @@ export type {
   PoItemInput,
   PoLineCoverage,
   PoMonitorRow,
-  PoOrderRow,
-  PoOrderState,
   PoProfit,
+  PoProgressRow,
+  PoProgressState,
   PoReadiness,
   PoRowStatus,
   PoSaved,
@@ -164,6 +162,7 @@ export type {
   UserRow,
   VendorItemRow,
   VendorRow,
+  WithholdingSlipInput,
 } from "./generated"
 
 // Replaces plain-string fields.
@@ -171,19 +170,16 @@ type Narrow<T, N> = Omit<T, keyof N> & N
 
 export type RefreshResponse = G.LoginResponse
 
-// Tier labels from items/merge.go.
-export type AdvancedSearchTier =
+// Tier labels from items/search_ranking.go.
+export type ItemSearchTier =
   "ITEM_AUTO" | "VENDOR_OFFER" | "ITEM_SUGGESTED" | "REQUEST_HISTORY" | "ITEM_FUZZY"
 
-export type AdvancedSearchHit = Narrow<
-  G.AdvancedSearchHit,
-  { tier: AdvancedSearchTier; tiers: AdvancedSearchTier[] }
+export type ItemSearchHit = Narrow<
+  G.ItemSearchHit,
+  { tier: ItemSearchTier; tiers: ItemSearchTier[] }
 >
 
-export type AdvancedSearchResponse = Narrow<
-  G.AdvancedSearchResponse,
-  { hits: AdvancedSearchHit[]; counts: Partial<Record<AdvancedSearchTier, number>> }
->
+export type ItemSearchResponse = Narrow<G.ItemSearchResponse, { hits: ItemSearchHit[] }>
 
 // Request log values.
 export type QuotationMatchStatus = "pending" | "matched" | "substituted" | "unavailable"

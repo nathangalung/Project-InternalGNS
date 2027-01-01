@@ -13,8 +13,8 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/httpx"
 )
 
-// msgOneRecipient refuses a contact and the company.
-const msgOneRecipient = "Pilih narahubung atau email perusahaan, tidak keduanya."
+// msgSingleRecipient refuses a contact and the company.
+const msgSingleRecipient = "Pilih narahubung atau email perusahaan, tidak keduanya."
 
 // UpdateRecipient picks who the invoice is sent to.
 func (h *Handler) UpdateRecipient(w http.ResponseWriter, r *http.Request) {
@@ -31,18 +31,18 @@ func (h *Handler) UpdateRecipient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.BillToCompany && req.ContactID != nil {
-		httperr.Render(w, httperr.Unprocessable(map[string]string{"contactId": msgOneRecipient}))
+		httperr.Render(w, httperr.Unprocessable(map[string]string{"contactId": msgSingleRecipient}))
 		return
 	}
 	v, err := h.repo.UpdateRecipient(r.Context(), id, req, deps.CurrentUserID(r.Context()), &ifMatch)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNotFound):
-			httperr.Render(w, httperr.NotFound("invoice not found"))
+			httperr.Render(w, httperr.NotFound("Invoice tidak ditemukan. Muat ulang halaman."))
 		case errors.Is(err, ErrVersionMismatch):
 			httperr.Render(w, httperr.VersionConflict())
 		default:
-			httperr.RenderDBErrCtx(r.Context(), w, err)
+			httperr.RenderDBErr(r.Context(), w, err)
 		}
 		return
 	}

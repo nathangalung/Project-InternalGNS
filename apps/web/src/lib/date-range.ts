@@ -1,7 +1,7 @@
 // Business timezone, pinned DB session.
 export const JAKARTA_TZ = "Asia/Jakarta"
 
-export type DatePreset = "semua" | "hari-ini" | "7-hari" | "30-hari" | "kustom"
+export type DatePreset = "all" | "today" | "last-7-days" | "last-30-days" | "custom"
 
 // Today in Jakarta, as YYYY-MM-DD.
 export function todayInJakarta(): string {
@@ -21,11 +21,15 @@ export function addDays(day: string, n: number): string {
 }
 
 // Kustom opens on 30 days.
-const PRESET_DAYS: Record<string, number> = { "7-hari": 7, "30-hari": 30, kustom: 30 }
+const PRESET_DAYS: Record<string, number> = {
+  "last-7-days": 7,
+  "last-30-days": 30,
+  custom: 30,
+}
 
 // Server reads bounds as WIB days.
 export function presetRange(preset: string): { start: string; end: string } {
-  if (preset === "semua") return { start: "", end: "" }
+  if (preset === "all") return { start: "", end: "" }
   const end = todayInJakarta()
   return { start: addDays(end, -(PRESET_DAYS[preset] ?? 0)), end }
 }
@@ -36,7 +40,7 @@ export function resolveRange(
   startIso: string,
   endIso: string,
 ): { start: string; end: string } {
-  if (preset === "kustom") return { start: startIso, end: endIso }
+  if (preset === "custom") return { start: startIso, end: endIso }
   return presetRange(preset)
 }
 

@@ -177,8 +177,8 @@ func FromDBErr(err error) Error {
 			return NotFound("Data yang dirujuk tidak ditemukan. Muat ulang halaman lalu coba lagi.")
 		case db.SQLStateUniqueViolation:
 			return Conflict("Data dengan nilai yang sama sudah ada. Periksa isian yang harus unik.")
-		// NOWAIT lock held elsewhere, retry works.
-		case db.SQLStateLockNotAvailable:
+		// Lock held elsewhere, retry works.
+		case db.SQLStateLockNotAvailable, db.SQLStateDeadlockDetected:
 			return Conflict("Data ini sedang dipakai pengguna lain. Coba lagi sebentar lagi.")
 		// Name the remedy, not the column.
 		case db.SQLStateNotNullViolation:
@@ -186,7 +186,7 @@ func FromDBErr(err error) Error {
 		case db.SQLStateCheckViolation:
 			return UnprocessableDetail("Ada isian yang tidak sesuai. Periksa lagi isian Anda.", nil)
 		case db.SQLStateInvalidTextRepresentation:
-			return UnprocessableDetail("Format salah satu isian tidak sesuai. Periksa tanggal, angka, dan pilihan yang dipilih.", nil)
+			return UnprocessableDetail("Ada isian yang formatnya tidak sesuai. Periksa tanggal, angka, dan pilihan yang dipilih.", nil)
 		case db.SQLStateNumericOutOfRange:
 			return UnprocessableDetail("Nilai angka di luar batas yang diizinkan. Masukkan angka yang lebih kecil.", nil)
 		// Unstorable input is a client error.
@@ -195,17 +195,17 @@ func FromDBErr(err error) Error {
 		case db.SQLStateStringDataRightTruncation:
 			return UnprocessableDetail("Isian terlalu panjang. Persingkat isian lalu simpan kembali.", nil)
 		case db.SQLStateInvalidDatetimeFormat:
-			return UnprocessableDetail("Format tanggal tidak dikenali. Gunakan format TTTT-BB-HH.", nil)
+			return UnprocessableDetail("Tanggal tidak dikenali. Pilih tanggal dari kalender.", nil)
 		case db.SQLStateDatetimeFieldOverflow:
 			return UnprocessableDetail("Tanggal di luar rentang yang diizinkan. Periksa kembali tanggalnya.", nil)
 		}
 	}
 	// Never leak raw error text.
-	return Internal("internal server error")
+	return Internal("Server sedang bermasalah. Coba lagi sebentar lagi.")
 }
 
-// RenderDBErrCtx renders err, logging with request context.
-func RenderDBErrCtx(ctx context.Context, w http.ResponseWriter, err error) {
+// RenderDBErr renders err, logging with request context.
+func RenderDBErr(ctx context.Context, w http.ResponseWriter, err error) {
 	if RenderCanceled(ctx, w, err) {
 		return
 	}
@@ -213,7 +213,7 @@ func RenderDBErrCtx(ctx context.Context, w http.ResponseWriter, err error) {
 	if errors.Is(err, context.DeadlineExceeded) {
 		slog.WarnContext(ctx, "request deadline exceeded", "error", err.Error())
 		w.Header().Set("Retry-After", "2")
-		Render(w, ServiceUnavailable("request timed out, please retry"))
+		Render(w, ServiceUnavailable("Server terlalu lama merespons. Coba lagi."))
 		return
 	}
 	e := FromDBErr(err)
@@ -231,7 +231,7 @@ func RenderLookup(ctx context.Context, w http.ResponseWriter, err, notFound erro
 	case errors.Is(err, notFound):
 		Render(w, NotFound(detail))
 	default:
-		RenderDBErrCtx(ctx, w, err)
+		RenderDBErr(ctx, w, err)
 	}
 	return true
 }

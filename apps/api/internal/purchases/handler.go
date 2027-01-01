@@ -52,7 +52,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	f.Limit, f.Offset = paginate.Parse(r)
 	rows, total, err := h.repo.List(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, total, rows)
@@ -77,24 +77,24 @@ func (h *Handler) Needs(w http.ResponseWriter, r *http.Request) {
 	f.Limit, f.Offset = paginate.Parse(r)
 	rows, total, err := h.repo.Needs(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, total, rows)
 }
 
-// Orders handles GET /purchases/orders.
-func (h *Handler) Orders(w http.ResponseWriter, r *http.Request) {
+// ListByPO handles GET /purchases/by-po.
+func (h *Handler) ListByPO(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := OrderFilter{
+	f := PoProgressFilter{
 		Q:      strings.TrimSpace(q.Get("q")),
 		States: httpx.ListParam(q, "state"),
 		Late:   q.Get("late") == "1",
 	}
 	f.Limit, f.Offset = paginate.Parse(r)
-	rows, total, err := h.repo.Orders(r.Context(), f)
+	rows, total, err := h.repo.ListByPO(r.Context(), f)
 	if err != nil {
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	httpx.WriteList(w, total, rows)
@@ -246,12 +246,12 @@ func failed(w http.ResponseWriter, r *http.Request, err error) bool {
 	case errors.Is(err, ErrVersionMismatch):
 		httperr.Render(w, httperr.VersionConflict())
 	default:
-		httperr.RenderDBErrCtx(r.Context(), w, err)
+		httperr.RenderDBErr(r.Context(), w, err)
 	}
 	return true
 }
 
-// write answers with one nota.
+// write answers with a nota.
 func (h *Handler) write(w http.ResponseWriter, r *http.Request, id int64, status int) {
 	p, err := h.repo.Get(r.Context(), id)
 	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, msgNotFound) {

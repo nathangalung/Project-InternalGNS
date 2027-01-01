@@ -18,7 +18,7 @@ function query(params: ProfitParams): string {
   return qs ? `?${qs}` : ""
 }
 
-// One PO, cancelled ones too.
+// A PO's profit, cancelled POs too.
 export async function poProfit(poId: number): Promise<PoProfit> {
   return apiRequest<PoProfit>({ path: `/profit/purchase-orders/${poId}` })
 }
@@ -35,5 +35,5 @@ export async function summary(params: ProfitParams = {}): Promise<ProfitReportSu
 
 export function exportXlsx(params: ProfitParams = {}): Promise<void> {
   const { limit: _l, offset: _o, ...filter } = params
-  return downloadXlsx(`/profit/report/export.xlsx${query(filter)}`, "laporan-laba.xlsx")
+  return downloadXlsx(`/profit/report/export.xlsx${query(filter)}`, "profit-report-export.xlsx")
 }

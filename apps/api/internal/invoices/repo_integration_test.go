@@ -26,11 +26,11 @@ const (
 // Drive quotation to delivered PO.
 func deliveredPOWithInvoice(t *testing.T, tx pgx.Tx) (int64, int64, int64) {
 	t.Helper()
-	return deliverQuotation(t, tx, oneLineQuotation())
+	return deliverQuotation(t, tx, singleLineQuotation())
 }
 
-// oneLineQuotation sells one product.
-func oneLineQuotation() quotations.CreateRequest {
+// singleLineQuotation sells a single product.
+func singleLineQuotation() quotations.CreateRequest {
 	return quotations.CreateRequest{
 		ValidityDays:    testutil.Validity(),
 		CompanyClientID: seedCompanyID,
@@ -199,11 +199,11 @@ func TestRepo_InvoiceHeaderEqualsLineSums(t *testing.T) {
 
 	var sumDnl, sumPpn float64
 	for _, it := range items {
-		sumDnl += parseF(t, it.DppNilaiLain)
+		sumDnl += parseF(t, it.OtherTaxBase)
 		sumPpn += parseF(t, it.PpnAmount)
 	}
 	// Header must equal the per-line sums exactly.
-	assert.InDelta(t, sumDnl, parseF(t, inv.DppNilaiLain), 0.001)
+	assert.InDelta(t, sumDnl, parseF(t, inv.OtherTaxBase), 0.001)
 	assert.InDelta(t, sumPpn, parseF(t, inv.PpnAmount), 0.001)
 	// Grand total is dpp plus ppn.
 	assert.InDelta(t, parseF(t, inv.Dpp)+sumPpn, parseF(t, inv.Total), 0.001)
@@ -286,11 +286,11 @@ func addInvoiceLine(t *testing.T, ctx context.Context, tx pgx.Tx, invID int64, l
 INSERT INTO invoice_items (
     invoice_id, quotation_item_id, line_number, line_type, item_name, item_code,
     goods_or_service, offered_item_id, unit_id, unit_code, qty, unit_price,
-    gross_unit_price, cost_price, dpp, dpp_nilai_lain, ppn_rate, ppn_amount,
+    gross_unit_price, cost_price, dpp, other_tax_base, ppn_rate, ppn_amount,
     ship_destination, created_by)
 SELECT invoice_id, quotation_item_id, $2, line_type, item_name, item_code,
        goods_or_service, offered_item_id, unit_id, unit_code, qty, unit_price,
-       gross_unit_price, cost_price, dpp, dpp_nilai_lain, ppn_rate, ppn_amount,
+       gross_unit_price, cost_price, dpp, other_tax_base, ppn_rate, ppn_amount,
        ship_destination, created_by
 FROM invoice_items WHERE invoice_id = $1 ORDER BY id LIMIT 1`, invID, lineNumber)
 	require.NoError(t, err)

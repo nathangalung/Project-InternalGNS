@@ -61,7 +61,7 @@ func TestHandler_ChangeClient(t *testing.T) {
 		id        string // "" means the fresh PO
 		raw       string // overrides the JSON body when set
 		client    string // "sister", "inactive", "missing"
-		contact   string // "", "own", "foreign", "zero"
+		contact   string // "", "own", "foreign", "0"
 		ifMatch   string // "" current, "none", "stale", or verbatim
 		want      int
 		wantField string
@@ -72,7 +72,7 @@ func TestHandler_ChangeClient(t *testing.T) {
 		{name: "malformed If-Match", client: "sister", ifMatch: "x", want: http.StatusBadRequest},
 		{name: "bad json", raw: "{", want: http.StatusBadRequest},
 		{name: "no client", raw: `{"clientId":0}`, want: http.StatusUnprocessableEntity, wantField: "clientId"},
-		{name: "zero contact", client: "sister", contact: "zero", want: http.StatusUnprocessableEntity, wantField: "contactId"},
+		{name: "contact 0", client: "sister", contact: "0", want: http.StatusUnprocessableEntity, wantField: "contactId"},
 		{name: "unknown PO", id: "99999999", client: "sister", want: http.StatusNotFound},
 		{name: "stale If-Match", client: "sister", ifMatch: "stale", want: http.StatusConflict, wantCode: httperr.VersionConflictCode},
 		{name: "missing client", client: "missing", want: http.StatusUnprocessableEntity, wantField: "clientId"},
@@ -113,7 +113,7 @@ func TestHandler_ChangeClient(t *testing.T) {
 				contact = &own
 			case "foreign":
 				contact = new(int64(1)) // the seed client's contact
-			case "zero":
+			case "0":
 				contact = new(int64(0))
 			}
 
@@ -350,7 +350,7 @@ func TestRepo_ChangeClient_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 			setInvoiceStatus(t, tx, qID, "paid")
 		}, locked: true},
 		{name: "cancelled invoice opens", arrange: cancelInvoice},
-		{name: "pengganti locks again", arrange: replaceInvoice, locked: true},
+		{name: "replacement locks again", arrange: replaceInvoice, locked: true},
 		{name: "no invoice stays locked", arrange: dropInvoices, locked: true},
 	}
 	for _, tc := range cases {
@@ -374,7 +374,7 @@ func TestRepo_ChangeClient_DeliveredOpensWhileInvoiceCancelled(t *testing.T) {
 }
 
 // The Pengganti bills the new client.
-func TestRepo_ChangeClient_PenggantiBillsNewClient(t *testing.T) {
+func TestRepo_ChangeClient_ReplacementBillsNewClient(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	qID, poID := deliveredPO(t, tx)
 	cancelInvoice(t, tx, qID)
@@ -391,12 +391,12 @@ func TestRepo_ChangeClient_PenggantiBillsNewClient(t *testing.T) {
 	require.NoError(t, tx.QueryRow(ctx, `
 		SELECT fn_replace_invoice(id, $2) FROM invoices WHERE quotation_id = $1`, qID, seedUserID).Scan(&newID))
 	var buyerClient int64
-	var name, faktur string
-	require.NoError(t, tx.QueryRow(ctx, `SELECT company_client_id, buyer_name, faktur_type FROM invoices WHERE id = $1`,
-		newID).Scan(&buyerClient, &name, &faktur))
+	var name, taxInvoiceType string
+	require.NoError(t, tx.QueryRow(ctx, `SELECT company_client_id, buyer_name, tax_invoice_type FROM invoices WHERE id = $1`,
+		newID).Scan(&buyerClient, &name, &taxInvoiceType))
 	assert.Equal(t, sister, buyerClient)
 	assert.Equal(t, "PT Saudara Holding", name)
-	assert.Equal(t, "Pengganti", faktur)
+	assert.Equal(t, "Pengganti", taxInvoiceType)
 
 	var oldName string
 	require.NoError(t, tx.QueryRow(ctx, `SELECT buyer_name FROM invoices WHERE quotation_id = $1 AND status = 'cancelled'`,

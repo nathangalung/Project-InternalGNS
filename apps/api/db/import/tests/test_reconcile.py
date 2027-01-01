@@ -126,7 +126,7 @@ def _totals_rec(computed: Record, printed: Record | None, pdf: int | None = None
     }
 
 
-def test_compare_totals_clean() -> None:
+def test_compare_totals_without_a_difference() -> None:
     c = {"gross": 100.0, "discount": 5.0, "net": 95.0, "dpp": None, "ppn": 10.45, "grand": 105.45}
     p = {"gross": 100.0, "discount": 5.0, "net": None, "dpp": None, "ppn": 10.45, "grand": 105.45}
     assert compare_totals(_totals_rec(c, p, pdf=105)) == []
@@ -148,16 +148,16 @@ def test_compare_totals_template_grand_is_dpp_plus_ppn() -> None:
     assert m["cause"] == "print_grand_is_dpp_plus_ppn"
 
 
-def test_compare_totals_zero_print_and_uncached_print() -> None:
+def test_compare_totals_0_print_and_uncached_print() -> None:
     c = {"gross": 100.0, "discount": 0.0, "net": 100.0, "dpp": None, "ppn": 11.0, "grand": 111.0}
-    zero = {"gross": 0.0, "discount": 0.0, "net": 0.0, "dpp": None, "ppn": 0.0, "grand": 0.0}
-    causes = {m["cause"] for m in compare_totals(_totals_rec(c, zero))}
-    assert causes == {"print_totals_zero"}
+    empty = {"gross": 0.0, "discount": 0.0, "net": 0.0, "dpp": None, "ppn": 0.0, "grand": 0.0}
+    causes = {m["cause"] for m in compare_totals(_totals_rec(c, empty))}
+    assert causes == {"print_totals_0"}
     none = {"gross": None, "discount": None, "net": None, "dpp": None, "ppn": None, "grand": None}
     assert compare_totals(_totals_rec(c, none)) == []
-    options = _totals_rec(c, zero)
+    options = _totals_rec(c, empty)
     options["flags"] = ["print_price_list"]
-    assert {m["cause"] for m in compare_totals(options)} == {"print_total_zero_price_list"}
+    assert {m["cause"] for m in compare_totals(options)} == {"print_total_0_price_list"}
 
 
 def test_compare_totals_pdf_differs_from_print() -> None:
@@ -193,15 +193,17 @@ def test_compare_totals_names_the_print_lines_that_differ() -> None:
     assert causes == {"gross": "print_line_amounts_differ", "grand": "follows_gross_difference"}
 
 
-def test_compare_totals_pdf_printed_as_zero() -> None:
+def test_compare_totals_pdf_printed_as_0() -> None:
     c = {"gross": 100.0, "discount": 0.0, "net": 100.0, "dpp": None, "ppn": 11.0, "grand": 111.0}
     (m,) = compare_totals(_totals_rec(c, None, pdf=0))
-    assert (m["source"], m["cause"]) == ("pdf", "pdf_total_zero")
+    assert (m["source"], m["cause"]) == ("pdf", "pdf_total_0")
 
 
 def test_attach_pdfs_tries_every_number_match_before_file_names() -> None:
-    q654 = _rec("NGK/Q-654 (Seal SB) - NGK.xlsx", "Q-654/GNS/XII/2024", "2024-12-04", 0.0)
-    q669 = _rec(
+    blank_total_quotation = _rec(
+        "NGK/Q-654 (Seal SB) - NGK.xlsx", "Q-654/GNS/XII/2024", "2024-12-04", 0.0
+    )
+    priced_quotation = _rec(
         "NGK/Q-669 (Seal SB - 5 pcs) - NGK.xlsx", "Q-669/GNS/XII/2024", "2024-12-12", 2512345.5
     )
     pdfs = [
@@ -212,16 +214,16 @@ def test_attach_pdfs_tries_every_number_match_before_file_names() -> None:
         {"path": "Quotation 2024/Q-669 (Seal SB - 5 pcs) - NGK.xlsx.pdf",
          "number": "Q-669/GNS/XII/2024", "date": "2024-12-12", "pages": 1, "grand": 2512346},
     ]  # fmt: skip
-    unmatched = attach_pdfs([q654, q669], pdfs)
-    assert (q654["number"]["pdf"], q669["number"]["pdf"]) == (
+    unmatched = attach_pdfs([blank_total_quotation, priced_quotation], pdfs)
+    assert (blank_total_quotation["number"]["pdf"], priced_quotation["number"]["pdf"]) == (
         "Q-654/GNS/XII/2024",
         "Q-669/GNS/XII/2024",
     )
-    assert q669["flags"] == []
+    assert priced_quotation["flags"] == []
     assert [p["path"] for p in unmatched] == ["Quotation 2024/Q-669 (Seal SB - 5 pcs) - NGK.pdf"]
 
 
-_Q639_PDF = """
+_OIL_SEAL_PDF_TEXT = """
 No. Qty Unit                DESCRIPTION                     Unit Price          Amount
   1      6     Pcs     OIL SEAL NOK AE2838-EC (TC 50 65 9)   Rp    45.000   Rp   270.000
                        Note: Garansi 6 bulan terhitung dari pengiriman.
@@ -235,9 +237,9 @@ def _line_rec(*requests: str) -> Record:
 
 def test_content_in_pdf_needs_the_part_numbers() -> None:
     other = _line_rec("OIL SEAL NOK SB 40-55-9", "OIL SEAL NOK AE 2847A", "O RING JIS B2401 G-35")
-    assert content_in_pdf(other, _Q639_PDF) is False
-    assert content_in_pdf(_line_rec("Oil seal NOK AE2838-EC", "Bolt"), _Q639_PDF) is True
-    assert content_in_pdf(_line_rec("Garansi pengiriman bulan"), _Q639_PDF) is True
+    assert content_in_pdf(other, _OIL_SEAL_PDF_TEXT) is False
+    assert content_in_pdf(_line_rec("Oil seal NOK AE2838-EC", "Bolt"), _OIL_SEAL_PDF_TEXT) is True
+    assert content_in_pdf(_line_rec("Garansi pengiriman bulan"), _OIL_SEAL_PDF_TEXT) is True
 
 
 def test_compare_totals_names_a_workbook_holding_other_content() -> None:

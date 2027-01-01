@@ -1,9 +1,9 @@
 import type { BrowserContext, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
 
-// Tabs share one HttpOnly refresh cookie.
+// Tabs share the HttpOnly refresh cookie.
 
-const HOME = "Dashboard Utama"
+const HOME = "Dashboard"
 
 // Refreshes the API refused.
 function refusedRefreshes(context: BrowserContext): number[] {
@@ -46,7 +46,7 @@ test("a second tab shares the session without signing the first out", async ({ p
   expect(refused).toEqual([])
 })
 
-test("signing out in one tab ends the other on its next request", async ({ page, context }) => {
+test("signing out in a tab ends the other on its next request", async ({ page, context }) => {
   await openAt(page, "/", HOME)
   const second = await context.newPage()
   await openAt(second, "/clients", "Daftar Klien")
@@ -58,7 +58,7 @@ test("signing out in one tab ends the other on its next request", async ({ page,
   await expect(second).toHaveURL(/\/login$/)
   await second.goto("/invoices")
   await expect(second).toHaveURL(/\/login\?next=%2Finvoices$/)
-  await expect(second.getByRole("heading", { name: "Halo!" })).toBeVisible()
+  await expect(second.getByRole("heading", { name: "Masuk" })).toBeVisible()
 })
 
 test("the refresh token is never readable by the page", async ({ page, context }) => {

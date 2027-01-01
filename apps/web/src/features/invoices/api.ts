@@ -18,14 +18,12 @@ import type {
   InvoiceRoundingInput,
   InvoiceSummary,
   ObjectKeyInput,
-  PresignDownload,
   PresignUpload,
   UpdateInvoiceRecipientInput,
 } from "@/types/api"
 import type { ChangeInvoiceStatusInput, UpdateInvoiceDatesInput } from "./types"
 
 export type PresignAttachmentUpload = PresignUpload
-export type PresignAttachmentDownload = PresignDownload
 
 export type ListParams = {
   q?: string
@@ -70,14 +68,14 @@ export async function listItems(id: number): Promise<InvoiceItemRow[]> {
   return apiRequest<InvoiceItemRow[]>({ path: `/invoices/${id}/items` })
 }
 
-// The Pengganti when one exists.
+// The Pengganti when it exists.
 export async function getByQuotation(quotationId: number): Promise<InvoiceDetail | null> {
   return nullOn404(() =>
     apiRequest<InvoiceDetail>({ path: `/invoices/by-quotation/${quotationId}` }),
   )
 }
 
-// One invoice by id.
+// An invoice by id.
 export async function getById(id: number): Promise<InvoiceDetail | null> {
   return nullOn404(() => apiRequest<InvoiceDetail>({ path: `/invoices/${id}` }))
 }
@@ -159,10 +157,6 @@ export async function presignPaymentProofUpload(
   return apiRequest<PresignUpload>({ path: `/invoices/${id}/payment-proof/upload-url?${qs}` })
 }
 
-export async function presignPaymentProofDownload(id: number): Promise<PresignDownload> {
-  return apiRequest<PresignDownload>({ path: `/invoices/${id}/payment-proof/download-url` })
-}
-
 export async function presignAttachmentUpload(
   id: number,
   fileName: string,
@@ -171,10 +165,6 @@ export async function presignAttachmentUpload(
   return apiRequest<PresignAttachmentUpload>({
     path: `/invoices/${id}/attachment/upload-url?${qs}`,
   })
-}
-
-export async function presignAttachmentDownload(id: number): Promise<PresignAttachmentDownload> {
-  return apiRequest<PresignAttachmentDownload>({ path: `/invoices/${id}/attachment/download-url` })
 }
 
 export async function updateAttachment(id: number, objectKey: string): Promise<void> {

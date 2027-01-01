@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,13 +35,13 @@ type RFQRows struct {
 
 // RFQ upload limits bound memory per file.
 const (
-	rfqMaxBytes  = 1 << 20
-	rfqMaxUnzip  = 4 << 20
-	rfqMaxRows   = 5000
-	rfqMaxCols   = 64
-	rfqMaxMerges = 1000
-	rfqMaxUnits  = 400_000
-	rfqMaxField  = 500
+	rfqMaxBytes       = 1 << 20
+	rfqMaxUnzip       = 4 << 20
+	rfqMaxRows        = 5000
+	rfqMaxCols        = 64
+	rfqMaxMerges      = 1000
+	rfqMaxAllocations = 400_000
+	rfqMaxField       = 500
 	// Long IMPA descriptions stay whole.
 	rfqMaxName    = 4000
 	rfqMaxFmt     = 255
@@ -51,13 +52,13 @@ const (
 )
 
 var (
-	errRFQMissing  = errors.New("rfq: no file part")
-	errRFQFormat   = errors.New("rfq: unsupported file")
-	errRFQTooLarge = errors.New("rfq: file over the byte limit")
-	errRFQTooBig   = errors.New("rfq: sheet over the size limits")
-	errRFQEmpty    = errors.New("rfq: no data")
-	errRFQNoHeader = errors.New("rfq: no header row")
-	errRFQNoRows   = errors.New("rfq: no product rows")
+	errRFQMissing       = errors.New("rfq: no file part")
+	errRFQFormat        = errors.New("rfq: unsupported file")
+	errRFQFileTooLarge  = errors.New("rfq: file over the byte limit")
+	errRFQSheetTooLarge = errors.New("rfq: sheet over the size limits")
+	errRFQEmpty         = errors.New("rfq: no data")
+	errRFQNoHeader      = errors.New("rfq: no header row")
+	errRFQNoRows        = errors.New("rfq: no product rows")
 )
 
 // Header keys per column.
@@ -73,7 +74,7 @@ type rfqColumns struct {
 	impa, name, qty, unit int
 }
 
-// rfqSheet is one sheet's text grid.
+// rfqSheet is a sheet's text grid.
 type rfqSheet struct {
 	rows [][]string
 	// spans lists multi-column merges per row.
@@ -111,14 +112,14 @@ func ParseRFQ(name string, data []byte) ([]items.MatchRowInput, error) {
 
 // rfqScan tracks why nothing matched.
 type rfqScan struct {
-	data, header bool
+	hasRows, header bool
 }
 
 func (sc *rfqScan) try(s rfqSheet) ([]items.MatchRowInput, error) {
 	if len(s.rows) == 0 {
 		return nil, nil
 	}
-	sc.data = true
+	sc.hasRows = true
 	rows, found, err := s.products()
 	sc.header = sc.header || found
 	return rows, err
@@ -128,7 +129,7 @@ func (sc rfqScan) err() error {
 	switch {
 	case sc.header:
 		return errRFQNoRows
-	case sc.data:
+	case sc.hasRows:
 		return errRFQNoHeader
 	default:
 		return errRFQEmpty
@@ -174,7 +175,7 @@ func csvSheet(data []byte, comma rune) (rfqSheet, error) {
 			continue
 		}
 		if len(rows) == rfqMaxRows {
-			return rfqSheet{}, errRFQTooBig
+			return rfqSheet{}, errRFQSheetTooLarge
 		}
 		rows = append(rows, rec[:min(len(rec), rfqMaxCols)])
 	}
@@ -220,7 +221,7 @@ func checkZip(data []byte) error {
 	var total uint64
 	for _, zf := range zr.File {
 		if zf.UncompressedSize64 > rfqMaxUnzip-total {
-			return errRFQTooBig
+			return errRFQSheetTooLarge
 		}
 		total += zf.UncompressedSize64
 	}
@@ -235,7 +236,7 @@ func checkZip(data []byte) error {
 
 // xlsxBudget tallies what excelize allocates.
 type xlsxBudget struct {
-	units, merges int
+	allocations, merges int
 	// Longest length any part gives each index.
 	siLen []int
 	// refs counts the cells naming each index.
@@ -251,7 +252,7 @@ func (b *xlsxBudget) checkShared() error {
 		}
 	}
 	if total > rfqMaxText {
-		return errRFQTooBig
+		return errRFQSheetTooLarge
 	}
 	return nil
 }
@@ -270,7 +271,7 @@ func (e *errRecorder) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// scan tallies one zip part.
+// scan tallies a zip part.
 func (b *xlsxBudget) scan(zf *zip.File) error {
 	rc, err := zf.Open()
 	if err != nil {
@@ -296,7 +297,7 @@ func (b *xlsxBudget) scan(zf *zip.File) error {
 	return b.charge(p.rows + p.maxRow)
 }
 
-// partTally tracks one part's rows and text.
+// partTally tracks a part's rows and text.
 type partTally struct {
 	rows, maxRow, col, width int
 	// item, inT and inV count open elements.
@@ -324,11 +325,11 @@ func (b *xlsxBudget) add(p *partTally, tok xml.Token) error {
 			return checkNumFmt(attrOf(t, "formatCode"))
 		case "mergeCell":
 			if b.merges++; b.merges > rfqMaxMerges {
-				return errRFQTooBig
+				return errRFQSheetTooLarge
 			}
 		case "row":
 			if p.rows++; p.rows > rfqMaxRows {
-				return errRFQTooBig
+				return errRFQSheetTooLarge
 			}
 			p.col, p.width = 0, 0
 			if n, err := strconv.Atoi(attrOf(t, "r")); err == nil {
@@ -405,7 +406,7 @@ func (p *partTally) seeText(text []byte) error {
 		return nil
 	}
 	if p.text += utf8.RuneCount(text); p.text > excelize.TotalCellChars {
-		return errRFQTooBig
+		return errRFQSheetTooLarge
 	}
 	if p.shared && p.inV > 0 {
 		p.ref = append(p.ref, text...)
@@ -416,7 +417,7 @@ func (p *partTally) seeText(text []byte) error {
 // checkNumFmt bounds a number format.
 func checkNumFmt(code string) error {
 	if utf8.RuneCountInString(code) > rfqMaxFmt {
-		return errRFQTooBig
+		return errRFQSheetTooLarge
 	}
 	p := nfp.NumberFormatParser()
 	for _, s := range p.Parse(code) {
@@ -430,7 +431,7 @@ func checkNumFmt(code string) error {
 			}
 		}
 		if n > 1 {
-			return errRFQTooBig
+			return errRFQSheetTooLarge
 		}
 	}
 	return nil
@@ -442,15 +443,15 @@ func (p *partTally) seeRow(n int) error {
 	case n > excelize.TotalRows:
 		return nil
 	case n > rfqMaxRows:
-		return errRFQTooBig
+		return errRFQSheetTooLarge
 	}
 	p.maxRow = max(p.maxRow, n)
 	return nil
 }
 
 func (b *xlsxBudget) charge(n int) error {
-	if b.units += n; b.units > rfqMaxUnits {
-		return errRFQTooBig
+	if b.allocations += n; b.allocations > rfqMaxAllocations {
+		return errRFQSheetTooLarge
 	}
 	return nil
 }
@@ -466,7 +467,7 @@ func attrOf(e xml.StartElement, name string) string {
 	return v
 }
 
-// readSheet builds one sheet's grid.
+// readSheet builds a sheet's grid.
 func readSheet(f *excelize.File, name string) (rfqSheet, error) {
 	cells, err := streamRows(f, name)
 	if err != nil {
@@ -521,7 +522,7 @@ func streamRows(f *excelize.File, name string) (map[int][]string, error) {
 			kept += len(v)
 		}
 		if kept > rfqMaxUnzip {
-			return nil, errRFQTooBig
+			return nil, errRFQSheetTooLarge
 		}
 		cells[n] = slices.Clone(row)
 	}
@@ -574,7 +575,7 @@ func fillMerges(f *excelize.File, name string, cells map[int][]string) (map[[2]i
 					continue
 				}
 				if budget--; budget < 0 {
-					return nil, nil, errRFQTooBig
+					return nil, nil, errRFQSheetTooLarge
 				}
 				row := cells[r]
 				if len(row) < c {
@@ -586,7 +587,7 @@ func fillMerges(f *excelize.File, name string, cells map[int][]string) (map[[2]i
 			}
 		}
 		if len(cells) > rfqMaxRows {
-			return nil, nil, errRFQTooBig
+			return nil, nil, errRFQSheetTooLarge
 		}
 	}
 	return src, spans, nil
@@ -613,34 +614,30 @@ func numericQty(raw string) (float64, bool) {
 	return v, true
 }
 
+// Quantity texts by digit grouping.
+var (
+	// 1.234.567,89
+	reDotGroups = regexp.MustCompile(`^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$`)
+	// Such as 1,234.50 and 1,234,567
+	reCommaGroups = regexp.MustCompile(`^-?[1-9]\d{0,2}((,\d{3})+\.\d+|(,\d{3}){2,})$`)
+	// Lone 1,000 is 1 or 1000.
+	reLoneComma = regexp.MustCompile(`^-?[1-9]\d{0,2},\d{3}$`)
+)
+
 // parseQtyText reads id-ID quantity text.
 func parseQtyText(s string) float64 {
 	s = strings.TrimSpace(s)
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == '.' && thousandsGroup(s[i+1:]) {
-			continue
-		}
-		b.WriteByte(s[i])
+	switch {
+	case reDotGroups.MatchString(s):
+		s = strings.ReplaceAll(s, ".", "")
+	case reCommaGroups.MatchString(s):
+		s = strings.ReplaceAll(s, ",", "")
 	}
-	v, ok := numericQty(strings.Replace(b.String(), ",", ".", 1))
+	v, ok := numericQty(strings.Replace(s, ",", ".", 1))
 	if !ok {
 		return 0
 	}
 	return v
-}
-
-// thousandsGroup: three digits, then no digit.
-func thousandsGroup(s string) bool {
-	if len(s) < 3 {
-		return false
-	}
-	for i := range 3 {
-		if !isDigit(s[i]) {
-			return false
-		}
-	}
-	return len(s) == 3 || !isDigit(s[3])
 }
 
 // cellRef names a sheet cell.
@@ -648,8 +645,6 @@ func cellRef(row, col int) string {
 	ref, _ := excelize.CoordinatesToCellName(col, row)
 	return ref
 }
-
-func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 
 func cellAt(row []string, c int) string {
 	if c < 0 || c >= len(row) {
@@ -675,11 +670,13 @@ func (s rfqSheet) products() ([]items.MatchRowInput, bool, error) {
 		if name == "" || s.isCategory(i, cols) {
 			continue
 		}
+		qty, doubt := s.qty(i, cols.qty)
 		r := items.MatchRowInput{
 			IMPACode: rfqCode(cellAt(row, cols.impa)),
 			Name:     name,
-			Qty:      s.qty(i, cols.qty),
+			Qty:      qty,
 			Unit:     strings.TrimSpace(cellAt(row, cols.unit)),
+			QtyText:  doubt,
 		}
 		for j, v := range []string{r.Name, r.IMPACode, r.Unit} {
 			limit := rfqMaxField
@@ -687,7 +684,7 @@ func (s rfqSheet) products() ([]items.MatchRowInput, bool, error) {
 				limit = rfqMaxName
 			}
 			if kept += len(v); kept > rfqMaxUnzip || utf8.RuneCountInString(v) > limit {
-				return nil, true, errRFQTooBig
+				return nil, true, errRFQSheetTooLarge
 			}
 		}
 		out = append(out, r)
@@ -741,16 +738,21 @@ func (s rfqSheet) inSpan(i, col int) bool {
 	return slices.ContainsFunc(s.spans[i], func(sp [2]int) bool { return col >= sp[0] && col <= sp[1] })
 }
 
-func (s rfqSheet) qty(i, col int) float64 {
+// qty also returns ambiguous text.
+func (s rfqSheet) qty(i, col int) (float64, string) {
 	if col < 0 {
-		return 0
+		return 0, ""
 	}
 	if s.num != nil {
 		if v, ok := s.num(i, col); ok {
-			return v
+			return v, ""
 		}
 	}
-	return parseQtyText(cellAt(s.rows[i], col))
+	text := strings.TrimSpace(cellAt(s.rows[i], col))
+	if reLoneComma.MatchString(text) {
+		return parseQtyText(text), text
+	}
+	return parseQtyText(text), ""
 }
 
 // found counts the distinct columns.
@@ -775,7 +777,7 @@ func findHeaderRow(rows [][]string) (int, rfqColumns, bool) {
 		}
 		cols := rfqColumns{
 			impa: findColumn(norm, rfqImpaKeys),
-			name: findColumn(norm, rfqNameKeys),
+			name: findNameColumn(norm),
 			qty:  findColumn(norm, rfqQtyKeys),
 			unit: findColumn(norm, rfqUnitKeys),
 		}
@@ -787,6 +789,23 @@ func findHeaderRow(rows [][]string) (int, rfqColumns, bool) {
 		}
 	}
 	return best, bestCols, best >= 0
+}
+
+// Words of a real name column.
+var reNameWord = regexp.MustCompile(`nama|name|desk|desc`)
+
+// findNameColumn skips pure code headers.
+func findNameColumn(headers []string) int {
+	plain := slices.Clone(headers)
+	for i, h := range plain {
+		if (strings.Contains(h, "kode") || strings.Contains(h, "code")) && !reNameWord.MatchString(h) {
+			plain[i] = ""
+		}
+	}
+	if i := findColumn(plain, rfqNameKeys); i >= 0 {
+		return i
+	}
+	return findColumn(headers, rfqNameKeys)
 }
 
 // findColumn: exact key, then substring.
@@ -808,11 +827,8 @@ func findColumn(headers, keys []string) int {
 var rfqDetails = map[error]string{
 	errRFQMissing: "Pilih berkas permintaan (.xlsx atau .csv) untuk diunggah.",
 	errRFQFormat:  "Format berkas tidak didukung. Gunakan .xlsx atau .csv (simpan ulang file .xls sebagai .xlsx).",
-	errRFQTooBig: fmt.Sprintf("Isi berkas terlalu besar: paling banyak %d baris per lembar, %d sel gabungan, %d karakter per sel, "+
-		"%d karakter untuk nama produk, %d karakter untuk kode IMPA dan satuan, serta %d MB setelah diekstrak. "+
-		"Format angka paling panjang %d karakter dengan satu tempat teks (@) per bagian. "+
-		"Hapus baris, kolom, atau format yang tidak terpakai, dan perpendek teks yang terlalu panjang.",
-		rfqMaxRows, rfqMaxMerges, excelize.TotalCellChars, rfqMaxName, rfqMaxField, rfqMaxUnzip>>20, rfqMaxFmt),
+	errRFQSheetTooLarge: fmt.Sprintf("Isi berkas terlalu besar atau formatnya terlalu rumit. Salin tabel permintaannya ke berkas Excel baru, "+
+		"paling banyak %d baris dan %d karakter untuk nama produk, lalu unggah lagi.", rfqMaxRows, rfqMaxName),
 	errRFQEmpty:    "Berkas kosong: tidak ada sel yang berisi data.",
 	errRFQNoHeader: fmt.Sprintf("Baris judul kolom tidak ditemukan. Isi kolom Kode IMPA, Nama Produk, Jumlah dan Satuan di %d baris pertama. Yang wajib hanya Nama Produk.", rfqHeaderScan),
 	errRFQNoRows:   "Tidak ada baris produk di bawah judul kolom.",
@@ -822,7 +838,7 @@ var rfqDetails = map[error]string{
 func (h *Handler) UploadRFQ(w http.ResponseWriter, r *http.Request) {
 	const limit = rfqMaxBytes + rfqFormSlack
 	if r.ContentLength > limit {
-		renderRFQErr(w, errRFQTooLarge)
+		renderRFQErr(w, errRFQFileTooLarge)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
@@ -836,7 +852,7 @@ func (h *Handler) UploadRFQ(w http.ResponseWriter, r *http.Request) {
 		renderRFQErr(w, err)
 		return
 	}
-	// The wizard matches rows in one call.
+	// The wizard matches rows in a single call.
 	if len(rows) > items.MaxMatchRows {
 		httperr.Render(w, httperr.UnprocessableDetail(fmt.Sprintf(
 			"Berkas berisi %d baris produk, padahal paling banyak %d per unggahan. Bagi berkas lalu unggah ulang.",
@@ -865,7 +881,7 @@ func readRFQFile(r *http.Request) (string, []byte, error) {
 			return "", nil, rfqReadErr(err)
 		}
 		if len(data) > rfqMaxBytes {
-			return "", nil, errRFQTooLarge
+			return "", nil, errRFQFileTooLarge
 		}
 		return p.FileName(), data, nil
 	}
@@ -874,13 +890,13 @@ func readRFQFile(r *http.Request) (string, []byte, error) {
 // rfqReadErr sorts a body read failure.
 func rfqReadErr(err error) error {
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return errRFQTooLarge
+		return errRFQFileTooLarge
 	}
 	return fmt.Errorf("%w: %w", errRFQMissing, err)
 }
 
 func renderRFQErr(w http.ResponseWriter, err error) {
-	if errors.Is(err, errRFQTooLarge) {
+	if errors.Is(err, errRFQFileTooLarge) {
 		httperr.Render(w, httperr.PayloadTooLarge(fmt.Sprintf(
 			"Ukuran berkas melebihi batas %d MB. Pilih berkas yang lebih kecil.", rfqMaxBytes>>20)))
 		return

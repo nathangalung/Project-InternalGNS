@@ -9,6 +9,8 @@ export interface ToastItem {
 type Listener = (items: ToastItem[]) => void
 
 const DURATION_MS = 4500
+// Errors take longer to read.
+const ERROR_DURATION_MS = 12_000
 const MAX_VISIBLE = 4
 
 let items: ToastItem[] = []
@@ -30,13 +32,16 @@ function push(message: string, variant: ToastVariant) {
   counter += 1
   const id = counter
   items = [...items, { id, message, variant }].slice(-MAX_VISIBLE)
-  const handle = setTimeout(() => dismiss(id), DURATION_MS)
+  const handle = setTimeout(
+    () => dismiss(id),
+    variant === "error" ? ERROR_DURATION_MS : DURATION_MS,
+  )
   timers.set(id, handle)
   emit()
   return id
 }
 
-// Remove one toast.
+// Remove a toast.
 export function dismiss(id: number) {
   const handle = timers.get(id)
   if (handle) {

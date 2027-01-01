@@ -11,7 +11,7 @@ const apiSource = "https://{$API_HOST}"
 export function sitePolicy(apiOrigin: string): SitePolicy {
   const found = [...readFileSync(caddyfile, "utf8").matchAll(header)]
   if (found.length !== 1) {
-    throw new Error(`the Caddyfile sets ${found.length} content policies, expected one`)
+    throw new Error(`the Caddyfile sets ${found.length} content policies, expected 1`)
   }
   const [, key, value] = found[0]
   if (value.split(apiSource).length !== 2) {
@@ -23,7 +23,7 @@ export function sitePolicy(apiOrigin: string): SitePolicy {
   }
 }
 
-// One list per worker, drained per test.
+// A list per worker, drained per test.
 const seen: string[] = []
 
 export function violations(): readonly string[] {

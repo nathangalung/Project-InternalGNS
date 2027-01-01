@@ -56,6 +56,7 @@ export function useUpdateVendor() {
       vendorsApi.update(id, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.vendors.all })
+      qc.invalidateQueries({ queryKey: queryKeys.quotations.all })
       // Lists printing the vendor name.
       qc.invalidateQueries({
         predicate: (q) =>

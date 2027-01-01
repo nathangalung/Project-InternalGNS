@@ -39,9 +39,9 @@ func TestDeliveryNoteAddress(t *testing.T) {
 		{"no lines take the client address", nil, client},
 		{"the shipping line wins", []PurchaseOrderItem{dnLine("A", "1", nil, &cakung), shippingTo(&priok)}, priok},
 		{"a blank shipping line falls through", []PurchaseOrderItem{dnLine("A", "1", nil, &cakung), shippingTo(&blank)}, cakung},
-		{"one place typed two ways is shared", []PurchaseOrderItem{dnLine("A", "1", nil, &priok), dnLine("B", "1", nil, &priokTyped)}, priok},
+		{"a place typed 2 ways is shared", []PurchaseOrderItem{dnLine("A", "1", nil, &priok), dnLine("B", "1", nil, &priokTyped)}, priok},
 		{"unaddressed lines do not split the place", []PurchaseOrderItem{dnLine("A", "1", nil, nil), dnLine("B", "1", nil, &cakung)}, cakung},
-		{"two places take the client address", []PurchaseOrderItem{dnLine("A", "1", nil, &priok), dnLine("B", "1", nil, &cakung)}, client},
+		{"different places take the client address", []PurchaseOrderItem{dnLine("A", "1", nil, &priok), dnLine("B", "1", nil, &cakung)}, client},
 		{"no addressed line takes the client address", []PurchaseOrderItem{dnLine("A", "1", nil, &blank)}, client},
 	}
 	for _, tc := range tests {
@@ -65,7 +65,7 @@ func TestDefaultNote(t *testing.T) {
 		{"blank destination", dnLine("A", "1", nil, &blank), ""},
 		{"the header destination", dnLine("A", "1", nil, &priok), ""},
 		{"the header destination typed another way", dnLine("A", "1", nil, &priokTyped), ""},
-		{"another destination", dnLine("A", "1", nil, &cakung), "Kirim ke: Gudang Cakung, Blok C7"},
+		{"another destination", dnLine("A", "1", nil, &cakung), "Deliver to: Gudang Cakung, Blok C7"},
 		{"the shipping line", shippingTo(&cakung), ""},
 	}
 	for _, tc := range tests {
@@ -77,7 +77,7 @@ func TestDefaultNote(t *testing.T) {
 	}
 }
 
-// Goods only, without gaps (PO-12).
+// Goods only, without gaps.
 func TestDeliveryNoteItems(t *testing.T) {
 	pcs, box := "PCS", "BOX"
 	priok, hold := "Pelabuhan Tanjung Priok", "Gudang 50%"
@@ -88,16 +88,16 @@ func TestDeliveryNoteItems(t *testing.T) {
 	tests := []struct {
 		name  string
 		items []PurchaseOrderItem
-		want  []dnItem
+		want  []deliveryNoteLine
 	}{
-		{"no lines", nil, []dnItem{}},
+		{"no lines", nil, []deliveryNoteLine{}},
 		{
 			"goods keep their order and escape LaTeX",
 			[]PurchaseOrderItem{
 				withNote(dnLine("Tali_Tambang", "2.50", &pcs, nil), "Deck & Hold #2"),
 				dnLine("Cat #1", "10.00", &box, nil),
 			},
-			[]dnItem{
+			[]deliveryNoteLine{
 				{No: 1, Qty: "2.5", Unit: "PCS", Name: `Tali\_Tambang`, Note: `Deck~\&~Hold~\#2`},
 				{No: 2, Qty: "10", Unit: "BOX", Name: `Cat \#1`},
 			},
@@ -105,32 +105,32 @@ func TestDeliveryNoteItems(t *testing.T) {
 		{
 			"a row at the header destination has no note",
 			[]PurchaseOrderItem{dnLine("Lampu", "3", &pcs, &priok), shipping},
-			[]dnItem{{No: 1, Qty: "3", Unit: "PCS", Name: "Lampu"}},
+			[]deliveryNoteLine{{No: 1, Qty: "3", Unit: "PCS", Name: "Lampu"}},
 		},
 		{
 			"a row going elsewhere starts with where",
 			[]PurchaseOrderItem{dnLine("Lampu", "3", &pcs, &hold), shipping},
-			[]dnItem{{No: 1, Qty: "3", Unit: "PCS", Name: "Lampu", Note: `Kirim~ke:~Gudang~50\%`}},
+			[]deliveryNoteLine{{No: 1, Qty: "3", Unit: "PCS", Name: "Lampu", Note: `Deliver~to:~Gudang~50\%`}},
 		},
 		{
 			"a saved note replaces the default",
 			[]PurchaseOrderItem{withNote(dnLine("Lampu", "3", &pcs, &hold), "Serahkan ke mualim"), shipping},
-			[]dnItem{{No: 1, Qty: "3", Unit: "PCS", Name: "Lampu", Note: "Serahkan~ke~mualim"}},
+			[]deliveryNoteLine{{No: 1, Qty: "3", Unit: "PCS", Name: "Lampu", Note: "Serahkan~ke~mualim"}},
 		},
 		{
 			"a cleared note stays blank",
 			[]PurchaseOrderItem{withNote(dnLine("Lampu", "3", &pcs, &hold), ""), shipping},
-			[]dnItem{{No: 1, Qty: "3", Unit: "PCS", Name: "Lampu"}},
+			[]deliveryNoteLine{{No: 1, Qty: "3", Unit: "PCS", Name: "Lampu"}},
 		},
 		{
 			"missing unit prints blank",
 			[]PurchaseOrderItem{dnLine("Lampu", "3", nil, nil)},
-			[]dnItem{{No: 1, Qty: "3", Unit: "", Name: "Lampu"}},
+			[]deliveryNoteLine{{No: 1, Qty: "3", Unit: "", Name: "Lampu"}},
 		},
 		{
 			"an IMPA code leads the name",
 			[]PurchaseOrderItem{withCode(dnLine("Lampu", "3", &pcs, nil), "790269"), dnLine("Kabel", "1", &pcs, nil)},
-			[]dnItem{
+			[]deliveryNoteLine{
 				{No: 1, Qty: "3", Unit: "PCS", Name: "790269~- Lampu"},
 				{No: 2, Qty: "1", Unit: "PCS", Name: "Kabel"},
 			},
@@ -138,7 +138,7 @@ func TestDeliveryNoteItems(t *testing.T) {
 		{
 			"numbering skips the shipping charge",
 			[]PurchaseOrderItem{dnLine("A", "1", &pcs, nil), shipping, dnLine("B", "2", &pcs, nil)},
-			[]dnItem{
+			[]deliveryNoteLine{
 				{No: 1, Qty: "1", Unit: "PCS", Name: "A"},
 				{No: 2, Qty: "2", Unit: "PCS", Name: "B"},
 			},
@@ -146,14 +146,14 @@ func TestDeliveryNoteItems(t *testing.T) {
 		{
 			"a long part number gets break points",
 			[]PurchaseOrderItem{dnLine(longPart, "1", &pcs, nil)},
-			[]dnItem{{No: 1, Qty: "1", Unit: "PCS", Name: pdfgen.LatexBreakable(longPart)}},
+			[]deliveryNoteLine{{No: 1, Qty: "1", Unit: "PCS", Name: pdfgen.LatexBreakable(longPart)}},
 		},
 		{
 			"a long note gets break points",
 			[]PurchaseOrderItem{withNote(dnLine("A", "1", &pcs, nil), longNote)},
-			[]dnItem{{No: 1, Qty: "1", Unit: "PCS", Name: "A", Note: pdfgen.LatexBreakable(longNote)}},
+			[]deliveryNoteLine{{No: 1, Qty: "1", Unit: "PCS", Name: "A", Note: pdfgen.LatexBreakable(longNote)}},
 		},
-		{"only a shipping charge", []PurchaseOrderItem{shipping}, []dnItem{}},
+		{"only a shipping charge", []PurchaseOrderItem{shipping}, []deliveryNoteLine{}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -174,7 +174,7 @@ func TestWithNoteDefaults(t *testing.T) {
 	}
 	withNoteDefaults(items, priok)
 	got := []string{items[0].DnNoteDefault, items[1].DnNoteDefault, items[2].DnNoteDefault}
-	want := []string{"", "Kirim ke: Gudang Cakung", ""}
+	want := []string{"", "Deliver to: Gudang Cakung", ""}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("defaults = %q, want %q", got, want)
 	}

@@ -135,19 +135,9 @@ describe("invoices api", () => {
       { path: "/invoices/4/payment-proof/upload-url?fileName=bukti.pdf" },
     ],
     [
-      "proof download",
-      () => api.presignPaymentProofDownload(4),
-      { path: "/invoices/4/payment-proof/download-url" },
-    ],
-    [
       "attachment upload",
       () => api.presignAttachmentUpload(4, "a b.pdf"),
       { path: "/invoices/4/attachment/upload-url?fileName=a+b.pdf" },
-    ],
-    [
-      "attachment download",
-      () => api.presignAttachmentDownload(4),
-      { path: "/invoices/4/attachment/download-url" },
     ],
     [
       "attachment key",

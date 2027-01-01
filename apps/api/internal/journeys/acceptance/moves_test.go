@@ -12,7 +12,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// saleLine is one ordered product.
+// saleLine is an ordered product.
 type saleLine struct{ item, kind, qty, cost, price, vendor string }
 
 var stages = map[string]int{"draft": 0, "sent": 1, "accepted": 2, "working": 3, "delivered": 4, "billed": 5}
@@ -26,12 +26,12 @@ func saleLines(tbl *godog.Table) []saleLine {
 	return out
 }
 
-func (w *world) givenOrder(stage, alias, client, ongkir string, tbl *godog.Table) error {
-	return w.sell(stage, alias, client, ongkir, saleLines(tbl))
+func (w *world) givenOrder(stage, alias, client, shipping string, tbl *godog.Table) error {
+	return w.sell(stage, alias, client, shipping, saleLines(tbl))
 }
 
 // sell brings a sale to a stage.
-func (w *world) sell(stage, alias, client, ongkir string, lines []saleLine) error {
+func (w *world) sell(stage, alias, client, shipping string, lines []saleLine) error {
 	setup := w.trail
 	if err := w.client(client); err != nil {
 		return err
@@ -59,8 +59,8 @@ func (w *world) sell(stage, alias, client, ongkir string, lines []saleLine) erro
 		"companyClientId": w.clients[client], "contactId": contact, "validityDays": 30, "discountPct": "0",
 		"paymentTerms": "30 days", "shippingAddress": "Gudang Priok", "items": items,
 	}
-	if ongkir != "" {
-		body["shippingCost"] = ongkir
+	if shipping != "" {
+		body["shippingCost"] = shipping
 	}
 	var q struct {
 		ID int64 `json:"id"`
@@ -236,7 +236,7 @@ func (w *world) toClient(alias, client string) error {
 	return w.act("PO client changed", http.MethodPatch, fmt.Sprintf("/purchase-orders/%d/client", p.ID), body, p.RowVersion)
 }
 
-// editPO resends the PO with one change.
+// editPO resends the PO with a change.
 func (w *world) editPO(alias, kind string, change func(head obj, items []obj) []obj) error {
 	p, err := w.po(alias)
 	if err != nil {
@@ -263,7 +263,7 @@ func (w *world) editPO(alias, kind string, change func(head obj, items []obj) []
 }
 
 func (w *world) editLine(alias, field, item, value string) error {
-	key := map[string]string{"qty": "qty", "harga beli": "costPrice", "harga jual": "sellingPrice"}[field]
+	key := map[string]string{"qty": "qty", "cost": "costPrice", "selling price": "sellingPrice"}[field]
 	return w.editPO(alias, "PO "+field+" changed", func(_ obj, items []obj) []obj {
 		for _, i := range items {
 			if id, _ := i["offeredItemId"].(float64); int64(id) == w.items[item] {
@@ -308,21 +308,21 @@ func (w *world) noPPN(alias string) error {
 	})
 }
 
-// notaLine buys for an order, or stok.
-type notaLine struct{ item, qty, price, order string }
+// purchaseLine buys for an order, or stock.
+type purchaseLine struct{ item, qty, price, order string }
 
-func notaLines(tbl *godog.Table) []notaLine {
-	out := make([]notaLine, 0, len(tbl.Rows)-1)
+func purchaseLines(tbl *godog.Table) []purchaseLine {
+	out := make([]purchaseLine, 0, len(tbl.Rows)-1)
 	for _, r := range tbl.Rows[1:] {
 		c := r.Cells
-		out = append(out, notaLine{c[0].Value, c[1].Value, c[2].Value, c[3].Value})
+		out = append(out, purchaseLine{c[0].Value, c[1].Value, c[2].Value, c[3].Value})
 	}
 	return out
 }
 
-func (w *world) givenNota(state, alias, vendor, ongkir string, tbl *godog.Table) error {
+func (w *world) givenPurchase(state, alias, vendor, shipping string, tbl *godog.Table) error {
 	setup := w.trail
-	if err := w.buy(alias, vendor, ongkir, notaLines(tbl)); err != nil {
+	if err := w.buy(alias, vendor, shipping, purchaseLines(tbl)); err != nil {
 		return err
 	}
 	if state == "arrived" && !w.refused {
@@ -333,15 +333,15 @@ func (w *world) givenNota(state, alias, vendor, ongkir string, tbl *godog.Table)
 	if w.refused {
 		return fmt.Errorf("setup refused: %s", w.reason())
 	}
-	w.ready(setup, state+" nota")
+	w.ready(setup, state+" purchase")
 	return nil
 }
 
-func (w *world) orderNota(alias, vendor, ongkir string, tbl *godog.Table) error {
-	return w.buy(alias, vendor, ongkir, notaLines(tbl))
+func (w *world) orderPurchase(alias, vendor, shipping string, tbl *godog.Table) error {
+	return w.buy(alias, vendor, shipping, purchaseLines(tbl))
 }
 
-func (w *world) buy(alias, vendor, ongkir string, lines []notaLine) error {
+func (w *world) buy(alias, vendor, shipping string, lines []purchaseLine) error {
 	from, err := w.vendor(vendor)
 	if err != nil {
 		return err
@@ -353,30 +353,30 @@ func (w *world) buy(alias, vendor, ongkir string, lines []notaLine) error {
 			return err
 		}
 		row := obj{"itemId": item, "unitId": testutil.FixtureUnitID, "qty": l.qty, "unitPrice": l.price}
-		if l.order != "stok" {
+		if l.order != "stock" {
 			if row["poItemId"], err = w.poLine(l.order, l.item); err != nil {
 				return err
 			}
 		}
 		rows = append(rows, row)
 	}
-	if ongkir == "" {
-		ongkir = "0"
+	if shipping == "" {
+		shipping = "0"
 	}
-	if err := w.act("nota ordered", http.MethodPost, "/purchases",
-		obj{"vendorId": from, "purchaseDate": today(), "shippingCost": ongkir, "lines": rows}, -1); err != nil || w.refused {
+	if err := w.act("purchase ordered", http.MethodPost, "/purchases",
+		obj{"vendorId": from, "purchaseDate": today(), "shippingCost": shipping, "lines": rows}, -1); err != nil || w.refused {
 		return err
 	}
-	var n notaRow
+	var n purchaseRow
 	if err := w.last.decode(&n); err != nil {
 		return err
 	}
-	w.notas[alias] = n.ID
+	w.purchases[alias] = n.ID
 	return nil
 }
 
-func (w *world) notaStatus(alias, kind, to string) error {
-	n, err := w.nota(alias)
+func (w *world) purchaseStatus(alias, kind, to string) error {
+	n, err := w.purchase(alias)
 	if err != nil {
 		return err
 	}
@@ -388,7 +388,7 @@ func (w *world) notaStatus(alias, kind, to string) error {
 }
 
 func (w *world) arrive(alias string) error {
-	n, err := w.nota(alias)
+	n, err := w.purchase(alias)
 	if err != nil {
 		return err
 	}
@@ -397,11 +397,11 @@ func (w *world) arrive(alias string) error {
 			return err
 		}
 	}
-	return w.notaStatus(alias, "nota arrived", "received")
+	return w.purchaseStatus(alias, "purchase arrived", "received")
 }
 
 // withFile attaches the nota's file.
-func (w *world) withFile(n notaRow) (notaRow, error) {
+func (w *world) withFile(n purchaseRow) (purchaseRow, error) {
 	if err := w.must(http.MethodPatch, fmt.Sprintf("/purchases/%d/receipt", n.ID),
 		obj{"objectKey": fmt.Sprintf("purchases/%d/nota.pdf", n.ID)}, n.RowVersion, nil); err != nil {
 		return n, err
@@ -410,13 +410,15 @@ func (w *world) withFile(n notaRow) (notaRow, error) {
 	return n, err
 }
 
-func (w *world) ship(alias string) error { return w.notaStatus(alias, "nota shipped", "shipped") }
-func (w *world) cancelNota(alias string) error {
-	return w.notaStatus(alias, "nota cancelled", "cancelled")
+func (w *world) ship(alias string) error {
+	return w.purchaseStatus(alias, "purchase shipped", "shipped")
+}
+func (w *world) cancelPurchase(alias string) error {
+	return w.purchaseStatus(alias, "purchase cancelled", "cancelled")
 }
 
 func (w *world) moveToStock(qty, item, alias string) error {
-	n, err := w.nota(alias)
+	n, err := w.purchase(alias)
 	if err != nil {
 		return err
 	}
@@ -429,9 +431,9 @@ func (w *world) moveToStock(qty, item, alias string) error {
 	return fmt.Errorf("%s has no PO line of %s", alias, item)
 }
 
-// editNota resends the nota with one change.
-func (w *world) editNota(alias, kind string, change func(head obj, lines []obj)) error {
-	n, err := w.nota(alias)
+// editPurchase resends the nota with a change.
+func (w *world) editPurchase(alias, kind string, change func(head obj, lines []obj)) error {
+	n, err := w.purchase(alias)
 	if err != nil {
 		return err
 	}
@@ -440,8 +442,8 @@ func (w *world) editNota(alias, kind string, change func(head obj, lines []obj))
 	return w.act(kind, http.MethodPut, fmt.Sprintf("/purchases/%d", n.ID), head, n.RowVersion)
 }
 
-func (w *world) notaQty(alias, item, qty, price string) error {
-	return w.editNota(alias, "nota edited", func(_ obj, lines []obj) {
+func (w *world) purchaseQty(alias, item, qty, price string) error {
+	return w.editPurchase(alias, "purchase edited", func(_ obj, lines []obj) {
 		for _, l := range lines {
 			if id, _ := l["itemId"].(float64); int64(id) == w.items[item] {
 				l["qty"], l["unitPrice"] = qty, price
@@ -450,24 +452,24 @@ func (w *world) notaQty(alias, item, qty, price string) error {
 	})
 }
 
-func (w *world) notaVendor(alias, vendor string) error {
+func (w *world) purchaseVendor(alias, vendor string) error {
 	id, err := w.vendor(vendor)
 	if err != nil {
 		return err
 	}
-	return w.editNota(alias, "nota vendor changed", func(head obj, _ []obj) { head["vendorId"] = id })
+	return w.editPurchase(alias, "purchase vendor changed", func(head obj, _ []obj) { head["vendorId"] = id })
 }
 
-func (w *world) payNota(amount, alias string) error {
-	return w.notaMoney("vendor paid", "out", amount, alias)
+func (w *world) payPurchase(amount, alias string) error {
+	return w.movePurchaseMoney("vendor paid", "out", amount, alias)
 }
 
-func (w *world) refundNota(amount, alias string) error {
-	return w.notaMoney("vendor refunded", "in", amount, alias)
+func (w *world) refundPurchase(amount, alias string) error {
+	return w.movePurchaseMoney("vendor refunded", "in", amount, alias)
 }
 
-func (w *world) notaMoney(kind, direction, amount, alias string) error {
-	n, err := w.nota(alias)
+func (w *world) movePurchaseMoney(kind, direction, amount, alias string) error {
+	n, err := w.purchase(alias)
 	if err != nil {
 		return err
 	}
@@ -475,19 +477,19 @@ func (w *world) notaMoney(kind, direction, amount, alias string) error {
 		obj{"entryDate": today(), "direction": direction, "amount": amount}, n.RowVersion)
 }
 
-func (w *world) faktur(no, ppn, alias string) error {
-	n, err := w.nota(alias)
+func (w *world) taxInvoice(no, ppn, alias string) error {
+	n, err := w.purchase(alias)
 	if err != nil {
 		return err
 	}
 	body := obj{"ppnAmount": ppn}
 	if no != "" {
-		body["fakturNo"], body["fakturDate"] = no, today()
+		body["taxInvoiceNo"], body["taxInvoiceDate"] = no, today()
 	}
-	return w.act("faktur set", http.MethodPut, fmt.Sprintf("/payables/%d/tax", n.ID), body, n.RowVersion)
+	return w.act("tax invoice set", http.MethodPut, fmt.Sprintf("/payables/%d/tax", n.ID), body, n.RowVersion)
 }
 
-func (w *world) noFaktur(alias string) error { return w.faktur("", "0", alias) }
+func (w *world) clearTaxInvoice(alias string) error { return w.taxInvoice("", "0", alias) }
 
 func (w *world) opening(qty, item, cost string) error {
 	id, err := w.item(item, "")
@@ -559,7 +561,7 @@ func (w *world) replaceInvoice(alias string) error {
 	if err != nil {
 		return err
 	}
-	return w.act("Pengganti issued", http.MethodPost, fmt.Sprintf("/invoices/%d/replacement", i.ID), nil, i.RowVersion)
+	return w.act("replacement issued", http.MethodPost, fmt.Sprintf("/invoices/%d/replacement", i.ID), nil, i.RowVersion)
 }
 
 func (w *world) pay(amount, alias, pph string) error {
@@ -590,7 +592,7 @@ func (w *world) refundClient(amount, alias string) error {
 		obj{"entryDate": today(), "direction": "out", "amount": amount}, i.RowVersion)
 }
 
-func (w *world) round(alias, total string) error {
+func (w *world) roundInvoiceTotal(alias, total string) error {
 	i, err := w.invoice(alias)
 	if err != nil {
 		return err
@@ -627,7 +629,7 @@ func (w *world) payInto(amount, alias, account string) error {
 
 // undo deletes the newest payment.
 func (w *world) undo(alias string) error {
-	column, id := "purchase_id", w.notas[alias]
+	column, id := "purchase_id", w.purchases[alias]
 	if id == 0 {
 		i, err := w.invoice(alias)
 		if err != nil {
@@ -639,7 +641,9 @@ func (w *world) undo(alias string) error {
 }
 
 // undoFirst deletes the oldest payment.
-func (w *world) undoFirst(alias string) error { return w.undoRow("purchase_id", w.notas[alias], "id") }
+func (w *world) undoFirst(alias string) error {
+	return w.undoRow("purchase_id", w.purchases[alias], "id")
+}
 
 func (w *world) undoRow(column string, doc int64, order string) error {
 	var entry int64
@@ -660,7 +664,7 @@ func (w *world) slip(no, alias string) error {
 		[]any{i.ID}, &id, &version); err != nil {
 		return err
 	}
-	return w.act("bukti potong set", http.MethodPut, fmt.Sprintf("/receivables/%d/payments/%d/slip", i.ID, id), obj{"pphDocNo": no}, version)
+	return w.act("bukti potong set", http.MethodPut, fmt.Sprintf("/receivables/%d/payments/%d/withholding-slip", i.ID, id), obj{"pphDocNo": no}, version)
 }
 
 // retire resends a master row, changed.
@@ -670,6 +674,19 @@ func (w *world) retire(kind, name string) error {
 
 func (w *world) rename(kind, name, to string) error {
 	return w.editMaster(kind, name, " renamed", func(o obj) { o["name"] = w.unique(to) })
+}
+
+func (w *world) changeKind(item, kind string) error {
+	return w.editMaster("item", item, " kind changed", func(o obj) { o["kind"] = kind })
+}
+
+// numberNote asks for the delivery note's number.
+func (w *world) numberNote(alias string) error {
+	o, err := w.order(alias)
+	if err != nil {
+		return err
+	}
+	return w.act("delivery note numbered", http.MethodGet, fmt.Sprintf("/purchase-orders/%d/delivery-note/number", o.po), nil, -1)
 }
 
 func (w *world) editMaster(kind, name, did string, change func(obj)) error {
@@ -690,4 +707,10 @@ func same(what, got, want string) error {
 		return fmt.Errorf("%s: want %s got %s", what, want, got)
 	}
 	return nil
+}
+
+// doubleClick repeats every later change.
+func (w *world) doubleClick() {
+	w.twice = true
+	w.trail = append(w.trail, "double clicks")
 }

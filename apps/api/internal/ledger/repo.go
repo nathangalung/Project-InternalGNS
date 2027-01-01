@@ -60,16 +60,18 @@ func (r *Repo) exists(ctx context.Context, query string, id int64) error {
 }
 
 // billConditions renders a shared filter.
-func billConditions(f BillFilter, alias string, columns ...string) *listq.Conditions {
+func billConditions(f BillFilter, alias, number string, texts ...string) *listq.Conditions {
 	c := listq.New()
 	if f.Q != "" {
 		p := c.Arg(listq.Contains(f.Q))
-		match := ""
-		for i, col := range columns {
-			if i > 0 {
-				match += " OR "
-			}
-			match += alias + "." + col + " ILIKE " + p
+		no := p
+		// I/2026 never matches II/2026.
+		if period, ok := listq.Period(f.Q); ok {
+			no = c.Arg(period)
+		}
+		match := number + " ILIKE " + no
+		for _, text := range texts {
+			match += " OR " + text + " ILIKE " + p
 		}
 		c.And("(" + match + ")")
 	}
@@ -94,15 +96,15 @@ func billOrder(f BillFilter, alias, number, id string) listq.Order {
 	}, f.SortBy, f.SortDir, listq.Column{Expr: alias + "." + id, Dir: listq.Asc})
 }
 
-// page counts and reads one list.
+// page counts and reads a list.
 func page[T any](ctx context.Context, r *Repo, countBase, listBase string, c *listq.Conditions, order listq.Order, f BillFilter) ([]T, int64, error) {
 	var total int64
 	countSQL, countArgs := c.Count(countBase)
 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count bills: %w", err)
 	}
-	dataSQL, dataArgs := c.Data(listBase, order, listq.Page(f.Limit, f.Offset))
-	out, err := db.All[T](ctx, r.db, dataSQL, dataArgs...)
+	listSQL, listArgs := c.Select(listBase, order, listq.Page(f.Limit, f.Offset))
+	out, err := db.All[T](ctx, r.db, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list bills: %w", err)
 	}
@@ -111,15 +113,20 @@ func page[T any](ctx context.Context, r *Repo, countBase, listBase string, c *li
 
 // Receivables pages unpaid invoices.
 func (r *Repo) Receivables(ctx context.Context, f BillFilter) ([]Receivable, int64, error) {
+	texts := []string{"r.client_name"}
+	// Old numbers never match periods.
+	if _, period := listq.Period(f.Q); !period {
+		texts = append(texts, "(SELECT i.legacy_no FROM invoices i WHERE i.id = r.invoice_id)")
+	}
 	return page[Receivable](ctx, r, r.store.Get("ledger.receivables_count_base"),
-		r.store.Get("ledger.receivables_base"), billConditions(f, "r", "invoice_no", "client_name"),
+		r.store.Get("ledger.receivables_base"), billConditions(f, "r", "r.invoice_no", texts...),
 		billOrder(f, "r", "invoice_no", "invoice_id"), f)
 }
 
 // Payables pages notas by payment.
 func (r *Repo) Payables(ctx context.Context, f BillFilter) ([]Payable, int64, error) {
 	rows, total, err := page[Payable](ctx, r, r.store.Get("ledger.payables_count_base"), r.store.Get("ledger.payables_base"),
-		billConditions(f, "p", "purchase_no", "receipt_no", "vendor_name"),
+		billConditions(f, "p", "p.purchase_no", "p.receipt_no", "p.vendor_name"),
 		billOrder(f, "p", "purchase_no", "purchase_id"), f)
 	for i := range rows {
 		rows[i].StatusLabel = purchases.StatusLabel(purchases.Status(rows[i].Status))
@@ -129,15 +136,15 @@ func (r *Repo) Payables(ctx context.Context, f BillFilter) ([]Payable, int64, er
 
 // ReceivableAging sums what clients owe.
 func (r *Repo) ReceivableAging(ctx context.Context) (Aging, error) {
-	return db.One[Aging](ctx, r.db, ErrNotFound, r.store.Get("ledger.receivables_aging"))
+	return db.Single[Aging](ctx, r.db, ErrNotFound, r.store.Get("ledger.receivables_aging"))
 }
 
 // PayableAging sums what vendors are owed.
 func (r *Repo) PayableAging(ctx context.Context) (Aging, error) {
-	return db.One[Aging](ctx, r.db, ErrNotFound, r.store.Get("ledger.payables_aging"))
+	return db.Single[Aging](ctx, r.db, ErrNotFound, r.store.Get("ledger.payables_aging"))
 }
 
-// InvoicePayments lists one invoice's payments.
+// InvoicePayments lists an invoice's payments.
 func (r *Repo) InvoicePayments(ctx context.Context, id int64) ([]Payment, error) {
 	if err := r.exists(ctx, "ledger.invoice_exists", id); err != nil {
 		return nil, err
@@ -145,7 +152,7 @@ func (r *Repo) InvoicePayments(ctx context.Context, id int64) ([]Payment, error)
 	return db.All[Payment](ctx, r.db, r.store.Get("ledger.payments"), id, nil)
 }
 
-// PurchasePayments lists one nota's payments.
+// PurchasePayments lists a nota's payments.
 func (r *Repo) PurchasePayments(ctx context.Context, id int64) ([]Payment, error) {
 	if err := r.exists(ctx, "ledger.purchase_exists", id); err != nil {
 		return nil, err
@@ -160,9 +167,9 @@ func (r *Repo) PayInvoice(ctx context.Context, id int64, ifMatch int32, in Invoi
 	return mapErr(err)
 }
 
-// SetPaymentSlip stores a payment's bukti potong.
-func (r *Repo) SetPaymentSlip(ctx context.Context, invoiceID, id int64, ifMatch int32, docNo *string, userID int64) error {
-	_, err := r.db.Exec(ctx, r.store.Get("ledger.payment_slip"), invoiceID, id, ifMatch, docNo, userID)
+// SetWithholdingSlip stores a payment's bukti potong.
+func (r *Repo) SetWithholdingSlip(ctx context.Context, invoiceID, id int64, ifMatch int32, docNo *string, userID int64) error {
+	_, err := r.db.Exec(ctx, r.store.Get("ledger.set_withholding_slip"), invoiceID, id, ifMatch, docNo, userID)
 	return mapErr(err)
 }
 
@@ -176,14 +183,14 @@ func (r *Repo) PayPurchase(ctx context.Context, id int64, ifMatch int32, in Purc
 // SetPurchaseTax stores a nota's faktur.
 func (r *Repo) SetPurchaseTax(ctx context.Context, id int64, ifMatch int32, in PurchaseTaxInput, userID int64) error {
 	_, err := r.db.Exec(ctx, r.store.Get("ledger.purchase_set_tax"), id, ifMatch, in.PpnAmount,
-		in.FakturNo, in.FakturDate, userID)
+		in.TaxInvoiceNo, in.TaxInvoiceDate, userID)
 	return mapErr(err)
 }
 
 // TaxRecap totals a period and lists it.
 func (r *Repo) TaxRecap(ctx context.Context, p Period) (TaxRecap, error) {
 	from, to := p.From.Format(time.DateOnly), p.To.Format(time.DateOnly)
-	out, err := db.One[TaxRecap](ctx, r.db, ErrNotFound, r.store.Get("ledger.tax_summary"), from, to)
+	out, err := db.Single[TaxRecap](ctx, r.db, ErrNotFound, r.store.Get("ledger.tax_summary"), from, to)
 	if err != nil {
 		return out, fmt.Errorf("tax summary: %w", err)
 	}

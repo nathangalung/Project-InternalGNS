@@ -1,4 +1,4 @@
-"""Build normalised quotation records from one workbook.
+"""Build normalised quotation records from a workbook.
 
 A record carries what the import needs (client, contact, date, terms,
 discount, lines) plus the evidence behind it: source files, every
@@ -16,11 +16,20 @@ from typing import Any
 
 import openpyxl
 
+from cell_values import (
+    canonical_client,
+    clean_text,
+    impa_codes_in_text,
+    is_no_offer,
+    norm_label,
+    parse_date,
+    parse_impa,
+)
 from scan import FileName, parse_file_name
 from sheets import (
     Grid,
     Line,
-    PrintInfo,
+    PrintSheet,
     PrintTotals,
     Skipped,
     load_grid,
@@ -30,15 +39,6 @@ from sheets import (
     read_print,
 )
 from unit_map import map_unit
-from values import (
-    canonical_client,
-    clean_text,
-    impa_codes_in_text,
-    is_no_offer,
-    norm_label,
-    parse_date,
-    parse_impa,
-)
 
 Record = dict[str, Any]
 
@@ -65,10 +65,10 @@ def _no_offer_note(*texts: str | None) -> str | None:
 def _units_priced(
     amount: float, sell: float | None, cost: float | None, cost_amount: float | None
 ) -> float | None:
-    """The quantity both amounts were computed for, when it is not the typed one.
+    """The quantity both amounts were computed for, when it is not the typed quantity.
 
     Q-528 asks for 3 sensors but prices the 1 available: harga jual and
-    harga beli amounts both equal one unit. Without a harga beli amount
+    harga beli amounts both equal 1 unit. Without a harga beli amount
     to confirm it, the typed quantity stands and the unit price gives way.
     """
     if not sell or not cost or not cost_amount or sell <= 0 or cost <= 0:
@@ -92,7 +92,7 @@ def _first_text_line(s: str | None) -> str:
 
 
 def _offer_row(parent: Line, row: Line, several: bool) -> Line:
-    """One priced answer to a request row, as a line of its own."""
+    """A priced answer to a request row, as a line of its own."""
     request = _OFFER_LEAD.sub("", parent.request or "").strip() or parent.request
     answer = clean_text(row.offer or row.request)
     if several:
@@ -107,7 +107,7 @@ def _offer_row(parent: Line, row: Line, several: bool) -> Line:
         request=request,
         offer=answer,
         impa=row.impa if row.impa not in (None, "", 0) else parent.impa,
-        nama_asli=row.nama_asli or parent.nama_asli,
+        original_name=row.original_name or parent.original_name,
         vendor=row.vendor or parent.vendor,
         channel=row.channel or parent.channel,
     )
@@ -117,9 +117,9 @@ def merge_offer_rows(lines: list[Line]) -> tuple[list[Line], list[Line]]:
     """Join request rows with the priced rows that answer them.
 
     A numbered row without a price followed by unnumbered priced rows is
-    one request: one answer becomes one line (request and IMPA from the
+    a single request: an answer becomes a line (request and IMPA from the
     numbered row, offer, quantity and prices from the answer); several
-    answers (options, sizes, the signs under a heading) become one line
+    answers (options, sizes, the signs under a heading) become a line
     each, named after the request. A numbered row with no quantity or
     price whose text ends in a colon is a heading, never a line; it is
     returned apart.
@@ -172,12 +172,12 @@ def normalize_line(ln: Line, has_amount: bool) -> Record:
     offer = ln.offer
     available = not (
         is_no_offer(ln.offer)
-        or is_no_offer(ln.nama_asli)
+        or is_no_offer(ln.original_name)
         or (ln.offer is None and is_no_offer(ln.request))
     )
     offer_note = None
     if not available:
-        offer_note = _no_offer_note(ln.offer, ln.nama_asli, ln.request)
+        offer_note = _no_offer_note(ln.offer, ln.original_name, ln.request)
         offer = None
 
     impa, problem = parse_impa(ln.impa)
@@ -207,7 +207,7 @@ def normalize_line(ln: Line, has_amount: bool) -> Record:
     if qty is None:
         flags.append("qty_missing")
     elif qty == 0:
-        flags.append("qty_zero")
+        flags.append("qty_0")
 
     if not available:
         if sell:
@@ -225,7 +225,7 @@ def normalize_line(ln: Line, has_amount: bool) -> Record:
                 flags.append("qty_from_amount")
                 counted = _unit_counted(units, request, ln.offer)
                 if counted is None and unit == "DOZ" and ln.qty and units == ln.qty * 12:
-                    counted = "PCS"  # a dozen priced as twelve pieces
+                    counted = "PCS"  # 12 pieces priced as DOZ
                 if counted is not None:
                     unit, mapped = counted, True
                     flags.append("unit_from_text")
@@ -272,7 +272,7 @@ def normalize_line(ln: Line, has_amount: bool) -> Record:
         "cost": cost,
         "line_total": line_total,
         "in_total": in_total,
-        "nama_asli": ln.nama_asli,
+        "original_name": ln.original_name,
         "vendor": _vendor(ln.vendor),
         "channel": ln.channel,
         "flags": flags,
@@ -316,17 +316,17 @@ def compute_totals(
     lines: list[Record],
     discount: Record,
     ppn_rate: float,
-    dpp_nilai_lain: bool,
-    extras: list[tuple[str, float, bool]],
+    other_tax_base: bool,
+    total_adjustments: list[tuple[str, float, bool]],
 ) -> Record:
     """Totals the way the PRINT sheet computes them, unrounded."""
     gross = sum(ln["line_total"] for ln in lines if ln["in_total"])
     pct = discount["kind"] == "pct"
     disc = gross * discount["pct"] / 100 if pct else (discount["amount"] or 0.0)
-    net = gross - disc + sum(v for _, v, taxed in extras if taxed)
-    dpp = net * 11 / 12 if dpp_nilai_lain else None
+    net = gross - disc + sum(v for _, v, taxed in total_adjustments if taxed)
+    dpp = net * 11 / 12 if other_tax_base else None
     ppn = (dpp if dpp is not None else net) * ppn_rate / 100
-    grand = net + ppn + sum(v for _, v, taxed in extras if not taxed)
+    grand = net + ppn + sum(v for _, v, taxed in total_adjustments if not taxed)
     return {
         "gross": gross,
         "discount": disc,
@@ -510,7 +510,9 @@ def _print_totals(t: PrintTotals | None) -> Record | None:
         "ppn_rate": t.ppn_rate,
         "ppn": t.ppn,
         "grand": t.grand,
-        "extras": [{"label": lab, "amount": v, "taxed": taxed} for lab, v, taxed in t.extras],
+        "total_adjustments": [
+            {"label": lab, "amount": v, "taxed": taxed} for lab, v, taxed in t.total_adjustments
+        ],
         "rows": [[lab, v] for lab, v in t.rows],
     }
 
@@ -539,7 +541,7 @@ def _match_print_lines(lines: list[Record], printed: list[Line]) -> list[tuple[R
     return pairs
 
 
-def _apply_print_no_offer(lines: list[Record], pr: PrintInfo) -> None:
+def _apply_print_no_offer(lines: list[Record], pr: PrintSheet) -> None:
     """Mark lines unavailable where the PRINT sheet shows them as No Offer.
 
     Some templates leave the DATA ENTRI offer cell at 0 and let a PRINT
@@ -557,13 +559,13 @@ def _apply_print_no_offer(lines: list[Record], pr: PrintInfo) -> None:
             ln["flags"].append("no_offer_on_print")
 
 
-def _apply_print_line_set(lines: list[Record], pr: PrintInfo, flags: list[str]) -> list[Record]:
+def _apply_print_line_set(lines: list[Record], pr: PrintSheet, flags: list[str]) -> list[Record]:
     """Keep DATA lines the PRINT sheet did not total out of the totals.
 
     A line is a candidate when PRINT lacks it, lists it with a price but
     no amount, or it is an unnumbered kit component. Candidates are
     excluded only when that makes the line sum equal the printed gross,
-    so the PRINT sheet is the evidence. A PRINT total of zero proves
+    so the PRINT sheet is the evidence. A PRINT total of 0 proves
     nothing (a price list of options, or amounts left blank), so every
     line stays and the record is flagged. Returns the lines whose printed
     amount differs from the DATA amount, as evidence for the report.
@@ -577,7 +579,7 @@ def _apply_print_line_set(lines: list[Record], pr: PrintInfo, flags: list[str]) 
     if abs(t.gross) <= 1:
         priced = [p for p in pr.lines if p.sell]
         price_list = bool(priced) and not any(p.sell_amount for p in pr.lines)
-        flags.append("print_price_list" if price_list else "print_total_zero")
+        flags.append("print_price_list" if price_list else "print_total_0")
         return []
     live = [ln for ln in lines if ln["in_total"] and ln["line_total"]]
     pairs = _match_print_lines(live, pr.lines)
@@ -622,7 +624,7 @@ def _tax_setup(
 
     Without PRINT values the period rule applies: 11% on the net to 2024,
     12% on DPP Nilai Lain (11/12 of the net) from 2025. A block without a
-    PPN row, or with PPN printed as zero, charges none. A charge counts as
+    PPN row, or with PPN printed as 0, charges none. A charge counts as
     taxed when the printed net already includes it; withheld PPh never is.
     """
     if t is None:
@@ -633,9 +635,9 @@ def _tax_setup(
         flags.append("no_ppn_on_print")
     elif t.ppn == 0 and (t.gross or 0) > 0:
         rate = 0.0
-        flags.append("ppn_zero_on_print")
-    charges = [e for e in t.extras if not norm_label(e[0]).startswith("PPH")]
-    withheld = [e for e in t.extras if norm_label(e[0]).startswith("PPH")]
+        flags.append("ppn_0_on_print")
+    charges = [e for e in t.total_adjustments if not norm_label(e[0]).startswith("PPH")]
+    withheld = [e for e in t.total_adjustments if norm_label(e[0]).startswith("PPH")]
     if charges and t.net is not None and t.gross is not None:
         residual = t.net - (t.gross - (t.discount or 0))
         if abs(residual - sum(v for _, v, _ in charges)) <= 1:
@@ -667,7 +669,7 @@ def _sheet_pairs(names: list[str]) -> tuple[list[tuple[str, str | None]], list[s
 _REVISION_SHEET = re.compile(r"\brev(isi|ised|ision)?\b", re.IGNORECASE)
 
 
-def _extra_sheet(name: str, pr: PrintInfo, own: str | None, has_data: bool) -> str | None:
+def _unpaired_print_role(name: str, pr: PrintSheet, own: str | None, has_data: bool) -> str | None:
     """How to treat a quotation print sheet beside the DATA/PRINT pair.
 
     Returns "revision" for a revised print ("Print revisi"), "ignore" for
@@ -684,7 +686,7 @@ def _extra_sheet(name: str, pr: PrintInfo, own: str | None, has_data: bool) -> s
     return "separate"
 
 
-def _is_quotation_print(pr: PrintInfo) -> bool:
+def _is_quotation_print(pr: PrintSheet) -> bool:
     return bool(pr.number and re.match(r"^Q-?\d", pr.number) and pr.columns and pr.lines)
 
 
@@ -705,7 +707,7 @@ def _base_record(rel: str, fn: FileName, kind: str, sheet: str, print_sheet: str
     }
 
 
-def _finish(
+def _fill_record(
     rec: Record,
     rel: str,
     fn: FileName,
@@ -715,9 +717,9 @@ def _finish(
     when: date | None,
     date_source: str | None,
     contact: Record,
-    pr: PrintInfo | None,
+    pr: PrintSheet | None,
     lines: list[Record],
-    extra_texts: list[str],
+    text_rows: list[str],
     flags: list[str],
 ) -> Record:
     folder_year = _folder_year(rel)
@@ -767,7 +769,7 @@ def _finish(
         ref, ref_source = ", ".join(file_refs), "file"
 
     vessel, vessel_source = None, None
-    for source, texts in (("print", pr.pre_rows if pr else []), ("data", extra_texts)):
+    for source, texts in (("print", pr.pre_rows if pr else []), ("data", text_rows)):
         for text in texts:
             vessel = vessel_from_text(text)
             if vessel:
@@ -781,7 +783,7 @@ def _finish(
             if vessel:
                 vessel_source = "file"
                 break
-    candidates = (pr.pre_rows if pr else []) + extra_texts + file_parts
+    candidates = (pr.pre_rows if pr else []) + text_rows + file_parts
 
     header_time = contact.pop("delivery_time", None)
     header_place = contact.pop("delivery_place", None)
@@ -809,8 +811,8 @@ def _finish(
     year = when.year if when else (folder_year or 2025)
     # A lone label is no totals block.
     block = totals if totals is not None and len(totals.rows) >= 2 else None
-    ppn_rate, dpp, extras = _tax_setup(block, year, flags)
-    computed = compute_totals(lines, discount, ppn_rate, dpp, extras)
+    ppn_rate, dpp, total_adjustments = _tax_setup(block, year, flags)
+    computed = compute_totals(lines, discount, ppn_rate, dpp, total_adjustments)
 
     if block is None:
         flags.append("print_totals_missing")
@@ -845,7 +847,9 @@ def _finish(
             "terms": terms,
             "discount": discount,
             "lines": lines,
-            "extras": [{"label": lab, "amount": v, "taxed": taxed} for lab, v, taxed in extras],
+            "total_adjustments": [
+                {"label": lab, "amount": v, "taxed": taxed} for lab, v, taxed in total_adjustments
+            ],
             "print_totals": _print_totals(totals),
             "computed_totals": computed,
             "pdf": None,
@@ -860,7 +864,7 @@ def _finish(
 
 
 def _data_record(
-    rel: str, fn: FileName, data: Grid, sheet: str, pr: PrintInfo | None, print_sheet: str | None
+    rel: str, fn: FileName, data: Grid, sheet: str, pr: PrintSheet | None, print_sheet: str | None
 ) -> Record:
     rec = _base_record(rel, fn, "data_entry", sheet, print_sheet)
     flags: list[str] = []
@@ -895,13 +899,13 @@ def _data_record(
         "delivery_time": h.delivery_time,
         "delivery_place": h.delivery_place,
     }
-    extra_texts = [s.text for s in skipped if s.reason == "text before first line"]
+    text_rows = [s.text for s in skipped if s.reason == "text before first line"]
     if lead_vessel:
-        extra_texts.append(lead_vessel)
+        text_rows.append(lead_vessel)
     rec["skipped_rows"] = [{"row": s.row, "reason": s.reason, "text": s.text} for s in skipped]
     if pr is None:
         flags.append("print_sheet_missing")
-    return _finish(
+    return _fill_record(
         rec,
         rel,
         fn,
@@ -913,12 +917,12 @@ def _data_record(
         contact,
         pr,
         lines,
-        extra_texts,
+        text_rows,
         flags,
     )
 
 
-def _print_record(rel: str, fn: FileName, pr: PrintInfo, sheet: str) -> Record:
+def _print_record(rel: str, fn: FileName, pr: PrintSheet, sheet: str) -> Record:
     rec = _base_record(rel, fn, "print_only", sheet, sheet)
     flags = ["print_only_source"]
     pr.lines, headings = merge_offer_rows(pr.lines)
@@ -938,14 +942,14 @@ def _print_record(rel: str, fn: FileName, pr: PrintInfo, sheet: str) -> Record:
         "delivery_place": None,
     }
     rec["skipped_rows"] = [{"row": s.row, "reason": s.reason, "text": s.text} for s in pr.skipped]
-    return _finish(
+    return _fill_record(
         rec, rel, fn, pr.to, pr.number, None, when, "print" if when else None,
         contact, pr, lines, [], flags,
     )  # fmt: skip
 
 
 def build_workbook(path: Path, root: Path) -> tuple[list[Record], str | None]:
-    """Return the quotation records in one workbook, or why it has none."""
+    """Return the quotation records in a workbook, or why it has none."""
     rel = path.relative_to(root).as_posix()
     fn = parse_file_name(path.name)
     try:
@@ -972,10 +976,10 @@ def build_workbook(path: Path, root: Path) -> tuple[list[Record], str | None]:
             pr = read_print(load_grid(wb[name]))
             if not _is_quotation_print(pr):
                 continue
-            kind = _extra_sheet(name, pr, fn.number, bool(pairs))
+            kind = _unpaired_print_role(name, pr, fn.number, bool(pairs))
             if kind == "ignore":
                 for r in records:
-                    r["flags"].append(f"extra_print_sheet_ignored:{name}")
+                    r["flags"].append(f"unpaired_print_sheet_ignored:{name}")
                 continue
             rec = _print_record(rel, fn, pr, name)
             if kind == "revision":
@@ -1033,7 +1037,7 @@ def _fill_costs(rec: Record, sources: list[Record]) -> None:
 
     A revised print sheet carries no costs; the workbook's purchasing (PO)
     sheet or its DATA ENTRI lists the same lines with harga beli and
-    vendor. A line takes them from the source with the same text, the one
+    vendor. A line takes them from the source with the same text, the source
     at the same harga jual first.
     """
     priced = [s for s in sources if s.get("cost")]
@@ -1051,7 +1055,7 @@ def _fill_costs(rec: Record, sources: list[Record]) -> None:
         ln["cost"] = src["cost"]
         ln["vendor"] = ln["vendor"] or src["vendor"]
         ln["channel"] = ln["channel"] or src["channel"]
-        ln["nama_asli"] = ln["nama_asli"] or src["nama_asli"]
+        ln["original_name"] = ln["original_name"] or src["original_name"]
         ln["flags"].append("cost_from_workbook")
 
 

@@ -1,10 +1,10 @@
-Feature: Kas Lain history
+Feature: Cash entry history
   Every create, edit and delete writes a history row with the fields
   before and after. Superadmin and the finance head read it, and a
   deleted entry keeps its history.
 
   Background:
-    Given the Kas Lain book is empty
+    Given the cash book is empty
 
   Scenario: Create, edit and delete each leave their before and after
     Given I act as finance_input

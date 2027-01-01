@@ -20,7 +20,7 @@ func paidInvoiceFixture(t *testing.T, ctx context.Context, tx pgx.Tx, invoiceDat
 	var quotationID int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        created_by, updated_by)
 		VALUES ('SQ-RECON-1', 1, 'PT. IMC Ship Management', 0, 10000, 10000, 0, 1, 1)
 		RETURNING id`).Scan(&quotationID))
@@ -42,7 +42,7 @@ func paidInvoiceFixture(t *testing.T, ctx context.Context, tx pgx.Tx, invoiceDat
 	var invID int64
 	require.NoError(t, tx.QueryRow(ctx, `
 		INSERT INTO invoices (invoice_no, quotation_id, po_id, company_client_id, buyer_name,
-		                      invoice_date, due_date, subtotal, dpp, dpp_nilai_lain,
+		                      invoice_date, due_date, subtotal, dpp, other_tax_base,
 		                      ppn_amount, total, status, created_by, updated_by)
 		VALUES ('INV-RECON-1', $1, $2, 1, 'PT Uji', $3::date, $3::date + 30, 12000, 12000, 11000.00,
 		        1320.00, 13320.00, 'paid', 1, 1)
@@ -133,27 +133,37 @@ func TestRepo_Timeseries_RevenueAndProfitExcludePpn(t *testing.T) {
 
 // Window totals equal the monthly sums.
 func TestRepo_Totals_EqualMonthlySums(t *testing.T) {
-	ctx, tx := testutil.BeginTx(t)
-	paidInvoiceFixture(t, ctx, tx, time.Date(2031, 3, 15, 0, 0, 0, 0, time.UTC))
-	repo := dashboard.NewRepo(tx, testutil.Store(t))
-
+	from, to := time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name     string
-		from, to time.Time
+		invoiced time.Time
 		revenue  int64
 	}{
-		{"the fixture's year", time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC), 12000},
-		{"the following year", time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2033, 1, 1, 0, 0, 0, 0, time.UTC), 0},
+		{"the year's first day", from, 12000},
+		{"the year's last day", to.AddDate(0, 0, -1), 12000},
+		{"the following year", to, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s, err := repo.Totals(ctx, &tc.from, &tc.to)
+			ctx, tx := testutil.BeginTx(t)
+			paidInvoiceFixture(t, ctx, tx, tc.invoiced)
+			// Only paid bills earn.
+			_, err := tx.Exec(ctx, `
+				INSERT INTO invoices (invoice_no, quotation_id, company_client_id, buyer_name, invoice_date,
+				                      dpp, ppn_amount, total, status, created_by)
+				SELECT 'INV-RECON-' || s, q.id, 1, 'PT Uji', $1::date, 5000, 600, 5600, s, 1
+				FROM quotations q, unnest(ARRAY['sent', 'cancelled']) s WHERE q.quotation_no = 'SQ-RECON-1'`, tc.invoiced)
+			require.NoError(t, err)
+			_, err = tx.Exec(ctx, `UPDATE quotations SET created_at = $1::date WHERE quotation_no = 'SQ-RECON-1'`, tc.invoiced)
+			require.NoError(t, err)
+			repo := dashboard.NewRepo(tx, testutil.Store(t))
+			s, err := repo.Totals(ctx, &from, &to)
 			require.NoError(t, err)
 			require.True(t, mustDecimal(t, s.TotalRevenue).Equal(decimal.NewFromInt(tc.revenue)),
 				"revenue want %d got %s", tc.revenue, s.TotalRevenue)
 
 			sum := func(metric string) decimal.Decimal {
-				points, err := repo.Timeseries(ctx, metric, tc.from, tc.to, "month")
+				points, err := repo.Timeseries(ctx, metric, from, to, "month")
 				require.NoError(t, err)
 				total := decimal.Zero
 				for _, p := range points {

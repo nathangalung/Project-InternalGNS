@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
+import type { ProductAddForm } from "@/features/items/ProductAdd/productAddForm"
 import { unitIndex } from "@/features/units/match"
 import type { StepValue } from "@/lib/format"
 import type { UnitRow } from "@/types/api"
@@ -24,7 +24,7 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
 
   const [showProductAdd, setShowProductAdd] = useState(false)
   const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null)
-  // Line the new one goes above
+  // The new line goes above it
   const [insertBefore, setInsertBefore] = useState<number | undefined>(undefined)
   const [showDiscountModal, setShowDiscountModal] = useState(false)
   const [discountPct, setDiscountPct] = useState<number>(0)
@@ -36,14 +36,13 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
   const [products, setProducts] = useState<ProductItem[]>([])
   const [prodPageSize, setProdPageSize] = useState(5)
   const [prodPage, setProdPage] = useState(1)
-  const [isRowDropdownOpen, setIsRowDropdownOpen] = useState(false)
 
   const [shippingAddress, setShippingAddress] = useState("")
   const [shippingTime, setShippingTime] = useState("")
   const [shippingCost, setShippingCost] = useState("")
 
-  const [jatuhTempo, setJatuhTempo] = useState("")
-  const [berlakuSampai, setBerlakuSampai] = useState("")
+  const [paymentTerms, setPaymentTerms] = useState("")
+  const [validityDays, setValidityDays] = useState("")
   const [clientRefNo, setClientRefNo] = useState("")
 
   const [qtyFail, setQtyFail] = useState<{
@@ -60,8 +59,8 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
   const gates = wizardGates({
     shippingAddress,
     shippingTime,
-    jatuhTempo,
-    berlakuSampai,
+    paymentTerms,
+    validityDays,
     productCount: products.length,
   })
   const summary = wizardSummary(
@@ -90,7 +89,7 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
     )
   }
 
-  function saveProduct(data: ProductAddFormData) {
+  function saveProduct(data: ProductAddForm) {
     setProducts((prev) => upsertProduct(prev, editingProduct, data, insertBefore))
     setEditingProduct(null)
   }
@@ -116,8 +115,12 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
   // Last stored contact.
   const storedContact = useRef<number | undefined>(undefined)
 
+  // Header as last read
+  const lastSeed = useRef<WizardSeed | null>(null)
+
   // Setting outright drops removed lines.
   const seed = useCallback((s: WizardSeed) => {
+    lastSeed.current = s
     storedContact.current = s.selectedContactId
     setSelectedClient(s.selectedClient)
     setSelectedContactId(s.selectedContactId)
@@ -130,28 +133,33 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
     setShippingAddress(s.shippingAddress)
     setShippingTime(s.shippingTime)
     setShippingCost(s.shippingCost)
-    setBerlakuSampai(s.berlakuSampai)
-    setJatuhTempo(s.jatuhTempo)
+    setValidityDays(s.validityDays)
+    setPaymentTerms(s.paymentTerms)
     setClientRefNo(s.clientRefNo)
   }, [])
 
-  // Header follows only when not editing.
-  const syncFromServer = useCallback((s: WizardSeed, header: boolean) => {
+  // Typed fields stay, others follow.
+  const syncFromServer = useCallback((s: WizardSeed) => {
+    const was = lastSeed.current ?? s
+    lastSeed.current = s
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+    // Equal steps keep their identity.
+    const follow = <T>(set: (next: (cur: T) => T) => void, before: T, now: T) =>
+      set((cur) => (same(cur, before) && !same(before, now) ? now : cur))
     if (s.selectedContactId !== storedContact.current) setSelectedContactId(s.selectedContactId)
     storedContact.current = s.selectedContactId
     setSelectedClient(s.selectedClient)
     setProducts(s.products)
-    if (!header) return
-    setDiscountPct(s.discountPct)
-    setDiscountSteps(s.discountSteps)
-    setPpnEnabled(s.ppnEnabled)
-    setShippingPpn(s.shippingPpn)
-    setShippingAddress(s.shippingAddress)
-    setShippingTime(s.shippingTime)
-    setShippingCost(s.shippingCost)
-    setBerlakuSampai(s.berlakuSampai)
-    setJatuhTempo(s.jatuhTempo)
-    setClientRefNo(s.clientRefNo)
+    follow(setDiscountPct, was.discountPct, s.discountPct)
+    follow(setDiscountSteps, was.discountSteps, s.discountSteps)
+    follow(setPpnEnabled, was.ppnEnabled, s.ppnEnabled)
+    follow(setShippingPpn, was.shippingPpn, s.shippingPpn)
+    follow(setShippingAddress, was.shippingAddress, s.shippingAddress)
+    follow(setShippingTime, was.shippingTime, s.shippingTime)
+    follow(setShippingCost, was.shippingCost, s.shippingCost)
+    follow(setValidityDays, was.validityDays, s.validityDays)
+    follow(setPaymentTerms, was.paymentTerms, s.paymentTerms)
+    follow(setClientRefNo, was.clientRefNo, s.clientRefNo)
   }, [])
 
   // Server qty errors, per line.
@@ -197,18 +205,16 @@ export function useQuotationWizard(units: UnitRow[] | undefined, pricing = true)
     setProdPageSize,
     prodPage,
     setProdPage,
-    isRowDropdownOpen,
-    setIsRowDropdownOpen,
     shippingAddress,
     setShippingAddress,
     shippingTime,
     setShippingTime,
     shippingCost,
     setShippingCost,
-    jatuhTempo,
-    setJatuhTempo,
-    berlakuSampai,
-    setBerlakuSampai,
+    paymentTerms,
+    setPaymentTerms,
+    validityDays,
+    setValidityDays,
     clientRefNo,
     setClientRefNo,
     gates,

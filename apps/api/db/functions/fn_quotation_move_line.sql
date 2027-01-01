@@ -7,7 +7,7 @@ DECLARE
   v_n INT;
 BEGIN
   PERFORM fn_quotation_lock_draft(p_quotation_id);
-  PERFORM fn_quotation_line_of(p_quotation_id, p_line_id);
+  PERFORM fn_quotation_require_line(p_quotation_id, p_line_id);
   SELECT COUNT(*) INTO v_n
   FROM quotation_items WHERE quotation_id = p_quotation_id AND item_type = 'product';
   IF p_position IS NULL OR p_position < 1 OR p_position > v_n THEN

@@ -5,19 +5,15 @@ import MoneyInput from "@/components/shared/MoneyInput"
 import Field, { errorProps } from "@/features/ledger/Field"
 import { usePoCoverage } from "@/features/purchases/hooks"
 import { focusInvalid } from "@/lib/focus-invalid"
+import { poName } from "@/lib/format"
 import { lookupFailure } from "@/lib/lookup"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import { validateAsset } from "@/lib/upload-validation"
 import type { PoCoverage, PurchaseOrderRow } from "@/types/api"
 import { useCancelDeliveredPo } from "../hooks"
-import {
-  type CancelLine,
-  cancelLines,
-  cancelReturns,
-  poErrorMessage,
-  returnErrors,
-} from "./helpers"
+import { type CancelLine, cancelLines, cancelReturns, returnErrors } from "./cancelDelivered"
+import { poErrorMessage } from "./poErrors"
 
 const DOC_ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls"
 
@@ -41,7 +37,7 @@ export default function CancelDeliveredModal({ po, onClose }: CancelProps) {
         {failure ? (
           <LoadError message="Gagal memuat pembelian PO." {...failure} />
         ) : (
-          <p className="m-0 text-sm text-dark-500">Memuat pembelian PO…</p>
+          <p className="m-0 text-sm text-dark-500">Memuat pembelian PO...</p>
         )}
       </div>
     </Modal>
@@ -50,6 +46,8 @@ export default function CancelDeliveredModal({ po, onClose }: CancelProps) {
 
 function CancelForm({ po, coverage, onClose }: CancelProps & { coverage: PoCoverage }) {
   const id = useId()
+  // A repeat stays refused.
+  const [rowVersion] = useState(po.rowVersion)
   const [reason, setReason] = useState("")
   const [note, setNote] = useState("")
   const [file, setFile] = useState<File>()
@@ -86,7 +84,7 @@ function CancelForm({ po, coverage, onClose }: CancelProps & { coverage: PoCover
     try {
       await cancel.mutateAsync({
         id: po.id,
-        rowVersion: po.rowVersion,
+        rowVersion,
         file,
         input: { reason: reason.trim(), refundNote: note.trim() || undefined, returns },
       })
@@ -101,12 +99,12 @@ function CancelForm({ po, coverage, onClose }: CancelProps & { coverage: PoCover
 
   return (
     <Modal
-      title={`Batalkan PO ${po.poNumber ?? ""}`.trim()}
+      title={po.poNumber ? `Batalkan ${poName(po.poNumber)}` : "Batalkan PO"}
       onClose={() => !cancel.isPending && onClose()}
       footer={
         <>
           {banner && (
-            <span role="alert" className="flex-1 text-[12px] text-error">
+            <span role="alert" className="flex-1 text-[13px] text-error">
               {banner}
             </span>
           )}
@@ -129,7 +127,7 @@ function CancelForm({ po, coverage, onClose }: CancelProps & { coverage: PoCover
         </>
       }
     >
-      <ul className="m-0 flex list-disc flex-col gap-1 pb-4 pl-5 text-sm leading-6 text-[#4A4455]">
+      <ul className="m-0 flex list-disc flex-col gap-1 pb-4 pl-5 text-sm leading-6 text-dark-600">
         <li>Pembatalan ini final. Kalau klien pesan lagi, buat quotation baru.</li>
         {po.invoiceNo && (
           <li>
@@ -172,7 +170,7 @@ function CancelForm({ po, coverage, onClose }: CancelProps & { coverage: PoCover
         </Field>
       </div>
       <div className={ui.modalSection}>
-        <Field id={`${id}-note`} label="Catatan Refund" error={errors.refundNote}>
+        <Field id={`${id}-note`} label="Catatan Uang Kembali" error={errors.refundNote}>
           <textarea
             {...errorProps(`${id}-note`, errors.refundNote)}
             rows={2}
@@ -202,7 +200,7 @@ function CancelForm({ po, coverage, onClose }: CancelProps & { coverage: PoCover
           </ul>
         </fieldset>
       )}
-      <p className="m-0 pb-4 text-[12px] text-dark-500">
+      <p className="m-0 pb-4 text-[13px] text-dark-500">
         Barang yang diambil dari stok kembali ke stok. Barang yang masih dipesan masuk stok saat
         datang.
       </p>
@@ -218,7 +216,7 @@ function fileProblem(file: File): string | undefined {
   }
 }
 
-// One line, into stock or back.
+// A line, into stock or back.
 function ReturnLine({
   line,
   error,
@@ -233,8 +231,8 @@ function ReturnLine({
     <li className="flex flex-col gap-3 rounded-md border border-dark-200 p-4">
       <div className="text-sm text-dark-900 [overflow-wrap:anywhere]">
         <strong>{line.name}</strong>
-        <span className="block text-[12px] text-dark-500">
-          {line.qty}, {line.purchaseNo}, {line.vendorName}
+        <span className="block text-[13px] text-dark-500">
+          {line.purchaseNo}, {line.vendorName}, {line.qty}
         </span>
       </div>
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-dark-900">

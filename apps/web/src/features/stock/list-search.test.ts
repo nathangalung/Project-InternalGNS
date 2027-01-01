@@ -4,6 +4,7 @@ import {
   STOCK_FILTERS,
   stockLedgerSchema,
   stockListSchema,
+  stockParams,
   validateStockLedgerSearch,
   validateStockSearch,
 } from "./list-search"
@@ -33,5 +34,19 @@ describe("stock ledger search", () => {
   it("keeps only the page", () => {
     expect(validateStockLedgerSearch({ page: 2, q: "x", per: 15 })).toEqual({ page: 2, per: 15 })
     expect(readList(stockLedgerSchema, {}).q).toBe("")
+  })
+})
+
+describe("stock params", () => {
+  it("leaves defaults out and carries the rest", () => {
+    expect(stockParams("", STOCK_FILTERS, null)).toEqual({})
+    expect(
+      stockParams(
+        "tali",
+        { showEmpty: true },
+        { key: "qty", dir: "asc" },
+        { limit: 10, offset: 0 },
+      ),
+    ).toEqual({ q: "tali", empty: 1, sortBy: "qty", sortDir: "asc", limit: 10, offset: 0 })
   })
 })

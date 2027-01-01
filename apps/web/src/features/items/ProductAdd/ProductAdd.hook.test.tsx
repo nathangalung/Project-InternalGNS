@@ -1,14 +1,22 @@
 import { QueryClientProvider } from "@tanstack/react-query"
+import { act } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import * as itemsApi from "@/features/items/api"
 import * as unitsApi from "@/features/units/api"
 import { ApiError } from "@/lib/api-client"
+import { queryKeys } from "@/lib/query-keys"
 import { button, byRole, click, mount, settle, type, unmount } from "@/test/dom"
 import { problem } from "@/test/problem"
 import { throwingQueryClient } from "@/test/query"
-import type { ItemImpaHolder, ItemImpaTakenProblem, ItemRow, ItemVendorRow } from "@/types/api"
+import type {
+  ItemImpaHolder,
+  ItemImpaTakenProblem,
+  ItemRow,
+  ItemVendorRow,
+  MatchRowsResponse,
+} from "@/types/api"
 import ProductAdd from "."
-import type { ProductAddInitialData } from "./helpers"
+import type { ProductAddInitialLine } from "./productAddForm"
 
 vi.mock("@/features/items/api")
 vi.mock("@/features/vendors/api")
@@ -100,14 +108,14 @@ describe("ProductAdd catalog", () => {
 })
 
 describe("ProductAdd saved line", () => {
-  const line: ProductAddInitialData = {
-    kodeImpa: "330212",
-    nama: "Baut Baja",
-    jumlah: 2,
-    satuan: "PCS",
+  const line: ProductAddInitialLine = {
+    impaCode: "330212",
+    name: "Baut Baja",
+    qty: 2,
+    unit: "PCS",
     vendor: "PT Tali Jaya",
-    hargaBeli: 1000,
-    hargaJual: 1500,
+    costPrice: 1000,
+    sellingPrice: 1500,
     itemId: 1,
     vendorId: 4,
     vendorProductId: 7,
@@ -122,7 +130,7 @@ describe("ProductAdd saved line", () => {
 
   type Opts = { storeLinks?: boolean; purchaseOnly?: boolean; pricing?: boolean; po?: boolean }
 
-  async function openLine(initialData: ProductAddInitialData, opts: Opts = {}) {
+  async function openLine(initialLine: ProductAddInitialLine, opts: Opts = {}) {
     const onSuccess = vi.fn()
     items.priceHistory.mockResolvedValue([])
     await mount(
@@ -131,7 +139,7 @@ describe("ProductAdd saved line", () => {
           open
           onOpenChange={vi.fn()}
           onSuccess={onSuccess}
-          initialData={initialData}
+          initialLine={initialLine}
           storeLinks={opts.storeLinks}
           purchaseOnly={opts.purchaseOnly}
           pricing={opts.pricing}
@@ -160,15 +168,15 @@ describe("ProductAdd saved line", () => {
     items.listVendors.mockResolvedValue([])
     items.matchRows.mockResolvedValue({ rows: [] })
     // An imported request nothing matched.
-    const request: ProductAddInitialData = {
-      kodeImpa: "",
-      nama: "",
-      requestedNama: "BEARING SKF 6221 C3",
-      jumlah: 8,
-      satuan: "PCS",
+    const request: ProductAddInitialLine = {
+      impaCode: "",
+      name: "",
+      requestedName: "BEARING SKF 6221 C3",
+      qty: 8,
+      unit: "PCS",
       vendor: "",
-      hargaBeli: null,
-      hargaJual: 0,
+      costPrice: null,
+      sellingPrice: 0,
     }
     const onSuccess = await openLine(request)
     const vendor = field("Nama Vendor")
@@ -183,6 +191,43 @@ describe("ProductAdd saved line", () => {
     expect(onSuccess).toHaveBeenCalledWith(
       expect.not.objectContaining({ vendorId: expect.anything() }),
     )
+  })
+
+  describe("whose product differs in PCS", () => {
+    beforeEach(() => {
+      vi.mocked(unitsApi.list).mockResolvedValue(
+        ["PCS", "BOX"].map((code, i) => ({
+          id: i + 1,
+          code,
+          name: code,
+          isActive: true,
+          aliases: [],
+        })),
+      )
+      items.listVendors.mockImplementation(async (id) => [
+        id === 1 ? link : { ...link, vendorProductId: 70, costPrice: "100.00" },
+      ])
+      items.recommend.mockResolvedValue([
+        { kind: "goods", itemId: 1, offerItemId: 2, productUnitCode: "BOX" },
+      ])
+    })
+    afterEach(() => {
+      items.recommend.mockReset()
+      items.listVendors.mockReset()
+    })
+
+    // The server compares stored lines.
+    it.each([
+      ["keeps the vendor link of an unchanged PO line", { offeredItemId: 1, unitId: 1 }, 7],
+      ["takes the PCS link once the unit changed", { offeredItemId: 1, unitId: 2 }, 70],
+      ["takes the PCS link on a new PO line", undefined, 70],
+    ])("%s", async (_name, source, vendorProductId) => {
+      const onSuccess = await openLine({ ...line, source }, { po: true, purchaseOnly: true })
+      await settle()
+      await type(field("Harga Beli Satuan"), "900")
+      await save()
+      expect(onSuccess.mock.calls[0][0]).toMatchObject({ itemId: 1, vendorProductId })
+    })
   })
 
   it("opens the vendor once the line has its offer", async () => {
@@ -249,7 +294,7 @@ describe("ProductAdd saved line", () => {
     expect(onSuccess.mock.calls[0][0].productUrl).toBeUndefined()
   })
 
-  it("refuses harga beli 0 but keeps a blank one savable", async () => {
+  it("refuses cost 0 but keeps a blank cost savable", async () => {
     items.listVendors.mockResolvedValue([link])
     const onSuccess = await openLine({ ...line, kind: "goods" })
     await type(field("Harga Beli Satuan"), "0")
@@ -260,13 +305,13 @@ describe("ProductAdd saved line", () => {
     expect(onSuccess).not.toHaveBeenCalled()
   })
 
-  it("saves a Pengiriman at harga beli 0", async () => {
+  it("saves a delivery item at cost 0", async () => {
     items.listVendors.mockResolvedValue([link])
-    const onSuccess = await openLine({ ...line, kind: "delivery", hargaBeli: 0 })
+    const onSuccess = await openLine({ ...line, kind: "delivery", costPrice: 0 })
     expect(field("Harga Beli Satuan").value).toBe("0")
     await save()
     expect(onSuccess).toHaveBeenCalledWith(
-      expect.objectContaining({ hargaBeli: "0", kind: "delivery" }),
+      expect.objectContaining({ costPrice: "0", kind: "delivery" }),
     )
   })
 
@@ -278,23 +323,23 @@ describe("ProductAdd saved line", () => {
     await type(field("Harga Jual Satuan"), "250.000,50")
     await save()
     expect(onSuccess).toHaveBeenCalledWith(
-      expect.objectContaining({ hargaBeli: "200000", hargaJual: "250000.50" }),
+      expect.objectContaining({ costPrice: "200000", sellingPrice: "250000.50" }),
     )
   })
 
   // Stored PO line may have no unit.
-  it("lets a purchase-only role change harga beli on a line with no unit", async () => {
+  it("lets a purchase-only role change the cost of a line with no unit", async () => {
     items.listVendors.mockResolvedValue([link])
     const onSuccess = await openLine(
-      { ...line, satuan: "" },
+      { ...line, unit: "" },
       { purchaseOnly: true, pricing: false, po: true },
     )
-    const beli = field("Harga Beli Satuan")
-    expect(beli.disabled).toBe(false)
+    const costInput = field("Harga Beli Satuan")
+    expect(costInput.disabled).toBe(false)
     expect(field("Nama Vendor").disabled).toBe(false)
-    await type(beli, "1.200")
+    await type(costInput, "1.200")
     await save()
-    expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ hargaBeli: "1200" }))
+    expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ costPrice: "1200" }))
   })
 
   it("drops the expired note when another vendor is picked", async () => {
@@ -437,16 +482,16 @@ describe("ProductAdd taken IMPA code", () => {
 })
 
 describe("ProductAdd unoffered request", () => {
-  const request: ProductAddInitialData = {
-    kodeImpa: "",
-    nama: "",
-    requestedKodeImpa: "330299",
-    requestedNama: "BAUT BAJA\nM10",
-    jumlah: 3,
-    satuan: "PCS",
+  const request: ProductAddInitialLine = {
+    impaCode: "",
+    name: "",
+    requestedImpa: "330299",
+    requestedName: "BAUT BAJA\nM10",
+    qty: 3,
+    unit: "PCS",
     vendor: "",
-    hargaBeli: 0,
-    hargaJual: 0,
+    costPrice: 0,
+    sellingPrice: 0,
   }
   const unmatched = {
     index: 0,
@@ -455,7 +500,7 @@ describe("ProductAdd unoffered request", () => {
     source: "NONE",
   }
 
-  async function openRequest(initialData: ProductAddInitialData = request) {
+  async function openRequest(initialLine: ProductAddInitialLine = request) {
     const onSuccess = vi.fn()
     items.priceHistory.mockResolvedValue([])
     await mount(
@@ -464,7 +509,7 @@ describe("ProductAdd unoffered request", () => {
           open
           onOpenChange={vi.fn()}
           onSuccess={onSuccess}
-          initialData={initialData}
+          initialLine={initialLine}
           clientId={42}
           allowIncomplete
         />
@@ -515,11 +560,11 @@ describe("ProductAdd unoffered request", () => {
     expect(field("Nama Vendor").value).toBe("PT Tali Jaya")
     await click(button("Simpan Perubahan"))
     expect(onSuccess).toHaveBeenCalledWith(
-      expect.objectContaining({ itemId: 1, vendorId: 4, vendorProductId: 7, hargaBeli: "1000" }),
+      expect.objectContaining({ itemId: 1, vendorId: 4, vendorProductId: 7, costPrice: "1000" }),
     )
   })
 
-  it("offers Buat Produk Baru with the import's name when nothing matches", async () => {
+  it("offers to create the product under the import's name when nothing matches", async () => {
     items.matchRows.mockResolvedValue({ rows: [{ ...unmatched, newName: "BAUT BAJA M10" }] })
     items.listVendors.mockResolvedValue([])
     items.recommend.mockResolvedValue([])
@@ -544,7 +589,7 @@ describe("ProductAdd unoffered request", () => {
     expect(document.body.textContent).not.toContain("Produk request belum ada di katalog.")
   })
 
-  it("falls back to the match's name, then the request on one line", async () => {
+  it("falls back to the match's name, then the request on a single line", async () => {
     items.matchRows.mockResolvedValue({ rows: [{ ...unmatched, newName: "BAUT BAJA M10 BARU" }] })
     await openRequest()
     await click(button("Buat Produk Baru"))
@@ -556,8 +601,68 @@ describe("ProductAdd unoffered request", () => {
     expect(exactField("Nama Produk *").value).toBe("BAUT BAJA M10")
   })
 
+  // A row matched late.
+  async function lateMatch(): Promise<() => Promise<void>> {
+    let answer: (v: MatchRowsResponse) => void = () => undefined
+    items.matchRows.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    items.listVendors.mockResolvedValue([])
+    items.recommend.mockResolvedValue([])
+    await openRequest()
+    return async () => {
+      await act(async () =>
+        answer({
+          rows: [
+            {
+              ...unmatched,
+              matched: { itemId: 8, itemName: "Cocok Otomatis" },
+              source: "CATALOG_SIMILAR",
+            },
+          ],
+        }),
+      )
+      await settle()
+    }
+  }
+
+  it("keeps the product picked while the match still runs", async () => {
+    const answer = await lateMatch()
+    await focusProduct()
+    await click(byRole("option")[0])
+    await answer()
+    expect(field("Nama Produk Offer").value).toBe("Baut Baja")
+  })
+
+  it("keeps the offer typed while the match still runs", async () => {
+    items.searchItems.mockResolvedValue({ hits: [] } as never)
+    const answer = await lateMatch()
+    await type(field("Nama Produk Offer"), "Mur")
+    await answer()
+    expect(field("Nama Produk Offer").value).toBe("Mur")
+  })
+
+  it("fills the price as it is now, never the cached price", async () => {
+    const rec = (costPrice: string) => ({ kind: "goods", itemId: 1, offerItemId: 1, costPrice })
+    const qc = throwingQueryClient()
+    qc.setQueryData([...queryKeys.items.detail(1), "recommendation", 0, 0], rec("1000.00"))
+    items.priceHistory.mockResolvedValue([])
+    items.recommend.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      return [rec("2500.00")]
+    })
+    await mount(
+      <QueryClientProvider client={qc}>
+        <ProductAdd open onOpenChange={vi.fn()} allowIncomplete />
+      </QueryClientProvider>,
+    )
+    await settle()
+    await focusProduct()
+    await click(byRole("option")[0])
+    await settle(100)
+    expect(field("Harga Beli Satuan").value).toBe("2.500")
+  })
+
   it("leaves a line with an offer alone", async () => {
-    await openRequest({ ...request, itemId: 1, nama: "Baut Baja" })
+    await openRequest({ ...request, itemId: 1, name: "Baut Baja" })
     expect(items.matchRows).not.toHaveBeenCalled()
   })
 })

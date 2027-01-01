@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Addresses read as one tidy line.
+// Addresses read as a tidy line.
 func TestNormalizeAddress(t *testing.T) {
 	cases := []struct{ name, in, want string }{
 		{"line breaks and stray spaces",
@@ -13,6 +13,8 @@ func TestNormalizeAddress(t *testing.T) {
 			"GEDUNG TCC LT 11 JL KH MAS MANSYUR KAV 126, RT 009, RW 003, KARET TENGSIN, DKI JAKARTA 10220"},
 		{"a glued postal code", "CIRACAS JAKARTA TIMUR,13740", "CIRACAS JAKARTA TIMUR, 13740"},
 		{"house number lists stay", "Blok G No. 2,6,8, Jl. Hayam wuruk No.2-5", "Blok G No. 2,6,8, Jl. Hayam wuruk No.2-5"},
+		{"decimal commas stay", "Ukuran 2,5 mm, berat 1,5 kg, tebal 0,8mm x 1,2m", "Ukuran 2,5 mm, berat 1,5 kg, tebal 0,8mm x 1,2m"},
+		{"a digit ends the line", "Blok C 5\n13740 Jakarta", "Blok C 5, 13740 Jakarta"},
 		{"doubled and trailing commas", " , Jl. A,, Jakarta ,\r\n", "Jl. A, Jakarta"},
 		{"blank", "  \n ", ""},
 	}
@@ -46,7 +48,7 @@ func TestLatexAddress(t *testing.T) {
 
 // A long delivery place wraps.
 func TestLatexExports_LongDeliveryPlaceWraps(t *testing.T) {
-	data := quotationData(sampleItems(2))
+	data := quotationFixture(sampleItems(2))
 	data["DeliveryPlace"] = LatexAddress(partyAddress+", Gudang Belakang Blok C Nomor 12", PartyKeep)
 	log := compileLog(t, "quotation/Quotation.tex.tmpl", data)
 	if !producedOutput(log) {

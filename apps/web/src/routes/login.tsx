@@ -11,7 +11,8 @@ export const Route = createFileRoute("/login")({
   }),
   // A live refresh cookie skips the form.
   beforeLoad: async () => {
-    if (await restoreSession()) throw redirect({ to: "/" })
+    // Form shows during an outage.
+    if (await restoreSession().catch(() => false)) throw redirect({ to: "/" })
   },
   component: LoginRoute,
 })

@@ -29,7 +29,7 @@ func TestMigration00084_BackfillsLineVendor(t *testing.T) {
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "sent", nil, 1))
 	require.NoError(t, qrepo.ChangeStatus(ctx, qid, "accepted", nil, 1))
 
-	// No vendor, one swapped product.
+	// No vendor, a swapped product.
 	_, err = tx.Exec(ctx, `
 		UPDATE purchase_order_items poi SET vendor_product_id = NULL
 		FROM purchase_orders po WHERE po.id = poi.po_id AND po.quotation_id = $1`, qid)

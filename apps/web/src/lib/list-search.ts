@@ -19,7 +19,7 @@ export type ListSearch<K extends string = never> = {
   dir?: SortDir
 }
 
-// One list's state.
+// A list's state.
 export type ListState<F, K extends string = never> = {
   // Trimmed search term
   q: string
@@ -43,14 +43,20 @@ export type ListSchema<F, K extends string = never, S extends object = object> =
 
 // Active or inactive records.
 export function activeStatus(v: unknown): StatusFilterValue {
-  return oneOf(v, ACTIVE_STATUSES) ?? "all"
+  return knownValue(v, ACTIVE_STATUSES) ?? "all"
 }
 
 const DEFAULT_PER_PAGE = 10
 const MAX_PAGE = 10_000
 const SORT_DIRS: readonly SortDir[] = ["asc", "desc"]
 const ACTIVE_STATUSES: readonly StatusFilterValue[] = ["active", "inactive"]
-const DATE_PRESETS: readonly DatePreset[] = ["semua", "hari-ini", "7-hari", "30-hari", "kustom"]
+const DATE_PRESETS: readonly DatePreset[] = [
+  "all",
+  "today",
+  "last-7-days",
+  "last-30-days",
+  "custom",
+]
 
 // Router may parse `?q=2026` as number.
 export function trimmed(v: unknown): string | undefined {
@@ -66,8 +72,8 @@ export function positiveInt(v: unknown, max = MAX_PAGE): number | undefined {
   return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= max ? n : undefined
 }
 
-// One allowed value.
-export function oneOf<T extends string>(v: unknown, allowed: readonly T[]): T | undefined {
+// An allowed value.
+export function knownValue<T extends string>(v: unknown, allowed: readonly T[]): T | undefined {
   return typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : undefined
 }
 
@@ -76,7 +82,7 @@ export function csvOf<T extends string>(v: unknown, allowed: readonly T[]): T[] 
   const parts: unknown[] = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : []
   const out: T[] = []
   for (const part of parts) {
-    const value = oneOf(typeof part === "string" ? part.trim() : part, allowed)
+    const value = knownValue(typeof part === "string" ? part.trim() : part, allowed)
     if (value && !out.includes(value)) out.push(value)
   }
   return out
@@ -89,7 +95,7 @@ export function isoDay(v: unknown): string | undefined {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : undefined
 }
 
-// Whole rupiah bound, zero means none.
+// Whole rupiah bound, 0 means none.
 export function amount(v: unknown): string | undefined {
   const whole = trimmed(v)?.split(",")[0]
   const digits = whole?.replace(/\D/g, "").replace(/^0+/, "")
@@ -113,21 +119,21 @@ export type DateRange = { preset: DatePreset; start: string; end: string }
 
 // Kustom needs valid days, else semua.
 export function readRange(preset: unknown, from: unknown, to: unknown): DateRange {
-  const p = oneOf(preset, DATE_PRESETS) ?? "semua"
-  if (p === "kustom") {
+  const p = knownValue(preset, DATE_PRESETS) ?? "all"
+  if (p === "custom") {
     const start = isoDay(from) ?? ""
     const end = isoDay(to) ?? ""
     if (start || end) return { preset: p, start, end }
-  } else if (p !== "semua") {
+  } else if (p !== "all") {
     return { preset: p, ...presetRange(p) }
   }
-  return { preset: "semua", ...presetRange("30-hari") }
+  return { preset: "all", ...presetRange("last-30-days") }
 }
 
 // Only kustom keeps its days.
 export function writeRange(range: DateRange): { preset?: DatePreset; from?: string; to?: string } {
-  if (range.preset === "semua") return {}
-  if (range.preset !== "kustom") return { preset: range.preset }
+  if (range.preset === "all") return {}
+  if (range.preset !== "custom") return { preset: range.preset }
   const from = isoDay(range.start)
   const to = isoDay(range.end)
   return from || to ? compact({ preset: range.preset, from, to }) : {}
@@ -138,14 +144,14 @@ export function readList<F, K extends string, S extends object>(
   schema: ListSchema<F, K, S>,
   raw: RawSearch,
 ): ListState<F, K> {
-  const key = schema.sortKeys ? oneOf(raw.sort, schema.sortKeys) : undefined
+  const key = schema.sortKeys ? knownValue(raw.sort, schema.sortKeys) : undefined
   const per = positiveInt(raw.per)
   return {
     q: (schema.searchable !== false && trimmed(raw.q)) || "",
     page: positiveInt(raw.page) ?? 1,
     per: per !== undefined && PAGE_SIZE_OPTIONS.includes(per) ? per : DEFAULT_PER_PAGE,
     filters: schema.readFilters(raw),
-    sort: key ? { key, dir: oneOf(raw.dir, SORT_DIRS) ?? "asc" } : (schema.sort ?? null),
+    sort: key ? { key, dir: knownValue(raw.dir, SORT_DIRS) ?? "asc" } : (schema.sort ?? null),
   }
 }
 

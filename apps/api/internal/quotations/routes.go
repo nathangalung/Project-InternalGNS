@@ -21,8 +21,8 @@ func Routes(d deps.Deps) chi.Router {
 	r.Post("/", h.Create)
 	r.Get("/stats", h.Stats)
 	// Operational input never sees selling figures.
-	opsInput := rolegate.Deny(roles.OperationalInput)
-	r.With(opsInput).Get("/export.xlsx", h.Export)
+	denyOperationalInput := rolegate.Deny(roles.OperationalInput)
+	r.With(denyOperationalInput).Get("/export.xlsx", h.Export)
 	r.Post("/rfq", h.UploadRFQ)
 	r.Get("/{id}", h.Get)
 	// Only the owner moves or revises.
@@ -59,7 +59,7 @@ func Routes(d deps.Deps) chi.Router {
 			pdfgen.NewRenderer(d.TemplatesRoot),
 			d.Pdf,
 		)
-		r.With(opsInput).Get("/{id}/pdf", exp.ExportPDF)
+		r.With(denyOperationalInput).Get("/{id}/pdf", exp.ExportPDF)
 	}
 
 	return r

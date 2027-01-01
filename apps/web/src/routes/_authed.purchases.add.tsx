@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_authed/purchases/add")({
 
 function PurchaseAddRoute() {
   // The router keeps refused values.
-  const { needs, again } = validatePurchaseAddSearch(Route.useSearch())
+  const { needs, reorder } = validatePurchaseAddSearch(Route.useSearch())
   // Keyed, so another start reloads.
-  return <PurchaseForm key={`${again}-${needs}`} againId={again} needIds={needIds(needs)} />
+  return <PurchaseForm key={`${reorder}-${needs}`} reorderId={reorder} needIds={needIds(needs)} />
 }

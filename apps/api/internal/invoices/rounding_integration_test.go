@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -45,7 +47,7 @@ func round(t *testing.T, tx pgx.Tx, invID int64, ifMatch, total string) (int, ht
 // A correction keeps number, lines and tax.
 func TestRounding(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	id := twoLineInvoice(t, tx) // 250.000 plus 27.500
+	id := invoiceOf2Lines(t, tx) // Total 250.000 plus 27.500
 	repo := invoices.NewRepo(tx, testutil.Store(t))
 	before, err := repo.GetDetail(ctx, id)
 	require.NoError(t, err)
@@ -83,7 +85,7 @@ func TestRounding(t *testing.T) {
 // A filed or paid total stands.
 func TestRounding_PaidAndClosed(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	id := twoLineInvoice(t, tx)
+	id := invoiceOf2Lines(t, tx)
 	repo := invoices.NewRepo(tx, testutil.Store(t))
 	_, err := tx.Exec(ctx, `SELECT fn_change_invoice_status($1, 'sent', 1, NULL, NULL, NULL)`, id)
 	require.NoError(t, err)
@@ -102,4 +104,42 @@ func TestRounding_PaidAndClosed(t *testing.T) {
 	code, e = try("277500")
 	assert.Equal(t, http.StatusUnprocessableEntity, code)
 	assert.Contains(t, e.Detail, "sebelum invoice dibayar lunas")
+}
+
+// A payment in flight stops the correction.
+func TestRounding_WaitsForPayment(t *testing.T) {
+	ctx := context.Background()
+	pool := testutil.Pool(t)
+	_, invID := committedInvoice(t, testutil.NewCleaner(t))
+	repo := invoices.NewRepo(pool, testutil.Store(t))
+	require.NoError(t, repo.ChangeStatus(ctx, invID, move(invoices.StatusSent), seedUserID))
+	before, err := repo.GetByID(ctx, invID)
+	require.NoError(t, err)
+
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	var pid int32
+	require.NoError(t, tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid))
+	_, err = tx.Exec(ctx, `SELECT fn_invoice_pay($1, $2, NULL, CURRENT_DATE, $3::numeric, 0, NULL, NULL, NULL, 1)`,
+		invID, before.RowVersion, *before.Total)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- repo.Round(ctx, invID, before.RowVersion, decimal.RequireFromString(*before.Total).Sub(decimal.NewFromInt(1)).String(), seedUserID)
+	}()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		_ = pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid)))`, pid).Scan(&waiting)
+		return waiting
+	}, 5*time.Second, 10*time.Millisecond, "the correction waits for the payment")
+	require.NoError(t, tx.Commit(ctx))
+	require.ErrorIs(t, <-done, invoices.ErrVersionMismatch)
+
+	after, err := repo.GetByID(ctx, invID)
+	require.NoError(t, err)
+	assert.Equal(t, invoices.StatusPaid, after.Status)
+	assert.Equal(t, *before.Total, *after.Total, "never below what was paid")
 }

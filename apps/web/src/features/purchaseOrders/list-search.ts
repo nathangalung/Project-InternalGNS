@@ -8,7 +8,7 @@ import {
   readRange,
   writeRange,
 } from "@/lib/list-search"
-import { PO_STATUS_ORDER } from "./PurchaseOrderDetail/helpers"
+import { PO_STATUS_ORDER } from "./PurchaseOrderDetail/poStatus"
 import type { PoFilterValues } from "./PurchaseOrderFilter"
 
 // Filters as URL params.
@@ -28,8 +28,8 @@ function readFilters(raw: Record<string, unknown>): PoFilterValues {
     startDate: range.start,
     endDate: range.end,
     statuses: csvOf(raw.status, PO_STATUS_ORDER),
-    minHarga: amount(raw.min) ?? "",
-    maxHarga: amount(raw.max) ?? "",
+    minTotal: amount(raw.min) ?? "",
+    maxTotal: amount(raw.max) ?? "",
   }
 }
 
@@ -37,8 +37,8 @@ function writeFilters(f: PoFilterValues): PoFilterSearch {
   return compact({
     status: f.statuses.join(",") || undefined,
     ...writeRange({ preset: f.preset, start: f.startDate, end: f.endDate }),
-    min: amount(f.minHarga),
-    max: amount(f.maxHarga),
+    min: amount(f.minTotal),
+    max: amount(f.maxTotal),
   })
 }
 

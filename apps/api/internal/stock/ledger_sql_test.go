@@ -50,7 +50,7 @@ func balance(t *testing.T, ctx context.Context, tx pgx.Tx, item int64) (string, 
 	t.Helper()
 	var qty, value string
 	require.NoError(t, tx.QueryRow(ctx, `SELECT COALESCE(qty, 0)::text, COALESCE(value, 0)::text
-		FROM (SELECT 1) one LEFT JOIN v_stock_balances b ON b.item_id = $1 AND b.unit_id = $2`,
+		FROM (SELECT 1) base LEFT JOIN v_stock_balances b ON b.item_id = $1 AND b.unit_id = $2`,
 		item, testutil.FixtureUnitID).Scan(&qty, &value))
 	return qty, value
 }
@@ -66,7 +66,7 @@ func pgCode(err error) (string, string, string) {
 
 func money(s string) *string { return &s }
 
-// step is one checked write.
+// step is a checked write.
 type step struct {
 	kind, qty string
 	amount    *string
@@ -75,7 +75,7 @@ type step struct {
 	column    string
 }
 
-// ledgerScript walks one balance.
+// ledgerScript walks a balance.
 var ledgerScript = []step{
 	{kind: "opening", qty: "3", amount: money("100.00"), stored: "100.00"},
 	{kind: "adjust", qty: "-2", stored: "-66.67"},
@@ -149,6 +149,9 @@ func TestStockPost_GoodsOnlyIn(t *testing.T) {
 	stored, err := post(ctx, tx, item, "adjust", "-2", nil)
 	require.NoError(t, err)
 	assert.Equal(t, "-2000.00", stored)
+	_, err = post(ctx, tx, item, "adjust", "1", money("1000"))
+	_, _, msg := pgCode(err)
+	assert.Equal(t, "Stok hanya untuk produk jenis Barang.", msg)
 }
 
 // A missing product is refused.

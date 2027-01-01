@@ -15,7 +15,7 @@ const request = vi.mocked(apiRequest)
 describe("auth api", () => {
   beforeEach(() => vi.clearAllMocks())
 
-  // AU-4: wrong password reads verbatim.
+  // Wrong password reads verbatim.
   it("logs in as a credential call, outside the refresh cycle", async () => {
     await login("a@gns.id", "rahasia")
     expect(request).toHaveBeenCalledWith({

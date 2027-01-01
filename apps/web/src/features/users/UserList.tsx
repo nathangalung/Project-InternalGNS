@@ -6,34 +6,31 @@ import EyeIcon from "@/components/shared/EyeIcon"
 import FilterButton from "@/components/shared/FilterButton"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
-import SortIcon from "@/components/shared/SortIcon"
+import SortHeader from "@/components/shared/SortHeader"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
-import { ROLE_LABEL } from "@/features/users/helpers"
 import { useUsers } from "@/features/users/hooks"
+import { ROLE_LABEL } from "@/features/users/roles"
 import { useTrailState } from "@/hooks/useNavTrail"
+import { TONE } from "@/lib/badge-tone"
 import { filterChips } from "@/lib/filter-chips"
 import { statusFilterLabel } from "@/lib/filter-options"
 import { formatDateShort } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
-import { BADGE_AKTIF, BADGE_NONAKTIF } from "@/lib/status"
+import { BADGE_ACTIVE, BADGE_INACTIVE } from "@/lib/status"
 import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
 import type { Role } from "@/types/api"
-import { USER_FILTERS, type UserSortKey, userListSchema } from "./list-search"
+import { USER_FILTERS, userListSchema } from "./list-search"
 import UserAddModal from "./UserAddModal"
 import UserFilter from "./UserFilter"
 
-// Sortable header, keyboard reachable.
-const sortBtn = `mx-auto flex cursor-pointer items-center justify-center gap-1.5 rounded-sm p-0 font-bold uppercase tracking-[0.05em] ${ui.focusRing}`
-
 const ROLE_BADGE: Record<Role, { bg: string; color: string }> = {
-  superadmin: { bg: "#EDE9FE", color: "#5B21B6" },
-  // Text darkened from #DA6900 (2.3:1) to 6.7:1.
-  operational: { bg: "#FFE16D", color: "#92400E" },
-  operational_input: { bg: "#FEF3C7", color: "#92400E" },
-  finance: { bg: "#DBEAFE", color: "#1D4ED8" },
-  finance_input: { bg: "#E0F2FE", color: "#075985" },
+  superadmin: TONE.navy,
+  operational: TONE.amber,
+  operational_input: TONE.amber,
+  finance: TONE.blue,
+  finance_input: TONE.teal,
 }
 
 export default function UserList() {
@@ -44,7 +41,7 @@ export default function UserList() {
   const list = useListScreen(userListSchema, "/users")
   const { debouncedSearch, filters, itemsPerPage, startIndex } = list
   // Schema default sort, never null
-  const { key: sortKey, dir: sortDir } = list.sort ?? { key: "createdAt", dir: "desc" }
+  const sort = list.sort ?? { key: "createdAt", dir: "desc" }
   const chips = filterChips(
     { term: debouncedSearch, clear: list.clearSearch },
     filters,
@@ -60,27 +57,17 @@ export default function UserList() {
     list.applyFilters(USER_FILTERS)
   }
 
-  function ariaSort(key: UserSortKey): "ascending" | "descending" | "none" {
-    if (sortKey !== key) return "none"
-    return sortDir === "asc" ? "ascending" : "descending"
-  }
-
-  function toggleSort(key: UserSortKey) {
-    const dir = sortKey === key && sortDir === "asc" ? "desc" : "asc"
-    list.setSort({ key, dir })
-  }
-
   const queryParams = useMemo(
     () => ({
       q: debouncedSearch || undefined,
       role: filters.role === "all" ? undefined : (filters.role as Role),
       isActive: filters.status === "all" ? undefined : filters.status === "active",
-      sortBy: sortKey,
-      sortDir,
+      sortBy: sort.key,
+      sortDir: sort.dir,
       limit: itemsPerPage,
       offset: startIndex,
     }),
-    [debouncedSearch, filters, sortKey, sortDir, itemsPerPage, startIndex],
+    [debouncedSearch, filters, sort.key, sort.dir, itemsPerPage, startIndex],
   )
 
   const { data: usersData, isLoading } = useUsers(queryParams)
@@ -118,7 +105,7 @@ export default function UserList() {
           </div>
         </div>
 
-        <div className="flex items-center gap-4 pt-2">
+        <div className="flex items-center gap-4">
           <SearchInput
             value={list.search}
             onChange={list.setSearch}
@@ -133,22 +120,24 @@ export default function UserList() {
           <table className="w-full border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.thCenter} w-[200px]`} aria-sort={ariaSort("name")}>
-                  <button type="button" className={sortBtn} onClick={() => toggleSort("name")}>
-                    <span>Nama Pengguna</span>
-                    <SortIcon direction={sortKey === "name" ? sortDir : null} />
-                  </button>
-                </th>
-                <th className={`${ui.thCenter} w-[220px]`}>Email</th>
-                <th className={`${ui.thCenter} w-[140px]`}>Peran</th>
-                <th className={`${ui.thCenter} w-[140px]`}>Status</th>
-                <th className={`${ui.thCenter} w-[160px]`} aria-sort={ariaSort("createdAt")}>
-                  <button type="button" className={sortBtn} onClick={() => toggleSort("createdAt")}>
-                    <span>Tanggal Pembuatan</span>
-                    <SortIcon direction={sortKey === "createdAt" ? sortDir : null} />
-                  </button>
-                </th>
-                <th className={`${ui.thCenter} w-[80px]`}>Aksi</th>
+                <SortHeader
+                  label="Nama Pengguna"
+                  sortKey="name"
+                  sort={sort}
+                  onSort={list.setSort}
+                  className="w-[200px]"
+                />
+                <th className={`${ui.th} w-[220px]`}>Email</th>
+                <th className={`${ui.th} w-[140px]`}>Peran</th>
+                <th className={`${ui.th} w-[140px]`}>Status</th>
+                <SortHeader
+                  label="Tanggal Pembuatan"
+                  sortKey="createdAt"
+                  sort={sort}
+                  onSort={list.setSort}
+                  className="w-[160px]"
+                />
+                <th className={`${ui.th} w-[80px]`}>Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -161,29 +150,31 @@ export default function UserList() {
               {!isLoading &&
                 currentRows.map((u) => {
                   const role = ROLE_BADGE[u.role]
-                  const status = u.isActive ? BADGE_AKTIF : BADGE_NONAKTIF
+                  const status = u.isActive ? BADGE_ACTIVE : BADGE_INACTIVE
                   return (
                     <tr key={u.id} className={ui.tr}>
-                      <td className={ui.tdCenter}>
+                      <td className={ui.td}>
                         <span className="font-medium text-dark-900">
                           <EntityLink kind="user" id={u.id} tone="name">
                             {u.name}
                           </EntityLink>
                         </span>
                       </td>
-                      <td className={ui.tdCenter}>{u.email}</td>
-                      <td className={ui.tdCenter}>
-                        <StatusBadge bg={role.bg} color={role.color} minWidth={108}>
-                          {ROLE_LABEL[u.role].toUpperCase()}
+                      <td className={ui.td}>{u.email}</td>
+                      <td className={ui.td}>
+                        <StatusBadge bg={role.bg} color={role.color}>
+                          {ROLE_LABEL[u.role]}
                         </StatusBadge>
                       </td>
-                      <td className={ui.tdCenter}>
-                        <StatusBadge bg={status.bg} color={status.color} minWidth={108}>
+                      <td className={ui.td}>
+                        <StatusBadge bg={status.bg} color={status.color}>
                           {status.label}
                         </StatusBadge>
                       </td>
-                      <td className={ui.tdCenter}>{formatDateShort(u.createdAt)}</td>
-                      <td className={ui.tdCenter}>
+                      <td className={`${ui.td} whitespace-nowrap`}>
+                        {formatDateShort(u.createdAt)}
+                      </td>
+                      <td className={ui.td}>
                         <Link
                           to="/users/$id"
                           params={{ id: String(u.id) }}

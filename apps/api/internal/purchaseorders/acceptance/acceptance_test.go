@@ -58,7 +58,7 @@ type scenarioState struct {
 	sister *sisterCompany
 	// version is a noted row version.
 	version string
-	// pair holds two POs in work.
+	// pair holds 2 POs in work.
 	pair [2]int64
 	// firstInvoice is the PO's first.
 	firstInvoice int64
@@ -272,7 +272,7 @@ func (s *scenarioState) poDiscountEquals(want string) error {
 	return nil
 }
 
-// PO-05: PO totals match its invoice.
+// PO totals match its invoice.
 func (s *scenarioState) poTotalsEqualInvoice() error {
 	var po purchaseorders.PurchaseOrder
 	if err := json.Unmarshal(s.body, &po); err != nil {
@@ -294,7 +294,7 @@ func (s *scenarioState) poTotalsEqualInvoice() error {
 		invoice *string
 	}{
 		{"dpp", po.PoSubtotal, inv.Dpp},
-		{"dppNilaiLain", po.PoDppNilaiLain, inv.DppNilaiLain},
+		{"otherTaxBase", po.PoOtherTaxBase, inv.OtherTaxBase},
 		{"ppnAmount", po.PoPpnAmount, inv.PpnAmount},
 		{"total", po.PoGrandTotal, inv.Total},
 		{"totalDiscount", po.PoTotalDiscount, inv.TotalDiscount},
@@ -456,7 +456,7 @@ func (s *scenarioState) fieldSays(field, want string) error {
 	return nil
 }
 
-// Lock refusals share one shape.
+// Lock refusals share a shape.
 func (s *scenarioState) poRefusedAsLocked(detail string) error {
 	if s.last.StatusCode != http.StatusConflict {
 		return fmt.Errorf("want 409 got %d body=%s", s.last.StatusCode, s.body)
@@ -486,7 +486,7 @@ func (s *scenarioState) poHasNoFile() error {
 	if err := json.Unmarshal(s.body, &po); err != nil {
 		return err
 	}
-	if po.FileURL != nil || po.FileName != nil {
+	if po.FileObjectKey != nil || po.FileName != nil {
 		return fmt.Errorf("want no file got %s", s.body)
 	}
 	return nil
@@ -503,7 +503,7 @@ func (s *scenarioState) editPOItemsChargeNoAddress(cost string) error {
 	})
 }
 
-// sendPOItems PUTs one edited line.
+// sendPOItems PUTs an edited line.
 func (s *scenarioState) sendPOItems(discountPct, sellingPrice string, edit func(*purchaseorders.UpdateItemsRequest)) error {
 	if err := s.sendRequest(http.MethodGet, "/purchase-orders/"+strconv.FormatInt(s.poID, 10), nil); err != nil {
 		return err
@@ -538,7 +538,7 @@ func (s *scenarioState) sendPOItems(discountPct, sellingPrice string, edit func(
 	)
 }
 
-// 422 names the blocking record.
+// The 422 names the blocking record.
 func (s *scenarioState) errorNamesIncompleteClient() error {
 	var problem struct {
 		Detail string            `json:"detail"`
@@ -547,7 +547,7 @@ func (s *scenarioState) errorNamesIncompleteClient() error {
 	if err := json.Unmarshal(s.body, &problem); err != nil {
 		return err
 	}
-	key := "klien:" + strconv.FormatInt(incompleteCompany, 10)
+	key := "client:" + strconv.FormatInt(incompleteCompany, 10)
 	if _, ok := problem.Fields[key]; !ok {
 		return fmt.Errorf("want field %s, got %+v", key, problem.Fields)
 	}
@@ -668,8 +668,8 @@ func initScenario(t *testing.T, cleaner *testutil.Cleaner) func(*godog.ScenarioC
 		registerReadinessSteps(sc, state)
 		registerDeliveryNoteSteps(sc, state)
 		registerChangeClientSteps(sc, state)
-		registerEdgeSteps(sc, state)
-		registerMoreEdgeSteps(sc, state)
+		registerEditSteps(sc, state)
+		registerLineEditSteps(sc, state)
 		registerRaceSteps(sc, state)
 		registerCostSteps(sc, state)
 

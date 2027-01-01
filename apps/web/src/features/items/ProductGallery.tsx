@@ -11,8 +11,7 @@ type ProductGalleryProps = {
   canWrite: boolean
 }
 
-const smallOutline = `${ui.btnOutline} px-3 py-1.5 text-xs`
-const navBtn = `absolute top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-dark-800 shadow-md transition hover:bg-white disabled:opacity-0 ${ui.focusRing}`
+const navBtn = `absolute top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md border border-dark-300 bg-white text-dark-800 transition hover:bg-dark-50 disabled:opacity-0 ${ui.focusRing}`
 
 function reducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
@@ -76,14 +75,14 @@ export default function ProductGallery({ product, canWrite }: ProductGalleryProp
 
   return (
     <section
-      aria-labelledby={`galeri-${product.id}`}
-      className="flex flex-col gap-3 rounded-lg bg-white px-6 py-5 max-sm:px-4"
+      aria-labelledby={`gallery-${product.id}`}
+      className={`${ui.panel} flex flex-col gap-3`}
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 id={`galeri-${product.id}`} className="text-base font-bold text-[#191C1E]">
+        <h2 id={`gallery-${product.id}`} className={ui.sectionTitle}>
           Foto Produk
         </h2>
-        <span className="text-xs font-semibold text-dark-600" aria-live="polite">
+        <span className="text-[13px] tabular-nums text-dark-600" aria-live="polite">
           {shown + 1} / {count}
         </span>
       </div>
@@ -159,13 +158,11 @@ export default function ProductGallery({ product, canWrite }: ProductGalleryProp
       {canWrite && image && (
         <div className="flex flex-wrap items-center gap-2">
           {image.isCover ? (
-            <span className="rounded-[4px] bg-primary-50 px-2 py-1 text-xs font-semibold text-primary-700">
-              Foto Utama
-            </span>
+            <span className="text-sm font-semibold text-dark-900">Foto Utama</span>
           ) : (
             <button
               type="button"
-              className={smallOutline}
+              className={ui.btnOutline}
               disabled={busy}
               onClick={() => cover.mutate({ id: product.id, imageId: image.id })}
             >
@@ -174,7 +171,7 @@ export default function ProductGallery({ product, canWrite }: ProductGalleryProp
           )}
           <button
             type="button"
-            className={`${btnRemove} px-3 py-1.5 text-xs`}
+            className={btnRemove}
             disabled={busy}
             onClick={() => setConfirming(true)}
           >
@@ -213,7 +210,7 @@ export default function ProductGallery({ product, canWrite }: ProductGalleryProp
             </>
           }
         >
-          <p className="m-0 pb-4 text-sm text-[#4A4455]">
+          <p className="m-0 pb-4 text-sm text-dark-600">
             {image?.isCover
               ? `Foto utama ${product.name} akan dihapus. Foto berikutnya menjadi foto utama.`
               : `Foto ini akan dihapus dari galeri ${product.name}.`}
@@ -239,7 +236,7 @@ function Slide({ image, load, label, name, onOpen }: SlideProps) {
     <figure
       aria-roledescription="slide"
       aria-label={label}
-      className="relative m-0 flex h-[260px] w-full flex-none snap-center items-center justify-center sm:h-[360px]"
+      className="m-0 flex h-[260px] w-full flex-none snap-center items-center justify-center sm:h-[360px]"
     >
       {url ? (
         <button
@@ -251,12 +248,7 @@ function Slide({ image, load, label, name, onOpen }: SlideProps) {
           <img src={url} alt={`${label} ${name}`} className="h-full w-full object-contain" />
         </button>
       ) : (
-        <span className="text-xs text-dark-500">Memuat foto…</span>
-      )}
-      {image.isCover && (
-        <span className="absolute left-3 top-3 rounded-[4px] bg-white/90 px-2 py-0.5 text-[11px] font-bold text-primary-700">
-          Utama
-        </span>
+        <span className="text-[13px] text-dark-600">Memuat foto...</span>
       )}
     </figure>
   )

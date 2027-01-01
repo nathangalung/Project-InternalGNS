@@ -33,7 +33,7 @@ func committedDraft(t *testing.T) int64 {
 	var id int64
 	require.NoError(t, pool.QueryRow(ctx, `
 		INSERT INTO quotations (quotation_no, company_client_id, company_client_name,
-		                        discount_pct, total_produk, total, total_discount,
+		                        discount_pct, product_total, total, total_discount,
 		                        status, created_by, updated_by)
 		VALUES ($1, $2, $3, 0, 0, 0, 0, 'draft', 1, 1) RETURNING id`,
 		"SQ-STREAM-"+name, clientID, name).Scan(&id))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
+import type { ProductAddForm } from "@/features/items/ProductAdd/productAddForm"
 import { unitIndex } from "@/features/units/match"
 import { formatRupiah } from "@/lib/format"
 import type { PurchaseOrderItemRow, PurchaseOrderRow } from "@/types/api"
@@ -64,7 +64,7 @@ describe("poItemsToProducts", () => {
 
   it("takes the product discount off the line profit", () => {
     const [row] = poItemsToProducts([line({ sellingPrice: "1000", costPrice: "600" })], 10)
-    expect(row?.profitSatuan).toBe(300)
+    expect(row?.unitProfit).toBe(300)
   })
 
   // Nominal mode reads the stored net line.
@@ -74,7 +74,7 @@ describe("poItemsToProducts", () => {
       0,
       true,
     )
-    expect(row?.profitSatuan).toBe(375)
+    expect(row?.unitProfit).toBe(375)
   })
 
   it("skips the shipping line", () => {
@@ -149,14 +149,14 @@ describe("edit wizard round trip", () => {
   const unitCode = () => ""
   const [hydrated] = poLinesToEdit([stored, line({ id: 8, itemType: "shipping" })], unitCode)
 
-  it("hydrates one wizard row per product line", () => {
+  it("hydrates a wizard row per product line", () => {
     expect(poLinesToEdit([stored, line({ id: 8, itemType: "shipping" })], unitCode)).toHaveLength(1)
     expect(hydrated).toMatchObject({
       id: 7,
-      satuan: "MTR",
-      jumlah: 2,
-      hargaBeli: null,
-      hargaJual: 100,
+      unit: "MTR",
+      qty: 2,
+      costPrice: null,
+      sellingPrice: 100,
       vendorId: 7,
       vendorProductId: 700,
       vendor: "PT Laut",
@@ -181,7 +181,7 @@ describe("edit wizard round trip", () => {
   })
 
   it("keeps stored flags, vendor and unknown cost on an edited quantity", () => {
-    const edited: PoEditLine = { ...hydrated, jumlah: 5, touched: true }
+    const edited: PoEditLine = { ...hydrated, qty: 5, touched: true }
     expect(lineToInput(edited, units)).toEqual({
       id: 7,
       quotationItemId: 70,
@@ -201,9 +201,9 @@ describe("edit wizard round trip", () => {
     })
   })
 
-  it("leaves out a harga jual the role cannot see", () => {
+  it("leaves out a selling price the role cannot see", () => {
     const [hidden] = poLinesToEdit([{ ...stored, sellingPrice: undefined }], unitCode)
-    const edited: PoEditLine = { ...hidden, hargaBeli: 55, touched: true }
+    const edited: PoEditLine = { ...hidden, costPrice: 55, touched: true }
     const input = lineToInput(edited, units)
     expect(input).toMatchObject({ id: 7, costPrice: "55" })
     expect(input).not.toHaveProperty("sellingPrice", expect.anything())
@@ -261,30 +261,30 @@ describe("edit wizard round trip", () => {
   })
 
   it("sends a cost the user entered", () => {
-    const edited: PoEditLine = { ...hydrated, hargaBeli: 80, touched: true }
+    const edited: PoEditLine = { ...hydrated, costPrice: 80, touched: true }
     expect(lineToInput(edited, units).costPrice).toBe("80")
   })
 
   it("keeps a known cost on edit", () => {
     const [known] = poLinesToEdit([line({ costPrice: "60.00", unitCode: "PCS" })], unitCode)
-    expect(lineToInput({ ...known, jumlah: 3, touched: true }, units).costPrice).toBe("60")
+    expect(lineToInput({ ...known, qty: 3, touched: true }, units).costPrice).toBe("60")
   })
 
   it("builds a new line from the form", () => {
     const fresh: PoEditLine = {
       id: 99,
       itemId: 5,
-      nama: "Shackle",
-      kodeImpa: "",
-      requestedNama: "Shackle",
-      requestedKodeImpa: "",
+      name: "Shackle",
+      impaCode: "",
+      requestedName: "Shackle",
+      requestedImpa: "",
       vendor: "PT Laut",
       vendorId: 7,
       vendorProductId: 500,
-      jumlah: 1,
-      satuan: "pcs",
-      hargaBeli: null,
-      hargaJual: 50,
+      qty: 1,
+      unit: "pcs",
+      costPrice: null,
+      sellingPrice: 50,
     }
     expect(lineToInput(fresh, units)).toEqual({
       quotationItemId: undefined,
@@ -310,16 +310,16 @@ describe("upsertPoLine", () => {
     [line({ id: 7, offeredItemId: 42, unitId: 2, unitCode: "MTR", costPrice: "60.00" })],
     () => "",
   )
-  const form: ProductAddFormData = {
-    requestedKodeImpa: "",
-    requestedNama: "",
-    kodeImpa: "123456",
-    nama: "Rope",
-    jumlahProduk: "0",
-    satuan: "MTR",
-    namaVendor: "PT Laut",
-    hargaBeli: "60",
-    hargaJual: "100",
+  const form: ProductAddForm = {
+    requestedImpa: "",
+    requestedName: "",
+    impaCode: "123456",
+    name: "Rope",
+    qty: "0",
+    unit: "MTR",
+    vendorName: "PT Laut",
+    costPrice: "60",
+    sellingPrice: "100",
     itemId: 42,
     vendorId: 7,
     vendorProductId: 700,
@@ -328,7 +328,7 @@ describe("upsertPoLine", () => {
   // A PO line may keep qty 0.
   it("keeps a qty 0 edit at 0 and sends it so", () => {
     const [edited] = upsertPoLine([stored], stored, form)
-    expect(edited).toMatchObject({ id: 7, jumlah: 0, touched: true, source: stored.source })
+    expect(edited).toMatchObject({ id: 7, qty: 0, touched: true, source: stored.source })
     expect(lineToInput(edited, units).qty).toBe("0")
   })
 
@@ -340,13 +340,13 @@ describe("upsertPoLine", () => {
   })
 
   it("trims a typed request", () => {
-    const [edited] = upsertPoLine([stored], stored, { ...form, requestedNama: "  Tali " })
+    const [edited] = upsertPoLine([stored], stored, { ...form, requestedName: "  Tali " })
     expect(lineToInput(edited, units).requestedName).toBe("Tali")
   })
 
   it("keeps a negative qty so the editor can flag it", () => {
-    const [edited] = upsertPoLine([stored], stored, { ...form, jumlahProduk: "-1" })
-    expect(edited.jumlah).toBe(-1)
+    const [edited] = upsertPoLine([stored], stored, { ...form, qty: "-1" })
+    expect(edited.qty).toBe(-1)
   })
 
   it("leaves the other lines alone", () => {
@@ -356,16 +356,16 @@ describe("upsertPoLine", () => {
   })
 
   it("appends a new line untouched and without a source", () => {
-    const out = upsertPoLine([stored], null, { ...form, jumlahProduk: "4" })
+    const out = upsertPoLine([stored], null, { ...form, qty: "4" })
     expect(out).toHaveLength(2)
-    expect(out[1]).toMatchObject({ id: 8, jumlah: 4, nama: "Rope", kodeImpa: "123456" })
+    expect(out[1]).toMatchObject({ id: 8, qty: 4, name: "Rope", impaCode: "123456" })
     expect(out[1].source).toBeUndefined()
     expect(out[1].touched).toBeUndefined()
   })
 })
 
 describe("poLinesToFix", () => {
-  const [legacy] = poLinesToEdit([line({ id: 1, itemName: "Legacy" })], () => "")
+  const [lineWithoutUnit] = poLinesToEdit([line({ id: 1, itemName: "Legacy" })], () => "")
   const [known] = poLinesToEdit(
     [line({ id: 2, itemName: "Known", unitCode: "PCS", unitId: 1 })],
     () => "",
@@ -377,55 +377,55 @@ describe("poLinesToFix", () => {
   const fix = (lines: PoEditLine[], pricing = true) => poLinesToFix(lines, units, pricing)
 
   it("lets an untouched or unit-less stored line pass", () => {
-    expect(fix([legacy, { ...legacy, touched: true }, known])).toEqual([])
+    expect(fix([lineWithoutUnit, { ...lineWithoutUnit, touched: true }, known])).toEqual([])
   })
 
   it("names an edited line with an unknown unit by its place", () => {
-    expect(fix([known, { ...known, id: 5, satuan: "BOX", touched: true }])).toEqual([
+    expect(fix([known, { ...known, id: 5, unit: "BOX", touched: true }])).toEqual([
       { id: 5, position: 2, name: "Known", problems: ["satuan"] },
     ])
   })
 
   it("takes a unit alias as its unit", () => {
-    const edited = { ...known, satuan: "meter.", touched: true }
+    const edited = { ...known, unit: "meter.", touched: true }
     expect(fix([edited])).toEqual([])
     expect(lineToInput(edited, units).unitId).toBe(2)
   })
 
   it("flags a new line with no unit", () => {
-    const fresh = { ...known, source: undefined, satuan: "" }
+    const fresh = { ...known, source: undefined, unit: "" }
     expect(fix([fresh])).toEqual([{ id: 2, position: 1, name: "Known", problems: ["satuan"] }])
   })
 
-  it("lets a line keep its retired unit but refuses picking one", () => {
+  it("lets a line keep its retired unit but refuses picking it", () => {
     expect(fix([{ ...retired, touched: true }])).toEqual([])
-    const picked = { ...known, satuan: "OTH", touched: true }
+    const picked = { ...known, unit: "OTH", touched: true }
     expect(fix([picked])).toEqual([{ id: 2, position: 1, name: "Known", problems: ["satuan"] }])
   })
 
   it("lists every gap the save refuses", () => {
-    const bad = { ...known, nama: "", requestedNama: "", jumlah: -1, hargaJual: 0, touched: true }
+    const bad = { ...known, name: "", requestedName: "", qty: -1, sellingPrice: 0, touched: true }
     expect(fix([bad])).toEqual([
       { id: 2, position: 1, name: "Tanpa nama", problems: ["nama produk", "jumlah", "harga jual"] },
     ])
   })
 
-  it("keeps a zero quantity", () => {
-    expect(fix([{ ...known, jumlah: 0, touched: true }])).toEqual([])
+  it("keeps a quantity of 0", () => {
+    expect(fix([{ ...known, qty: 0, touched: true }])).toEqual([])
   })
 
-  it("leaves harga jual to the heads", () => {
-    expect(fix([{ ...known, hargaJual: 0, touched: true }], false)).toEqual([])
+  it("leaves the selling price to the heads", () => {
+    expect(fix([{ ...known, sellingPrice: 0, touched: true }], false)).toEqual([])
   })
 
-  it("asks past the gate for a vendor and harga beli", () => {
-    const bare = { ...known, vendorId: undefined, vendorProductId: undefined, hargaBeli: 0 }
+  it("asks past the gate for a vendor and cost", () => {
+    const bare = { ...known, vendorId: undefined, vendorProductId: undefined, costPrice: 0 }
     expect(fix([bare])).toEqual([])
     expect(poLinesToFix([bare], units, true, true)).toEqual([
       { id: 2, position: 1, name: "Known", problems: ["vendor", "harga beli"] },
     ])
-    const picked = { ...bare, vendorId: 7, hargaBeli: 500 }
-    const free = { ...picked, hargaBeli: 0, kind: "delivery" }
+    const picked = { ...bare, vendorId: 7, costPrice: 500 }
+    const free = { ...picked, costPrice: 0, kind: "delivery" }
     expect(poLinesToFix([free], units, true, true)).toEqual([])
     expect(poLinesToFix([picked], units, true, true)).toEqual([])
     expect(
@@ -456,10 +456,10 @@ describe("poSaveNotices", () => {
   })
 
   it("keeps a quantity on a reopened delivered PO", () => {
-    expect(poSaveNotices("DELIVERED", [{ ...own, jumlah: 0 }], "", true)).toEqual([
-      { text: "Jumlah semua produk masih 0. Isi jumlah minimal satu produk.", step: 1 },
+    expect(poSaveNotices("DELIVERED", [{ ...own, qty: 0 }], "", true)).toEqual([
+      { text: "Jumlah semua produk masih 0. Isi jumlah minimal 1 produk.", step: 1 },
     ])
-    expect(poSaveNotices("ON_PROGRESS", [{ ...own, jumlah: 0 }], "", true)).toEqual([])
+    expect(poSaveNotices("ON_PROGRESS", [{ ...own, qty: 0 }], "", true)).toEqual([])
   })
 })
 
@@ -536,7 +536,7 @@ describe("poHistoryEntry", () => {
       toStatus: "CANCELLED",
       note: "Klien batal",
     } as const
-    expect(poHistoryEntry(cancel).action).toBe("PO Diunggah → Dibatalkan: Klien batal")
+    expect(poHistoryEntry(cancel).action).toBe("PO Diunggah menjadi Dibatalkan: Klien batal")
   })
 
   it("names the user", () => {
@@ -556,10 +556,10 @@ describe("loadFailureMessage", () => {
   })
 })
 
-describe("snapshot edges", () => {
+describe("PO product and shipping rows of a sparse snapshot", () => {
   it("has no products and a blank shipping row without items", () => {
     expect(poItemsToProducts(undefined)).toEqual([])
-    const blank = { nama: "Pengiriman", deadline: "", hargaSatuan: 0, alamat: "" }
+    const blank = { name: "Pengiriman", deadline: "", unitPrice: 0, address: "" }
     expect(poItemsToShipping(undefined)).toEqual(blank)
     expect(poItemsToShipping([line({})])).toEqual(blank)
   })
@@ -573,23 +573,23 @@ describe("snapshot edges", () => {
       shippingDays: 3,
     })
     expect(poItemsToShipping([line({}), ship])).toEqual({
-      nama: "Kirim Batam",
+      name: "Kirim Batam",
       deadline: "",
-      hargaSatuan: 75000,
-      alamat: "Batam",
-      hari: 3,
+      unitPrice: 75000,
+      address: "Batam",
+      days: 3,
     })
   })
 
   it("prints a blank destination rather than undefined", () => {
     const ship = line({ itemType: "shipping", itemName: "Kirim", sellingPrice: "1" })
-    expect(poItemsToShipping([ship]).alamat).toBe("")
+    expect(poItemsToShipping([ship]).address).toBe("")
   })
 })
 
 describe("wizard lines without an offered name", () => {
   const [base] = poLinesToEdit([line({ id: 3, itemName: "Tali", requestedName: "Tali" })], () => "")
-  const nameless: PoEditLine = { ...base, nama: "", touched: true, satuan: "BOX" }
+  const nameless: PoEditLine = { ...base, name: "", touched: true, unit: "BOX" }
 
   it("saves the requested name", () => {
     expect(lineToInput(nameless, units).itemName).toBe("Tali")
@@ -613,7 +613,7 @@ describe("poHistoryEntry without a reason", () => {
       changedByName: "Admin",
       changedAt: "2026-09-01T03:00:00Z",
     } as const
-    expect(poHistoryEntry(ev).action).toBe("Pending → PO Diunggah")
+    expect(poHistoryEntry(ev).action).toBe("Pending menjadi PO Diunggah")
   })
 })
 
@@ -635,12 +635,12 @@ describe("PO line request", () => {
       [line({ itemName: "Rope", requestedName: "Tali", requestedImpa: "211001" })],
       () => "",
     )
-    expect([l.nama, l.requestedNama, l.requestedKodeImpa]).toEqual(["Rope", "Tali", "211001"])
+    expect([l.name, l.requestedName, l.requestedImpa]).toEqual(["Rope", "Tali", "211001"])
   })
 
   it("hydrates no request as blank", () => {
     const [l] = poLinesToEdit([line({ itemName: "Rope" })], () => "")
-    expect([l.requestedNama, l.requestedKodeImpa]).toEqual(["", ""])
+    expect([l.requestedName, l.requestedImpa]).toEqual(["", ""])
   })
 
   it("resends no request for an untouched line", () => {
@@ -652,6 +652,6 @@ describe("PO line request", () => {
     const [row] = poItemsToProducts([
       line({ itemName: "Rope", requestedName: "Tali", requestedImpa: "211001" }),
     ])
-    expect([row.nama, row.requestedNama, row.requestedKode]).toEqual(["Rope", "Tali", "211001"])
+    expect([row.name, row.requestedName, row.requestedImpa]).toEqual(["Rope", "Tali", "211001"])
   })
 })

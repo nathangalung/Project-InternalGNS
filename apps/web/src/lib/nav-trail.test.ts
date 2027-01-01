@@ -85,7 +85,7 @@ describe("pushTrail", () => {
     expect(pushTrail([q], p)).toEqual([q, p])
   })
 
-  it("starts a trail from a page without one", () => {
+  it("starts a trail from a page without a trail", () => {
     expect(pushTrail([], q)).toEqual([q])
   })
 
@@ -136,8 +136,6 @@ describe("crumbTarget", () => {
 describe("listCrumb and pageLabel", () => {
   it.each([
     ["/", "Dashboard"],
-    ["/dashboard-financial", "Dashboard Finansial"],
-    ["/dashboard-operational", "Dashboard Operasional"],
     ["/quotations", "Daftar Quotation"],
     ["/quotations/12/edit", "Daftar Quotation"],
     ["/purchase-orders", "Daftar Purchase Order"],
@@ -151,7 +149,7 @@ describe("listCrumb and pageLabel", () => {
     ["/clients", "Daftar Klien"],
     ["/users", "Manajemen Pengguna"],
     ["/purchases", "Monitoring Pembelian"],
-    ["/purchases/notas", "Catatan Pembelian"],
+    ["/purchases/receipts", "Catatan Pembelian"],
     ["/purchases/7", "Catatan Pembelian"],
     ["/purchase-needs", "Tambah Pembelian"],
     ["/stock", "Stok Barang"],

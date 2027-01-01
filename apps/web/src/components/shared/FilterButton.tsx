@@ -7,7 +7,7 @@ interface FilterButtonProps {
 
 export default function FilterButton({ onClick, label = "Filter" }: FilterButtonProps) {
   return (
-    <button className={ui.btnPrimary} onClick={onClick} type="button">
+    <button className={ui.btnOutline} onClick={onClick} type="button">
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"

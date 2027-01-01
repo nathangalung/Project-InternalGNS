@@ -71,7 +71,9 @@ func TestHandler_IMPATaken_HolderItselfSaves(t *testing.T) {
 func TestHandler_IMPATaken_HolderReadFails(t *testing.T) {
 	code := uniqueIMPA(t)
 	createItem(t, items.CreateItemRequest{Name: uniqueItemName("PEMEGANG"), IMPACode: new(code)})
-	srv := mountedSrv(t, &testutil.CountingExec{Inner: testutil.Pool(t), FailAfter: 2})
+	_, tx := testutil.BeginTx(t)
+	left := 3 // lock, twin read, insert
+	srv := mountedSrv(t, flakyTx{Tx: tx, left: &left})
 	res := doJSON(t, srv, http.MethodPost, "/items/", items.CreateItemRequest{Name: uniqueItemName("BARU"), IMPACode: new(code)})
 	defer res.Body.Close()
 	p := decodeIMPATaken(t, res)
@@ -113,7 +115,7 @@ func TestRepo_IMPAHolder(t *testing.T) {
 	}
 }
 
-// filedUse puts the item on one document.
+// filedUse puts the item on a document.
 type filedUse func(t *testing.T, ctx context.Context, tx pgx.Tx, d testutil.QuotationHistory)
 
 // onPOLine adds a PO line for it.

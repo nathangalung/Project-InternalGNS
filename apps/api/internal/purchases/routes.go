@@ -22,7 +22,7 @@ func Routes(d deps.Deps) chi.Router {
 	r.Get("/", h.List)
 	r.Post("/", h.Create)
 	r.Get("/needs", h.Needs)
-	r.Get("/orders", h.Orders)
+	r.Get("/by-po", h.ListByPO)
 	r.Get("/by-po/{poId}", h.ByPO)
 	if d.TemplatesRoot != "" {
 		h.renderer = pdfgen.NewRenderer(d.TemplatesRoot)

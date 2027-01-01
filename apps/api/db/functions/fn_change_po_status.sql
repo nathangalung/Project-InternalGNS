@@ -12,7 +12,7 @@ DECLARE
   v_dn         TEXT;
   v_note       TEXT := NULLIF(BTRIM(p_note), '');
 BEGIN
-  SELECT status, po_number, delivery_note_number, file_url
+  SELECT status, po_number, delivery_note_number, file_object_key
     INTO v_old, v_po_number, v_dn_current, v_file
     FROM purchase_orders WHERE id = p_po_id FOR UPDATE;
 
@@ -83,7 +83,7 @@ BEGIN
         AND (selling_price IS NULL OR selling_price <= 0)
     )
   ) THEN
-    RAISE EXCEPTION 'PO harus memiliki minimal satu baris produk dan setiap baris produk harus memiliki harga jual. Lengkapi melalui Ubah PO.'
+    RAISE EXCEPTION 'PO harus memiliki minimal 1 baris produk dan setiap baris produk harus memiliki harga jual. Lengkapi melalui Ubah PO.'
       USING ERRCODE = 'P0012';
   END IF;
 
@@ -97,12 +97,12 @@ BEGIN
       USING ERRCODE = 'P0012';
   END IF;
 
-  -- One qty 0 line is allowed; an all-zero PO would bill Rp 0.
+  -- A qty 0 line is allowed, an all-zero PO would bill Rp 0.
   IF p_new_status IN ('ON_PROGRESS', 'DELIVERED') AND NOT EXISTS (
     SELECT 1 FROM purchase_order_items
     WHERE po_id = p_po_id AND item_type = 'product' AND total_selling > 0
   ) THEN
-    RAISE EXCEPTION 'Jumlah semua baris produk masih 0. Isi jumlah minimal satu baris produk melalui Ubah PO.'
+    RAISE EXCEPTION 'Jumlah semua baris produk masih 0. Isi jumlah minimal 1 baris produk melalui Ubah PO.'
       USING ERRCODE = 'P0012';
   END IF;
 

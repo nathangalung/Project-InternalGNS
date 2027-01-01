@@ -3,7 +3,7 @@ package ledger
 
 import "time"
 
-// Account is one bank or cash account.
+// Account is a bank or cash account.
 type Account struct {
 	ID        int64   `db:"id"         json:"id"`
 	Name      string  `db:"name"       json:"name"`
@@ -17,7 +17,7 @@ type Account struct {
 	Balance *string `db:"balance" json:"balance,omitempty"`
 }
 
-// AccountInput creates or replaces one.
+// AccountInput creates or replaces accounts.
 type AccountInput struct {
 	Name           string  `json:"name"`
 	AccountNo      *string `json:"accountNo,omitempty"`
@@ -30,13 +30,13 @@ type AccountInput struct {
 type BillState string
 
 const (
-	StateUnpaid  BillState = "unpaid"
-	StatePartial BillState = "partial"
-	StatePaid    BillState = "paid"
-	StateOver    BillState = "over"
+	StateUnpaid   BillState = "unpaid"
+	StatePartial  BillState = "partial"
+	StatePaid     BillState = "paid"
+	StateOverpaid BillState = "over"
 )
 
-// Receivable is one unpaid invoice.
+// Receivable is an unpaid invoice.
 type Receivable struct {
 	InvoiceID int64 `db:"invoice_id"   json:"invoiceId"`
 	// Nil on an old typed bill
@@ -54,23 +54,23 @@ type Receivable struct {
 	RowVersion int32     `db:"row_version" json:"rowVersion"`
 }
 
-// Payable is one nota owed.
+// Payable is a nota owed.
 type Payable struct {
 	PurchaseID   int64   `db:"purchase_id"   json:"purchaseId"`
 	PurchaseNo   string  `db:"purchase_no"   json:"purchaseNo"`
 	ReceiptNo    *string `db:"receipt_no"    json:"receiptNo,omitempty"`
 	VendorName   string  `db:"vendor_name"   json:"vendorName"`
 	PurchaseDate string  `db:"purchase_date" json:"purchaseDate"`
-	// 30 days after the nota
-	DueDate     string  `db:"due_date"     json:"dueDate"`
-	Status      string  `db:"status"       json:"status"`
-	StatusLabel string  `db:"status_label" json:"statusLabel"`
-	Total       string  `db:"total"        json:"total"`
-	PpnAmount   string  `db:"ppn_amount"   json:"ppnAmount"`
-	FakturNo    *string `db:"faktur_no"    json:"fakturNo,omitempty"`
-	FakturDate  *string `db:"faktur_date"  json:"fakturDate,omitempty"`
-	Paid        string  `db:"paid"         json:"paid"`
-	// Below zero, the vendor owes us
+	// Due 30 days after the nota
+	DueDate        string  `db:"due_date"     json:"dueDate"`
+	Status         string  `db:"status"       json:"status"`
+	StatusLabel    string  `db:"status_label" json:"statusLabel"`
+	Total          string  `db:"total"        json:"total"`
+	PpnAmount      string  `db:"ppn_amount"   json:"ppnAmount"`
+	TaxInvoiceNo   *string `db:"tax_invoice_no"    json:"taxInvoiceNo,omitempty"`
+	TaxInvoiceDate *string `db:"tax_invoice_date"  json:"taxInvoiceDate,omitempty"`
+	Paid           string  `db:"paid"         json:"paid"`
+	// Below 0, the vendor owes us
 	Due        string    `db:"due"         json:"due"`
 	DaysLate   int32     `db:"days_late"   json:"daysLate"`
 	State      BillState `db:"state"       json:"state"`
@@ -83,18 +83,18 @@ type Aging struct {
 	Total   string `db:"total"     json:"total"`
 	Count   int64  `db:"count"     json:"count"`
 	Current string `db:"current"   json:"current"`
-	// 1 to 30 days late
-	Late30 string `db:"late30" json:"late30"`
-	// 31 to 60 days late
-	Late60 string `db:"late60" json:"late60"`
+	// Late 1 to 30 days
+	Late1To30 string `db:"late1To30" json:"late1To30"`
+	// Late 31 to 60 days
+	Late31To60 string `db:"late31To60" json:"late31To60"`
 	// Over 60 days late
-	LateMore  string `db:"late_more"  json:"lateMore"`
-	LateCount int64  `db:"late_count" json:"lateCount"`
+	LateOver60 string `db:"late_over_60"  json:"lateOver60"`
+	LateCount  int64  `db:"late_count" json:"lateCount"`
 	// Paid too much, owed back
 	Overpaid string `db:"overpaid" json:"overpaid"`
 }
 
-// Payment is one kas entry of a bill.
+// Payment is a kas entry of a bill.
 type Payment struct {
 	ID            int64   `db:"id"              json:"id"`
 	EntryDate     string  `db:"entry_date"      json:"entryDate"`
@@ -109,8 +109,8 @@ type Payment struct {
 	RowVersion    int32   `db:"row_version"     json:"rowVersion"`
 }
 
-// PaymentSlipInput is the client's bukti potong.
-type PaymentSlipInput struct {
+// WithholdingSlipInput is the client's bukti potong.
+type WithholdingSlipInput struct {
 	PphDocNo *string `json:"pphDocNo,omitempty"`
 }
 
@@ -133,7 +133,7 @@ type OpeningInvoiceInput struct {
 	ClientID    int64  `json:"clientId"`
 	InvoiceNo   string `json:"invoiceNo"`
 	InvoiceDate string `json:"invoiceDate"`
-	// 30 days later when absent
+	// Absent means 30 days later
 	DueDate *string `json:"dueDate,omitempty"`
 	Total   string  `json:"total"`
 }
@@ -155,48 +155,48 @@ type PurchasePaymentInput struct {
 
 // PurchaseTaxInput is the nota's faktur.
 type PurchaseTaxInput struct {
-	PpnAmount  string  `json:"ppnAmount"`
-	FakturNo   *string `json:"fakturNo,omitempty"`
-	FakturDate *string `json:"fakturDate,omitempty"`
+	PpnAmount      string  `json:"ppnAmount"`
+	TaxInvoiceNo   *string `json:"taxInvoiceNo,omitempty"`
+	TaxInvoiceDate *string `json:"taxInvoiceDate,omitempty"`
 }
 
-// TaxKind is one side of tax.
+// TaxKind is a side of tax.
 type TaxKind string
 
 const (
-	TaxOutput   TaxKind = "output"
-	TaxInput    TaxKind = "input"
-	TaxWithheld TaxKind = "withheld"
+	TaxKindOutput   TaxKind = "output"
+	TaxKindInput    TaxKind = "input"
+	TaxKindWithheld TaxKind = "withheld"
 )
 
-// TaxDocument is one row of the recap.
+// TaxDocument is a row of the recap.
 type TaxDocument struct {
 	Kind       TaxKind `db:"kind"        json:"kind"`
 	Date       string  `db:"date"        json:"date"`
 	DocumentNo string  `db:"document_no" json:"documentNo"`
 	// Faktur or bukti potong
-	TaxNo       *string `db:"tax_no"       json:"taxNo,omitempty"`
-	Party       string  `db:"party"        json:"party"`
-	Npwp        *string `db:"npwp"         json:"npwp,omitempty"`
-	Base        string  `db:"base"         json:"base"`
-	Amount      string  `db:"amount"       json:"amount"`
-	QuotationID *int64  `db:"quotation_id" json:"quotationId,omitempty"`
-	InvoiceID   *int64  `db:"invoice_id"   json:"invoiceId,omitempty"`
-	PurchaseID  *int64  `db:"purchase_id"  json:"purchaseId,omitempty"`
+	TaxDocumentNo *string `db:"tax_document_no"       json:"taxDocumentNo,omitempty"`
+	Party         string  `db:"party"        json:"party"`
+	Npwp          *string `db:"npwp"         json:"npwp,omitempty"`
+	Base          string  `db:"base"         json:"base"`
+	Amount        string  `db:"amount"       json:"amount"`
+	QuotationID   *int64  `db:"quotation_id" json:"quotationId,omitempty"`
+	InvoiceID     *int64  `db:"invoice_id"   json:"invoiceId,omitempty"`
+	PurchaseID    *int64  `db:"purchase_id"  json:"purchaseId,omitempty"`
 }
 
 // TaxRecap is a period's tax.
 type TaxRecap struct {
 	OutputVat string `db:"output_vat" json:"outputVat"`
 	InputVat  string `db:"input_vat"  json:"inputVat"`
-	// Above zero is owed
+	// Above 0 is owed
 	NetVat   string `db:"net_vat"  json:"netVat"`
 	Withheld string `db:"withheld" json:"withheld"`
 	// PPh without bukti potong
-	MissingSlips int64 `db:"missing_slips" json:"missingSlips"`
+	MissingWithholdingSlips int64 `db:"missing_withholding_slips" json:"missingWithholdingSlips"`
 	// PPN notas without faktur
-	MissingFaktur int64         `db:"missing_faktur" json:"missingFaktur"`
-	Documents     []TaxDocument `db:"-"              json:"documents"`
+	MissingTaxInvoices int64         `db:"missing_tax_invoices" json:"missingTaxInvoices"`
+	Documents          []TaxDocument `db:"-"              json:"documents"`
 }
 
 // BillFilter narrows Piutang or Hutang.

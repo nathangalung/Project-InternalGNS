@@ -10,8 +10,8 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Old zeros on open delivery lines blank.
-func TestMigration00147_BlanksOpenDeliveryZeros(t *testing.T) {
+// Blanks 0 on open delivery lines.
+func TestMigration00147_BlanksOpenDeliveryCostOf0(t *testing.T) {
 	block, _, found := strings.Cut(upSQL(t, "00147_delivery_cost_zero.sql"), "-- +goose StatementBegin")
 	require.True(t, found)
 	ctx, tx := testutil.BeginTx(t)

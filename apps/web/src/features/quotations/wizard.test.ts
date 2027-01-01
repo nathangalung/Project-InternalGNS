@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { ProductAddFormData } from "@/features/items/ProductAdd/helpers"
+import type { ProductAddForm } from "@/features/items/ProductAdd/productAddForm"
 import { unitIndex } from "@/features/units/match"
 import type { StepValue } from "@/lib/format"
 import type { QuotationDetail } from "@/types/api"
@@ -23,15 +23,15 @@ import {
 function product(id: number, over: Partial<ProductItem> = {}): ProductItem {
   return {
     id,
-    nama: `Barang ${id}`,
-    kodeImpa: "",
-    requestedNama: `Barang ${id}`,
-    requestedKodeImpa: "",
+    name: `Barang ${id}`,
+    impaCode: "",
+    requestedName: `Barang ${id}`,
+    requestedImpa: "",
     vendor: "",
-    jumlah: 2,
-    satuan: "PCS",
-    hargaBeli: 60,
-    hargaJual: 100,
+    qty: 2,
+    unit: "PCS",
+    costPrice: 60,
+    sellingPrice: 100,
     ...over,
   }
 }
@@ -42,16 +42,16 @@ describe("wizardGates", () => {
   const base = {
     shippingAddress: "",
     shippingTime: "",
-    jatuhTempo: "",
-    berlakuSampai: "",
+    paymentTerms: "",
+    validityDays: "",
     productCount: 0,
   }
 
   it("leaves an empty wizard without content", () => {
     expect(wizardGates(base)).toEqual({
-      isAlamatOk: true,
-      isWaktuFilled: false,
-      isTenggatWaktuFilled: false,
+      isAddressValid: true,
+      isShippingTimeFilled: false,
+      areTermsFilled: false,
       hasContent: false,
     })
   })
@@ -63,16 +63,16 @@ describe("wizardGates", () => {
 
   it("refuses a short address and the days that ride on it", () => {
     const g = wizardGates({ ...base, shippingAddress: "Jl. A", shippingTime: "3" })
-    expect(g.isAlamatOk).toBe(false)
-    expect(g.isWaktuFilled).toBe(false)
+    expect(g.isAddressValid).toBe(false)
+    expect(g.isShippingTimeFilled).toBe(false)
     expect(g.hasContent).toBe(false)
   })
 
   it("needs both deadline fields", () => {
-    expect(wizardGates({ ...base, jatuhTempo: "30" }).isTenggatWaktuFilled).toBe(false)
-    expect(
-      wizardGates({ ...base, jatuhTempo: "30", berlakuSampai: " 14 " }).isTenggatWaktuFilled,
-    ).toBe(true)
+    expect(wizardGates({ ...base, paymentTerms: "30" }).areTermsFilled).toBe(false)
+    expect(wizardGates({ ...base, paymentTerms: "30", validityDays: " 14 " }).areTermsFilled).toBe(
+      true,
+    )
   })
 
   it("reads digits as days and keeps words", () => {
@@ -86,22 +86,22 @@ describe("wizardGates", () => {
       expect(termsError(bad), bad).toBe("Isi jumlah hari dari 1 sampai 365.")
     }
     expect(daysError("30 days")).toBe("Isi jumlah hari dari 1 sampai 365.")
-    expect(wizardGates({ ...base, jatuhTempo: "0", berlakuSampai: "14" })).toMatchObject({
-      isTenggatWaktuFilled: false,
+    expect(wizardGates({ ...base, paymentTerms: "0", validityDays: "14" })).toMatchObject({
+      areTermsFilled: false,
     })
   })
 
   it("fills the days once the address is fine", () => {
-    expect(wizardGates({ ...base, shippingTime: "3" }).isWaktuFilled).toBe(true)
-    expect(wizardGates({ ...base, shippingTime: "  " }).isWaktuFilled).toBe(false)
+    expect(wizardGates({ ...base, shippingTime: "3" }).isShippingTimeFilled).toBe(true)
+    expect(wizardGates({ ...base, shippingTime: "  " }).isShippingTimeFilled).toBe(false)
   })
 
   it("refuses a blank address the caller requires", () => {
     const g = wizardGates({ ...base, shippingTime: "3", addressRequired: true })
-    expect(g.isAlamatOk).toBe(false)
-    expect(g.isWaktuFilled).toBe(false)
+    expect(g.isAddressValid).toBe(false)
+    expect(g.isShippingTimeFilled).toBe(false)
     expect(
-      wizardGates({ ...base, shippingAddress: ADDRESS, addressRequired: true }).isAlamatOk,
+      wizardGates({ ...base, shippingAddress: ADDRESS, addressRequired: true }).isAddressValid,
     ).toBe(true)
   })
 })
@@ -110,7 +110,7 @@ describe("wizardSummary", () => {
   it("leaves no-offer lines out of every total", () => {
     const offeredOnly = wizardSummary([product(1)], 10, "")
     const withNoOffer = wizardSummary(
-      [product(1), product(2, { noOffer: true, hargaBeli: 30, hargaJual: 50 })],
+      [product(1), product(2, { noOffer: true, costPrice: 30, sellingPrice: 50 })],
       10,
       "",
     )
@@ -125,15 +125,15 @@ describe("wizardSummary", () => {
   // Total holds shipping, minus discount.
   it("adds up products, discount, shipping and tax", () => {
     const s = wizardSummary(
-      [product(1), product(2, { jumlah: 1, hargaBeli: 30, hargaJual: 50 })],
+      [product(1), product(2, { qty: 1, costPrice: 30, sellingPrice: 50 })],
       10,
       "12000",
     )
     expect(s).toEqual({
-      totalHargaBeli: 150,
+      totalCost: 150,
       productGross: 250,
       total: 12250,
-      nominalDiskon: 25,
+      totalDiscount: 25,
       discounts: [{ label: "Diskon Produk 10%", amount: 25 }],
       subTotal: 12225,
       dpp: 11206.25,
@@ -148,7 +148,7 @@ describe("wizardSummary", () => {
     ["untaxed", false, { dpp: 110000, ppn: 13200, grandTotal: 183200 }],
   ])("bills %s shipping as the server does", (_, shippingPpn, want) => {
     const s = wizardSummary(
-      [product(1, { jumlah: 1, hargaJual: 120000 })],
+      [product(1, { qty: 1, sellingPrice: 120000 })],
       0,
       "50000",
       true,
@@ -160,16 +160,16 @@ describe("wizardSummary", () => {
   it("discounts and taxes per line, as the server stores it", () => {
     const s = wizardSummary(
       [
-        product(1, { jumlah: 1, hargaJual: 333.33 }),
-        product(2, { jumlah: 3, hargaJual: 0.97 }),
-        product(3, { jumlah: 7, hargaJual: 1234.57 }),
+        product(1, { qty: 1, sellingPrice: 333.33 }),
+        product(2, { qty: 3, sellingPrice: 0.97 }),
+        product(3, { qty: 7, sellingPrice: 1234.57 }),
       ],
       2.5,
       "100.01",
     )
     expect(s).toMatchObject({
       total: 9078.24,
-      nominalDiskon: 224.45,
+      totalDiscount: 224.45,
       subTotal: 8853.79,
       dpp: 8115.98,
       ppn: 973.91,
@@ -185,16 +185,16 @@ describe("wizardSummary", () => {
   })
 })
 
-const form: ProductAddFormData = {
-  requestedKodeImpa: "",
-  requestedNama: "",
-  kodeImpa: "232001",
-  nama: "LAMP LED",
-  jumlahProduk: "3",
-  satuan: "PCS",
-  namaVendor: "CV Laut",
-  hargaBeli: "70",
-  hargaJual: "120",
+const form: ProductAddForm = {
+  requestedImpa: "",
+  requestedName: "",
+  impaCode: "232001",
+  name: "LAMP LED",
+  qty: "3",
+  unit: "PCS",
+  vendorName: "CV Laut",
+  costPrice: "70",
+  sellingPrice: "120",
   itemId: 9,
   vendorId: 4,
   vendorProductId: 5,
@@ -210,21 +210,21 @@ describe("upsertProduct", () => {
       requestedItemId: undefined,
       vendorId: 4,
       vendorProductId: 5,
-      nama: "LAMP LED",
-      kodeImpa: "232001",
-      requestedNama: "LAMP LED",
-      requestedKodeImpa: "",
+      name: "LAMP LED",
+      impaCode: "232001",
+      requestedName: "LAMP LED",
+      requestedImpa: "",
       vendor: "CV Laut",
-      jumlah: 3,
-      satuan: "PCS",
-      hargaBeli: 70,
-      hargaJual: 120,
+      qty: 3,
+      unit: "PCS",
+      costPrice: 70,
+      sellingPrice: 120,
     })
   })
 
   it("starts at 1 and reads bad prices as 0", () => {
-    const out = upsertProduct([], null, { ...form, hargaBeli: "x", hargaJual: "" })
-    expect(out[0]).toMatchObject({ id: 1, hargaBeli: 0, hargaJual: 0 })
+    const out = upsertProduct([], null, { ...form, costPrice: "x", sellingPrice: "" })
+    expect(out[0]).toMatchObject({ id: 1, costPrice: 0, sellingPrice: 0 })
   })
 
   // Money input hands back plain decimals.
@@ -232,27 +232,27 @@ describe("upsertProduct", () => {
     const link = "https://toko.example/lampu"
     const out = upsertProduct([], null, {
       ...form,
-      hargaBeli: "200000",
-      hargaJual: "250000.50",
+      costPrice: "200000",
+      sellingPrice: "250000.50",
       productUrl: link,
     })
-    expect(out[0]).toMatchObject({ hargaBeli: 200000, hargaJual: 250000.5, productUrl: link })
+    expect(out[0]).toMatchObject({ costPrice: 200000, sellingPrice: 250000.5, productUrl: link })
   })
 
   it("keeps the requested name and code when given", () => {
     const out = upsertProduct([], null, {
       ...form,
-      requestedKodeImpa: "IMPA 111111",
-      requestedNama: " BOLT ",
+      requestedImpa: "IMPA 111111",
+      requestedName: " BOLT ",
     })
-    expect(out[0]).toMatchObject({ requestedNama: "BOLT", requestedKodeImpa: "111111" })
+    expect(out[0]).toMatchObject({ requestedName: "BOLT", requestedImpa: "111111" })
   })
 
   it("replaces the edited line in place", () => {
     const lines = [product(1), product(2)]
     const out = upsertProduct(lines, lines[0], form)
     expect(out.map((p) => p.id)).toEqual([1, 2])
-    expect(out[0]).toMatchObject({ id: 1, nama: "LAMP LED", jumlah: 3 })
+    expect(out[0]).toMatchObject({ id: 1, name: "LAMP LED", qty: 3 })
     expect(out[1]).toBe(lines[1])
   })
 
@@ -276,14 +276,14 @@ describe("units", () => {
 
   it("counts lines whose unit is not a known code or alias, whatever its case", () => {
     const lines = [
-      product(1, { satuan: "pcs" }),
-      product(2, { satuan: "BOX" }),
-      product(3, { satuan: "" }),
-      product(4, { satuan: "set" }),
-      product(5, { satuan: "Pieces" }),
+      product(1, { unit: "pcs" }),
+      product(2, { unit: "BOX" }),
+      product(3, { unit: "" }),
+      product(4, { unit: "set" }),
+      product(5, { unit: "Pieces" }),
     ]
     expect(countUnknownUnits(lines, index)).toBe(2)
-    expect(countUnknownUnits([product(1, { satuan: "PCS" })], index)).toBe(0)
+    expect(countUnknownUnits([product(1, { unit: "PCS" })], index)).toBe(0)
   })
 
   it.each([
@@ -296,28 +296,28 @@ describe("units", () => {
     ["an unknown unit", "drum", 'Satuan "drum" tidak dikenal.'],
     ["a blank unit", "  ", "Satuan belum diisi."],
     ["a retired unit", "oth", "Satuan OTH sudah tidak dipakai."],
-  ])("explains %s", (_name, satuan, want) => {
-    expect(unitIssue(satuan, index)).toBe(want)
+  ])("explains %s", (_name, unit, want) => {
+    expect(unitIssue(unit, index)).toBe(want)
   })
 
   it("lists the lines a save refuses by place and name", () => {
     const lines = [
-      product(1, { satuan: "pcs", jumlah: 2 }),
-      product(2, { satuan: "drum" }),
-      product(3, { satuan: "PCS", jumlah: 0 }),
-      product(4, { satuan: "oth", jumlah: 0 }),
+      product(1, { unit: "pcs", qty: 2 }),
+      product(2, { unit: "drum" }),
+      product(3, { unit: "PCS", qty: 0 }),
+      product(4, { unit: "oth", qty: 0 }),
     ]
     expect(linesToFix(lines, index)).toEqual([
       { id: 2, position: 2, name: "Barang 2", problems: ["satuan"] },
       { id: 3, position: 3, name: "Barang 3", problems: ["jumlah"] },
       { id: 4, position: 4, name: "Barang 4", problems: ["jumlah", "satuan"] },
     ])
-    expect(linesToFix([product(5, { satuan: "PCS", jumlah: 0 })], index, true)).toEqual([])
+    expect(linesToFix([product(5, { unit: "PCS", qty: 0 })], index, true)).toEqual([])
     expect(
       linesToFix(
         [
-          product(6, { nama: "", requestedNama: "Kabel", satuan: "drum" }),
-          product(7, { nama: "", requestedNama: "", satuan: "drum" }),
+          product(6, { name: "", requestedName: "Kabel", unit: "drum" }),
+          product(7, { name: "", requestedName: "", unit: "drum" }),
         ],
         index,
       ).map((l) => l.name),
@@ -358,9 +358,9 @@ describe("seedFromDetail", () => {
   } as unknown as QuotationDetail
 
   it("seeds and saves any stored terms unchanged", () => {
-    for (const paymentTerms of ["30 days", "TRANSFER - CASH", "14 days after delivery"]) {
-      const { jatuhTempo } = seedFromDetail({ ...detail, paymentTerms }, new Map())
-      expect(termsInput(jatuhTempo)).toBe(paymentTerms)
+    for (const terms of ["30 days", "TRANSFER - CASH", "14 days after delivery"]) {
+      const { paymentTerms } = seedFromDetail({ ...detail, paymentTerms: terms }, new Map())
+      expect(termsInput(paymentTerms)).toBe(terms)
     }
   })
 
@@ -373,13 +373,13 @@ describe("seedFromDetail", () => {
       shippingAddress: "Dermaga 3",
       shippingTime: "5",
       shippingCost: "75000",
-      berlakuSampai: "14",
-      jatuhTempo: "30",
+      validityDays: "14",
+      paymentTerms: "30",
       clientRefNo: "V-26-2405-002-E",
       ppnEnabled: false,
       shippingPpn: false,
     })
-    expect(s.products.map((p) => [p.id, p.satuan])).toEqual([
+    expect(s.products.map((p) => [p.id, p.unit])).toEqual([
       [11, "PCS"],
       [12, ""],
     ])
@@ -404,8 +404,8 @@ describe("seedFromDetail", () => {
       shippingAddress: "",
       shippingTime: "",
       shippingCost: "",
-      berlakuSampai: "",
-      jatuhTempo: "",
+      validityDays: "",
+      paymentTerms: "",
       clientRefNo: "",
       ppnEnabled: false,
       shippingPpn: false,
@@ -432,7 +432,7 @@ describe("seedFromDetail", () => {
 })
 
 describe("validityInput", () => {
-  // Zero is sent, never dropped.
+  // A 0 is sent, never dropped.
   it.each([
     ["", undefined],
     ["  ", undefined],
@@ -447,20 +447,20 @@ describe("validityInput", () => {
 // Same sen as the Go test.
 describe("wizardSummary discount steps", () => {
   const lines = [
-    product(1, { jumlah: 1.5, hargaJual: 3333.33 }),
-    product(2, { jumlah: 2, hargaJual: 2500 }),
-    product(3, { jumlah: 1, hargaJual: 9999, noOffer: true }),
+    product(1, { qty: 1.5, sellingPrice: 3333.33 }),
+    product(2, { qty: 2, sellingPrice: 2500 }),
+    product(3, { qty: 1, sellingPrice: 9999, noOffer: true }),
   ]
-  const tenThenNominal: StepValue[] = [
+  const percentThenNominal: StepValue[] = [
     { kind: "pct", value: 10 },
     { kind: "nominal", value: 100.01 },
   ]
 
   it("spreads the steps as the server stores them", () => {
-    const s = wizardSummary(lines, 0, "100000", true, true, tenThenNominal)
+    const s = wizardSummary(lines, 0, "100000", true, true, percentThenNominal)
     expect(s).toMatchObject({
       productGross: 10000,
-      nominalDiskon: 1100.01,
+      totalDiscount: 1100.01,
       subTotal: 108899.99,
       dpp: 99825,
       ppn: 11979,
@@ -473,12 +473,12 @@ describe("wizardSummary discount steps", () => {
   })
 
   it("ignores the percent in steps mode", () => {
-    expect(wizardSummary(lines, 50, "100000", true, true, tenThenNominal)).toEqual(
-      wizardSummary(lines, 0, "100000", true, true, tenThenNominal),
+    expect(wizardSummary(lines, 50, "100000", true, true, percentThenNominal)).toEqual(
+      wizardSummary(lines, 0, "100000", true, true, percentThenNominal),
     )
   })
 
-  it("shows one percent row in percent mode", () => {
+  it("shows a single percent row in percent mode", () => {
     expect(wizardSummary(lines, 10, "").discounts).toEqual([
       { label: "Diskon Produk 10%", amount: 1000 },
     ])
@@ -488,7 +488,7 @@ describe("wizardSummary discount steps", () => {
   // Server refuses, preview caps.
   it("caps steps above the product gross", () => {
     const s = wizardSummary(lines, 0, "", true, true, [{ kind: "nominal", value: 20000 }])
-    expect(s).toMatchObject({ nominalDiskon: 10000, subTotal: 0 })
+    expect(s).toMatchObject({ totalDiscount: 10000, subTotal: 0 })
   })
 })
 

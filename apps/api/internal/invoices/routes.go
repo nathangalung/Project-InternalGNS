@@ -59,22 +59,23 @@ func RoutesWithProofs(d deps.Deps, proofs ProofStore) chi.Router {
 	r.Get("/{id}/items", h.ListItems)
 	r.Patch("/{id}/status", h.ChangeStatus)
 	// Finance input records payment only.
-	finInput := rolegate.Deny(roles.FinanceInput)
-	r.With(finInput).Post("/{id}/replacement", h.Replace)
-	r.With(finInput).Patch("/{id}/dates", h.UpdateDates)
-	r.With(finInput).Patch("/{id}/rounding", h.UpdateRounding)
-	r.With(finInput).Patch("/{id}/descriptions", h.UpdateDescriptions)
-	r.With(finInput).Patch("/{id}/contact", h.UpdateRecipient)
+	denyFinanceInput := rolegate.Deny(roles.FinanceInput)
+	r.With(denyFinanceInput).Post("/{id}/replacement", h.Replace)
+	r.With(denyFinanceInput).Patch("/{id}/dates", h.UpdateDates)
+	r.With(denyFinanceInput).Patch("/{id}/rounding", h.UpdateRounding)
+	r.With(denyFinanceInput).Patch("/{id}/descriptions", h.UpdateDescriptions)
+	r.With(denyFinanceInput).Patch("/{id}/contact", h.UpdateRecipient)
 
 	attachment := attachmentAsset(d.Storage, d.Objects, repo)
-	r.With(finInput).Get("/{id}/attachment/upload-url", assetproxy.Upload(attachment))
+	r.With(denyFinanceInput).Get("/{id}/attachment/upload-url", assetproxy.Upload(attachment))
 	r.Get("/{id}/attachment/download-url", assetproxy.Download(attachment))
-	r.With(finInput).Patch("/{id}/attachment", assetproxy.UpdateKey(attachment))
+	r.With(denyFinanceInput).Patch("/{id}/attachment", assetproxy.UpdateKey(attachment))
 
 	// Paid status saves the key.
 	proof := paymentProofAsset(d.Storage, d.Objects, repo)
 	r.Get("/{id}/payment-proof/upload-url", assetproxy.Upload(proof))
-	r.Get("/{id}/payment-proof/download-url", assetproxy.Download(proof))
+	// Each move has its proof.
+	r.Get("/history/{id}/payment-proof/download-url", assetproxy.Download(proof))
 
 	coretax := NewCoretaxHandler(repo, clientsRepo, d.Coretax)
 	r.Get("/coretax.xlsx", coretax.ExportBulkXLSX)
@@ -96,7 +97,7 @@ func attachmentAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) a
 		Bucket:        storage.BucketInvoiceAttachments,
 		KeyPrefix:     keyPrefix,
 		OwnerNotFound: ErrNotFound,
-		NotFoundMsg:   "invoice not found",
+		NotFoundMsg:   "Invoice tidak ditemukan. Muat ulang halaman.",
 		NoAssetMsg:    "no attachment",
 		UploadTTL:     attachmentUploadExpiry,
 		DownloadTTL:   attachmentDownloadExpiry,
@@ -123,17 +124,11 @@ func attachmentAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) a
 func paymentProofAsset(sc *storage.Client, objects deps.ObjectStore, repo *Repo) assetproxy.Descriptor {
 	d := attachmentAsset(sc, objects, repo)
 	d.KeySub = proofKeySub
-	d.NoAssetMsg = "no payment proof"
+	d.NoAssetMsg = "Pembayaran ini tidak punya bukti."
+	// id is the history row.
 	d.CurrentAsset = func(ctx context.Context, id int64) (assetproxy.Asset, error) {
-		inv, err := repo.GetByID(ctx, id)
-		if err != nil {
-			return assetproxy.Asset{}, err
-		}
-		var key string
-		if inv.PaymentProofKey != nil {
-			key = *inv.PaymentProofKey
-		}
-		return assetproxy.Asset{Key: key}, nil
+		key, err := repo.HistoryProof(ctx, id)
+		return assetproxy.Asset{Key: key}, err
 	}
 	d.SetKey = nil
 	return d

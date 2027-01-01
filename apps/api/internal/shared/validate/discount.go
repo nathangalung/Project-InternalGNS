@@ -19,7 +19,7 @@ const (
 	DiscountNominal DiscountKind = "nominal"
 )
 
-// DiscountStep is one product discount.
+// DiscountStep is a product discount.
 type DiscountStep struct {
 	Kind  DiscountKind `json:"kind"`
 	Value string       `json:"value"`
@@ -49,25 +49,25 @@ func numText(m json.RawMessage) string {
 	return string(m)
 }
 
-// Two decimals, fits NUMERIC(15,2).
+// At most 2 decimals, fits NUMERIC(15,2).
 var stepValue = regexp.MustCompile(`^[0-9]{1,13}(\.[0-9]{1,2})?$`)
 
 // Same words as the database.
 const (
 	MsgDiscountSteps   = "Diskon berisi 1 sampai 10 langkah."
 	MsgDiscountKind    = "Jenis diskon harus persen atau nominal."
-	MsgDiscountPct     = "Diskon persen harus lebih dari 0 sampai 100 dengan paling banyak dua desimal."
-	MsgDiscountNominal = "Diskon nominal harus lebih dari 0 dengan paling banyak dua desimal."
+	MsgDiscountPct     = "Diskon persen harus lebih dari 0 sampai 100 dengan paling banyak 2 desimal."
+	MsgDiscountNominal = "Diskon nominal harus lebih dari 0 dengan paling banyak 2 desimal."
 	MsgDiscountPctOnly = "Diskon harus berupa angka antara 0 dan 100."
 )
 
 // Discount resolves the header discount.
-// One pct step: percent mode.
+// A single pct step: percent mode.
 func Discount(pct string, steps []DiscountStep) (string, []DiscountStep, map[string]string) {
 	if steps == nil {
 		trimmed := strings.TrimSpace(pct)
 		v, err := strconv.ParseFloat(trimmed, 64)
-		// Two decimals at most, like steps.
+		// At most 2 decimals, like steps.
 		if err != nil || !stepValue.MatchString(trimmed) || !(v >= 0 && v <= 100) {
 			return pct, nil, map[string]string{"discountPct": MsgDiscountPctOnly}
 		}

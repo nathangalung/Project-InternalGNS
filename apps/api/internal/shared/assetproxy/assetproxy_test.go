@@ -44,7 +44,7 @@ func base(key string) assetproxy.Descriptor {
 		Objects:       &fakeObjects{found: true},
 		Bucket:        storage.BucketItemImages,
 		KeyPrefix:     "items",
-		NotFoundMsg:   "item not found",
+		NotFoundMsg:   "Produk tidak ditemukan. Muat ulang halaman.",
 		OwnerNotFound: errMissing,
 		NoAssetMsg:    "no image attached",
 		UploadTTL:     15 * time.Minute,
@@ -79,7 +79,7 @@ func TestUpload_NilStorageBeatsBadID(t *testing.T) {
 	d.Storage = nil
 	rec := serve(t, http.MethodGet, "/{id}/upload-url", "/abc/upload-url?fileName=x.png", assetproxy.Upload(d), "")
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	assert.Equal(t, "storage not configured", decode(t, rec)["detail"])
+	assert.Equal(t, "Penyimpanan berkas sedang tidak tersedia. Coba lagi nanti.", decode(t, rec)["detail"])
 }
 
 func TestDownload_NilStorageBeatsBadID(t *testing.T) {
@@ -114,7 +114,7 @@ func TestUpload(t *testing.T) {
 			mutate: func(d *assetproxy.Descriptor) { d.Exists = notFound },
 			target: "/1/upload-url?fileName=x.png",
 			status: http.StatusNotFound,
-			detail: "item not found",
+			detail: "Produk tidak ditemukan. Muat ulang halaman.",
 		},
 		{
 			name:   "db error",
@@ -205,7 +205,7 @@ func TestDownload(t *testing.T) {
 		}
 		rec := serve(t, http.MethodGet, "/{id}/download-url", "/1/download-url", assetproxy.Download(d), "")
 		assert.Equal(t, http.StatusNotFound, rec.Code)
-		assert.Equal(t, "item not found", decode(t, rec)["detail"])
+		assert.Equal(t, "Produk tidak ditemukan. Muat ulang halaman.", decode(t, rec)["detail"])
 	})
 	t.Run("ok", func(t *testing.T) {
 		rec := serve(t, http.MethodGet, "/{id}/download-url", "/1/download-url", assetproxy.Download(base("items/1/a.png")), "")
@@ -255,7 +255,7 @@ func TestDownload_NamedFile(t *testing.T) {
 }
 
 // Struct bodies keep the old map bytes.
-func TestPresignBodies_KeepLegacyBytes(t *testing.T) {
+func TestPresignBodies_WireShape(t *testing.T) {
 	named := "scan.pdf"
 	tests := []struct {
 		name   string
@@ -332,7 +332,7 @@ func TestUpdateKey(t *testing.T) {
 		d.SetKey = func(context.Context, int64, string, int64) error { return errMissing }
 		rec := serve(t, http.MethodPatch, "/{id}", "/1", assetproxy.UpdateKey(d), `{"objectKey":"items/1/1790-a.png"}`)
 		assert.Equal(t, http.StatusNotFound, rec.Code)
-		assert.Equal(t, "item not found", decode(t, rec)["detail"])
+		assert.Equal(t, "Produk tidak ditemukan. Muat ulang halaman.", decode(t, rec)["detail"])
 	})
 	// The trimmed key is what gets persisted.
 	t.Run("persists the trimmed key", func(t *testing.T) {
@@ -410,7 +410,7 @@ func TestAssetRoutes_ServerErrorLogsRequestContext(t *testing.T) {
 			r.ServeHTTP(rec, req)
 
 			assert.Equal(t, http.StatusInternalServerError, rec.Code)
-			require.Len(t, capture.seen, 1, "expected exactly one log record")
+			require.Len(t, capture.seen, 1, "expected exactly 1 log record")
 			assert.Equal(t, "req-9", capture.seen[0].Value(reqProbeKey{}))
 		})
 	}
@@ -480,7 +480,7 @@ func TestUpdateKey_OwnerMissingBeatsKeyCheck(t *testing.T) {
 	rec := serve(t, http.MethodPatch, "/{id}", "/99999999", assetproxy.UpdateKey(d),
 		`{"objectKey":"items/1/1790-a.png"}`)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
-	assert.Equal(t, "item not found", decode(t, rec)["detail"])
+	assert.Equal(t, "Produk tidak ditemukan. Muat ulang halaman.", decode(t, rec)["detail"])
 }
 
 // Attach needs the uploaded object to exist.
@@ -500,7 +500,7 @@ func TestUpdateKey_ObjectMustExist(t *testing.T) {
 			name:   "storage not configured",
 			key:    key,
 			status: http.StatusServiceUnavailable,
-			detail: "storage not configured",
+			detail: "Penyimpanan berkas sedang tidak tersedia. Coba lagi nanti.",
 		},
 		{
 			name:   "a foreign key before storage",
@@ -523,7 +523,7 @@ func TestUpdateKey_ObjectMustExist(t *testing.T) {
 			store:  &fakeObjects{err: errDB},
 			key:    key,
 			status: http.StatusInternalServerError,
-			detail: "internal server error",
+			detail: "Server sedang bermasalah. Coba lagi sebentar lagi.",
 			asked:  true,
 		},
 		{

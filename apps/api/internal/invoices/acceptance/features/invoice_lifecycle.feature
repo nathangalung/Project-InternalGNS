@@ -44,7 +44,7 @@ Feature: Invoice lifecycle
     When the user tries to transition the invoice to "draft"
     Then the response status is 204
 
-  Scenario: A past-due draft is never Terlambat
+  Scenario: A past-due draft is never overdue
     Given a delivered purchase order
     When the user updates the invoice dates to invoice "2019-12-02" due "2020-01-01"
     Then the response status is 200
@@ -53,7 +53,7 @@ Feature: Invoice lifecycle
     When the user reads the invoice by quotation
     Then the invoice status is "draft"
 
-  Scenario: Terlambat cannot be chosen by hand before the due date
+  Scenario: Overdue cannot be chosen by hand before the due date
     Given a delivered purchase order
     When the user transitions the invoice through "sent"
     And the user tries to transition the invoice to "overdue"
@@ -132,14 +132,14 @@ Feature: Invoice lifecycle
     Then the response status is 200
     And the invoice list contains at least 1 row
 
-  Scenario: A cancelled invoice is replaced by a Pengganti invoice
+  Scenario: A cancelled invoice is replaced by a new invoice
     Given a delivered purchase order
     When the user transitions the invoice through "sent,cancelled"
     And the user replaces the invoice
     Then the response status is 201
     When the user reads the invoice by quotation
     Then the invoice status is "draft"
-    And the invoice is the Pengganti of the cancelled invoice
+    And the invoice is the replacement of the cancelled invoice
 
   Scenario Outline: An invoice keeps the payment terms the client agreed
     Given a delivered purchase order with payment terms "<terms>"
@@ -150,7 +150,7 @@ Feature: Invoice lifecycle
     And the user replaces the invoice
     Then the response status is 201
     When the user reads the invoice by quotation
-    Then the invoice is the Pengganti of the cancelled invoice
+    Then the invoice is the replacement of the cancelled invoice
     And the invoice payment terms read "<terms>"
     And the invoice is due <days> days after its date
 
@@ -276,7 +276,7 @@ Feature: Invoice lifecycle
     And every Coretax line balances
     And the Coretax lines sum to the invoice DPP and discount
 
-  Scenario: A past-due sent invoice reads Terlambat and can still be paid
+  Scenario: A past-due sent invoice reads overdue and can still be paid
     Given a delivered purchase order
     When the user transitions the invoice through "sent"
     And the user updates the invoice dates to invoice "2019-12-02" due "2020-01-01"

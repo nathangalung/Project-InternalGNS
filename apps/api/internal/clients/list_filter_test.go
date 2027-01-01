@@ -18,7 +18,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// Inserts one owned client row.
+// Inserts an owned client row.
 func insertClient(t *testing.T, name, country string, active bool) int64 {
 	t.Helper()
 	pool := testutil.Pool(t)
@@ -31,7 +31,7 @@ func insertClient(t *testing.T, name, country string, active bool) int64 {
 	return id
 }
 
-// Filters narrow one token's clients.
+// Filters narrow the token's clients.
 func TestHandler_List_Filters(t *testing.T) {
 	token := fmt.Sprintf("Saring%d", time.Now().UnixNano())
 	active := insertClient(t, "PT "+token+" Aktif", "IDN", true)
@@ -48,8 +48,8 @@ func TestHandler_List_Filters(t *testing.T) {
 		{"isActive=0", "&isActive=0", []int64{inactive}},
 		{"isActive=true", "&isActive=true", []int64{active}},
 		{"countryCode", "&countryCode=SGP", []int64{inactive}},
-		{"minTotal zero keeps unquoted", "&minTotal=0", []int64{active, inactive}},
-		{"minTotal above zero drops unquoted", "&minTotal=0.01", nil},
+		{"minTotal 0 keeps unquoted", "&minTotal=0", []int64{active, inactive}},
+		{"minTotal above 0 drops unquoted", "&minTotal=0.01", nil},
 		{"no match", "&countryCode=ZZZ", nil},
 	}
 	for _, c := range cases {

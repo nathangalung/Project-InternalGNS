@@ -37,19 +37,19 @@ export default function ProductQuotations({ itemId }: { itemId: number }) {
       rowKey={(r) => String(r.lineId)}
       renderRow={(r) => (
         <>
-          <td className={ui.tdCenter}>{formatDate(r.quotationDate)}</td>
-          <td className={`${ui.tdCenter} whitespace-nowrap`}>
+          <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.quotationDate)}</td>
+          <td className={`${ui.td} whitespace-nowrap`}>
             <EntityLink kind="quotation" id={r.quotationId}>
               {r.quotationNo}
             </EntityLink>
           </td>
-          <td className={ui.tdCenter}>
+          <td className={ui.td}>
             <EntityLink kind="client" id={r.clientId} tone="name">
               {r.clientName}
             </EntityLink>
           </td>
-          <td className={ui.tdCenter}>{r.contactName ?? "-"}</td>
-          <td className={ui.tdCenter}>
+          <td className={ui.td}>{r.contactName ?? "-"}</td>
+          <td className={ui.td}>
             {r.vendorName ? (
               <EntityLink kind="vendor" id={r.vendorId} tone="name">
                 {r.vendorName}
@@ -58,14 +58,12 @@ export default function ProductQuotations({ itemId }: { itemId: number }) {
               "-"
             )}
           </td>
-          <td className={ui.tdCenter}>{formatNumber(r.qty)}</td>
-          {cost && <td className={ui.tdCenter}>{formatRupiah(r.costPrice, "-")}</td>}
+          <td className={ui.tdNumber}>{formatNumber(r.qty)}</td>
+          {cost && <td className={ui.tdNumber}>{formatRupiah(r.costPrice, "-")}</td>}
           {selling && (
-            <td className={`${ui.tdCenter} font-bold text-[#191C1E]`}>
-              {formatRupiah(r.sellingPrice, "-")}
-            </td>
+            <td className={`${ui.tdNumber} text-dark-900`}>{formatRupiah(r.sellingPrice, "-")}</td>
           )}
-          <td className={ui.tdCenter}>
+          <td className={ui.td}>
             <QuotationStatusBadge status={r.status} />
           </td>
         </>

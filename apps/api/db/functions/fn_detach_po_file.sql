@@ -22,7 +22,7 @@ BEGIN
   UPDATE purchase_orders
   SET file_name   = NULL,
       file_size   = NULL,
-      file_url    = NULL,
+      file_object_key    = NULL,
       uploaded_at = NULL,
       updated_by  = p_user_id,
       status      = 'PENDING'
