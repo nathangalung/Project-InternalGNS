@@ -417,7 +417,7 @@ test.describe("as the operational head", () => {
     const { need } = await orderWithNeed(seed)
     await page.goto(`/purchases/add?needs=${need.poItemId}`)
     await expect(page.getByRole("combobox", { name: "Produk baris 1" })).not.toHaveValue("")
-    const menu = page.getByRole("navigation").getByRole("link", { name: "Stok Barang" })
+    const menu = page.getByRole("navigation").getByRole("link", { name: "Stock" })
     await page.getByLabel("No. Nota").fill("N-1")
     await menu.click()
     const dialog = page.getByRole("dialog", { name: "Tinggalkan Halaman Ini?" })

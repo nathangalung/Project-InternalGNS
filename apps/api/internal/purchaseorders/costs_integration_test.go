@@ -280,13 +280,15 @@ func ubahCases(t *testing.T, ctx context.Context, tx pgx.Tx) string {
 			}
 			return ""
 		},
-		// A covered unit stays.
+		// A covered coded unit stays.
 		func(sp pgx.Tx) string {
 			po, _, _ := coveredFixture(t, ctx, sp)
 			sent := costLines(t, ctx, sp, po)
 			var other int16
 			require.NoError(t, sp.QueryRow(ctx, `SELECT id FROM units WHERE id <> $1 AND is_active
 				ORDER BY id LIMIT 1`, *sent[0].UnitID).Scan(&other))
+			_, err := sp.Exec(ctx, `UPDATE items SET impa_code = $2 WHERE id = $1`, *sent[0].OfferedItemID, testutil.UniqueIMPA(t))
+			require.NoError(t, err)
 			sent[0].UnitID = &other
 			if pgErr(ubahPO(t, ctx, sp, po, sent)).ColumnName != "items[0].offeredItemId" {
 				return "unit change allowed"

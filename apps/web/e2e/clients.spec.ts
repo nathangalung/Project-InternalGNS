@@ -82,7 +82,7 @@ test("renaming and deactivating a client saves both", async ({ page, seed }) => 
     })
     .toEqual([renamed, false])
 
-  await openMenu(page, "Klien")
+  await openMenu(page, "Clients")
   await page.getByPlaceholder("Cari nama klien...").fill(seed.prefix)
   const row = page.getByRole("row", { name: new RegExp(renamed) })
   await expect(row).toContainText("NONAKTIF")

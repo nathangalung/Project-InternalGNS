@@ -120,6 +120,11 @@ describe("items api", () => {
       { path: "/items/recommendations?itemIds=3%2C4&clientId=7" },
     ],
     [
+      "recommend for one unit",
+      () => api.recommend([3, 4], undefined, 21),
+      { path: "/items/recommendations?itemIds=3%2C4&unitIds=21%2C21" },
+    ],
+    [
       "recommend without a client",
       () => api.recommend([3]),
       { path: "/items/recommendations?itemIds=3" },

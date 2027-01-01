@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest"
 import {
   applyUntouched,
+  costWarning,
   expiredNote,
   linkedVendorOption,
   mergeVendorOptions,
   offerHint,
   recommendationFields,
   stockText,
+  storedCosts,
   withSavedVendors,
 } from "./autofill"
 import type { VendorOption } from "./helpers"
@@ -73,6 +75,7 @@ describe("recommendationFields", () => {
       recommendationFields({
         kind: "goods",
         itemId: 7,
+        offerItemId: 7,
         vendorProductId: 70,
         vendorId: 4,
         vendorName: "Vendor Langganan",
@@ -93,6 +96,7 @@ describe("recommendationFields", () => {
       recommendationFields({
         kind: "goods",
         itemId: 7,
+        offerItemId: 7,
         vendorProductId: 70,
         vendorId: 4,
         vendorName: "V",
@@ -102,14 +106,20 @@ describe("recommendationFields", () => {
   })
 
   it("fills nothing without a vendor or a price", () => {
-    expect(recommendationFields({ kind: "goods", itemId: 7 })).toEqual({})
+    expect(recommendationFields({ kind: "goods", itemId: 7, offerItemId: 7 })).toEqual({})
   })
 })
 
 describe("recommendationFields with unreadable prices", () => {
   it("leaves a price blank rather than writing NaN", () => {
     expect(
-      recommendationFields({ kind: "goods", itemId: 7, costPrice: "x", sellingPrice: "y" }),
+      recommendationFields({
+        kind: "goods",
+        itemId: 7,
+        offerItemId: 7,
+        costPrice: "x",
+        sellingPrice: "y",
+      }),
     ).toEqual({
       hargaBeli: "",
       hargaJual: "",
@@ -170,6 +180,7 @@ describe("six month price limit", () => {
       recommendationFields({
         kind: "goods",
         itemId: 1,
+        offerItemId: 1,
         vendorId: 4,
         vendorName: "PT Lama",
         vendorProductId: 9,
@@ -235,13 +246,16 @@ describe("offer hint", () => {
 
   it("names stock, average and purchase date", () => {
     expect(offerHint(undefined)).toBe("")
-    expect(offerHint({ kind: "goods", itemId: 1 })).toBe("")
+    expect(offerHint({ kind: "goods", itemId: 1, offerItemId: 1 })).toBe("")
     // Another price is not that purchase.
-    expect(offerHint({ kind: "goods", itemId: 1, purchasedOn: "2026-12-03" }, false)).toBe("")
+    expect(
+      offerHint({ kind: "goods", itemId: 1, offerItemId: 1, purchasedOn: "2026-12-03" }, false),
+    ).toBe("")
     expect(
       offerHint({
         kind: "goods",
         itemId: 1,
+        offerItemId: 1,
         purchasedOn: "2026-12-03",
         stock: [
           { unitId: 1, unitCode: "PCS", qty: "50", avgCost: "10400.00" },
@@ -249,5 +263,32 @@ describe("offer hint", () => {
         ],
       }),
     ).toBe("Stok: 50 PCS, rata-rata Rp10.400. Stok: 1 BOX. Harga beli dari pembelian 03 Des 2026.")
+  })
+})
+
+describe("costWarning", () => {
+  const box = { code: "BOX", costs: [32_500] }
+  it.each([
+    ["nothing typed", 0, [4000], undefined, undefined],
+    ["no price to compare", 76_000, [], undefined, undefined],
+    ["its own stored price", 4000, [4000], undefined, undefined],
+    ["under three times", 11_999, [4000], undefined, undefined],
+    ["three times", 12_000, [4000], undefined, "sekitar Rp4.000 per PCS"],
+    ["a third", 4000, [12_000], undefined, "sekitar Rp12.000 per PCS"],
+    ["one outlier cannot mislead", 4200, [4000, 3800, 90_000], undefined, undefined],
+    ["an even count", 20_000, [3000, 5000], undefined, "sekitar Rp4.000 per PCS"],
+    ["the other unit's price", 32_500, [], box, "sama dengan harga per BOX"],
+    ["its own price in this unit", 3000, [], box, undefined],
+  ])("%s", (_name, cost, costs, other, want) => {
+    const got = costWarning(cost, costs, "PCS", other)
+    if (want === undefined) expect(got).toBeUndefined()
+    else expect(got).toContain(want)
+  })
+
+  it("reads stored prices, blank ones as zero", () => {
+    expect(storedCosts(undefined)).toEqual([])
+    expect(costWarning(9000, [1000], "")).toBe(
+      "Harga yang tercatat sekitar Rp1.000. Pastikan harga dan satuannya benar.",
+    )
   })
 })

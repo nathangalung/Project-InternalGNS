@@ -363,7 +363,7 @@ func attachPOFile(ctx context.Context, t *testing.T, porepo *purchaseorders.Repo
 	require.NoError(t, porepo.UpdateFile(ctx, poID, purchaseorders.UpdateFileRequest{
 		FileName:  "po.pdf",
 		FileSize:  1024,
-		ObjectKey: storage.BuildObjectKey("po", poID, "po.pdf"),
+		ObjectKey: storage.BuildFolderKey(storage.OwnerFolder("po", poID, ""), "po.pdf"),
 	}, seedUserID))
 	po, err := porepo.GetByID(ctx, poID)
 	require.NoError(t, err)

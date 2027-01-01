@@ -194,6 +194,10 @@ func TestMutation_PlaceLines(t *testing.T) {
 		if r.MoveLine(ctx, id, c, 2, seedUserID) != nil {
 			return true
 		}
+		// Later steps close a gap.
+		if got, err := order(ctx, r, id); err != nil || strings.Join(got, " ") != "A C B D" {
+			return true
+		}
 		if _, err := r.AddLines(ctx, id, []quotations.CreateItem{named("X")}, &a, seedUserID); err != nil {
 			return true
 		}

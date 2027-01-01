@@ -620,6 +620,8 @@ export type ItemVendorRow = {
 // From items/dto.go
 export type LineRecommendation = {
     itemId: number;
+    unitId?: number;
+    offerItemId: number;
     vendorProductId?: number;
     vendorId?: number;
     vendorName?: string;
@@ -629,6 +631,8 @@ export type LineRecommendation = {
     costExpiredOn?: string;
     sellingExpiredOn?: string;
     stock?: ItemStockHint[];
+    productUnitCode?: string;
+    usualCost?: string;
     kind: string;
 };
 

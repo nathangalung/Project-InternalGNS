@@ -55,6 +55,8 @@ type VendorPriceCardProps = {
   onLinkChange?: (url: string) => void
   // Zero cost on a non Pengiriman
   costError?: string
+  // Price far from usual
+  costWarning?: string
   // Quote date of emptied price
   costExpiredOn?: string
   sellingExpiredOn?: string
@@ -85,6 +87,7 @@ export default function VendorPriceCard({
   linkUrl = "",
   onLinkChange,
   costError,
+  costWarning,
   costExpiredOn,
   sellingExpiredOn,
 }: VendorPriceCardProps) {
@@ -223,6 +226,9 @@ export default function VendorPriceCard({
             </p>
           )}
           {costExpiredOn !== undefined && <ExpiredNote on={costExpiredOn} />}
+          <p role="status" className="m-0 text-[12px] text-[#92400E] empty:hidden">
+            {costWarning}
+          </p>
         </div>
         {pricing && (
           <div className={ui.field}>

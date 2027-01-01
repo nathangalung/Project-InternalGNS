@@ -383,7 +383,7 @@ func (s *scenarioState) attachPOFile() error {
 	body := purchaseorders.UpdateFileRequest{
 		FileName:  "po.pdf",
 		FileSize:  1024,
-		ObjectKey: storage.BuildObjectKey("po", s.poID, "po.pdf"),
+		ObjectKey: storage.BuildFolderKey(storage.OwnerFolder("po", s.poID, ""), "po.pdf"),
 	}
 	if err := s.sendRequest(http.MethodPatch, "/purchase-orders/"+strconv.FormatInt(s.poID, 10)+"/file", body); err != nil {
 		return err

@@ -50,24 +50,24 @@ describe("Sidebar groups", () => {
 
   it("opens only the group of the page", async () => {
     await mount(<Sidebar />)
-    expect(["Operasional", "Pencatatan", "Keuangan", "Master Data"].filter(isOpen)).toEqual([
-      "Operasional",
+    expect(["Operations", "Records", "Finance", "Master Data"].filter(isOpen)).toEqual([
+      "Operations",
     ])
-    await click(button("Keuangan"))
-    expect(isOpen("Keuangan")).toBe(true)
-    expect(isOpen("Operasional")).toBe(false)
-    await click(button("Keuangan"))
-    expect(isOpen("Keuangan")).toBe(false)
+    await click(button("Finance"))
+    expect(isOpen("Finance")).toBe(true)
+    expect(isOpen("Operations")).toBe(false)
+    await click(button("Finance"))
+    expect(isOpen("Finance")).toBe(false)
   })
 
   it("opens the group again on any new page", async () => {
     await mount(<Sidebar />)
-    await click(button("Operasional"))
-    expect(isOpen("Operasional")).toBe(false)
+    await click(button("Operations"))
+    expect(isOpen("Operations")).toBe(false)
     await act(async () => go("/purchase-orders"))
-    expect(isOpen("Operasional")).toBe(true)
+    expect(isOpen("Operations")).toBe(true)
     await act(async () => go("/purchases/notas"))
-    expect(isOpen("Pencatatan")).toBe(true)
+    expect(isOpen("Records")).toBe(true)
   })
 
   it.each<[Role, number]>([
@@ -88,26 +88,26 @@ describe("Sidebar groups", () => {
     expect(links().slice(0, 4)).toEqual([
       "Dashboard",
       "Purchase Order",
-      "Catatan Penjualan",
-      "Kas & Bank",
+      "Sales Records",
+      "Cash & Bank",
     ])
-    expect(links()).toContain("Piutang")
+    expect(links()).toContain("Receivables")
     expect(document.querySelectorAll("nav button")).toHaveLength(2)
   })
 
   it("keeps Hutang under Piutang & Hutang", async () => {
     pathname = "/payables"
     await mount(<Sidebar />)
-    expect(isOpen("Keuangan")).toBe(true)
-    expect(links()).toContain("Piutang & Hutang")
-    expect(links()).not.toContain("Piutang")
+    expect(isOpen("Finance")).toBe(true)
+    expect(links()).toContain("Receivables & Payables")
+    expect(links()).not.toContain("Receivables")
   })
 
   it("keeps a nota page under Monitoring for operations", async () => {
     role = "operational"
     pathname = "/purchases/7"
     await mount(<Sidebar />)
-    expect(isOpen("Operasional")).toBe(true)
-    expect(links()).not.toContain("Catatan Pembelian")
+    expect(isOpen("Operations")).toBe(true)
+    expect(links()).not.toContain("Purchase Records")
   })
 })

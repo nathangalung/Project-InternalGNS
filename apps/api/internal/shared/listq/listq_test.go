@@ -103,7 +103,7 @@ func TestOrderByWhitelist(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := OrderBy(whitelist, tt.sortBy, tt.sortDir, pk).Clause()
+			got := OrderBy(whitelist, tt.sortBy, tt.sortDir, pk).clause
 			if got != tt.want {
 				t.Fatalf("clause = %q, want %q", got, tt.want)
 			}
@@ -120,7 +120,7 @@ func TestOrderByNeverInterpolatesCallerInput(t *testing.T) {
 		"name",
 	}
 	for _, p := range poison {
-		clause := OrderBy(whitelist, p, p, pk).Clause()
+		clause := OrderBy(whitelist, p, p, pk).clause
 		if strings.Contains(clause, "DROP") || strings.Contains(clause, "UNION") ||
 			strings.Contains(clause, "password_hash") || strings.Contains(clause, ";") {
 			t.Fatalf("clause %q leaked caller input %q", clause, p)
@@ -138,13 +138,13 @@ func TestOrderBySuppressesRedundantTiebreak(t *testing.T) {
 		},
 	}
 	tb := Column{Expr: "inv.id", Dir: Desc}
-	if got := OrderBy(w, "id", "", tb).Clause(); got != "inv.id DESC" {
+	if got := OrderBy(w, "id", "", tb).clause; got != "inv.id DESC" {
 		t.Errorf("clause = %q, want %q", got, "inv.id DESC")
 	}
-	if got := OrderBy(w, "total", "", tb).Clause(); got != "inv.total DESC, inv.id DESC" {
+	if got := OrderBy(w, "total", "", tb).clause; got != "inv.total DESC, inv.id DESC" {
 		t.Errorf("clause = %q, want %q", got, "inv.total DESC, inv.id DESC")
 	}
-	if got := OrderBy(w, "total", "", Column{}).Clause(); got != "inv.total DESC" {
+	if got := OrderBy(w, "total", "", Column{}).clause; got != "inv.total DESC" {
 		t.Errorf("empty tiebreak emitted: %q", got)
 	}
 }

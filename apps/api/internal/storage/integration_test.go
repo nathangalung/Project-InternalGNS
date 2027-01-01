@@ -46,7 +46,7 @@ func TestClient_PutGetRoundtrip(t *testing.T) {
 	c, err := storage.New(ctx, cfg)
 	require.NoError(t, err)
 
-	key := storage.BuildObjectKey("integration-test", time.Now().UnixNano(), "hello.txt")
+	key := storage.BuildFolderKey(storage.OwnerFolder("integration-test", time.Now().UnixNano(), ""), "hello.txt")
 	body := []byte("integration-test-payload")
 
 	// Exercise the MinIO roundtrip directly.
@@ -126,7 +126,7 @@ func TestClient_MissingObjectsAndBuckets(t *testing.T) {
 	require.NoError(t, err)
 
 	const noBucket = "gns-no-such-bucket"
-	key := storage.BuildObjectKey("missing", time.Now().UnixNano(), "gone.pdf")
+	key := storage.BuildFolderKey(storage.OwnerFolder("missing", time.Now().UnixNano(), ""), "gone.pdf")
 
 	_, _, _, err = c.GetObject(ctx, storage.BucketPODocs, key)
 	assert.ErrorIs(t, err, storage.ErrObjectNotFound)
@@ -164,7 +164,7 @@ func TestClient_PutDefaultsContentType(t *testing.T) {
 	c, err := storage.New(ctx, cfg)
 	require.NoError(t, err)
 
-	key := storage.BuildObjectKey("untyped", time.Now().UnixNano(), "scan.pdf")
+	key := storage.BuildFolderKey(storage.OwnerFolder("untyped", time.Now().UnixNano(), ""), "scan.pdf")
 	t.Cleanup(func() { _ = c.RemoveObject(context.Background(), storage.BucketPODocs, key) })
 	require.NoError(t, c.PutObject(ctx, storage.BucketPODocs, key, strings.NewReader("abc"), 3, ""))
 
@@ -187,7 +187,7 @@ func TestHandler_UnknownLengthAgainstMinio(t *testing.T) {
 	c, err := storage.New(ctx, cfg)
 	require.NoError(t, err)
 
-	key := storage.BuildObjectKey("clients", time.Now().UnixNano(), "oversize.png")
+	key := storage.BuildFolderKey(storage.OwnerFolder("clients", time.Now().UnixNano(), ""), "oversize.png")
 	t.Cleanup(func() { _ = c.RemoveObject(context.Background(), storage.BucketClientLogos, key) })
 	url := "/storage/object?bucket=" + storage.BucketClientLogos + "&key=" + key
 

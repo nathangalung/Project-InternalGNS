@@ -119,7 +119,7 @@ both.
 
 Open http://localhost:5174 and sign in with `SUPERADMIN_EMAIL` and
 `SUPERADMIN_PASSWORD` from `apps/api/.env`. Create operational and finance
-users in Manajemen Pengguna.
+users in User Management.
 
 `make stack-up` runs the API in a container instead, with the values in
 `compose.dev.yml`. On a fresh volume that creates the superadmin

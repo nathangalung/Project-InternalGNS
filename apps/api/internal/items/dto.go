@@ -228,7 +228,10 @@ type AdvancedSearchResponse struct {
 
 // Recommendation holds line defaults, absent when none.
 type Recommendation struct {
-	ItemID          int64   `db:"item_id"           json:"itemId"`
+	ItemID int64 `db:"item_id" json:"itemId"`
+	// Asked unit, and its product
+	UnitID          *int16  `db:"unit_id"           json:"unitId,omitempty"`
+	OfferItemID     int64   `db:"offer_item_id"     json:"offerItemId"`
 	VendorProductID *int64  `db:"vendor_product_id" json:"vendorProductId,omitempty"`
 	VendorID        *int64  `db:"vendor_id"         json:"vendorId,omitempty"`
 	VendorName      *string `db:"vendor_name"       json:"vendorName,omitempty"`
@@ -240,6 +243,10 @@ type Recommendation struct {
 	CostExpiredOn    *string     `db:"cost_expired_on"    json:"costExpiredOn,omitempty"`
 	SellingExpiredOn *string     `db:"selling_expired_on" json:"sellingExpiredOn,omitempty"`
 	Stock            []StockHint `db:"stock"              json:"stock,omitempty"`
+	// Product's unit when another asked
+	ProductUnitCode *string `db:"product_unit_code" json:"productUnitCode,omitempty"`
+	// Median of other vendors
+	UsualCost *string `db:"usual_cost" json:"usualCost,omitempty"`
 	// Pengiriman may cost 0.
 	Kind string `db:"kind" json:"kind"`
 }

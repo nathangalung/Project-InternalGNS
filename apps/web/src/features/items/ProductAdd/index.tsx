@@ -29,11 +29,13 @@ import ProductCreateModal from "../ProductCreateModal"
 import {
   type AutofillBase,
   applyUntouched,
+  costWarning,
   linkedVendorOption,
   mergeVendorOptions,
   offerHint,
   recommendationFields,
   stockText,
+  storedCosts,
   withSavedVendors,
 } from "./autofill"
 import { copyNote, copyRow, matchedCatalog } from "./copyOffer"
@@ -204,25 +206,31 @@ function ProductAddDialog({
   }, [productQueryDebounced, searchResp, itemsAll])
 
   const itemVendors = useItemVendors(pickedItemId ?? undefined)
+  const unitId = units?.find((u) => u.code === form.satuan)?.id
+  // The product in this unit
+  const hintRec = useLineRecommendation(form.itemId, clientId, unitId).data
+  const variantId = hintRec?.productUnitCode ? hintRec.offerItemId : undefined
+  const variantVendors = useItemVendors(variantId === pickedItemId ? undefined : variantId)
   const vendorRows = itemVendors.data
   // Every active vendor is searchable.
   const vendorQueryDebounced = useDebouncedValue(form.namaVendor.trim(), 250)
   const vendorSearchQuery = useActiveVendorOptions(vendorQueryDebounced)
   const vendorSearch = vendorSearchQuery.data
   const vendorOptions: VendorOption[] = useMemo(() => {
-    const remote = (vendorRows ?? []).map(linkedVendorOption)
+    const remote = (variantVendors.data ?? []).map(linkedVendorOption)
+    const known = new Set(remote.map((v) => v.vendorId))
+    remote.push(...(vendorRows ?? []).filter((r) => !known.has(r.vendorId)).map(linkedVendorOption))
     const sameItem = pickedItemId === (initialData?.itemId ?? null)
     return mergeVendorOptions(
       withSavedVendors(remote, extraVendors, sameItem),
       vendorSearch?.rows ?? [],
     )
-  }, [vendorRows, extraVendors, vendorSearch, pickedItemId, initialData])
+  }, [vendorRows, variantVendors.data, extraVendors, vendorSearch, pickedItemId, initialData])
 
   // Apply the recommendation once per pick.
   const recommendationQuery = useLineRecommendation(autofillFor ?? undefined, clientId)
   const recommendation = recommendationQuery.data
   // Offer stock and last purchase
-  const hintRec = useLineRecommendation(form.itemId, clientId).data
   const hint =
     hintRec?.itemId === form.itemId
       ? offerHint(
@@ -237,6 +245,13 @@ function ProductAddDialog({
   const kindKnown = form.itemId === undefined || kind !== undefined
   const zeroCost =
     kindKnown && form.hargaBeli.trim() !== "" && costMissing(toNum(form.hargaBeli), kind)
+  const otherUnit = hintRec?.productUnitCode
+  const oddCost = costWarning(
+    toNum(form.hargaBeli),
+    storedCosts(otherUnit ? variantVendors.data : vendorRows),
+    form.satuan,
+    otherUnit ? { code: otherUnit, costs: storedCosts(vendorRows) } : undefined,
+  )
   useEffect(() => {
     if (autofillFor === null || recommendation === undefined) return
     if (recommendation && recommendation.itemId === autofillFor) {
@@ -643,6 +658,7 @@ function ProductAddDialog({
               setShowVendorNew(true)
             }}
             costError={zeroCost ? ZERO_COST_ERROR : undefined}
+            costWarning={oddCost}
             costExpiredOn={form.hargaBeli.trim() === "" ? expired.beli : undefined}
             sellingExpiredOn={toNum(form.hargaJual) === 0 ? expired.jual : undefined}
             linkUrl={linkUrl}

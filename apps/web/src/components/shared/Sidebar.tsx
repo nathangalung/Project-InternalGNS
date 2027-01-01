@@ -21,59 +21,59 @@ const HEADS: readonly Role[] = ["superadmin", "finance"]
 const navGroups: readonly NavGroup[] = [
   { label: "Dashboard", icon: "grid", items: [{ label: "Dashboard", page: "dashboard", to: "/" }] },
   {
-    label: "Operasional",
+    label: "Operations",
     icon: "shopping-cart",
     items: [
       { label: "Quotation", page: "quotation", to: "/quotations" },
       { label: "Purchase Order", page: "purchase-orders", to: "/purchase-orders" },
-      { label: "Tambah Pembelian", page: "purchase-needs", to: "/purchase-needs" },
-      { label: "Monitoring Pembelian", page: "purchases", to: "/purchases" },
-      { label: "Stok Barang", page: "stock", to: "/stock" },
+      { label: "Add Purchase", page: "purchase-needs", to: "/purchase-needs" },
+      { label: "Purchase Monitoring", page: "purchases", to: "/purchases" },
+      { label: "Stock", page: "stock", to: "/stock" },
     ],
   },
   {
-    label: "Pencatatan",
+    label: "Records",
     icon: "receipt",
     items: [
       // Operations reach it from Monitoring.
       {
-        label: "Catatan Pembelian",
+        label: "Purchase Records",
         page: "purchase-notas",
         to: "/purchases/notas",
         hiddenFor: OPS,
       },
-      { label: "Catatan Penjualan", page: "invoices", to: "/invoices" },
-      { label: "Rekap Pajak", page: "tax-recap", to: "/tax-recap" },
+      { label: "Sales Records", page: "invoices", to: "/invoices" },
+      { label: "Tax Recap", page: "tax-recap", to: "/tax-recap" },
     ],
   },
   {
-    label: "Keuangan",
+    label: "Finance",
     icon: "wallet",
     items: [
-      { label: "Kas & Bank", page: "cash-entries", to: "/cash-entries" },
+      { label: "Cash & Bank", page: "cash-entries", to: "/cash-entries" },
       {
-        label: "Piutang & Hutang",
+        label: "Receivables & Payables",
         page: "receivables",
         to: "/receivables",
         hiddenFor: ["finance_input"],
       },
-      { label: "Piutang", page: "receivables", to: "/receivables", hiddenFor: HEADS },
-      { label: "Laporan Laba", page: "profit-report", to: "/profit-report" },
+      { label: "Receivables", page: "receivables", to: "/receivables", hiddenFor: HEADS },
+      { label: "Profit Report", page: "profit-report", to: "/profit-report" },
     ],
   },
   {
     label: "Master Data",
     icon: "package",
     items: [
-      { label: "Produk & Jasa", page: "products", to: "/products" },
-      { label: "Vendor", page: "vendors", to: "/vendors" },
-      { label: "Klien", page: "clients", to: "/clients" },
+      { label: "Products & Services", page: "products", to: "/products" },
+      { label: "Vendors", page: "vendors", to: "/vendors" },
+      { label: "Clients", page: "clients", to: "/clients" },
     ],
   },
   {
-    label: "Manajemen Pengguna",
+    label: "User Management",
     icon: "settings",
-    items: [{ label: "Manajemen Pengguna", page: "users", to: "/users" }],
+    items: [{ label: "User Management", page: "users", to: "/users" }],
   },
 ]
 

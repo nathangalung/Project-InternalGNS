@@ -80,14 +80,18 @@ export function useActiveVendorOptions(q: string, limit = 10) {
 }
 
 // Failure leaves the line to the user.
-export function useLineRecommendation(itemId: number | undefined, clientId?: number) {
+export function useLineRecommendation(
+  itemId: number | undefined,
+  clientId?: number,
+  unitId?: number,
+) {
   return useQuery({
     queryKey: itemId
-      ? [...queryKeys.items.detail(itemId), "recommendation", clientId ?? 0]
+      ? [...queryKeys.items.detail(itemId), "recommendation", clientId ?? 0, unitId ?? 0]
       : queryKeys.items.all,
     queryFn:
       itemId !== undefined
-        ? async () => (await itemsApi.recommend([itemId], clientId))[0] ?? null
+        ? async () => (await itemsApi.recommend([itemId], clientId, unitId))[0] ?? null
         : skipToken,
     staleTime: 30_000,
     throwOnError: false,

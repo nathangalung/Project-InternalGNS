@@ -1,4 +1,4 @@
--- Canonical current body of fn_renew_entered_prices (deployed by migration 00146).
+-- Canonical current body of fn_renew_entered_prices (deployed by migration 00155).
 CREATE OR REPLACE FUNCTION public.fn_renew_entered_prices(p_quotation_id bigint, p_items jsonb)
  RETURNS void
  LANGUAGE sql
@@ -11,6 +11,7 @@ AS $function$
         ON vp.id = NULLIF(it->>'vendor_product_id', '')::BIGINT
        AND vp.item_id = NULLIF(it->>'offered_item_id', '')::BIGINT
      WHERE vp.cost_price > 0
+       AND fn_price_in_unit(vp.item_id, NULLIF(it->>'unit_id', '')::SMALLINT)
        AND vp.cost_price = NULLIF(it->>'cost_price', '')::NUMERIC
        AND NOT fn_price_is_fresh(vp.last_quoted_at::date)
        -- Prices the quotation held stay.

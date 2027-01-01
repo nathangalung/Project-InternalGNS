@@ -1066,6 +1066,27 @@ pack is part of the name, as "(per pasang)" and "(per lusin, 12 pasang)". A
 pair stored before the rule still saves while its name and unit stay, and
 the import, which reuses a matching name first, is not checked.
 
+So a unit separates products by itself (00155), with no step for the user.
+A quotation or Ubah PO line that offers a product without an IMPA code in
+another unit than its own is stored on the same name in that unit
+(`fn_item_for_unit`, called by `fn_prepare_quotation_lines` and
+`fn_update_po_items`): the active product that has both, else a new one with
+the same kind and description. Its advisory lock comes before any vendor
+link lock. A product without a unit takes the first one it is offered in,
+unless a line already used another. A product with an IMPA code never
+splits, and a PO line whose product and unit did not change keeps its
+product. A vendor price belongs to its product's unit (`fn_price_in_unit`):
+a line, a nota or Ubah PO in another unit never writes it, and
+`GET /items/recommendations` (`unitIds` aligned with `itemIds`) gives a
+price only in the asked unit, naming the product it would use in
+`offerItemId`.
+
+A harga beli far from usual only warns and never blocks (`costWarning`): it
+equals the price per the product's other unit, or it is three times above or
+below the median of the other stored vendor prices. The product dialog and
+Tambah Vendor show it under the field, and the RFQ import adds it to the
+lines to check, as it does a unit that differs from the product's.
+
 One IMPA code belongs to one active product (`uq_items_impa_code_active`).
 The import and Salin ke Offer match the code first, so a row whose code an
 active product holds reuses it whatever its name, and only an unknown code
@@ -1559,15 +1580,17 @@ diff. `types/api.ts` re-exports it under the app's names and adds
 only what Go does not carry: narrowed unions for text the database fixes and
 query-only types. There is no OpenAPI spec.
 
-Its groups follow who uses them: Pencatatan holds Catatan Pembelian,
-Catatan Penjualan and Rekap Pajak, Keuangan holds Kas & Bank, Piutang &
-Hutang (one link, two tabs, only Piutang for finance input) and Laporan
-Laba. The menu (`Sidebar`) has at most five items per group and one group open
-at a time, the active page's: Dashboard, Operasional, Pencatatan, Keuangan,
-Master Data and Manajemen Pengguna. A group with one visible page shows as a
+The sidebar names are English, the one exception to Indonesian UI text, and
+page headings stay Indonesian (Sales Records opens Catatan Penjualan). Its
+groups follow who uses them: Operations holds Quotation, Purchase Order, Add
+Purchase, Purchase Monitoring and Stock, Records holds Purchase Records,
+Sales Records and Tax Recap, Finance holds Cash & Bank, Receivables &
+Payables (one link, two tabs, only Receivables for finance input) and Profit
+Report. The menu (`Sidebar`) has at most five items per group and one group open
+at a time, the active page's: Dashboard, Operations, Records, Finance,
+Master Data and User Management. A group with one visible page shows as a
 plain link. The three dashboards are tabs (`PageTabs`) of the one Dashboard
-link. A page heading follows its menu name (Produk & Jasa, Catatan
-Penjualan for invoices). The operational roles reach Catatan Pembelian from
+link. The operational roles reach Catatan Pembelian from
 Monitoring, so their menu leaves it out (`hiddenFor`).
 
 The app shell lives in the layout route. `routes/_authed.tsx` renders
@@ -2083,9 +2106,9 @@ Coverage gates fail CI below their tier; `make cover` runs both locally.
   runs on the Bun runtime: `bunfig.toml` sets `[run] bun = true`, so every
   script and every `node` it calls runs on Bun. CI installs no Node.
 - Comments are in English. Every comment, a block counted as one, stays
-  within seven words. Applied migrations, `db/functions` and generated files
+  within five words (older ones may have seven). Applied migrations, `db/functions` and generated files
   keep theirs. No emoji and no decorative separator lines.
-- UI text is Indonesian, written inline; there is no i18n layer. Problem
+- UI text is Indonesian but for the sidebar names, written inline; there is no i18n layer. Problem
   details a user can read (business rules, validation) are Indonesian too.
 - Copy a user reads is short plain sentences with no semicolon and no dash
   (em or en), in the UI, problem details, raise messages and PDFs, and never

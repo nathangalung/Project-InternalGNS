@@ -171,8 +171,10 @@ export async function setCoverImage(id: number, imageId: number): Promise<void> 
 export async function recommend(
   itemIds: number[],
   clientId?: number,
+  unitId?: number,
 ): Promise<LineRecommendation[]> {
   const qs = new URLSearchParams({ itemIds: itemIds.join(",") })
+  if (unitId) qs.set("unitIds", itemIds.map(() => unitId).join(","))
   if (clientId) qs.set("clientId", String(clientId))
   return apiRequest<LineRecommendation[]>({ path: `/items/recommendations?${qs}` })
 }

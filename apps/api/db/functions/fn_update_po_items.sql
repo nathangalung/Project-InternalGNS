@@ -1,4 +1,4 @@
--- Canonical current body of fn_update_po_items (deployed by migration 00145).
+-- Canonical current body of fn_update_po_items (deployed by migration 00155).
 CREATE OR REPLACE FUNCTION public.fn_update_po_items(p_po_id bigint, p_user_id bigint, p_discount_pct numeric, p_notes text, p_shipping_address text, p_shipping_days integer, p_shipping_cost numeric, p_items jsonb, p_shipping_ppn boolean DEFAULT NULL::boolean, p_ppn_enabled boolean DEFAULT NULL::boolean, p_payment_terms text DEFAULT NULL::text, p_client_ref_no text DEFAULT NULL::text, p_discount_steps jsonb DEFAULT NULL::jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -24,6 +24,9 @@ DECLARE
   v_cov         RECORD;
   v_prev        JSONB;
   v_key         TEXT;
+  v_sent        BIGINT;
+  v_offers      BIGINT[] := '{}';
+  v_priced      BOOLEAN;
 BEGIN
   SELECT status, quotation_id INTO v_status, v_quotation
   FROM purchase_orders
@@ -155,14 +158,35 @@ BEGIN
   FROM purchase_order_items
   WHERE po_id = p_po_id AND item_type = 'product';
 
+  -- Unchanged lines keep products.
+  FOR it IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+    v_sent := NULLIF(it->>'offeredItemId','')::BIGINT;
+    v_prev := v_old_lines->(it->>'id');
+    v_offers := v_offers || CASE
+      WHEN v_prev IS NOT NULL AND (v_prev->>'item')::BIGINT IS NOT DISTINCT FROM v_sent
+        AND (v_prev->>'unit')::SMALLINT IS NOT DISTINCT FROM NULLIF(it->>'unitId','')::SMALLINT THEN v_sent
+      ELSE fn_item_for_unit(v_sent, NULLIF(it->>'unitId','')::SMALLINT, p_user_id) END;
+  END LOOP;
+
   DELETE FROM purchase_order_items WHERE po_id = p_po_id;
 
   FOR it IN SELECT * FROM jsonb_array_elements(p_items)
   LOOP
     v_line    := v_line + 1;
-    v_offered := NULLIF(it->>'offeredItemId','')::BIGINT;
+    v_sent    := NULLIF(it->>'offeredItemId','')::BIGINT;
+    v_offered := v_offers[v_line];
     v_link    := NULLIF(it->>'vendorProductId','')::BIGINT;
     v_vendor  := NULLIF(it->>'vendorId','')::BIGINT;
+    v_priced  := fn_price_in_unit(v_offered, NULLIF(it->>'unitId','')::SMALLINT);
+    -- Same vendor, variant link.
+    IF v_offered IS DISTINCT FROM v_sent AND v_link IS NOT NULL THEN
+      SELECT vendor_id INTO v_link_vendor
+      FROM vendor_products WHERE id = v_link AND item_id = v_sent;
+      IF FOUND THEN
+        v_vendor := v_link_vendor;
+        v_link   := NULL;
+      END IF;
+    END IF;
 
     -- The supplier offers this product.
     IF (v_link IS NOT NULL OR v_vendor IS NOT NULL) AND v_offered IS NULL THEN
@@ -179,11 +203,11 @@ BEGIN
       -- A new pick is linked like a vendor id.
       IF NOT v_link = ANY (v_stored) THEN
         v_link := fn_link_vendor_item(
-          v_link_vendor, v_offered, NULLIF(it->>'costPrice','')::NUMERIC, p_user_id);
+          v_link_vendor, v_offered, CASE WHEN v_priced THEN NULLIF(it->>'costPrice','')::NUMERIC END, p_user_id);
       END IF;
     ELSIF v_vendor IS NOT NULL THEN
       v_link := fn_link_vendor_item(
-        v_vendor, v_offered, NULLIF(it->>'costPrice','')::NUMERIC, p_user_id);
+        v_vendor, v_offered, CASE WHEN v_priced THEN NULLIF(it->>'costPrice','')::NUMERIC END, p_user_id);
     END IF;
 
     -- A typed Link Produk goes on the line's vendor link; none keeps it.
@@ -252,7 +276,7 @@ BEGIN
     -- A changed harga beli is the catalog's current price for that vendor.
     v_cost := NULLIF(it->>'costPrice','')::NUMERIC;
     -- Entered amount renews expired price.
-    IF v_link IS NOT NULL AND v_cost > 0 THEN
+    IF v_link IS NOT NULL AND v_cost > 0 AND v_priced THEN
       UPDATE vendor_products
          SET cost_price = v_cost, last_quoted_at = NOW(), updated_by = p_user_id
        WHERE id = v_link

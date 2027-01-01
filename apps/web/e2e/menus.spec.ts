@@ -57,8 +57,8 @@ test.describe("grouped sidebar", () => {
   test("one group is open at a time and the page's own group reopens", async ({ page }) => {
     await page.goto("/quotations")
     const nav = page.locator("aside nav")
-    const operations = nav.getByRole("button", { name: "Operasional", exact: true })
-    const records = nav.getByRole("button", { name: "Pencatatan", exact: true })
+    const operations = nav.getByRole("button", { name: "Operations", exact: true })
+    const records = nav.getByRole("button", { name: "Records", exact: true })
     const quotations = nav.getByRole("link", { name: "Quotation", exact: true })
     await expect(operations).toHaveAttribute("aria-expanded", "true")
     await expect(records).toHaveAttribute("aria-expanded", "false")
@@ -67,10 +67,10 @@ test.describe("grouped sidebar", () => {
     await records.click()
     await expect(operations).toHaveAttribute("aria-expanded", "false")
     await expect(quotations).toBeHidden()
-    await nav.getByRole("link", { name: "Catatan Penjualan" }).click()
+    await nav.getByRole("link", { name: "Sales Records" }).click()
     await expect(page.getByRole("heading", { name: "Catatan Penjualan", level: 1 })).toBeVisible()
     await expect(records).toHaveAttribute("aria-expanded", "true")
-    // Going back reopens Operasional.
+    // Going back reopens the group.
     await page.goBack()
     await expect(page).toHaveURL(/\/quotations$/)
     await expect(operations).toHaveAttribute("aria-expanded", "true")
@@ -81,7 +81,7 @@ test.describe("grouped sidebar", () => {
     await page.goto("/quotations")
     const operations = page
       .locator("aside nav")
-      .getByRole("button", { name: "Operasional", exact: true })
+      .getByRole("button", { name: "Operations", exact: true })
     await operations.click()
     await expect(operations).toHaveAttribute("aria-expanded", "false")
     await page.getByRole("button", { name: "Quotation Baru" }).click()
@@ -108,8 +108,8 @@ test.describe("grouped sidebar", () => {
     test("a group with one page is a plain link", async ({ page }) => {
       await page.goto("/")
       const nav = page.locator("aside nav")
-      await expect(nav.getByRole("link", { name: "Catatan Penjualan" })).toBeVisible()
-      await expect(nav.getByRole("button")).toHaveText(["Keuangan", "Master Data"])
+      await expect(nav.getByRole("link", { name: "Sales Records" })).toBeVisible()
+      await expect(nav.getByRole("button")).toHaveText(["Finance", "Master Data"])
       await expect(page.getByRole("navigation", { name: "Tampilan Dashboard" })).toHaveCount(0)
     })
   })

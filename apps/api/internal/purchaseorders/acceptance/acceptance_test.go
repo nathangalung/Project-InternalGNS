@@ -403,7 +403,7 @@ func (s *scenarioState) lastTransitionSucceeds() error {
 	return nil
 }
 
-// Key shaped like storage.BuildObjectKey output.
+// Key shaped like storage.BuildFolderKey output.
 func (s *scenarioState) uploadPOFile(name string) error {
 	return s.attachFile("po.pdf", 1024, fmt.Sprintf("po/%d/1-%s", s.poID, name))
 }

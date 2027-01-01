@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { unitIndex } from "@/features/units/match"
 import type { LineRecommendation, MatchRowResult } from "@/types/api"
-import { importedLines, importReview, importSummary } from "./import"
+import { importedLines, importReview, importSummary, withDoubts } from "./import"
 import type { ProductItem } from "./wizard"
 
 function row(i: number, over: Partial<MatchRowResult> = {}): MatchRowResult {
@@ -35,6 +35,7 @@ describe("importedLines", () => {
     {
       kind: "goods",
       itemId: 11,
+      offerItemId: 11,
       vendorProductId: 501,
       vendorId: 51,
       vendorName: "Vendor Langganan",
@@ -44,6 +45,7 @@ describe("importedLines", () => {
     {
       kind: "goods",
       itemId: 12,
+      offerItemId: 12,
       vendorProductId: 502,
       vendorId: 52,
       vendorName: "Vendor B",
@@ -138,6 +140,7 @@ describe("importSummary", () => {
   const filled: LineRecommendation = {
     kind: "goods",
     itemId: 11,
+    offerItemId: 11,
     vendorProductId: 1,
     vendorId: 1,
     vendorName: "V",
@@ -240,7 +243,16 @@ describe("quotation import", () => {
       importSummary(
         importedLines(
           rows,
-          [{ kind: "goods", itemId: 11, vendorId: 1, vendorName: "V", costPrice: "1" }],
+          [
+            {
+              kind: "goods",
+              itemId: 11,
+              offerItemId: 11,
+              vendorId: 1,
+              vendorName: "V",
+              costPrice: "1",
+            },
+          ],
           0,
         ),
         rows,
@@ -248,5 +260,33 @@ describe("quotation import", () => {
         false,
       ),
     ).toContain("0 belum ada di katalog. Semua terisi otomatis. Tandai setiap produk Sudah Dicek")
+  })
+})
+
+describe("withDoubts", () => {
+  const units = unitIndex(
+    ["PCS", "SET"].map((code, i) => ({ id: i + 1, code, aliases: [], isActive: true })),
+  )
+  const rec = { kind: "goods", itemId: 11, offerItemId: 11, costPrice: "3000", usualCost: "32500" }
+  const asked = (unit: string): MatchRowResult => {
+    const r = matched(0, 11)
+    return { ...r, requested: { ...r.requested, unit } }
+  }
+
+  it("names another unit and an odd price, the line unchanged", () => {
+    const [got] = withDoubts([{ ...asked("PCS"), review: "Nama mirip." }], [rec], units)
+    expect(got.review).toBe(
+      "Nama mirip. Klien minta satuan PCS, produk ini SET. " +
+        "Harga yang tercatat sekitar Rp32.500 per SET. Pastikan harga dan satuannya benar.",
+    )
+    expect(importedLines([got], [rec], 0, units)[0].satuan).toBe("SET")
+  })
+
+  it.each(["SET", "", "entah"])("stays quiet for unit %j", (unit) => {
+    const row = asked(unit)
+    expect(withDoubts([row, { ...row, matched: undefined }], [], units)).toEqual([
+      row,
+      { ...row, matched: undefined },
+    ])
   })
 })
