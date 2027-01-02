@@ -1800,7 +1800,8 @@ page when a narrower result ends before the current page. The shell scrolls
 history back or a crumb that goes back through history restores the list where
 the reader left it, and a new navigation starts at the top. Client-side tables
 (the quotation product tables) clamp the same way through `clampPage` in
-`lib/pagination.ts`, and every pager renders `components/shared/PageButtons`.
+`lib/pagination.ts`, and every pager renders `components/shared/PageButtons`. The quotation detail shows
+them above its product table too (`topPager`), since 15 rows need a scroll.
 `useListScreen` also reports `narrowed` (a search, or filters off their
 defaults), and every list's empty row goes through `emptyListText`
 (`lib/list-empty.ts`), so a search or filter with no match says `Tidak ada

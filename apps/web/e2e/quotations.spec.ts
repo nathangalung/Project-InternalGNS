@@ -1501,6 +1501,36 @@ test.describe("quotation list", () => {
     await expect(page.getByText(`No. lama: ${legacy}`)).toBeVisible()
   })
 
+  // Long tables turn from both ends.
+  test("the detail turns product pages above and below the table", async ({ page, seed }) => {
+    const client = await seed.client()
+    const item = await seed.item()
+    const lines = Array.from({ length: 16 }, () => ({ item, qty: 1, price: 30_000 }))
+    const q = await seed.quotation({ client, lines })
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto(`/quotations/${q.id}`)
+    await page.getByRole("button", { name: "5 Baris", exact: true }).click()
+    await page.getByRole("menuitemradio", { name: "15 Baris", exact: true }).click()
+
+    const rows = page.getByRole("row").filter({ hasText: item.name })
+    await expect(rows).toHaveCount(15)
+    const top = page.getByRole("navigation", { name: "Halaman produk di atas tabel" })
+    await top.getByRole("button", { name: "Halaman berikutnya" }).click()
+    await expect(rows).toHaveCount(1)
+    await expect(page.getByText("Menampilkan 16-16 dari 16 Produk")).toBeVisible()
+    await page.getByRole("button", { name: "1", exact: true }).last().click()
+    await expect(top.getByRole("button", { name: "1", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+    await expect(rows).toHaveCount(15)
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const extra = await page.getByRole("main").evaluate((m) => m.scrollWidth - m.clientWidth)
+      expect(extra).toBe(0)
+    }
+  })
+
   // Numbers carry their period.
   test("a search by month and year finds this month's numbers", async ({ page, seed }) => {
     const client = await seed.client()

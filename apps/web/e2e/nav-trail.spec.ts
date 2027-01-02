@@ -28,7 +28,7 @@ async function quoted(seed: SalesSeed, label?: string) {
 
 // The product line's links on the quotation.
 function productTable(page: Page) {
-  return page.getByRole("heading", { name: "Detail Produk" }).locator("xpath=..")
+  return page.getByRole("heading", { name: "Detail Produk" }).locator("xpath=ancestor::section[1]")
 }
 
 test("quotation to product and the back link returns to the quotation", async ({ page, seed }) => {
