@@ -41,6 +41,7 @@ export const STATE_OPTIONS: Record<BillSide, readonly { value: BillStateFilter; 
 export const TAX_LABEL: Record<TaxKind, string> = {
   output: "PPN Keluaran",
   input: "PPN Masukan",
+  input_return: "Retur PPN Masukan",
   withheld: "PPh Dipotong Klien",
 }
 

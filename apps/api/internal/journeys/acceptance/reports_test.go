@@ -51,7 +51,8 @@ const documentTotals = touched + `, sold AS (
     ('profit', (SELECT dpp - cost FROM sold, spent)),
     ('paid PPN', (SELECT COALESCE(SUM(ppn_amount), 0) FROM inv WHERE status = 'paid')),
     ('output PPN', (SELECT COALESCE(SUM(ppn_amount), 0) FROM inv WHERE status IN ('sent', 'paid'))),
-    ('input PPN', (SELECT COALESCE(SUM(ppn_amount), 0) FROM purchase WHERE status <> 'cancelled' AND tax_invoice_no IS NOT NULL)),
+    ('input PPN', (SELECT COALESCE(SUM(ppn_amount), 0) FROM purchase WHERE status <> 'cancelled' AND tax_invoice_no IS NOT NULL)
+      - (SELECT COALESCE(SUM(rn.ppn_amount), 0) FROM purchase_return_notes rn JOIN purchase n ON n.id = rn.purchase_id WHERE n.status <> 'cancelled')),
     ('withheld PPh', (SELECT COALESCE(SUM(pph_amount), 0) FROM cash JOIN inv ON inv.id = cash.invoice_id WHERE inv.status <> 'cancelled')),
     ('owed by clients', (SELECT COALESCE(SUM(total - fn_invoice_settled_amount(id)), 0) FROM inv WHERE status = 'sent')),
     ('owed to clients', (SELECT COALESCE(SUM(fn_invoice_held_amount(id)), 0) FROM inv WHERE status = 'cancelled')),

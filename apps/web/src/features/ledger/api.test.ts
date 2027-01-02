@@ -77,6 +77,17 @@ describe("ledger api", () => {
         headers: { "If-Match": "0" },
       },
     ],
+    ["purchaseReturns", () => api.purchaseReturns(4), { path: "/payables/4/returns" }],
+    [
+      "setReturnNote",
+      () => api.setReturnNote(4, 9, { ppnAmount: "11", noteNo: "NR-1" }, 2),
+      {
+        path: "/payables/4/returns/9/note",
+        method: "PUT",
+        body: { ppnAmount: "11", noteNo: "NR-1" },
+        headers: { "If-Match": "2" },
+      },
+    ],
     [
       "taxRecap",
       () => api.taxRecap({ dateFrom: "2026-12-01", dateTo: "2026-12-31" }),

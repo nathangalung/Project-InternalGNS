@@ -164,6 +164,8 @@ LEFT JOIN LATERAL (
              'purchaseLate', fn_purchase_effective_status(p.status, p.expected_date) = 'late',
              'vendorName', v.name, 'qty', pl.po_qty::text,
              'cost', fn_purchase_line_po_cost(pl.line_total, pl.shipping_share, pl.qty, pl.po_qty)::text,
+             'ppn', ROUND(p.ppn_amount * pl.line_total * COALESCE(pl.po_qty, 0) / pl.qty
+                          / NULLIF(p.shipping_cost + (SELECT SUM(a.line_total) FROM purchase_lines a WHERE a.purchase_id = p.id), 0))::text,
              'date', p.purchase_date::text) AS j
     FROM purchase_lines pl
     JOIN purchases p ON p.id = pl.purchase_id

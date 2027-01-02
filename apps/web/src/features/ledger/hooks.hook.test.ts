@@ -16,9 +16,11 @@ import {
   usePay,
   usePayables,
   usePayments,
+  usePurchaseReturns,
   useReceivables,
   useSaveAccount,
   useSetPurchaseTax,
+  useSetReturnNote,
   useSetWithholdingSlip,
   useTaxRecap,
 } from "./hooks"
@@ -40,6 +42,8 @@ vi.mock("./api", async (importOriginal) => {
     deleteOpeningInvoice: vi.fn(async () => {}),
     payPurchase: vi.fn(async () => {}),
     setPurchaseTax: vi.fn(async () => {}),
+    purchaseReturns: vi.fn(async () => []),
+    setReturnNote: vi.fn(async () => {}),
     setWithholdingSlip: vi.fn(async () => {}),
     taxRecap: vi.fn(async () => ({})),
   }
@@ -196,5 +200,25 @@ describe("ledger hooks", () => {
       result.current.t.mutateAsync({ id: 7, input: { ppnAmount: "11" }, rowVersion: 1 }),
     )
     expect(m.setPurchaseTax).toHaveBeenCalledWith(7, { ppnAmount: "11" }, 1)
+  })
+
+  it("reads returns and reloads money after a return note", async () => {
+    const { result, qc } = renderQueryHook(() => ({
+      returns: usePurchaseReturns(7),
+      note: useSetReturnNote(),
+    }))
+    await settle(async () => {})
+    expect(m.purchaseReturns).toHaveBeenCalledWith(7)
+    seed(qc, money)
+    await settle(() =>
+      result.current.note.mutateAsync({
+        id: 7,
+        poId: 9,
+        input: { ppnAmount: "11" },
+        rowVersion: 1,
+      }),
+    )
+    expect(m.setReturnNote).toHaveBeenCalledWith(7, 9, { ppnAmount: "11" }, 1)
+    expect(invalidated(qc, money)).toEqual(money)
   })
 })

@@ -47,6 +47,8 @@ func PayableRoutes(d deps.Deps) chi.Router {
 	r.Get("/{id}/payments", h.Payments(h.repo.PurchasePayments, msgPurchaseNotFound))
 	r.Post("/{id}/payments", h.PayPurchase)
 	r.Put("/{id}/tax", h.SetPurchaseTax)
+	r.Get("/{id}/returns", h.PurchaseReturns)
+	r.Put("/{id}/returns/{poId}/note", h.SetReturnNote)
 	return r
 }
 

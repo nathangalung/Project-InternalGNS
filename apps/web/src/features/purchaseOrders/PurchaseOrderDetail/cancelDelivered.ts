@@ -1,3 +1,4 @@
+import { fromSen, toSen } from "@/features/ledger/bills"
 import { formErrors } from "@/lib/form-errors"
 import { formatNumber, toNum } from "@/lib/format"
 import { moneyFromStored } from "@/lib/money-input"
@@ -15,7 +16,7 @@ export type CancelLine = {
   refund: string
 }
 
-// Received goods, refund starts at cost.
+// Refund starts at cost plus PPN.
 export function cancelLines(coverage: readonly PoLineCoverage[]): CancelLine[] {
   return coverage
     .filter((l) => l.kind === "goods")
@@ -29,7 +30,7 @@ export function cancelLines(coverage: readonly PoLineCoverage[]): CancelLine[] {
           purchaseNo: s.purchaseNo ?? "",
           vendorName: s.vendorName ?? "",
           back: false,
-          refund: moneyFromStored(s.cost),
+          refund: moneyFromStored(fromSen(toSen(s.cost) + toSen(s.ppn))),
         })),
     )
 }

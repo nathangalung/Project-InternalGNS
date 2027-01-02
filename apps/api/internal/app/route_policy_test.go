@@ -123,6 +123,8 @@ func TestRouter_RoutePolicy(t *testing.T) {
 		{"GET", "/payables/999999999/payments", []string{s, f}},
 		{"POST", "/payables/999999999/payments", []string{s, f}},
 		{"PUT", "/payables/999999999/tax", []string{s, f}},
+		{"GET", "/payables/999999999/returns", []string{s, f}},
+		{"PUT", "/payables/999999999/returns/1/note", []string{s, f}},
 		{"GET", "/tax-recap", []string{s, f}},
 		{"GET", "/tax-recap/export.xlsx", []string{s, f}},
 		{"GET", "/purchase-orders/999999999/labels.xlsx", []string{s, o, oi, f, fi}},

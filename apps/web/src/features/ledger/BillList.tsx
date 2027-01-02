@@ -23,6 +23,7 @@ import { useAging, usePayables, useReceivables } from "./hooks"
 import { BILL_FILTERS, type BillStateFilter, billListSchema } from "./list-search"
 import { DeleteOpeningInvoiceModal, OpeningInvoiceModal } from "./OpeningInvoiceModal"
 import PaymentModal from "./PaymentModal"
+import ReturnNoteModal from "./ReturnNoteModal"
 import TaxModal from "./TaxModal"
 
 const LATE_CARDS: [keyof BillAging, string, StatTone][] = [
@@ -85,6 +86,7 @@ function BillList({
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Bill | null>(null)
   const [taxing, setTaxing] = useState<PayableRow | null>(null)
+  const [returning, setReturning] = useState<PayableRow | null>(null)
   const list = useListScreen(billListSchema, `/${side}`)
   const { debouncedSearch, filters, sort, itemsPerPage, startIndex } = list
   const params = useMemo(
@@ -303,6 +305,16 @@ function BillList({
                             {r.taxInvoiceNo ? "Ubah Faktur" : "Isi Faktur"}
                           </button>
                         )}
+                        {isPayable(r) && r.hasReturns && r.taxInvoiceNo && (
+                          <button
+                            type="button"
+                            className={linkAction}
+                            aria-label={`Nota retur ${bill.no}`}
+                            onClick={() => setReturning(r)}
+                          >
+                            Nota Retur
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -330,6 +342,14 @@ function BillList({
         <TaxModal
           row={rows.filter(isPayable).find((r) => r.purchaseId === taxing.purchaseId) ?? taxing}
           onClose={() => setTaxing(null)}
+        />
+      )}
+      {returning && (
+        <ReturnNoteModal
+          row={
+            rows.filter(isPayable).find((r) => r.purchaseId === returning.purchaseId) ?? returning
+          }
+          onClose={() => setReturning(null)}
         />
       )}
     </>

@@ -58,7 +58,8 @@ func walkMoves(w *world, r *rand.Rand) []func() error {
 			func() error { return w.purchaseQty(purchase, item, n(15), n(9)+"2345") }, func() error { return w.purchaseVendor(purchase, vendor) },
 			func() error { return w.payPurchase(money, purchase) }, func() error { return w.payPurchase(money, purchase) },
 			func() error { return w.refundPurchase(money, purchase) }, func() error { return w.undoAny(purchase) },
-			func() error { return w.taxInvoice("0400-"+purchase, n(9)+"000", purchase) }, func() error { return w.clearTaxInvoice(purchase) })
+			func() error { return w.taxInvoice("0400-"+purchase, n(9)+"000", purchase) }, func() error { return w.clearTaxInvoice(purchase) },
+			func() error { return w.returnNote("NR-"+purchase, n(9)+"000", purchase, a) })
 	}
 	return moves
 }

@@ -246,6 +246,39 @@ func (h *Handler) SetPurchaseTax(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// PurchaseReturns handles GET /payables/{id}/returns.
+func (h *Handler) PurchaseReturns(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.PathID(w, r, "id", msgBadID)
+	if !ok {
+		return
+	}
+	out, err := h.repo.PurchaseReturns(r.Context(), id)
+	if httperr.RenderLookup(r.Context(), w, err, ErrNotFound, msgPurchaseNotFound) {
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// SetReturnNote handles PUT /payables/{id}/returns/{poId}/note.
+func (h *Handler) SetReturnNote(w http.ResponseWriter, r *http.Request) {
+	id, ifMatch, ok := versioned(w, r)
+	if !ok {
+		return
+	}
+	poID, ok := httpx.PathID(w, r, "poId", msgBadID)
+	if !ok {
+		return
+	}
+	var in ReturnNoteInput
+	if !httpx.DecodeJSON(w, r, &in) || invalid(w, returnNoteErrors(&in)) {
+		return
+	}
+	if failed(w, r, h.repo.SetReturnNote(r.Context(), id, poID, ifMatch, in, deps.CurrentUserID(r.Context()))) {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // period defaults to this month.
 func period(q url.Values, now time.Time) Period {
 	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
@@ -270,7 +303,8 @@ func (h *Handler) TaxRecap(w http.ResponseWriter, r *http.Request) {
 
 // taxLabels name the export rows.
 var taxLabels = map[TaxKind]string{
-	TaxKindOutput: "PPN Keluaran", TaxKindInput: "PPN Masukan", TaxKindWithheld: "PPh Dipotong Klien",
+	TaxKindOutput: "PPN Keluaran", TaxKindInput: "PPN Masukan",
+	TaxKindInputReturn: "Retur PPN Masukan", TaxKindWithheld: "PPh Dipotong Klien",
 }
 
 // ExportTax handles GET /tax-recap/export.xlsx.
@@ -281,7 +315,7 @@ func (h *Handler) ExportTax(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	headers := []string{
-		"Jenis", "Tanggal", "No. Dokumen", "No. Faktur atau Bukti Potong", "Klien atau Vendor", "NPWP",
+		"Jenis", "Tanggal", "No. Dokumen", "No. Dokumen Pajak", "Klien atau Vendor", "NPWP",
 		"Nilai Sebelum PPN", "Pajak",
 	}
 	rows := make([][]string, 0, len(out.Documents))

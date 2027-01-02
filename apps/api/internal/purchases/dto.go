@@ -263,5 +263,7 @@ type Source struct {
 	VendorName     *string `json:"vendorName,omitempty"`
 	Qty            string  `json:"qty"`
 	Cost           string  `json:"cost"`
-	Date           string  `json:"date"`
+	// PPN of its goods
+	Ppn  string `json:"ppn,omitempty"`
+	Date string `json:"date"`
 }

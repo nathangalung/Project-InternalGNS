@@ -54,6 +54,8 @@ var allowlist = []pkg{
 		{Go: "WithholdingSlipInput", TS: "WithholdingSlipInput", Input: true},
 		{Go: "PurchasePaymentInput", TS: "PurchasePaymentInput", Input: true},
 		{Go: "PurchaseTaxInput", TS: "PurchaseTaxInput", Input: true},
+		{Go: "PurchaseReturn", TS: "PurchaseReturnRow"},
+		{Go: "ReturnNoteInput", TS: "ReturnNoteInput", Input: true},
 		{Go: "TaxKind", TS: "TaxKind"},
 		{Go: "TaxDocument", TS: "TaxDocumentRow"},
 		{Go: "TaxRecap", TS: "TaxRecap"},

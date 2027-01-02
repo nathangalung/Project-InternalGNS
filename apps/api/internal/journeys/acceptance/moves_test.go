@@ -489,6 +489,20 @@ func (w *world) taxInvoice(no, ppn, alias string) error {
 	return w.act("tax invoice set", http.MethodPut, fmt.Sprintf("/payables/%d/tax", n.ID), body, n.RowVersion)
 }
 
+// returnNote records what a cancelled PO returned.
+func (w *world) returnNote(no, ppn, alias, order string) error {
+	n, err := w.purchase(alias)
+	if err != nil {
+		return err
+	}
+	p, err := w.po(order)
+	if err != nil {
+		return err
+	}
+	return w.act("return note set", http.MethodPut, fmt.Sprintf("/payables/%d/returns/%d/note", n.ID, p.ID),
+		obj{"ppnAmount": ppn, "noteNo": no, "noteDate": today()}, n.RowVersion)
+}
+
 func (w *world) clearTaxInvoice(alias string) error { return w.taxInvoice("", "0", alias) }
 
 func (w *world) opening(qty, item, cost string) error {

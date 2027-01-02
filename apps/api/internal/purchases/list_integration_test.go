@@ -325,10 +325,11 @@ func TestHandler_List_SortsByShownTotal(t *testing.T) {
 		_, err := r.Save(ctx, 0, 0, purchaseInput(vendor, "2026-12-01", "0", line(item, "1", price, 0)), seedUser)
 		require.NoError(t, err)
 	}
+	po := newPO(t, ctx, tx, testutil.POLine{Name: "Retur Uji", Qty: "1", Price: "20000", Cost: "9000"}).po
 	_, err := tx.Exec(ctx, `
-		INSERT INTO purchase_returns (purchase_line_id, qty, refund_amount, created_by)
-		SELECT pl.id, 1, 8000, 1 FROM purchase_lines pl JOIN purchases p ON p.id = pl.purchase_id
-		WHERE p.vendor_id = $1 AND pl.unit_price = 9000`, vendor)
+		INSERT INTO purchase_returns (purchase_line_id, po_id, qty, refund_amount, created_by)
+		SELECT pl.id, $2, 1, 8000, 1 FROM purchase_lines pl JOIN purchases p ON p.id = pl.purchase_id
+		WHERE p.vendor_id = $1 AND pl.unit_price = 9000`, vendor, po)
 	require.NoError(t, err)
 	var rows []purchases.Purchase
 	code, _ := call(t, srv, http.MethodGet, fmt.Sprintf("/purchases?vendorId=%d&sortBy=total&sortDir=desc", vendor), nil, nil, &rows)

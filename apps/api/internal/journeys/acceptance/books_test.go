@@ -31,7 +31,7 @@ func (w *world) fingerprint() (string, error) {
 		"quotation_status_history WHERE quotation_id IN (SELECT id FROM q)",
 		"po", "purchase_order_items WHERE po_id IN (SELECT id FROM po)", "po_status_history WHERE po_id IN (SELECT id FROM po)",
 		"inv", "invoice_items WHERE invoice_id IN (SELECT id FROM inv)", "invoice_status_history WHERE invoice_id IN (SELECT id FROM inv)",
-		"purchase", "pl", "purchase_returns WHERE purchase_line_id IN (SELECT id FROM pl)", "purchase_status_history WHERE purchase_id IN (SELECT id FROM purchase)", "sm", "cash",
+		"purchase", "pl", "purchase_returns WHERE purchase_line_id IN (SELECT id FROM pl)", "purchase_return_notes WHERE purchase_id IN (SELECT id FROM purchase)", "purchase_status_history WHERE purchase_id IN (SELECT id FROM purchase)", "sm", "cash",
 	}
 	parts := make([]string, 0, len(tables))
 	for _, t := range tables {

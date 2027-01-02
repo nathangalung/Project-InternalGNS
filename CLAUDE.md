@@ -607,9 +607,10 @@ Belum ada No. PO.
   the same transaction, a paid invoice too, and no Pengganti follows. Goods
   received for the PO enter stock, or go back to their vendor for the refund
   typed on that line (`purchase_returns`, stock kind `purchase_return`), which
-  lowers what the nota owes. Goods still on order and stock takes go to stock.
-  It is no `allowedTransitions` move, so the web shows its own button. The file
-  is locked in DELIVERED and CANCELLED. The lines lock in both too, with a
+  lowers what the nota owes. The refund starts at the goods with their ongkir
+  and PPN, since the vendor was owed all 3. Goods still on order and stock takes
+  go to stock. It is no `allowedTransitions` move, so the web shows its own
+  button. The file is locked in DELIVERED and CANCELLED. The lines lock in both too, with a
   single exception: while a delivered PO's invoice is cancelled and no live
   invoice replaces it, Ubah PO opens again, so the Pengganti issued afterwards
   bills the corrected lines (and a delivery-note reprint shows them); the
@@ -1397,10 +1398,22 @@ Money rules (`internal/ledger`, `features/ledger`, 00151):
   (`PUT /payables/{id}/tax`), also after the nota arrived. While a faktur is
   stored, the buyers can change neither the PPN nor the vendor, and a nota with
   a payment keeps its vendor (`fn_purchase_save`).
+- Goods sent back with a cancelled PO lower PPN Masukan only through their nota
+  retur (00169, `purchase_return_notes`, 1 per nota and PO), which the company
+  makes in Coretax as the buyer. The finance head copies its number, date and
+  PPN in Hutang (Nota Retur, `PUT /payables/{id}/returns/{poId}/note`, If-Match
+  the nota, blank number and date remove it), starting from the PPN of the
+  returned goods (`fn_purchase_tax_returns`). It needs the faktur, is dated
+  from the faktur to today and never takes more PPN than the faktur has left.
+  A faktur with a nota retur is not cleared or moved after it. The PPN falls in
+  the month of the nota retur, so a filed month never changes.
 - Rekap Pajak (`/tax-recap`) lists PPN Keluaran by invoice date (a draft
   too once it was exported to Coretax), PPN Masukan
-  by faktur date (only notas with a faktur) and PPh withheld by payment day,
-  leaving out an invoice that was cancelled with its PO.
+  by faktur date (only notas with a faktur), Retur PPN Masukan by nota retur
+  date as a negative row, and PPh withheld by payment day, leaving out an
+  invoice that was cancelled with its PO. It counts the returns still without a
+  nota retur. The base of a PPN Masukan row is the goods and ongkir of the nota,
+  whatever came back later.
   The base of a PPN Keluaran row is the DPP of the lines with PPN, so shipping
   without PPN is left out as in Coretax.
 - The web records a payment only through `PaymentsCard` and `PaymentModal`,
