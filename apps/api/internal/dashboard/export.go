@@ -17,8 +17,6 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/rolegate"
 )
 
-var errInvalidYear = errors.New("invalid year")
-
 // exportMetrics orders the monthly columns.
 var exportMetrics = []struct{ key, header string }{
 	{"quotation", "Quotation"},
@@ -36,7 +34,8 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		rolegate.Refused(w)
 		return
 	}
-	from, to, name, err := exportRange(h.now(), r.URL.Query().Get("year"))
+	q := r.URL.Query()
+	from, to, err := parseRange(h.now(), q.Get("from"), q.Get("to"))
 	if err != nil {
 		httperr.Render(w, httperr.BadRequest(err.Error()))
 		return
@@ -64,27 +63,13 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var buf bytes.Buffer
-	if err := buildDashboardWorkbook(&buf, summary, monthLabels(from, to), series); err != nil {
+	last := to.AddDate(0, 0, -1)
+	period := from.Format("02/01/2006") + " sampai " + last.Format("02/01/2006")
+	if err := buildDashboardWorkbook(&buf, summary, period, monthLabels(from, to), series); err != nil {
 		httperr.Render(w, httperr.Internal("dashboard workbook build failed"))
 		return
 	}
-	httpx.WriteXLSX(w, name, buf.Bytes())
-}
-
-// exportRange returns [from, to) and file name.
-func exportRange(now time.Time, year string) (time.Time, time.Time, string, error) {
-	if year == "" {
-		from, to, err := parseRange(now, "", "")
-		last := to.AddDate(0, -1, 0)
-		name := "dashboard-export-" + from.Format("2006-01") + "_" + last.Format("2006-01")
-		return from, to, name, err
-	}
-	y, err := strconv.Atoi(year)
-	if err != nil || y < 2000 || y > 9999 {
-		return time.Time{}, time.Time{}, "", errInvalidYear
-	}
-	from := time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC)
-	return from, from.AddDate(1, 0, 0), "dashboard-export-" + year, nil
+	httpx.WriteXLSX(w, "dashboard-export-"+from.Format(time.DateOnly)+"_"+last.Format(time.DateOnly), buf.Bytes())
 }
 
 // monthLabels lists every month, data or not.
@@ -100,6 +85,7 @@ func monthLabels(from, to time.Time) []string {
 func buildDashboardWorkbook(
 	w io.Writer,
 	s Summary,
+	period string,
 	months []string,
 	series map[string]map[string]string,
 ) error {
@@ -122,7 +108,7 @@ func buildDashboardWorkbook(
 	summaryRows := [][]any{
 		{"Metrik", "Nilai"},
 		// A renamed file keeps it.
-		{"Periode", months[0] + " sampai " + months[len(months)-1]},
+		{"Periode", period},
 		{"Total Pendapatan", num(s.TotalRevenue)},
 		{"Total Pengeluaran", num(s.TotalExpenses)},
 		{"Total Laba Bersih", num(s.TotalProfit)},

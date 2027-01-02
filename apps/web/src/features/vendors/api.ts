@@ -9,6 +9,7 @@ import type {
   VendorQuotationRow,
   VendorRow,
 } from "@/types/api"
+import type { VendorItemSort, VendorSortKey } from "./list-search"
 
 export type { UpdateVendorInput } from "@/types/api"
 
@@ -17,7 +18,7 @@ export type VendorListParams = {
   isActive?: boolean
   countryName?: string
   minTotal?: string
-  sortBy?: "name" | "createdAt" | "totalPurchase" | "productCount"
+  sortBy?: VendorSortKey | "createdAt"
   sortDir?: "asc" | "desc"
   limit?: number
   offset?: number
@@ -44,6 +45,8 @@ export async function get(id: number): Promise<VendorRow> {
 export type VendorItemsPage = {
   limit: number
   offset: number
+  sortBy?: VendorItemSort
+  sortDir?: "asc" | "desc"
 }
 
 // A page, total from header.
@@ -51,7 +54,7 @@ export async function listItems(
   vendorId: number,
   page: VendorItemsPage,
 ): Promise<PaginatedList<VendorItemRow>> {
-  const qs = buildQuery({ limit: page.limit, offset: page.offset })
+  const qs = buildQuery(page)
   return apiList<VendorItemRow>({ path: `/vendors/${vendorId}/items?${qs}` })
 }
 

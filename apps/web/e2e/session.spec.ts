@@ -26,7 +26,7 @@ test("a reload keeps the session", async ({ page, context }) => {
   await page.reload()
   expect((await restored).status()).toBe(200)
   await expect(page.getByRole("heading", { name: HOME })).toBeVisible()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/dashboard\/operations$/)
   expect(refused).toEqual([])
 })
 

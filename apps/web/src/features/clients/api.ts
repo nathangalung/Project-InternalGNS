@@ -12,6 +12,7 @@ import type {
   UpdateClientInput,
   UpdateContactInput,
 } from "@/types/api"
+import type { ClientSortKey } from "./list-search"
 
 export type { UpdateClientInput, UpdateContactInput } from "@/types/api"
 
@@ -20,7 +21,7 @@ export type ClientListParams = {
   isActive?: boolean
   countryCode?: string
   minTotal?: string
-  sortBy?: "name" | "createdAt" | "totalPurchase" | "quotationCount"
+  sortBy?: ClientSortKey | "createdAt"
   sortDir?: "asc" | "desc"
   limit?: number
   offset?: number

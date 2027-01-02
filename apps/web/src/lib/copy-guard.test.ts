@@ -178,3 +178,34 @@ describe("copy guard", () => {
     expect(countFirst("planted", source)).toEqual([])
   })
 })
+
+// Table cells holding a single date or badge.
+it("centres every date and status cell", () => {
+  const left = Object.entries(files).flatMap(([file, source]) =>
+    [...source.matchAll(/<td\b([^>]*)>\s*(?:<\w*StatusBadge\b|\{formatDate(?:Short)?\()/g)]
+      .filter(([, attrs]) => !attrs.includes("Center"))
+      .map(([cell]) => `${file}: ${cell}`),
+  )
+  expect(left).toEqual([])
+})
+
+// A cell's first value decides its side.
+it("centres counts, units and codes, and starts rupiah at the left", () => {
+  const cells = Object.entries(files).flatMap(([file, source]) =>
+    [...source.matchAll(/<td\b([^>]*)>\s*\{([^}\n]*)/g)].map(([, attrs, value]) => ({
+      at: `${file}: ${value}`,
+      value,
+      attrs,
+    })),
+  )
+  const money = cells.filter((c) => /^format(?:Rupiah|Rp)\(/.test(c.value))
+  const centred = cells.filter((c) =>
+    /^(?:formatNumber\(|signedQty\(|impaLabel\(|unitOf\(|marginText\(|\w+\.(?:\w*[cC]ount|unit|unitCode|lineNumber)\b)/.test(
+      c.value,
+    ),
+  )
+  expect(money.length).toBeGreaterThan(10)
+  expect(centred.length).toBeGreaterThan(10)
+  expect(money.filter((c) => !c.attrs.includes("Money")).map((c) => c.at)).toEqual([])
+  expect(centred.filter((c) => !c.attrs.includes("Center")).map((c) => c.at)).toEqual([])
+})

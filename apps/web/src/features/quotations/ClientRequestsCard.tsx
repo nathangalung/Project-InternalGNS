@@ -254,12 +254,12 @@ export default function ClientRequestsCard({ quotationId }: ClientRequestsCardPr
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id} className={ui.tr}>
-                      <td className={ui.tdNumber}>{r.lineNo}</td>
+                      <td className={ui.tdCenter}>{r.lineNo}</td>
                       <td className={`${ui.td} min-w-[14rem]`}>{r.requestText}</td>
-                      <td className={ui.td}>{impaLabel(r.requestImpa)}</td>
-                      <td className={ui.tdNumber}>{r.requestedQty ?? "-"}</td>
-                      <td className={ui.td}>{r.requestedUom ?? "-"}</td>
-                      <td className={ui.td}>
+                      <td className={ui.tdCenter}>{impaLabel(r.requestImpa)}</td>
+                      <td className={ui.tdCenter}>{r.requestedQty ?? "-"}</td>
+                      <td className={ui.tdCenter}>{r.requestedUom ?? "-"}</td>
+                      <td className={ui.tdCenter}>
                         <select
                           value={r.matchStatus}
                           onChange={(e) => changeStatus(r, e.target.value as QuotationMatchStatus)}
@@ -273,8 +273,8 @@ export default function ClientRequestsCard({ quotationId }: ClientRequestsCardPr
                           ))}
                         </select>
                       </td>
-                      <td className={ui.td}>
-                        <div className="flex items-center gap-3">
+                      <td className={ui.tdCenter}>
+                        <div className="flex items-center justify-center gap-3">
                           <button type="button" onClick={() => startEdit(r)} className={linkAction}>
                             Ubah
                           </button>

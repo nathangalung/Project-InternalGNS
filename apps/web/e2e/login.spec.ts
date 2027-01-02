@@ -101,7 +101,7 @@ test("repeated misses slow the next attempt but never lock the owner out", async
   const { status, ms } = await timedLogin(page, user.email, user.password)
   expect(status).toBe(200)
   expect(ms).toBeGreaterThan(3_500)
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/dashboard\/finance$/)
   await expect(page.getByText(user.name, { exact: true })).toBeVisible()
 })
 
@@ -113,7 +113,7 @@ test("an admin password reset clears the miss count", async ({ page, admin, user
   const { status, ms } = await timedLogin(page, user.email, fresh)
   expect(status).toBe(200)
   expect(ms).toBeLessThan(2_500)
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/dashboard\/finance$/)
 })
 
 // Pathname only, API side.

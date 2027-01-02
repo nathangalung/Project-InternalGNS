@@ -39,8 +39,12 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
-	if !canViewFinancial(deps.CurrentUserRole(r.Context())) {
+	role := deps.CurrentUserRole(r.Context())
+	if !canViewFinancial(role) {
 		s.StripFinancial()
+	}
+	if !roles.SeesProfit(role) {
+		s.TotalSales, s.TotalSalesProfit = nil, nil
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
 }
@@ -54,7 +58,8 @@ func (h *Handler) Timeseries(w http.ResponseWriter, r *http.Request) {
 		httperr.Render(w, httperr.BadRequest("metric required"))
 		return
 	}
-	if isFinancialMetric(metric) && !canViewFinancial(deps.CurrentUserRole(r.Context())) {
+	role := deps.CurrentUserRole(r.Context())
+	if (isFinancialMetric(metric) && !canViewFinancial(role)) || (metric == "sales" && !roles.SeesProfit(role)) {
 		rolegate.Refused(w)
 		return
 	}

@@ -87,9 +87,11 @@ func (h *Handler) Needs(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListByPO(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := PoProgressFilter{
-		Q:      strings.TrimSpace(q.Get("q")),
-		States: httpx.ListParam(q, "state"),
-		Late:   q.Get("late") == "1",
+		Q:       strings.TrimSpace(q.Get("q")),
+		States:  httpx.ListParam(q, "state"),
+		Late:    q.Get("late") == "1",
+		SortBy:  q.Get("sortBy"),
+		SortDir: q.Get("sortDir"),
 	}
 	f.Limit, f.Offset = paginate.Parse(r)
 	rows, total, err := h.repo.ListByPO(r.Context(), f)

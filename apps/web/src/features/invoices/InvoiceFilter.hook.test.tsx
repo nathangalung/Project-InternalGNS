@@ -4,10 +4,8 @@ import InvoiceFilter, { type InvoiceFilterValues } from "./InvoiceFilter"
 import { invoiceListParams } from "./list"
 
 const queue: InvoiceFilterValues = {
-  createdPreset: "all",
   createdStart: "",
   createdEnd: "",
-  duePreset: "all",
   dueStart: "",
   dueEnd: "",
   statuses: [],

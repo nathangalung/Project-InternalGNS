@@ -113,8 +113,13 @@ describe("purchase status", () => {
 
   it("asks the API for late separately", () => {
     const page = { limit: 10, offset: 0 }
-    expect(poProgressParams("a", "late", page)).toEqual({ q: "a", late: 1, ...page })
-    expect(poProgressParams("", "need", page)).toEqual({ state: "need", ...page })
-    expect(poProgressParams("", null, page)).toEqual(page)
+    expect(poProgressParams("a", "late", null, page)).toEqual({ q: "a", late: 1, ...page })
+    expect(poProgressParams("", "need", { key: "done", dir: "desc" }, page)).toEqual({
+      state: "need",
+      sortBy: "done",
+      sortDir: "desc",
+      ...page,
+    })
+    expect(poProgressParams("", null, null, page)).toEqual(page)
   })
 })

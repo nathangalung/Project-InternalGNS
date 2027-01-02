@@ -181,6 +181,7 @@ func TestRepo_Totals_EqualMonthlySums(t *testing.T) {
 				{"ppn", mustDecimal(t, s.TotalPpn)},
 				{"invoice", decimal.NewFromInt(s.TotalInvoices)},
 				{"quotation", decimal.NewFromInt(s.TotalQuotations)},
+				{"sales", mustDecimal(t, *s.TotalSales)},
 			}
 			for _, f := range figures {
 				want := sum(f.metric)

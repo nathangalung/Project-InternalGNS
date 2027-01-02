@@ -27,7 +27,7 @@ export default function VendorQuotations({ vendorId }: { vendorId: number }) {
       rowKey={(r) => String(r.lineId)}
       renderRow={(r) => (
         <>
-          <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.quotationDate)}</td>
+          <td className={`${ui.tdCenter} whitespace-nowrap`}>{formatDate(r.quotationDate)}</td>
           <td className={`${ui.td} whitespace-nowrap`}>
             <EntityLink kind="quotation" id={r.quotationId}>
               {r.quotationNo}
@@ -45,7 +45,7 @@ export default function VendorQuotations({ vendorId }: { vendorId: number }) {
             </EntityLink>
             <span className="block text-[13px] text-dark-500">IMPA {impaLabel(r.impaCode)}</span>
           </td>
-          <td className={ui.td}>
+          <td className={ui.tdCenter}>
             <QuotationStatusBadge status={r.status} />
           </td>
         </>

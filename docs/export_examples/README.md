@@ -26,7 +26,7 @@ as Estimasi at its planned harga beli.
 | `purchase-order-export.xlsx` | `GET /api/v1/purchase-orders/export.xlsx` | PO and delivery note list (Ekspor Excel) |
 | `invoice-export.xlsx` | `GET /api/v1/invoices/export.xlsx` | Invoice list (Ekspor Excel), the payment reminder source |
 | `coretax-export.xlsx` | `GET /api/v1/invoices/coretax.xlsx` | Coretax bulk import workbook |
-| `dashboard-export.xlsx` | `GET /api/v1/dashboard/export.xlsx` | Financial dashboard (Ekspor Excel) |
+| `dashboard-export.xlsx` | `GET /api/v1/dashboard/export.xlsx?from=2027-01-01&to=2028-01-01` | Financial dashboard (Ekspor Excel) |
 | `cash-entries-export.xlsx` | `GET /api/v1/cash-entries/export.xlsx` | Kas & Bank (Ekspor Excel) |
 | `tax-recap-export.xlsx` | `GET /api/v1/tax-recap/export.xlsx` | Rekap Pajak (Ekspor Excel) |
 | `profit-report-export.xlsx` | `GET /api/v1/profit/report/export.xlsx` | Laporan Laba (Ekspor Excel), profit per PO |

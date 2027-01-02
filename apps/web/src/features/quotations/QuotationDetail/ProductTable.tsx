@@ -152,19 +152,19 @@ export default function ProductTable({
                         </>
                       }
                     />
-                    <td className={ui.tdNumber}>{formatNumber(p.qty)}</td>
-                    <td className={ui.td}>{p.unit}</td>
+                    <td className={ui.tdCenter}>{formatNumber(p.qty)}</td>
+                    <td className={ui.tdCenter}>{p.unit}</td>
                     {showCost && (
-                      <td className={ui.tdNumber}>
+                      <td className={ui.tdMoney}>
                         {p.costPrice === undefined ? "-" : formatRp(p.costPrice)}
                       </td>
                     )}
-                    {showPrices && <td className={ui.tdNumber}>{formatRp(p.unitPrice)}</td>}
+                    {showPrices && <td className={ui.tdMoney}>{formatRp(p.unitPrice)}</td>}
                     {showPrices && showProfit && (
-                      <td className={ui.tdNumber}>{formatRp(p.qty * p.unitProfit)}</td>
+                      <td className={ui.tdMoney}>{formatRp(p.qty * p.unitProfit)}</td>
                     )}
                     {showPrices && (
-                      <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
+                      <td className={`${ui.tdMoney} font-semibold text-dark-900`}>
                         {formatRp(p.qty * p.unitPrice)}
                       </td>
                     )}

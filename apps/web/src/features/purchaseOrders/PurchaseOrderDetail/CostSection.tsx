@@ -72,9 +72,9 @@ function CostLine({ line }: { line: PoLineCoverage }) {
           ))}
         </ul>
       </td>
-      <td className={ui.tdNumber}>{qtyOf(line.qty, unit)}</td>
-      <td className={`${ui.tdNumber} font-semibold text-dark-900`}>{formatNumber(line.openQty)}</td>
-      <td className={ui.tdNumber}>{formatRp(line.actualCost)}</td>
+      <td className={ui.tdCenter}>{qtyOf(line.qty, unit)}</td>
+      <td className={`${ui.tdCenter} font-semibold text-dark-900`}>{formatNumber(line.openQty)}</td>
+      <td className={ui.tdMoney}>{formatRp(line.actualCost)}</td>
     </tr>
   )
 }

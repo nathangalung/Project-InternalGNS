@@ -29,6 +29,6 @@ describe("user list search", () => {
   })
 
   it("drops malformed values", () => {
-    expect(validateUserSearch({ role: "admin", status: "all", sort: "email" })).toEqual({})
+    expect(validateUserSearch({ role: "admin", status: "all", sort: "surel" })).toEqual({})
   })
 })

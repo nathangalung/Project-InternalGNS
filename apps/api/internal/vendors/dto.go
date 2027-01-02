@@ -14,6 +14,12 @@ type ListFilter struct {
 	Offset      int
 }
 
+// ItemPage pages and sorts a vendor's products.
+type ItemPage struct {
+	Limit, Offset   int
+	SortBy, SortDir string
+}
+
 // ListResult wraps rows with total.
 type ListResult struct {
 	Rows  []Vendor

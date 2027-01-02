@@ -5,8 +5,10 @@ import { INVOICE_FILTERS, invoiceListSchema, validateInvoiceSearch } from "./lis
 describe("invoice list search", () => {
   it("reads a plain URL as no filter", () => {
     expect(readList(invoiceListSchema, {}).filters).toMatchObject({
-      createdPreset: "all",
-      duePreset: "all",
+      createdStart: "",
+      createdEnd: "",
+      dueStart: "",
+      dueEnd: "",
       statuses: [],
       minTotal: "",
       maxTotal: "",
@@ -24,20 +26,19 @@ describe("invoice list search", () => {
     const search = {
       q: "X/2026",
       status: "paid",
-      created: "custom",
       createdFrom: "2026-01-01",
       createdTo: "2026-06-30",
-      due: "last-30-days",
+      dueTo: "2026-07-30",
       min: "100",
       max: "900",
       page: 2,
     } as const
     const state = readList(invoiceListSchema, search)
     expect(state.filters).toMatchObject({
-      createdPreset: "custom",
       createdStart: "2026-01-01",
       createdEnd: "2026-06-30",
-      duePreset: "last-30-days",
+      dueStart: "",
+      dueEnd: "2026-07-30",
       statuses: ["PAID"],
       minTotal: "100",
       maxTotal: "900",
@@ -63,7 +64,7 @@ describe("invoice list search", () => {
         created: "custom",
         createdFrom: "2026-13-01",
         due: "minggu",
-        dueTo: "2026-01-01",
+        dueTo: "2026-02-30",
         max: "Rp",
       }),
     ).toEqual({})

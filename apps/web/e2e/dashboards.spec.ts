@@ -33,10 +33,20 @@ const test = base.extend<{ admin: string; client: SeedClient }>({
 })
 
 const MONEY_CARDS = ["Pendapatan", "Pengeluaran", "Laba Bersih"] as const
-const SALES_CARDS = ["Quotation Dibuat", "Quotation Disetujui", "Purchase Order"] as const
+const SALES_CARDS = [
+  "Nilai Penjualan",
+  "Margin Estimasi",
+  "Quotation Disetujui",
+  "Purchase Order",
+] as const
 
-// The figures part of the page.
-const figures = (page: Page) => page.getByRole("region", { name: /^Kinerja / })
+const OPERATIONS = "/dashboard/operations"
+const FINANCE = "/dashboard/finance"
+const RANKINGS = "/dashboard/rankings"
+
+// The part that follows the dates.
+const figures = (page: Page) =>
+  page.getByRole("region", { name: /^(Kinerja Penjualan|Hasil Keuangan|Top 5)/ })
 
 // A card opens rows, a tab does not.
 const card = (page: Page, label: string) =>
@@ -45,37 +55,44 @@ const card = (page: Page, label: string) =>
     .filter({ has: page.getByText(label, { exact: true }) })
     .first()
 
-async function pick(page: Page, name: "Tahun" | "Bulan", option: string) {
-  await page.getByRole("combobox", { name }).click()
-  await page.getByRole("option", { name: option, exact: true }).click()
-}
-
-async function openOverview(page: Page) {
-  await page.goto("/")
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Perlu Dikerjakan" })).toBeVisible()
+async function setDays(page: Page, from: string, to: string) {
+  await page.getByLabel("Tanggal Mulai").fill(from)
+  await page.getByLabel("Tanggal Selesai").fill(to)
+  await expect(page).toHaveURL(new RegExp(`from=${from}&to=${to}`))
 }
 
 const task = (page: Page, label: string) =>
   page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: label }) })
 
 test.describe("superadmin", () => {
-  test("last year stays one pick away, with its own bills", async ({ page, admin, client }) => {
+  test("any past days can be picked, and open their own bills", async ({ page, admin, client }) => {
     const last = Number(wibDay().slice(0, 4)) - 1
     const invoice = await deliveredInvoice(admin, client)
     await setInvoiceDates(admin, invoice.id, `${last}-06-15`, `${last}-07-15`)
     await setInvoiceStatus(admin, invoice.id, "sent")
     await setInvoiceStatus(admin, invoice.id, "paid")
-    await page.goto("/")
-    await expect(page.getByRole("heading", { name: `Kinerja ${last + 1}` })).toBeVisible()
-    await pick(page, "Tahun", String(last))
-    await expect(page).toHaveURL(`/?year=${last}`)
+    await page.goto(FINANCE)
+    await setDays(page, `${last}-06-10`, `${last}-06-20`)
     await page.reload()
-    await expect(page.getByRole("heading", { name: `Kinerja ${last}` })).toBeVisible()
+    await expect(page.getByLabel("Tanggal Mulai")).toHaveValue(`${last}-06-10`)
+    // As many days, right before.
+    await expect(figures(page)).toContainText(
+      `10 Jun ${last} sampai 20 Jun ${last}, dibandingkan dengan 30 Mei ${last} sampai 9 Jun ${last}.`,
+    )
     await card(page, "Pendapatan").click()
-    await expect(page).toHaveURL(new RegExp(`createdFrom=${last}-01-01.*createdTo=${last}-12-31`))
+    await expect(page).toHaveURL(new RegExp(`createdFrom=${last}-06-10.*createdTo=${last}-06-20`))
     await page.getByPlaceholder("Cari nomor invoice atau klien...").fill(invoice.invoiceNo)
     await expect(page.getByRole("row").filter({ hasText: invoice.invoiceNo })).toBeVisible()
+    await page.goBack()
+    await expect(page.getByLabel("Tanggal Selesai")).toHaveValue(`${last}-06-20`)
+  })
+
+  test("reversed days say why and keep the figures shown", async ({ page }) => {
+    await page.goto(`${OPERATIONS}?from=2026-02-01&to=2026-02-28`)
+    await page.getByLabel("Tanggal Selesai").fill("2026-01-15")
+    await expect(page.getByText("Tanggal akhir tidak boleh sebelum tanggal awal.")).toBeVisible()
+    await expect(page).toHaveURL(/to=2026-02-28/)
+    await expect(figures(page)).toContainText("1 Feb 2026 sampai 28 Feb 2026")
   })
 
   test("each task opens the invoices it counts", async ({ page, admin, client }) => {
@@ -84,43 +101,65 @@ test.describe("superadmin", () => {
     await setInvoiceStatus(admin, late.id, "sent")
     const soon = await deliveredInvoice(admin, client)
     await setInvoiceDates(admin, soon.id, wibDay(), wibDay(7))
-    for (const [label, box, shown, hidden] of [
-      ["Invoice Terlambat Dibayar", "Cari nomor invoice atau klien...", late, soon],
-      ["Invoice Segera Jatuh Tempo", "Cari nomor invoice atau klien...", soon, late],
+    for (const [label, shown, hidden] of [
+      ["Invoice Terlambat Dibayar", late, soon],
+      ["Invoice Segera Jatuh Tempo", soon, late],
     ] as const) {
-      await openOverview(page)
+      await page.goto(FINANCE)
       await task(page, label)
         .getByRole("link", { name: `Buka ${label}` })
         .click()
-      await page.getByPlaceholder(box).fill(client.name)
+      await page.getByPlaceholder("Cari nomor invoice atau klien...").fill(client.name)
       await expect(page.getByRole("link", { name: shown.invoiceNo, exact: true })).toBeVisible()
       await expect(page.getByRole("link", { name: hidden.invoiceNo, exact: true })).toHaveCount(0)
     }
   })
 
-  test("the figures open on this year and each opens its rows", async ({ page }) => {
-    const year = Number(wibDay().slice(0, 4))
-    await page.goto("/")
-    for (const label of [...MONEY_CARDS, ...SALES_CARDS]) {
-      await expect(card(page, label)).toBeVisible()
+  test("each part shows its own figures and opens its rows", async ({ page, admin, client }) => {
+    const open = await deliveredInvoice(admin, client)
+    await setInvoiceStatus(admin, open.id, "sent")
+    await page.goto(OPERATIONS)
+    for (const label of SALES_CARDS) await expect(card(page, label)).toBeVisible()
+    await card(page, "Nilai Penjualan").click()
+    await expect(page).toHaveURL(new RegExp(`/purchase-orders\\?.*to=${wibDay()}`))
+
+    await page.goto(FINANCE)
+    for (const label of ["Saldo Hari Ini", "Piutang Jatuh Tempo", "Perkiraan Saldo"]) {
+      await expect(page.getByText(label, { exact: true })).toBeVisible()
     }
-    await expect(page.getByRole("heading", { name: `Kinerja ${year}` })).toBeVisible()
-    await expect(page.getByText(/Pembanding adalah 1 Jan/)).toContainText(String(year - 1))
+    for (const label of MONEY_CARDS) await expect(card(page, label)).toBeVisible()
     // Open bills would fake a drop.
-    await expect(page.getByText(/baru dibandingkan setelah periodenya selesai/)).toBeVisible()
-    await expect(card(page, "Laba Bersih")).not.toContainText(/Naik|Turun|Sebelumnya/)
-    await card(page, "Laba Bersih").click()
-    await expect(page).toHaveURL(new RegExp(`status=paid.*createdFrom=${year}-01-01`))
-    await page.goBack()
+    await expect(page.getByText(/yang belum dibayar, jadi angkanya masih bisa naik/)).toBeVisible()
+    await expect(card(page, "Laba Bersih")).not.toContainText(/Naik|Turun/)
     await page.getByRole("region", { name: "Status Invoice" }).getByText("Terlambat").click()
     await expect(page).toHaveURL(/status=overdue/)
+  })
+
+  test("the rankings name the client and its goods, and reorder", async ({
+    page,
+    admin,
+    client,
+  }) => {
+    await deliveredInvoice(admin, client)
+    await page.goto(RANKINGS)
+    const clients = page.getByRole("region", { name: "Klien Teratas" })
+    await expect(clients.getByRole("listitem").first()).toBeVisible()
+    expect(await clients.getByRole("listitem").count()).toBeLessThanOrEqual(5)
+    await expect(page.getByRole("region", { name: "Barang Teratas" })).toBeVisible()
+    await page.getByRole("button", { name: "Jumlah PO", exact: true }).click()
+    await expect(page).toHaveURL(/sort=po/)
+    await expect(clients.getByRole("listitem").first()).toContainText(/\d PO/)
+    await clients.getByRole("link").first().click()
+    await expect(page).toHaveURL(/\/clients\/\d+$/)
+    await page.goBack()
+    await expect(page).toHaveURL(/sort=po/)
   })
 })
 
 test.describe("operational", () => {
   test.use({ session: "operational" })
 
-  test("the tasks and figures leave money out", async ({ page, admin, client }) => {
+  test("the page leaves invoices and paid money out", async ({ page, admin, client }) => {
     // An invoice exists, so 0 means stripped.
     await deliveredInvoice(admin, client)
     const full = (await (await call("/dashboard/summary", { token: admin })).json()) as Summary
@@ -128,15 +167,14 @@ test.describe("operational", () => {
 
     const tasks = page.waitForResponse((r) => r.url().endsWith("/dashboard/tasks"))
     const summary = page.waitForResponse((r) => r.url().includes("/dashboard/summary"))
-    await openOverview(page)
-    const rows = (await (await tasks).json()) as { key: string; amount?: string }[]
+    await page.goto(OPERATIONS)
+    const rows = (await (await tasks).json()) as { key: string }[]
     expect(rows.map((r) => r.key)).toEqual([
+      "quotations_unanswered",
       "purchases_late",
       "lines_to_order",
       "purchases_without_receipt",
     ])
-    expect(rows.every((r) => r.amount === undefined)).toBe(true)
-
     const stripped = (await (await summary).json()) as Summary
     expect(stripped.totalRevenue).toBe("0")
     expect(stripped.totalInvoices).toBe(0)
@@ -145,91 +183,91 @@ test.describe("operational", () => {
     for (const label of MONEY_CARDS) {
       await expect(page.getByText(label, { exact: true })).toHaveCount(0)
     }
-    await expect(page.getByRole("button", { name: "Ekspor Excel" })).toHaveCount(0)
+    await page.goto(FINANCE)
+    await expect(page.getByRole("heading", { name: "Dashboard Operasional" })).toBeVisible()
   })
 
-  test("a past year cuts the cards, and a card opens that year's rows", async ({ page }) => {
-    const year = (await (
-      await call("/dashboard/summary?from=2024-01-01&to=2025-01-01", {
-        token: savedTokens("operational").token,
-      })
-    ).json()) as Summary
-    await page.goto("/")
-    await pick(page, "Tahun", "2024")
-    await expect(page.getByRole("heading", { name: "Kinerja 2024" })).toBeVisible()
-    await expect(card(page, "Quotation Dibuat")).toContainText(
-      year.totalQuotations.toLocaleString("id-ID"),
-    )
+  test("a card opens the rows of the picked days", async ({ page }) => {
+    await page.goto(OPERATIONS)
+    await setDays(page, "2025-03-05", "2025-04-10")
     await card(page, "Quotation Disetujui").click()
-    await expect(page).toHaveURL(/status=accepted.*from=2024-01-01.*to=2024-12-31/)
+    await expect(page).toHaveURL(/status=accepted.*from=2025-03-05.*to=2025-04-10/)
   })
 
-  test("all years leave the month out", async ({ page }) => {
-    await page.goto("/?month=3")
-    await pick(page, "Tahun", "Semua Tahun")
-    await expect(page).toHaveURL(/\/\?year=all$/)
-    await expect(page.getByRole("combobox", { name: "Bulan" })).toBeDisabled()
-  })
-
-  test("the export stays refused through the API", async () => {
-    const res = await call("/dashboard/export.xlsx", { token: savedTokens("operational").token })
-    expect(res.status).toBe(403)
+  test("the finance data stays refused through the API", async () => {
+    const { token } = savedTokens("operational")
+    for (const path of ["/dashboard/export.xlsx", "/dashboard/bills"]) {
+      expect((await call(path, { token })).status, path).toBe(403)
+    }
   })
 
   test("every quotation and PO status shows", async ({ page }) => {
-    await page.goto("/")
+    await page.goto(OPERATIONS)
     const quotations = page.getByRole("region", { name: "Status Quotation" })
     const orders = page.getByRole("region", { name: "Status Purchase Order" })
     for (const label of ["Draf", "Dikirim", "Revisi", "Disetujui", "Ditolak", "Dibatalkan"]) {
       await expect(quotations.getByText(label, { exact: true })).toBeVisible()
     }
     await expect(orders.getByText("Dibatalkan", { exact: true })).toBeVisible()
-    await expect(page.getByRole("region", { name: "Status Invoice" })).toHaveCount(0)
+  })
+})
+
+test.describe("operational input", () => {
+  test.use({ session: "operational_input" })
+
+  test("no selling figure shows, and a forced measure is refused", async ({ page }) => {
+    await page.goto(OPERATIONS)
+    await expect(card(page, "Purchase Order")).toBeVisible()
+    await expect(page.getByText(/Nilai Penjualan|Margin|Laba/)).toHaveCount(0)
+    await page.goto(`${RANKINGS}?sort=profit`)
+    await expect(page.getByRole("button", { name: "Jumlah PO", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await expect(page.getByText(/Laba|Rp/)).toHaveCount(0)
+    const { token } = savedTokens("operational_input")
+    const path = "/dashboard/rankings?subject=client&sort=value&from=2026-01-01&to=2027-01-01"
+    expect((await call(path, { token })).status).toBe(403)
   })
 })
 
 test.describe("finance", () => {
   test.use({ session: "finance" })
 
-  test("finance downloads the dashboard workbook", async ({ page }) => {
+  test("finance downloads the workbook of the picked days", async ({ page }) => {
     // Headless Chromium lacks save dialog.
     await page.addInitScript(() => {
       Object.defineProperty(window, "showSaveFilePicker", { value: undefined })
     })
-    await page.goto("/")
+    await page.goto(`${FINANCE}?from=2026-03-01&to=2026-03-31`)
     const download = page.waitForEvent("download")
     await page.getByRole("button", { name: "Ekspor Excel" }).click()
     const file = await download
-    expect(file.suggestedFilename()).toBe(`dashboard-export-${new Date().getFullYear()}.xlsx`)
+    expect(file.suggestedFilename()).toBe("dashboard-export-2026-03-01_2026-03-31.xlsx")
     expect(await file.failure()).toBeNull()
     // XLSX is a zip.
     expect((await readFile(await file.path())).subarray(0, 2).toString()).toBe("PK")
   })
 
-  test("the period stays in the URL and survives the back button", async ({ page }) => {
-    await page.goto("/")
+  test("quotation work is not its own", async ({ page }) => {
+    await page.goto(FINANCE)
     const statuses = page.getByRole("region", { name: "Status Invoice" })
     for (const label of ["Draf", "Dikirim", "Terlambat", "Dibayar", "Dibatalkan"]) {
       await expect(statuses.getByText(label, { exact: true })).toBeVisible()
     }
-    // Quotation work is not its own.
-    await expect(page.getByRole("region", { name: "Status Quotation" })).toHaveCount(0)
-    await pick(page, "Bulan", "Maret")
-    await expect(page).toHaveURL(/\/\?month=3$/)
-    await statuses.getByRole("button", { name: /Dibayar/ }).click()
-    await expect(page).toHaveURL(/\/invoices\?/)
-    await page.goBack()
-    await expect(page.getByRole("heading", { name: /^Kinerja Maret/ })).toBeVisible()
+    await expect(page.getByRole("main").getByText(/Quotation/)).toHaveCount(0)
   })
 })
 
 test.describe("finance input", () => {
   test.use({ session: "finance_input" })
 
-  test("only the work shows, no figures", async ({ page }) => {
-    await openOverview(page)
+  test("only the work and the open bills show", async ({ page }) => {
+    await page.goto(FINANCE)
+    await expect(page.getByRole("region", { name: "Perlu Dikerjakan" })).toBeVisible()
     await expect(figures(page)).toHaveCount(0)
-    await expect(page.getByRole("combobox", { name: "Tahun" })).toHaveCount(0)
+    await expect(page.getByText("Saldo Hari Ini")).toHaveCount(0)
+    await expect(page.getByLabel("Tanggal Mulai")).toHaveCount(0)
   })
 })
 
@@ -239,7 +277,7 @@ test("the net profit chart draws the paid and the delivered lines", async ({
   client,
 }) => {
   await deliveredInvoice(admin, client)
-  await page.goto("/")
+  await page.goto(FINANCE)
   await page.getByRole("button", { name: "Laba Bersih", exact: true }).click()
   await expect(page.getByRole("button", { name: "Laba Bersih", exact: true })).toHaveAttribute(
     "aria-pressed",
@@ -247,7 +285,7 @@ test("the net profit chart draws the paid and the delivered lines", async ({
   )
   await expect(
     page.getByRole("list", { name: "Keterangan grafik" }).getByRole("listitem"),
-  ).toHaveText([/^Laba Bersih \d{4}$/, "Laba Bersih + PO Dikirim"])
+  ).toHaveText([/^Laba Bersih \d+ \w+ \d{4} sampai /, "Laba Bersih + PO Dikirim"])
   await expect(
     page.getByRole("group", {
       name: "Grafik Laba Bersih dibanding Laba Bersih + PO Dikirim per periode",

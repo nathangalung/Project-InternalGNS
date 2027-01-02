@@ -33,6 +33,8 @@ const poProgressParams: Required<purchases.PoProgressParams> = {
   q: "a",
   state: "need",
   late: 1,
+  sortBy: "done",
+  sortDir: "asc",
   ...page,
 }
 const needParams: Required<purchases.NeedParams> = {

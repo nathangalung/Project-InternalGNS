@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/xuri/excelize/v2"
 
 	"github.com/nathangalung/internalgns/apps/api/internal/dashboard"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/db"
@@ -17,13 +18,17 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// financeRouter mounts dashboard as finance.
 func financeRouter(t *testing.T, exec db.Executor) http.Handler {
+	return roleRouter(t, exec, "finance")
+}
+
+// roleRouter mounts dashboard as a role.
+func roleRouter(t *testing.T, exec db.Executor, role string) http.Handler {
 	t.Helper()
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(deps.WithUserRole(req.Context(), "finance")))
+			next.ServeHTTP(w, req.WithContext(deps.WithUserRole(req.Context(), role)))
 		})
 	})
 	r.Mount("/dashboard", dashboard.Routes(deps.Deps{Pool: exec, Queries: testutil.Store(t)}))
@@ -40,11 +45,11 @@ func TestHandler_Export_Failures(t *testing.T) {
 		want   int
 		detail string
 	}{
-		{name: "year is not a number", exec: pool, query: "?year=abc", want: http.StatusBadRequest, detail: "invalid year"},
-		{name: "year past 9999", exec: pool, query: "?year=10000", want: http.StatusBadRequest, detail: "invalid year"},
-		{name: "totals read fails", exec: testutil.FakeExec{}, query: "?year=2031", want: http.StatusInternalServerError},
-		{name: "series read fails", exec: &testutil.CountingExec{Inner: pool, FailAfter: 1}, query: "?year=2031", want: http.StatusInternalServerError},
-		{name: "last series read fails", exec: &testutil.CountingExec{Inner: pool, FailAfter: 5}, query: "?year=2031", want: http.StatusInternalServerError},
+		{name: "from is not a day", exec: pool, query: "?from=abc", want: http.StatusBadRequest, detail: "invalid from date"},
+		{name: "the range is reversed", exec: pool, query: "?from=2031-02-01&to=2031-01-01", want: http.StatusBadRequest, detail: "to must be after from"},
+		{name: "totals read fails", exec: testutil.FakeExec{}, query: "?from=2031-01-01&to=2032-01-01", want: http.StatusInternalServerError},
+		{name: "series read fails", exec: &testutil.CountingExec{Inner: pool, FailAfter: 1}, query: "?from=2031-01-01&to=2032-01-01", want: http.StatusInternalServerError},
+		{name: "last series read fails", exec: &testutil.CountingExec{Inner: pool, FailAfter: 5}, query: "?from=2031-01-01&to=2032-01-01", want: http.StatusInternalServerError},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -61,6 +66,20 @@ func TestHandler_Export_Failures(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The export names its last day.
+func TestHandler_Export_Period(t *testing.T) {
+	rec := httptest.NewRecorder()
+	financeRouter(t, testutil.Pool(t)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/dashboard/export.xlsx?from=2031-01-01&to=2031-04-01", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, `attachment; filename="dashboard-export-2031-01-01_2031-03-31.xlsx"`, rec.Header().Get("Content-Disposition"))
+
+	f, err := excelize.OpenReader(rec.Body)
+	require.NoError(t, err)
+	period, err := f.GetCellValue("Ringkasan", "B2")
+	require.NoError(t, err)
+	assert.Equal(t, "01/01/2031 sampai 31/03/2031", period)
 }
 
 // Tile read failure fails summary.

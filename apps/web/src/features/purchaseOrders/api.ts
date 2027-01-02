@@ -28,6 +28,7 @@ import type {
   StockMovement,
   StockTakeInput,
 } from "@/types/api"
+import type { PoSortKey } from "./list-search"
 
 export type { PresignFileDownload, PresignUpload } from "@/types/api"
 
@@ -38,7 +39,7 @@ export type ListParams = {
   dateTo?: string
   minTotal?: string
   maxTotal?: string
-  sortBy?: "poDate" | "createdAt" | "total" | "poNumber"
+  sortBy?: PoSortKey | "createdAt"
   sortDir?: "asc" | "desc"
   limit?: number
   offset?: number

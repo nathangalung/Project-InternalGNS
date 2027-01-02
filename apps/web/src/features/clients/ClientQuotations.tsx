@@ -29,18 +29,18 @@ export default function ClientQuotations({ clientId }: { clientId: number }) {
       rowKey={(r) => String(r.id)}
       renderRow={(r) => (
         <>
-          <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.createdAt)}</td>
+          <td className={`${ui.tdCenter} whitespace-nowrap`}>{formatDate(r.createdAt)}</td>
           <td className={`${ui.td} whitespace-nowrap`}>
             <EntityLink kind="quotation" id={r.id}>
               {r.quotationNo}
             </EntityLink>
           </td>
           <td className={ui.td}>{r.contactName ?? "-"}</td>
-          <td className={ui.tdNumber}>{r.productCount}</td>
+          <td className={ui.tdCenter}>{r.productCount}</td>
           {showTotal && (
-            <td className={`${ui.tdNumber} text-dark-900`}>{formatRupiah(r.grandTotal)}</td>
+            <td className={`${ui.tdMoney} text-dark-900`}>{formatRupiah(r.grandTotal)}</td>
           )}
-          <td className={ui.td}>
+          <td className={ui.tdCenter}>
             <QuotationStatusBadge status={r.status} />
           </td>
         </>

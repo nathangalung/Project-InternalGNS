@@ -136,7 +136,7 @@ func TestRepo_WriteErrorPaths(t *testing.T) {
 			_, err := r.AddVendor(ctx, 1, items.AddVendorToItemRequest{VendorID: 1}, 1)
 			return err
 		}},
-		{"item meta", testutil.ErrFake, func() error { _, err := r.CatalogEntriesByIDs(ctx, []int64{1}); return err }},
+		{"item meta", testutil.ErrFake, func() error { _, err := r.CatalogEntriesByIDs(ctx, []int64{1}, "", ""); return err }},
 		{"match rows without tx", items.ErrNoTx, func() error {
 			_, err := r.MatchRows(ctx, items.MatchRowsRequest{}, 0.5, 1)
 			return err

@@ -7,6 +7,7 @@ import EyeIcon from "@/components/shared/EyeIcon"
 import FilterButton from "@/components/shared/FilterButton"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
+import SortHeader from "@/components/shared/SortHeader"
 import StatCard from "@/components/shared/StatCard"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
@@ -58,12 +59,13 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
   const qc = useQueryClient()
 
   const list = useListScreen(invoiceListSchema, "/invoices")
-  const { debouncedSearch, filters: activeFilters, itemsPerPage, startIndex } = list
+  const { debouncedSearch, filters: activeFilters, itemsPerPage, startIndex, sort } = list
+  const sorting = { sort, onSort: list.setSort }
   const { clearSearch, patchFilters } = list
 
   const queryParams = useMemo(
-    () => invoiceListParams(debouncedSearch, activeFilters, itemsPerPage, startIndex),
-    [debouncedSearch, activeFilters, itemsPerPage, startIndex],
+    () => invoiceListParams(debouncedSearch, activeFilters, itemsPerPage, startIndex, sort),
+    [debouncedSearch, activeFilters, itemsPerPage, startIndex, sort],
   )
 
   const { data: rawList, isLoading } = useInvoices(queryParams)
@@ -108,18 +110,18 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
           patchFilters((p) => ({ ...p, statuses: p.statuses.filter((x) => x !== s) })),
       })
     }
-    if (activeFilters.createdPreset !== "all") {
+    if (activeFilters.createdStart || activeFilters.createdEnd) {
       out.push({
         key: "created",
         label: `Tanggal invoice: ${dateRangeText(activeFilters.createdStart, activeFilters.createdEnd)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, createdPreset: "all" })),
+        onRemove: () => patchFilters((p) => ({ ...p, createdStart: "", createdEnd: "" })),
       })
     }
-    if (activeFilters.duePreset !== "all") {
+    if (activeFilters.dueStart || activeFilters.dueEnd) {
       out.push({
         key: "due",
         label: `Jatuh tempo: ${dateRangeText(activeFilters.dueStart, activeFilters.dueEnd)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, duePreset: "all" })),
+        onRemove: () => patchFilters((p) => ({ ...p, dueStart: "", dueEnd: "" })),
       })
     }
     if (activeFilters.awaiting) {
@@ -275,12 +277,40 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
           <table className="w-full border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.th} w-[150px]`}>Nomor Invoice</th>
-                <th className={`${ui.th} w-[200px]`}>Nama Klien</th>
-                <th className={`${ui.th} w-[160px]`}>Tanggal Invoice</th>
-                <th className={`${ui.th} w-[140px]`}>Jatuh Tempo</th>
-                <th className={`${ui.th} w-[160px]`}>Total Tagihan</th>
-                <th className={`${ui.th} w-[130px]`}>Status</th>
+                <SortHeader
+                  label="Nomor Invoice"
+                  sortKey="invoiceNo"
+                  first="desc"
+                  className="w-[150px]"
+                  {...sorting}
+                />
+                <SortHeader
+                  label="Nama Klien"
+                  sortKey="client"
+                  className="w-[200px]"
+                  {...sorting}
+                />
+                <SortHeader
+                  label="Tanggal Invoice"
+                  sortKey="invoiceDate"
+                  first="desc"
+                  className="w-[160px]"
+                  {...sorting}
+                />
+                <SortHeader
+                  label="Jatuh Tempo"
+                  sortKey="dueDate"
+                  className="w-[140px]"
+                  {...sorting}
+                />
+                <SortHeader
+                  label="Total Tagihan"
+                  sortKey="total"
+                  first="desc"
+                  className="w-[160px]"
+                  {...sorting}
+                />
+                <SortHeader label="Status" sortKey="status" className="w-[130px]" {...sorting} />
                 <th className={`${ui.th} w-[100px]`}>Aksi</th>
               </tr>
             </thead>
@@ -323,18 +353,20 @@ export default function InvoiceList({ onViewDetail }: InvoiceListProps) {
                           {row.client}
                         </EntityLink>
                       </td>
-                      <td className={`${ui.td} whitespace-nowrap`}>{formatDate(row.createdAt)}</td>
-                      <td className={`${ui.td} whitespace-nowrap`}>
+                      <td className={`${ui.tdCenter} whitespace-nowrap`}>
+                        {formatDate(row.createdAt)}
+                      </td>
+                      <td className={`${ui.tdCenter} whitespace-nowrap`}>
                         {formatDate(row.dueDate) || "-"}
                       </td>
-                      <td className={`${ui.tdNumber} font-semibold text-dark-900`}>{row.total}</td>
-                      <td className={ui.td}>
+                      <td className={`${ui.tdMoney} font-semibold text-dark-900`}>{row.total}</td>
+                      <td className={ui.tdCenter}>
                         <StatusBadge bg={style.bg} color={style.color}>
                           {INVOICE_LABEL[row.status]}
                         </StatusBadge>
                       </td>
-                      <td className={`${ui.td} px-2`}>
-                        <div className="flex items-center gap-0.5">
+                      <td className={`${ui.tdCenter} px-2`}>
+                        <div className="flex items-center justify-center gap-0.5">
                           {quotationId === undefined && (
                             <span className="text-[13px] text-dark-600">Dicatat manual</span>
                           )}

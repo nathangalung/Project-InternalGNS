@@ -22,6 +22,9 @@ import {
 
 const ALL: Section[] = [
   "dashboard",
+  "dashboard-operations",
+  "dashboard-finance",
+  "dashboard-rankings",
   "quotation",
   "purchase-orders",
   "invoices",
@@ -49,6 +52,9 @@ const BILL_AND_TAX_SECTIONS: Section[] = ["receivables", "payables", "tax-recap"
 // Sections beyond the common 4, per role.
 const ROLE_SECTIONS: Record<Role, Section[]> = {
   superadmin: [
+    "dashboard-operations",
+    "dashboard-finance",
+    "dashboard-rankings",
     "quotation",
     "purchase-orders",
     "invoices",
@@ -58,9 +64,24 @@ const ROLE_SECTIONS: Record<Role, Section[]> = {
     ...PURCHASING_SECTIONS,
     "profit-report",
   ],
-  operational: ["quotation", "purchase-orders", ...PURCHASING_SECTIONS, "profit-report"],
-  operational_input: ["quotation", "purchase-orders", ...PURCHASING_SECTIONS],
+  operational: [
+    "dashboard-operations",
+    "dashboard-rankings",
+    "quotation",
+    "purchase-orders",
+    ...PURCHASING_SECTIONS,
+    "profit-report",
+  ],
+  operational_input: [
+    "dashboard-operations",
+    "dashboard-rankings",
+    "quotation",
+    "purchase-orders",
+    ...PURCHASING_SECTIONS,
+  ],
   finance: [
+    "dashboard-finance",
+    "dashboard-rankings",
     "quotation",
     "purchase-orders",
     "invoices",
@@ -70,7 +91,13 @@ const ROLE_SECTIONS: Record<Role, Section[]> = {
     "stock",
     "profit-report",
   ],
-  finance_input: ["purchase-orders", "invoices", "cash-entries", "receivables"],
+  finance_input: [
+    "dashboard-finance",
+    "purchase-orders",
+    "invoices",
+    "cash-entries",
+    "receivables",
+  ],
 }
 
 describe("roleCanAccess", () => {
@@ -177,6 +204,9 @@ describe("sectionFromPathname every section", () => {
     ["/profit-report", "profit-report"],
     ["", "dashboard"],
     ["/", "dashboard"],
+    ["/dashboard/operations", "dashboard-operations"],
+    ["/dashboard/finance", "dashboard-finance"],
+    ["/dashboard/rankings", "dashboard-rankings"],
     ["/login", "dashboard"],
   ])("%s", (path, want) => {
     expect(sectionFromPathname(path)).toBe(want)

@@ -92,11 +92,11 @@ func TestOrderByWhitelist(t *testing.T) {
 		want    string
 	}{
 		{"default key", "", "", "cc.name ASC, cc.id DESC"},
-		{"known key", "createdAt", "", "cc.created_at DESC, cc.id DESC"},
-		{"snake alias", "created_at", "", "cc.created_at DESC, cc.id DESC"},
+		{"known key", "createdAt", "", "cc.created_at DESC NULLS LAST, cc.id DESC"},
+		{"snake alias", "created_at", "", "cc.created_at DESC NULLS LAST, cc.id DESC"},
 		{"explicit asc wins", "createdAt", "asc", "cc.created_at ASC, cc.id DESC"},
-		{"explicit desc wins", "name", "DESC", "cc.name DESC, cc.id DESC"},
-		{"garbage dir keeps column default", "createdAt", "sideways", "cc.created_at DESC, cc.id DESC"},
+		{"explicit desc wins", "name", "DESC", "cc.name DESC NULLS LAST, cc.id DESC"},
+		{"garbage dir keeps column default", "createdAt", "sideways", "cc.created_at DESC NULLS LAST, cc.id DESC"},
 		{"unknown key falls back", "cc.password_hash", "", "cc.name ASC, cc.id DESC"},
 		{"injection key falls back", "1; DROP TABLE users--", "", "cc.name ASC, cc.id DESC"},
 		{"injection dir falls back", "name", "ASC; DROP TABLE users--", "cc.name ASC, cc.id DESC"},
@@ -138,13 +138,13 @@ func TestOrderBySuppressesRedundantTiebreak(t *testing.T) {
 		},
 	}
 	tb := Column{Expr: "inv.id", Dir: Desc}
-	if got := OrderBy(w, "id", "", tb).clause; got != "inv.id DESC" {
-		t.Errorf("clause = %q, want %q", got, "inv.id DESC")
+	if got := OrderBy(w, "id", "", tb).clause; got != "inv.id DESC NULLS LAST" {
+		t.Errorf("clause = %q, want %q", got, "inv.id DESC NULLS LAST")
 	}
-	if got := OrderBy(w, "total", "", tb).clause; got != "inv.total DESC, inv.id DESC" {
-		t.Errorf("clause = %q, want %q", got, "inv.total DESC, inv.id DESC")
+	if got := OrderBy(w, "total", "", tb).clause; got != "inv.total DESC NULLS LAST, inv.id DESC" {
+		t.Errorf("clause = %q, want %q", got, "inv.total DESC NULLS LAST, inv.id DESC")
 	}
-	if got := OrderBy(w, "total", "", Column{}).clause; got != "inv.total DESC" {
+	if got := OrderBy(w, "total", "", Column{}).clause; got != "inv.total DESC NULLS LAST" {
 		t.Errorf("empty tiebreak emitted: %q", got)
 	}
 }

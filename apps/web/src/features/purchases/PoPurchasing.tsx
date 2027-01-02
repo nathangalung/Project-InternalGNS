@@ -206,16 +206,16 @@ function Goods({ po, canWrite }: { po: PoCoverage; canWrite: boolean }) {
             {rows.map((r, i) => (
               // A split line repeats its number.
               <tr key={`${r.poItemId}-${r.purchaseId ?? r.status}-${i}`} className={ui.tr}>
-                <td className={ui.td}>{r.lineNumber}</td>
+                <td className={ui.tdCenter}>{r.lineNumber}</td>
                 <td className={ui.td}>
                   {r.itemCode ? `${r.itemCode} - ${r.itemName}` : r.itemName}
                   <InternalNote note={r.internalNote} />
                 </td>
-                <td className={ui.tdNumber}>{formatNumber(r.qty)}</td>
-                <td className={ui.td}>{r.unitCode ?? "-"}</td>
+                <td className={ui.tdCenter}>{formatNumber(r.qty)}</td>
+                <td className={ui.tdCenter}>{r.unitCode ?? "-"}</td>
                 <td className={ui.td}>{r.vendorName ?? "-"}</td>
-                <td className={ui.td}>
-                  <span className="flex flex-col items-start gap-1">
+                <td className={ui.tdCenter}>
+                  <span className="flex flex-col items-center gap-1">
                     <StatusBadge {...ROW_BADGE[r.status]}>{r.statusLabel}</StatusBadge>
                     {r.purchaseId && (
                       <span className="text-[13px]">
@@ -227,7 +227,7 @@ function Goods({ po, canWrite }: { po: PoCoverage; canWrite: boolean }) {
                   </span>
                 </td>
                 {acts && (
-                  <td className={ui.td}>
+                  <td className={ui.tdCenter}>
                     {rows.findIndex((x) => x.poItemId === r.poItemId) === i && (
                       <StockActions
                         line={po.lines.find((l) => l.poItemId === r.poItemId)}
@@ -282,7 +282,7 @@ function StockActions({
 }) {
   if (!line) return null
   return (
-    <span className="flex flex-col items-start gap-1">
+    <span className="flex flex-col items-center gap-1">
       {canTake(line) && (
         <>
           <button
@@ -345,12 +345,12 @@ function PoPurchases({ rows, canWrite }: { rows: PurchaseRow[]; canWrite: boolea
                   </EntityLink>
                 </td>
                 <td className={ui.td}>{p.vendorName}</td>
-                <td className={`${ui.td} whitespace-nowrap`}>{formatDate(p.purchaseDate)}</td>
-                <td className={`${ui.td} whitespace-nowrap`}>
+                <td className={`${ui.tdCenter} whitespace-nowrap`}>{formatDate(p.purchaseDate)}</td>
+                <td className={`${ui.tdCenter} whitespace-nowrap`}>
                   {p.expectedDate ? formatDate(p.expectedDate) : "-"}
                 </td>
-                <td className={ui.td}>
-                  <span className="flex flex-col items-start gap-2">
+                <td className={ui.tdCenter}>
+                  <span className="flex flex-col items-center gap-2">
                     {canWrite && moves.length > 0 ? (
                       // A menu, arrows never change a status.
                       <DropdownMenu>

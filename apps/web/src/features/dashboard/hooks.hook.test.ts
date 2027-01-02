@@ -1,22 +1,25 @@
 import { act, useSyncExternalStore } from "react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { toast } from "@/lib/toast"
 import { renderQueryHook, throwingQueryClient, until } from "@/test/query"
 import * as api from "./api"
 import {
+  useDashboardBills,
   useDashboardExport,
-  useDashboardPeriod,
+  useDashboardFigures,
+  useDashboardFindings,
+  useDashboardRange,
+  useDashboardRankings,
   useDashboardSummary,
   useDashboardTasks,
-  useDashboardTimeseries,
   useDashboardTrend,
 } from "./hooks"
 
 // The URL search as a store.
 let search: object = {}
 const readers = new Set<() => void>()
-const navigate = vi.fn((to: { search: object }) => {
-  search = to.search
+const navigate = vi.fn((to: { search: (old: object) => object }) => {
+  search = to.search(search)
   for (const r of readers) r()
 })
 vi.mock("@tanstack/react-router", () => ({
@@ -40,11 +43,16 @@ beforeEach(() => {
   search = {}
 })
 
+const SPAN = { from: "2026-02-01", to: "2026-03-01" }
+const BEFORE = { from: "2026-01-01", to: "2026-02-01" }
+
 describe("dashboard queries", () => {
-  it("reads the summary", async () => {
-    m.summary.mockResolvedValue({ quotationCount: 3 } as never)
-    const { result } = renderQueryHook(() => useDashboardSummary())
-    await until(() => expect(result.current.data).toEqual({ quotationCount: 3 }))
+  it("reads a span and the span before", async () => {
+    m.summary.mockImplementation(async (p) => ({ totalPo: p.from === SPAN.from ? 3 : 2 }) as never)
+    const { result } = renderQueryHook(() => useDashboardFigures(SPAN, BEFORE))
+    await until(() => expect(result.current.previous).toEqual({ totalPo: 2 }))
+    expect(result.current.summary).toEqual({ totalPo: 3 })
+    expect(result.current.isError).toBe(false)
   })
 
   it("reads the tasks", async () => {
@@ -53,93 +61,87 @@ describe("dashboard queries", () => {
     await until(() => expect(result.current.data).toEqual([{ key: "purchases_late", count: 1 }]))
   })
 
-  it("opens on this year beside the span before, then all time alone", async () => {
-    m.summary.mockResolvedValue({ totalPo: 1 } as never)
-    const { result } = renderQueryHook(() => useDashboardPeriod())
-    await until(() => expect(result.current.previous).toBeDefined())
-    const { year, before } = result.current
-    expect(result.current.settled, "this year still runs").toBe(false)
-    expect(m.summary.mock.calls).toEqual([
-      [`${year}-01-01`, `${year + 1}-01-01`],
-      [before?.from, before?.to],
+  it("opens on the last 90 days and keeps a pick in the URL", () => {
+    vi.useFakeTimers({ now: new Date("2027-01-02T05:00:00Z"), toFake: ["Date"] })
+    search = { sort: "po" }
+    const { result } = renderQueryHook(() => useDashboardRange())
+    expect(result.current.period).toEqual({ from: "2026-10-04", to: "2027-01-03" })
+    expect(result.current.before).toEqual({ from: "2026-07-05", to: "2026-10-04" })
+    act(() => result.current.setRange({ from: "2026-02-01", to: "2026-02-28" }))
+    expect(result.current.period).toEqual(SPAN)
+    expect(result.current.before).toEqual(BEFORE)
+    // The ranking keeps its measure.
+    expect(search).toEqual({ sort: "po", from: "2026-02-01", to: "2026-02-28" })
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ to: ".", replace: true }))
+    act(() => result.current.setRange({ from: "2026-10-04", to: "2027-01-02" }))
+    expect(search).toEqual({ sort: "po", from: undefined, to: undefined })
+    vi.useRealTimers()
+  })
+
+  it("reads the bills", async () => {
+    m.bills.mockResolvedValue({ receivables: [] })
+    const { result } = renderQueryHook(() => useDashboardBills())
+    await until(() => expect(result.current.data).toEqual({ receivables: [] }))
+  })
+
+  it("ranks a subject beside the span before", async () => {
+    m.rankings.mockResolvedValue([])
+    const { result } = renderQueryHook(() => useDashboardRankings("client", "po", SPAN, BEFORE))
+    await until(() => expect(result.current.data).toEqual([]))
+    expect(m.rankings).toHaveBeenCalledWith("client", "po", SPAN, BEFORE)
+  })
+
+  // Refused roles never ask.
+  it("does not ask for findings the role cannot see", async () => {
+    const { result } = renderQueryHook(() => [
+      useDashboardFindings(false),
+      useDashboardRankings("client", "value", SPAN, BEFORE, false),
     ])
-    m.summary.mockClear()
-    act(() => result.current.setFilters(null))
-    await until(() => expect(m.summary.mock.calls).toEqual([[undefined, undefined]]))
-    expect(result.current.period).toBeNull()
-    // Back returns to the same period.
-    expect(navigate).toHaveBeenLastCalledWith(
-      expect.objectContaining({ search: { year: "all" }, replace: true }),
-    )
-    act(() => result.current.setFilters({ year: year - 1, month: null }))
-    expect(result.current.settled).toBe(true)
-    act(() => result.current.setFilters(null))
-    expect(result.current.before).toBeNull()
-  })
-
-  it("reads a single metric over a window", async () => {
-    m.timeseries.mockResolvedValue([])
-    const { result } = renderQueryHook(() =>
-      useDashboardTimeseries("revenue", "2026-09-01", "2026-10-01", "day"),
-    )
-    await until(() => expect(result.current.isSuccess).toBe(true))
-    expect(m.timeseries).toHaveBeenCalledWith("revenue", "2026-09-01", "2026-10-01", "day")
-  })
-
-  // Non-financial roles never ask.
-  it("does not ask for a disabled metric", async () => {
-    const { result } = renderQueryHook(() =>
-      useDashboardTimeseries("profit", undefined, undefined, undefined, false),
-    )
-    await until(() => expect(result.current.fetchStatus).toBe("idle"))
-    expect(m.timeseries).not.toHaveBeenCalled()
+    await until(() => expect(result.current.map((r) => r.fetchStatus)).toEqual(["idle", "idle"]))
+    expect(m.findings).not.toHaveBeenCalled()
+    expect(m.rankings).not.toHaveBeenCalled()
   })
 })
 
 describe("useDashboardTrend", () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-  const at = (day: string) =>
-    vi.useFakeTimers({ now: new Date(`${day}T05:00:00Z`), toFake: ["Date"] })
   const answer = (rows: Record<string, { month: string; value: string }[]>) =>
-    m.timeseries.mockImplementation(async (metric, from) => rows[`${metric} ${from}`] ?? [])
+    m.timeseries.mockImplementation(async (metric, p) => rows[`${metric} ${p.from}`] ?? [])
 
-  it("stops at the running month and draws last year whole", async () => {
-    at("2026-03-10")
+  it("draws days beside the span before", async () => {
     answer({
-      "revenue 2026-01-01": [{ month: "2026-02", value: "5" }],
-      "revenue 2025-01-01": [{ month: "2025-12", value: "9" }],
+      "sales 2026-02-01": [{ month: "2026-02-02", value: "5" }],
+      "sales 2026-01-01": [{ month: "2026-01-31", value: "9" }],
     })
-    const { result } = renderQueryHook(() => useDashboardTrend("revenue", "Pendapatan", 2026, null))
-    await until(() => expect(result.current.comparison).toBe("Pendapatan 2025"))
-    expect(result.current.series.Pendapatan).toEqual([0, 5, 0])
-    expect(result.current.series["Pendapatan 2025"]).toHaveLength(12)
-    expect(result.current.labels).toHaveLength(12)
+    const { result } = renderQueryHook(() =>
+      useDashboardTrend("sales", "Nilai Penjualan", SPAN, BEFORE),
+    )
+    await until(() => expect(result.current.comparison).toBe("Periode Sebelumnya"))
+    expect(result.current.unit).toBe("Hari")
+    expect(result.current.labels.slice(0, 2)).toEqual(["1 Feb", "2 Feb"])
+    expect(result.current.series["Nilai Penjualan"].slice(0, 2)).toEqual([0, 5])
+    expect(result.current.series["Periode Sebelumnya"][30]).toBe(9)
+    expect(m.timeseries).toHaveBeenCalledWith("sales", SPAN, "day")
   })
 
-  it("leaves the line out when last month was empty", async () => {
-    at("2026-03-31")
-    answer({ "quotation 2026-03-01": [{ month: "2026-03-02", value: "4" }] })
-    const { result } = renderQueryHook(() => useDashboardTrend("quotation", "Quotation", 2026, 2))
+  it("leaves the line out when the span before was empty", async () => {
+    answer({ "quotation 2026-02-01": [{ month: "2026-02-02", value: "4" }] })
+    const { result } = renderQueryHook(() =>
+      useDashboardTrend("quotation", "Quotation", SPAN, BEFORE),
+    )
     await until(() => expect(result.current.series.Quotation[1]).toBe(4))
-    expect(result.current.series.Quotation).toHaveLength(31)
     expect(result.current.comparison).toBeUndefined()
   })
 
-  it("sets profit beside the delivered orders", async () => {
-    at("2026-03-10")
+  it("sets profit by month beside the delivered orders", async () => {
+    const year = { from: "2026-01-01", to: "2027-01-01" }
     answer({ "profit_delivered 2026-01-01": [{ month: "2026-01", value: "7" }] })
-    const { result } = renderQueryHook(() => useDashboardTrend("profit", "Laba Bersih", 2026, null))
+    const { result } = renderQueryHook(() =>
+      useDashboardTrend("profit", "Laba Bersih", year, { from: "2025-01-01", to: "2026-01-01" }),
+    )
     await until(() => expect(result.current.comparison).toBe("Laba Bersih + PO Dikirim"))
-    expect(result.current.series["Laba Bersih + PO Dikirim"]).toEqual([7, 0, 0])
-  })
-
-  it("draws nothing for a month to come", async () => {
-    at("2026-03-10")
-    answer({})
-    const { result } = renderQueryHook(() => useDashboardTrend("quotation", "Quotation", 2026, 5))
-    await until(() => expect(result.current.series.Quotation).toEqual([]))
+    expect(result.current.series["Laba Bersih + PO Dikirim"][0]).toBe(7)
+    expect(result.current.labels).toHaveLength(12)
+    expect(m.timeseries).toHaveBeenCalledWith("profit_delivered", year, "month")
   })
 })
 
@@ -150,10 +152,10 @@ describe("useDashboardExport", () => {
     const { result } = renderQueryHook(() => useDashboardExport())
     let run: Promise<void> = Promise.resolve()
     act(() => {
-      run = result.current.exportXlsx(2026)
+      run = result.current.exportXlsx(SPAN)
     })
     expect(result.current.exporting).toBe(true)
-    expect(m.exportXlsx).toHaveBeenCalledWith(2026)
+    expect(m.exportXlsx).toHaveBeenCalledWith(SPAN)
     await act(async () => {
       finish()
       await run
@@ -165,7 +167,7 @@ describe("useDashboardExport", () => {
   it("toasts fixed Indonesian copy instead of the English status", async () => {
     m.exportXlsx.mockRejectedValue(new Error("Forbidden"))
     const { result } = renderQueryHook(() => useDashboardExport())
-    await act(() => result.current.exportXlsx(2026))
+    await act(() => result.current.exportXlsx(SPAN))
     expect(toast.error).toHaveBeenCalledWith("Gagal mengunduh Excel dashboard. Coba lagi.")
     expect(result.current.exporting).toBe(false)
   })
@@ -173,15 +175,15 @@ describe("useDashboardExport", () => {
 
 // Dashboards show their own error banner.
 describe("dashboard failures", () => {
-  it("keeps a summary failure out of the route error boundary", async () => {
-    m.summary.mockRejectedValue(new Error("502"))
-    const { result } = renderQueryHook(() => useDashboardSummary(), throwingQueryClient())
-    await until(() => expect(result.current.isError).toBe(true))
-  })
-
-  it("keeps a timeseries failure out of the route error boundary", async () => {
-    m.timeseries.mockRejectedValue(new Error("502"))
-    const { result } = renderQueryHook(() => useDashboardTimeseries("ppn"), throwingQueryClient())
+  it.each([
+    ["summary", () => useDashboardSummary(SPAN)],
+    ["findings", () => useDashboardFindings(true)],
+    ["bills", () => useDashboardBills()],
+    ["rankings", () => useDashboardRankings("client", "po", SPAN, BEFORE)],
+    ["timeseries", () => useDashboardTrend("revenue", "Pendapatan", SPAN, BEFORE)],
+  ] as const)("keeps a %s failure out of the route error boundary", async (call, hook) => {
+    m[call].mockRejectedValue(new Error("502"))
+    const { result } = renderQueryHook<{ isError: boolean }>(hook, throwingQueryClient())
     await until(() => expect(result.current.isError).toBe(true))
   })
 })

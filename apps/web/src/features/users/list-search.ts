@@ -10,7 +10,7 @@ import type { Role } from "@/types/api"
 import { ROLE_LABEL } from "./roles"
 import type { RoleFilter, StatusFilter } from "./UserFilter"
 
-export type UserSortKey = "name" | "createdAt"
+export type UserSortKey = "name" | "email" | "role" | "status" | "createdAt"
 
 export type UserFilters = { role: RoleFilter; status: StatusFilter }
 
@@ -28,7 +28,7 @@ export const USER_FILTERS: UserFilters = { role: "all", status: "all" }
 // Newest accounts first until sorted.
 export const userListSchema: ListSchema<UserFilters, UserSortKey, UserFilterSearch> = {
   filters: USER_FILTERS,
-  sortKeys: ["name", "createdAt"],
+  sortKeys: ["name", "email", "role", "status", "createdAt"],
   sort: { key: "createdAt", dir: "desc" },
   readFilters: (raw) => ({
     role: knownValue(raw.role, ROLES) ?? "all",

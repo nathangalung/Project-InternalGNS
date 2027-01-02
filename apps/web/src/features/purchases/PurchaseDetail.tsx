@@ -170,7 +170,7 @@ function PurchaseDetailContent({ p }: { p: PurchaseRow }) {
               <th className={`${ui.th} w-[130px]`}>Total</th>
               <th className={`${ui.thTight} w-[140px]`}>Harga Modal Per Satuan</th>
               <th className={`${ui.th} w-[220px]`}>Untuk</th>
-              {acts && <th className={`${ui.th} w-[130px]`}>Aksi</th>}
+              {acts && <th className={`${ui.th} w-[170px]`}>Pindahkan ke Stok</th>}
             </tr>
           </thead>
           <tbody>
@@ -181,22 +181,22 @@ function PurchaseDetailContent({ p }: { p: PurchaseRow }) {
                     {l.itemCode ? `${l.itemCode} - ${l.itemName}` : l.itemName}
                   </EntityLink>
                 </td>
-                <td className={ui.tdNumber}>
+                <td className={ui.tdCenter}>
                   {formatNumber(l.qty)} {l.unitCode}
                 </td>
-                <td className={ui.tdNumber}>
+                <td className={ui.tdMoney}>
                   {formatRupiah(l.unitPrice)}
                   {isOpenPurchase(p.status) && costMissing(toNum(l.unitPrice), l.kind) && (
                     <span className="block text-[13px] text-accent-800">{PRICE_MISSING}</span>
                   )}
                 </td>
-                <td className={ui.tdNumber}>{formatRupiah(l.lineTotal)}</td>
-                <td className={`${ui.tdNumber} font-semibold`}>{formatRupiah(l.landedUnitCost)}</td>
+                <td className={ui.tdMoney}>{formatRupiah(l.lineTotal)}</td>
+                <td className={`${ui.tdMoney} font-semibold`}>{formatRupiah(l.landedUnitCost)}</td>
                 <td className={ui.td}>
                   <LineTarget line={l} status={p.status} />
                 </td>
                 {acts && (
-                  <td className={ui.td}>
+                  <td className={ui.tdCenter}>
                     {movable(l) && (
                       <button
                         type="button"

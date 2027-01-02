@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest"
-import {
-  button,
-  chip,
-  chipRecipe,
-  dropdown,
-  dropdownLabel,
-  focusRing,
-  pill,
-  presetChip,
-  ui,
-} from "./ui"
+import { button, chip, chipRecipe, dropdown, dropdownLabel, focusRing, pill, ui } from "./ui"
 
-const toggles = { pill, chip, presetChip, dropdownLabel }
+const toggles = { pill, chip, dropdownLabel }
 
 // Class set, order-free.
 function classSet(value: string): string[] {
@@ -58,7 +48,6 @@ describe("ui toggles", () => {
   it.each([
     ["pill", pill, "bg-primary-900"],
     ["chip", chip, "border-primary-700"],
-    ["presetChip", presetChip, "border-primary-700"],
     ["dropdownLabel", dropdownLabel, "text-primary-700"],
   ] as const)("%s marks the active state with the brand colour", (_name, fn, cls) => {
     expect(classSet(fn(true))).toContain(cls)
@@ -68,7 +57,6 @@ describe("ui toggles", () => {
   it.each([
     ["pill", pill],
     ["chip", chip],
-    ["presetChip", presetChip],
   ] as const)("%s keeps the keyboard focus ring in both states", (_name, fn) => {
     expect(containsAll(fn(true), ui.focusRing)).toBe(true)
     expect(containsAll(fn(false), ui.focusRing)).toBe(true)

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { apiRequest, downloadXlsx } from "@/lib/api-client"
-import { exportXlsx, summary, tasks, timeseries } from "./api"
+import { bills, exportXlsx, findings, rankings, summary, tasks, timeseries } from "./api"
 
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
@@ -14,47 +14,33 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 describe("dashboard api", () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it("reads the tasks", async () => {
-    await tasks()
-    expect(apiRequest).toHaveBeenCalledWith({ path: "/dashboard/tasks" })
-  })
+  const span = { from: "2026-01-01", to: "2026-03-01" }
 
-  it("reads the summary", async () => {
-    await summary()
-    expect(apiRequest).toHaveBeenCalledWith({ path: "/dashboard/summary" })
-    await summary("2026-01-01", "2027-01-01")
-    expect(apiRequest).toHaveBeenLastCalledWith({
-      path: "/dashboard/summary?from=2026-01-01&to=2027-01-01",
-    })
-  })
-
-  it.each<[string, number | undefined, string, string]>([
+  it.each<[string, () => Promise<unknown>, string]>([
+    ["tasks", tasks, "/dashboard/tasks"],
+    ["findings", findings, "/dashboard/findings"],
+    ["bills", bills, "/dashboard/bills"],
+    ["summary", () => summary(span), "/dashboard/summary?from=2026-01-01&to=2026-03-01"],
     [
-      "scopes the export to a year",
-      2026,
-      "/dashboard/export.xlsx?year=2026",
-      "dashboard-export-2026.xlsx",
+      "timeseries",
+      () => timeseries("profit", span, "day"),
+      "/dashboard/timeseries?metric=profit&from=2026-01-01&to=2026-03-01&interval=day",
     ],
     [
-      "exports every year when none is picked",
-      undefined,
-      "/dashboard/export.xlsx",
-      "dashboard-export.xlsx",
+      "rankings beside the span before",
+      () => rankings("client", "value", span, { from: "2025-11-01", to: "2026-01-01" }),
+      "/dashboard/rankings?subject=client&sort=value&from=2026-01-01&to=2026-03-01&prevFrom=2025-11-01&prevTo=2026-01-01",
     ],
-  ])("%s", async (_name, year, path, name) => {
-    await exportXlsx(year)
-    expect(downloadXlsx).toHaveBeenCalledWith(path, name)
-  })
-
-  it.each<[string, Parameters<typeof timeseries>, string]>([
-    ["metric only", ["revenue"], "/dashboard/timeseries?metric=revenue"],
-    [
-      "full daily window",
-      ["profit", "2026-09-01", "2026-10-01", "day"],
-      "/dashboard/timeseries?metric=profit&from=2026-09-01&to=2026-10-01&interval=day",
-    ],
-  ])("timeseries %s", async (_name, args, path) => {
-    await timeseries(...args)
+  ])("reads the %s", async (_name, read, path) => {
+    await read()
     expect(apiRequest).toHaveBeenCalledWith({ path })
+  })
+
+  it("names the export after its first and last day", async () => {
+    await exportXlsx(span)
+    expect(downloadXlsx).toHaveBeenCalledWith(
+      "/dashboard/export.xlsx?from=2026-01-01&to=2026-03-01",
+      "dashboard-export-2026-01-01_2026-02-28.xlsx",
+    )
   })
 })

@@ -81,10 +81,10 @@ describe("Sidebar groups", () => {
   })
 
   it.each<[Role, number]>([
-    ["superadmin", 14],
-    ["operational", 9],
-    ["operational_input", 8],
-    ["finance", 13],
+    ["superadmin", 16],
+    ["operational", 10],
+    ["operational_input", 9],
+    ["finance", 14],
     ["finance_input", 8],
   ])("%s gets %i links, a single link per page", async (who, count) => {
     role = who
@@ -98,7 +98,12 @@ describe("Sidebar groups", () => {
   it("shows a single item group as a plain link", async () => {
     role = "finance_input"
     await mount(<Sidebar />)
-    expect(links().slice(0, 4)).toEqual(["Dashboard", "Client POs", "Sales Records", "Cash & Bank"])
+    expect(links().slice(0, 4)).toEqual([
+      "Finance Overview",
+      "Client POs",
+      "Sales Records",
+      "Cash & Bank",
+    ])
     expect(links()).toContain("Receivables")
     expect(document.querySelectorAll("nav button")).toHaveLength(2)
   })

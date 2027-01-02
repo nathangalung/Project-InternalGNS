@@ -30,6 +30,12 @@ export type {
   CreateItemInput,
   CreateUserInput,
   CreateVendorInput,
+  DashboardBillRow,
+  DashboardBills,
+  DashboardCashOutlook,
+  DashboardFindingRecord,
+  DashboardFindings,
+  DashboardRankingRow,
   DashboardStatusCount,
   DashboardSummary,
   DashboardTask,
@@ -202,7 +208,8 @@ export type QuotationItemRequestUpdateInput = Narrow<
 >
 
 // Query-only types.
-export type QuotationSortKey = "quotationNo" | "version" | "createdAt" | "grandTotal"
+export type QuotationSortKey =
+  "quotationNo" | "version" | "createdAt" | "client" | "totalCost" | "grandTotal" | "status"
 
 export type QuotationListParams = {
   q?: string
@@ -218,7 +225,9 @@ export type QuotationListParams = {
 }
 
 export type DashboardMetric =
-  "quotation" | "invoice" | "revenue" | "expenses" | "profit" | "profit_delivered" | "ppn"
+  "quotation" | "sales" | "invoice" | "revenue" | "expenses" | "profit" | "profit_delivered" | "ppn"
+
+export type DashboardRankingSubject = "goods" | "service" | "client" | "vendor"
 
 // Newest quotations of a record.
 type QuotationStatusField = { status: G.QuotationStatus }

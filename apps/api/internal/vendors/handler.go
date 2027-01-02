@@ -163,7 +163,13 @@ func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	limit, offset := paginate.Parse(r)
+	p := ItemPage{SortBy: r.URL.Query().Get("sortBy"), SortDir: r.URL.Query().Get("sortDir")}
+	p.Limit, p.Offset = paginate.Parse(r)
+	role := deps.CurrentUserRole(r.Context())
+	if !roles.SeesCost(role) && p.SortBy == "costPrice" {
+		rolegate.Refused(w)
+		return
+	}
 
 	if _, err := h.repo.GetByID(r.Context(), id); err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -173,13 +179,13 @@ func (h *Handler) ListItems(w http.ResponseWriter, r *http.Request) {
 		httperr.RenderDBErr(r.Context(), w, fmt.Errorf("load vendor %d: %w", id, err))
 		return
 	}
-	res, err := h.repo.ListItems(r.Context(), id, limit, offset)
+	res, err := h.repo.ListItems(r.Context(), id, p)
 	if err != nil {
 		httperr.RenderDBErr(r.Context(), w, err)
 		return
 	}
 	for i := range res.Rows {
-		res.Rows[i].redact(deps.CurrentUserRole(r.Context()))
+		res.Rows[i].redact(role)
 	}
 	httpx.WriteList(w, res.Total, res.Rows)
 }

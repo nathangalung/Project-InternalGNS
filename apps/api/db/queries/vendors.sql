@@ -107,15 +107,15 @@ UPDATE vendors
 RETURNING id;
 
 -- name: vendors.list_items_count
--- Same rows as vendors.list_items.
+-- Same rows as vendors.list_items_base.
 SELECT COUNT(*)
 FROM vendor_products vp
 JOIN items i ON i.id = vp.item_id AND i.is_active = TRUE
 WHERE vp.vendor_id = $1
   AND vp.is_active = TRUE;
 
--- name: vendors.list_items
--- i.id breaks ties for stable paging.
+-- name: vendors.list_items_base
+-- Go adds the sort and page.
 SELECT
     i.id                  AS item_id,
     i.name                AS item_name,
@@ -127,9 +127,7 @@ SELECT
 FROM vendor_products vp
 JOIN items i ON i.id = vp.item_id AND i.is_active = TRUE
 WHERE vp.vendor_id = $1
-  AND vp.is_active = TRUE
-ORDER BY i.name ASC, i.id ASC
-LIMIT $2 OFFSET $3;
+  AND vp.is_active = TRUE;
 
 -- name: vendors.recent_quotations
 -- Newest lines past draft, with frozen offer.

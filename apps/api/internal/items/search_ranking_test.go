@@ -20,6 +20,22 @@ func TestMergeSearchHits_ListsItemOnceUnderWinningTier(t *testing.T) {
 	}
 }
 
+// A picked column beats the score.
+func TestMergeSearchHits_PickedSort(t *testing.T) {
+	items := []SearchResult{
+		{ID: 1, Name: "Baut", Score: 1, MatchTier: "AUTO_MATCH"},
+		{ID: 2, Name: "Ring", Score: 0.4, MatchTier: "FUZZY"},
+		{ID: 3, Name: "Mur", Score: 0.6, MatchTier: "SUGGESTED"},
+	}
+	meta := map[int64]CatalogEntry{1: {Place: 3}, 2: {Place: 1}, 3: {Place: 2}}
+
+	resp := mergeSearchHits("x", items, nil, nil, meta, nil, nil, 2, 0)
+
+	if got := []int64{resp.Hits[0].ID, resp.Hits[1].ID}; !slices.Equal(got, []int64{2, 3}) || resp.Total != 3 {
+		t.Errorf("hits = %v of %d, want [2 3] of 3", got, resp.Total)
+	}
+}
+
 // Totals hold still across pages.
 func TestMergeSearchHits_Paging(t *testing.T) {
 	// Equal scores leave the id order.

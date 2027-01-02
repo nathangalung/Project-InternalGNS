@@ -45,8 +45,17 @@ describe("queryKeys", () => {
       [queryKeys.invoices.all, queryKeys.invoices.items(1)],
       [queryKeys.invoices.all, queryKeys.invoices.byQuotation(1)],
       [queryKeys.invoices.all, queryKeys.invoices.summary()],
-      [queryKeys.dashboard.all, queryKeys.dashboard.summary()],
-      [queryKeys.dashboard.all, queryKeys.dashboard.timeseries("revenue")],
+      [queryKeys.dashboard.all, queryKeys.dashboard.summary("2026-01-01", "2027-01-01")],
+      [
+        queryKeys.dashboard.all,
+        queryKeys.dashboard.timeseries("revenue", "2026-01-01", "2027-01-01", "month"),
+      ],
+      [queryKeys.dashboard.all, queryKeys.dashboard.findings],
+      [queryKeys.dashboard.all, queryKeys.dashboard.bills],
+      [
+        queryKeys.dashboard.all,
+        queryKeys.dashboard.rankings("client", "value", "2026-01-01", "2027-01-01"),
+      ],
     ]
     for (const [prefix, key] of cases) expect(startsWith(key, prefix)).toBe(true)
   })
@@ -84,13 +93,8 @@ describe("queryKeys", () => {
       "2027-01-01",
       "month",
     ])
-    expect(queryKeys.dashboard.timeseries("profit")).toEqual([
-      "dashboard",
-      "timeseries",
-      "profit",
-      null,
-      null,
-      null,
-    ])
+    expect(queryKeys.dashboard.summary("2026-01-01", "2027-01-01")).not.toEqual(
+      queryKeys.dashboard.summary("2026-02-01", "2027-01-01"),
+    )
   })
 })

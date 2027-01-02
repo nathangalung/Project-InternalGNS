@@ -27,11 +27,17 @@ func NewRepo(exec db.Executor, store queries.Store) *Repo {
 	return &Repo{db: exec, store: store}
 }
 
-// order lists the newest day first.
-var order = listq.OrderBy(listq.Whitelist{
-	Default: "entry_date",
-	Columns: map[string]listq.Column{"entry_date": {Expr: "c.entry_date", Dir: listq.Desc}},
-}, "", "", listq.Column{Expr: "c.id", Dir: listq.Desc})
+// sortable lists the newest day first.
+var sortable = listq.Whitelist{
+	Default: "date",
+	Columns: map[string]listq.Column{
+		"date":      {Expr: "c.entry_date", Dir: listq.Desc},
+		"direction": {Expr: listq.Rank("c.direction", "in", "out"), Dir: listq.Asc},
+		"account":   {Expr: "a.name", Dir: listq.Asc},
+		"category":  {Expr: "c.category", Dir: listq.Asc},
+		"amount":    {Expr: "c.amount", Dir: listq.Desc},
+	},
+}
 
 // conditions renders a filter.
 func conditions(f ListFilter) *listq.Conditions {
@@ -74,6 +80,7 @@ func (r *Repo) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&out.Total); err != nil {
 		return out, fmt.Errorf("count cash entries: %w", err)
 	}
+	order := listq.OrderBy(sortable, f.SortBy, f.SortDir, listq.Column{Expr: "c.id", Dir: listq.Desc})
 	listSQL, listArgs := c.Select(r.store.Get("cash_entries.list_base"), order, listq.Page(f.Limit, f.Offset))
 	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {

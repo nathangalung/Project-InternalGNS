@@ -379,7 +379,8 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Load real flag and identity per candidate.
-	meta, err := h.repo.CatalogEntriesByIDs(ctx, candidateItemIDs(items, offers, requests))
+	meta, err := h.repo.CatalogEntriesByIDs(ctx, candidateItemIDs(items, offers, requests),
+		r.URL.Query().Get("sortBy"), r.URL.Query().Get("sortDir"))
 	if err != nil {
 		httperr.RenderDBErr(r.Context(), w, err)
 		return

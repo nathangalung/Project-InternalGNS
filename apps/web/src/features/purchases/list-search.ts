@@ -31,7 +31,9 @@ export const PURCHASE_STATUSES: readonly PurchaseView[] = [
   "cancelled",
 ]
 
-export type PurchaseSort = "date" | "no" | "total"
+export type PurchaseSort = "no" | "date" | "vendor" | "expected" | "receipt" | "total" | "status"
+
+export type PoProgressSort = "no" | "client" | "date" | "done" | "status"
 
 export type PurchaseFilterValues = {
   statuses: PurchaseView[]
@@ -70,7 +72,7 @@ export const purchaseListSchema: ListSchema<
   PurchaseFilterSearch
 > = {
   filters: PURCHASE_FILTERS,
-  sortKeys: ["date", "no", "total"],
+  sortKeys: ["no", "date", "vendor", "expected", "receipt", "total", "status"],
   sort: { key: "date", dir: "desc" },
   readFilters: readPurchaseFilters,
   writeFilters: (f) =>
@@ -97,13 +99,15 @@ function readPoProgressFilters(raw: RawSearch): PoProgressFilterValues {
 
 export const PO_PROGRESS_FILTERS = readPoProgressFilters({})
 
-// Newest PO first, server side.
+// Newest PO first until sorted.
 export const poProgressListSchema: ListSchema<
   PoProgressFilterValues,
-  never,
+  PoProgressSort,
   { status?: PoProgressView }
 > = {
   filters: PO_PROGRESS_FILTERS,
+  sortKeys: ["no", "client", "date", "done", "status"],
+  sort: { key: "date", dir: "desc" },
   readFilters: readPoProgressFilters,
   writeFilters: (f) => compact({ status: f.view ?? undefined }),
 }
@@ -174,11 +178,14 @@ export function validatePurchaseAddSearch(raw: RawSearch): PurchaseAddSearch {
 export function poProgressParams(
   search: string,
   view: PoProgressView | null,
+  sort: ListSort<PoProgressSort> | null,
   page: { limit: number; offset: number },
 ): PoProgressParams {
   return {
     q: search || undefined,
     ...(view === "late" ? { late: 1 as const } : { state: view ?? undefined }),
+    sortBy: sort?.key,
+    sortDir: sort?.dir,
     ...page,
   }
 }

@@ -90,7 +90,7 @@ func TestRepo_ListItems(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := vendors.NewRepo(tx, testutil.Store(t))
 
-	res, err := repo.ListItems(ctx, seedVendorID, 50, 0)
+	res, err := repo.ListItems(ctx, seedVendorID, vendors.ItemPage{Limit: 50})
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, res.Total, int64(len(res.Rows)))
 }

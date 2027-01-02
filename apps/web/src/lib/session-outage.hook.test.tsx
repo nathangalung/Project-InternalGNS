@@ -60,5 +60,5 @@ it("survives an API restart without a login", async () => {
   await click(button("Coba Lagi"))
   await until(() => expect(document.body.textContent).not.toContain("Terjadi Kesalahan"))
   expect(document.body.textContent).toContain("Ani")
-  expect(router.state.location.pathname).toBe("/")
+  expect(router.state.location.pathname).toBe("/dashboard/operations")
 })

@@ -1,17 +1,17 @@
 import EntityLink from "@/components/shared/EntityLink"
 import EyeIcon from "@/components/shared/EyeIcon"
-import SortIcon from "@/components/shared/SortIcon"
+import SortHeader from "@/components/shared/SortHeader"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
+import type { ListSort } from "@/lib/list-search"
 import { ui } from "@/lib/ui"
 import { type QuotationRow, quotationStatusBadge, type SortableRowKey } from "./quotationRow"
 
 type QuotationTableProps = {
   rows: QuotationRow[]
   isLoading: boolean
-  sortKey: SortableRowKey | null
-  sortDir: "asc" | "desc" | null
-  onSort: (key: SortableRowKey) => void
+  sort: ListSort<SortableRowKey> | null
+  onSort: (next: ListSort<SortableRowKey>) => void
   onViewDetail?: (id: string) => void
   onDownload?: (row: QuotationRow) => void
   // Empty-state text, aware of search and filters
@@ -21,15 +21,11 @@ type QuotationTableProps = {
   showTotal?: boolean
 }
 
-// Sort control, keyboard reachable.
-const sortHead = `inline-flex items-center gap-1.5 rounded-sm p-0 font-semibold ${ui.focusRing}`
-
 // Sortable rows with action buttons.
 export default function QuotationTable({
   rows,
   isLoading,
-  sortKey,
-  sortDir,
+  sort,
   onSort,
   onViewDetail,
   onDownload,
@@ -38,39 +34,27 @@ export default function QuotationTable({
   showTotal = true,
 }: QuotationTableProps) {
   const cols = 5 + Number(showCost) + Number(showTotal)
-  const dirOf = (key: SortableRowKey) => (sortKey === key ? sortDir : null)
-  const ariaSort = (key: SortableRowKey) => {
-    const d = dirOf(key)
-    return d === "asc" ? "ascending" : d === "desc" ? "descending" : undefined
-  }
+  const sorting = { sort, onSort }
   return (
     <table className="w-full min-w-full border-collapse">
       <thead>
         <tr className={ui.theadRow}>
-          <th className={ui.th} aria-sort={ariaSort("displayNo")}>
-            <button type="button" className={sortHead} onClick={() => onSort("displayNo")}>
-              <span>Nomor Quotation</span>
-              <SortIcon direction={dirOf("displayNo")} />
-            </button>
-          </th>
-          <th className={`${ui.th} w-full min-w-[9rem]`}>Nama Klien</th>
-          <th className={ui.th} aria-sort={ariaSort("date")}>
-            <button type="button" className={sortHead} onClick={() => onSort("date")}>
-              <span>Tanggal</span>
-              <SortIcon direction={dirOf("date")} />
-            </button>
-          </th>
-          {showCost && <th className={ui.th}>Total Harga Beli</th>}
-          {showTotal && (
-            <th className={ui.th} aria-sort={ariaSort("total")}>
-              <button type="button" className={sortHead} onClick={() => onSort("total")}>
-                <span>Total Quotation</span>
-                <SortIcon direction={dirOf("total")} />
-              </button>
-            </th>
+          <SortHeader label="Nomor Quotation" sortKey="displayNo" {...sorting} />
+          <SortHeader
+            label="Nama Klien"
+            sortKey="client"
+            className="w-full min-w-[9rem]"
+            {...sorting}
+          />
+          <SortHeader label="Tanggal" sortKey="date" first="desc" {...sorting} />
+          {showCost && (
+            <SortHeader label="Total Harga Beli" sortKey="totalCost" first="desc" {...sorting} />
           )}
-          <th className={ui.th}>Status</th>
-          <th className={ui.th}>Aksi</th>
+          {showTotal && (
+            <SortHeader label="Total Quotation" sortKey="total" first="desc" {...sorting} />
+          )}
+          <SortHeader label="Status" sortKey="status" {...sorting} />
+          <th className={ui.th}>{onDownload ? "Aksi" : "Detail"}</th>
         </tr>
       </thead>
       <tbody>
@@ -93,22 +77,22 @@ export default function QuotationTable({
                     {row.client}
                   </EntityLink>
                 </td>
-                <td className={`${ui.td} whitespace-nowrap`}>{row.date}</td>
+                <td className={`${ui.tdCenter} whitespace-nowrap`}>{row.date}</td>
                 {showCost && (
-                  <td className={`${ui.tdNumber} whitespace-nowrap`}>{row.totalCost ?? "-"}</td>
+                  <td className={`${ui.tdMoney} whitespace-nowrap`}>{row.totalCost ?? "-"}</td>
                 )}
                 {showTotal && (
-                  <td className={`${ui.tdNumber} whitespace-nowrap font-semibold text-dark-900`}>
+                  <td className={`${ui.tdMoney} whitespace-nowrap font-semibold text-dark-900`}>
                     {row.total ?? "-"}
                   </td>
                 )}
-                <td className={ui.td}>
+                <td className={ui.tdCenter}>
                   <StatusBadge bg={badge.bg} color={badge.color}>
                     {row.status}
                   </StatusBadge>
                 </td>
-                <td className={ui.td}>
-                  <div className="flex items-center gap-3">
+                <td className={ui.tdCenter}>
+                  <div className="flex items-center justify-center gap-3">
                     <button
                       type="button"
                       className={ui.iconAction}

@@ -121,6 +121,12 @@ const cellInput = `${ui.fieldInput} min-h-10 px-3 font-sans text-sm`
 const caption = "mt-1 block text-[13px] text-dark-500 [overflow-wrap:anywhere]"
 // Room for the clear button
 const pickerInput = `${cellInput} pr-9!`
+// Captions never move the inputs.
+const inputCell = `${ui.tdTight} align-top!`
+// Same height as the inputs.
+const besideInput = "flex min-h-10 items-center"
+// Longer names clip at 980px.
+const NAME_FITS = 24
 
 function Editor({ stored, reorder, initial, notice }: EditorProps) {
   const id = useId()
@@ -428,7 +434,7 @@ function Editor({ stored, reorder, initial, notice }: EditorProps) {
                 <th className={`${ui.thTight} w-[150px]`}>Harga Satuan</th>
                 <th className={`${ui.thTight} w-[190px]`}>Untuk PO atau Stok</th>
                 <th className={`${ui.thTight} w-[110px]`}>Harga Modal Per Satuan</th>
-                <th className={`${ui.thTight} w-[70px]`}>Aksi</th>
+                <th className={`${ui.thTight} w-[70px]`}>Hapus</th>
               </tr>
             </thead>
             <tbody>
@@ -439,7 +445,7 @@ function Editor({ stored, reorder, initial, notice }: EditorProps) {
                 const problem = (on: unknown) => (on ? lineError : undefined)
                 return (
                   <tr key={line.key} className={ui.tr}>
-                    <td className={ui.tdTight}>
+                    <td className={inputCell}>
                       <ItemPicker
                         value={
                           line.itemId
@@ -456,13 +462,14 @@ function Editor({ stored, reorder, initial, notice }: EditorProps) {
                         className={pickerInput}
                       />
                       {/* The input clips long names */}
-                      {line.itemId !== null && (
-                        <span aria-hidden="true" className={caption}>
-                          {line.itemCode ? `${line.itemCode} - ${line.itemName}` : line.itemName}
-                        </span>
-                      )}
+                      {line.itemId !== null &&
+                        (line.itemCode || line.itemName.length > NAME_FITS) && (
+                          <span aria-hidden="true" className={caption}>
+                            {line.itemCode ? `${line.itemCode} - ${line.itemName}` : line.itemName}
+                          </span>
+                        )}
                     </td>
-                    <td className={ui.tdTight}>
+                    <td className={inputCell}>
                       <UnitPicker
                         unitId={line.unitId}
                         onPick={(u) =>
@@ -475,7 +482,7 @@ function Editor({ stored, reorder, initial, notice }: EditorProps) {
                         className={pickerInput}
                       />
                     </td>
-                    <td className={ui.tdTight}>
+                    <td className={inputCell}>
                       <input
                         aria-label={`Jumlah baris ${n}`}
                         className={cellInput}
@@ -486,7 +493,7 @@ function Editor({ stored, reorder, initial, notice }: EditorProps) {
                         aria-describedby={problem(le.qty)}
                       />
                     </td>
-                    <td className={ui.tdTight}>
+                    <td className={inputCell}>
                       <MoneyInput
                         aria-label={`Harga satuan baris ${n}`}
                         className={cellInput}
@@ -502,7 +509,7 @@ function Editor({ stored, reorder, initial, notice }: EditorProps) {
                         <span className={caption}>{PRICE_MISSING}</span>
                       )}
                     </td>
-                    <td className={ui.tdTight}>
+                    <td className={inputCell}>
                       <TargetSelect
                         line={line}
                         n={n}
@@ -513,13 +520,13 @@ function Editor({ stored, reorder, initial, notice }: EditorProps) {
                         }
                       />
                     </td>
-                    <td className={`${ui.tdTightNumber} font-semibold`}>
-                      {formatRupiah(cost.lines[i].landed)}
+                    <td className={`${ui.tdTightMoney} align-top! font-semibold`}>
+                      <span className={besideInput}>{formatRupiah(cost.lines[i].landed)}</span>
                     </td>
-                    <td className={ui.tdTight}>
+                    <td className={`${ui.tdTightCenter} align-top!`}>
                       <button
                         type="button"
-                        className={`rounded-sm text-sm font-semibold text-error hover:underline ${ui.focusRing}`}
+                        className={`${besideInput} mx-auto rounded-sm text-sm font-semibold text-error hover:underline ${ui.focusRing}`}
                         aria-label={`Hapus baris ${n}`}
                         onClick={() => removeLine(i)}
                       >

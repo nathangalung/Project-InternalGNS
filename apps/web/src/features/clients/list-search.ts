@@ -9,6 +9,8 @@ import {
 } from "@/lib/list-search"
 import type { ClientFilterValues } from "./ClientFilter"
 
+export type ClientSortKey = "name" | "country" | "status" | "totalPurchase" | "quotationCount"
+
 // Filters as URL params.
 export type ClientFilterSearch = {
   status?: Exclude<StatusFilterValue, "all">
@@ -19,9 +21,10 @@ export type ClientFilterSearch = {
 // Filters with nothing applied.
 export const CLIENT_FILTERS: ClientFilterValues = { status: "all", countryCode: "", minTotal: "" }
 
-// Search, filters and page.
-export const clientListSchema: ListSchema<ClientFilterValues, never, ClientFilterSearch> = {
+// Search, filters, page and sort.
+export const clientListSchema: ListSchema<ClientFilterValues, ClientSortKey, ClientFilterSearch> = {
   filters: CLIENT_FILTERS,
+  sortKeys: ["name", "country", "status", "totalPurchase", "quotationCount"],
   readFilters: (raw) => ({
     status: activeStatus(raw.status),
     countryCode: trimmed(raw.country) ?? "",

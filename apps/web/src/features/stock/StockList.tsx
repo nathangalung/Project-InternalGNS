@@ -27,6 +27,7 @@ export default function StockList() {
   const [adjusting, setAdjusting] = useState<StockBalance | null>(null)
   const list = useListScreen(stockListSchema, "/stock")
   const { debouncedSearch, filters, sort, itemsPerPage, startIndex } = list
+  const sorting = { sort, onSort: list.setSort }
   const filterParams = useMemo(
     () => stockParams(debouncedSearch, filters, null),
     [debouncedSearch, filters],
@@ -122,7 +123,7 @@ export default function StockList() {
                   onSort={list.setSort}
                   className="w-[280px]"
                 />
-                <th className={`${ui.th} w-[90px]`}>Satuan</th>
+                <SortHeader label="Satuan" sortKey="unit" className="w-[90px]" {...sorting} />
                 <SortHeader
                   label="Jumlah"
                   sortKey="qty"
@@ -130,7 +131,13 @@ export default function StockList() {
                   onSort={list.setSort}
                   className="w-[110px]"
                 />
-                <th className={`${ui.th} w-[150px]`}>Harga Rata-Rata</th>
+                <SortHeader
+                  label="Harga Rata-Rata"
+                  sortKey="avgCost"
+                  first="desc"
+                  className="w-[150px]"
+                  {...sorting}
+                />
                 <SortHeader
                   label="Nilai Stok"
                   sortKey="value"
@@ -138,8 +145,14 @@ export default function StockList() {
                   onSort={list.setSort}
                   className="w-[160px]"
                 />
-                <th className={`${ui.th} w-[140px]`}>Terakhir Bergerak</th>
-                {canWrite && <th className={`${ui.th} w-[110px]`}>Aksi</th>}
+                <SortHeader
+                  label="Terakhir Berubah"
+                  sortKey="lastMoved"
+                  first="desc"
+                  className="w-[140px]"
+                  {...sorting}
+                />
+                {canWrite && <th className={`${ui.th} w-[110px]`}>Sesuaikan</th>}
               </tr>
             </thead>
             <tbody>
@@ -162,15 +175,17 @@ export default function StockList() {
                         {b.itemCode ? `${b.itemCode} - ${b.itemName}` : b.itemName}
                       </Link>
                     </td>
-                    <td className={ui.td}>{b.unitCode}</td>
-                    <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
+                    <td className={ui.tdCenter}>{b.unitCode}</td>
+                    <td className={`${ui.tdCenter} font-semibold text-dark-900`}>
                       {formatNumber(b.qty)}
                     </td>
-                    <td className={ui.tdNumber}>{b.avgCost ? formatRupiah(b.avgCost) : "-"}</td>
-                    <td className={ui.tdNumber}>{formatRupiah(b.value)}</td>
-                    <td className={`${ui.td} whitespace-nowrap`}>{formatDate(b.lastMovedAt)}</td>
+                    <td className={ui.tdMoney}>{b.avgCost ? formatRupiah(b.avgCost) : "-"}</td>
+                    <td className={ui.tdMoney}>{formatRupiah(b.value)}</td>
+                    <td className={`${ui.tdCenter} whitespace-nowrap`}>
+                      {formatDate(b.lastMovedAt)}
+                    </td>
                     {canWrite && (
-                      <td className={ui.td}>
+                      <td className={ui.tdCenter}>
                         <button
                           type="button"
                           className={`rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}

@@ -36,7 +36,7 @@ const m = vi.mocked(api)
 
 const qDetail = queryKeys.quotations.detail(5)
 const qList = queryKeys.quotations.list()
-const dash = queryKeys.dashboard.summary()
+const dash = queryKeys.dashboard.summary("2026-01-01", "2027-01-01")
 const client = queryKeys.clients.detail(1)
 const vendor = queryKeys.vendors.detail(1)
 const poList = queryKeys.purchaseOrders.list()

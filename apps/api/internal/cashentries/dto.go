@@ -69,6 +69,8 @@ type ListFilter struct {
 	HidePurchases bool
 	DateFrom      *time.Time
 	DateTo        *time.Time
+	SortBy        string
+	SortDir       string
 	Limit         int
 	Offset        int
 }

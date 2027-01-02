@@ -3,6 +3,7 @@ import {
   isoDay,
   knownValue,
   type ListSchema,
+  type ListSort,
   listSearchValidator,
   positiveInt,
   trimmed,
@@ -11,6 +12,8 @@ import type { CashDirection } from "@/types/api"
 import type { CashEntryParams } from "./api"
 
 export type DirectionFilter = CashDirection | "all"
+
+export type CashSort = "date" | "direction" | "account" | "category" | "amount"
 
 // List filters.
 export type CashFilterValues = {
@@ -41,9 +44,11 @@ export type CashFilterSearch = {
 
 const DIRECTIONS: readonly CashDirection[] = ["in", "out"]
 
-// Search, filters and page.
-export const cashListSchema: ListSchema<CashFilterValues, never, CashFilterSearch> = {
+// Newest day first until sorted.
+export const cashListSchema: ListSchema<CashFilterValues, CashSort, CashFilterSearch> = {
   filters: CASH_FILTERS,
+  sortKeys: ["date", "direction", "account", "category", "amount"],
+  sort: { key: "date", dir: "desc" },
   readFilters: (raw) => ({
     direction: knownValue(raw.direction, DIRECTIONS) ?? "all",
     category: trimmed(raw.category) ?? "",
@@ -67,6 +72,7 @@ export const validateCashSearch = listSearchValidator(cashListSchema)
 export function cashParams(
   search: string,
   f: CashFilterValues,
+  sort: ListSort<CashSort> | null,
   page?: { limit: number; offset: number },
 ): CashEntryParams {
   return {
@@ -76,6 +82,8 @@ export function cashParams(
     accountId: f.accountId ?? undefined,
     dateFrom: f.dateFrom || undefined,
     dateTo: f.dateTo || undefined,
+    sortBy: sort?.key,
+    sortDir: sort?.dir,
     ...page,
   }
 }

@@ -2,19 +2,21 @@ import { useQuery } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useState } from "react"
 import * as dashboardApi from "@/features/dashboard/api"
-import { buildDailySeries, buildSeries, dayLabels, monthRange, yearRange } from "@/lib/chart"
-import { todayInJakarta, yearInJakarta } from "@/lib/date-range"
+import { todayInJakarta } from "@/lib/date-range"
 import { queryKeys } from "@/lib/query-keys"
 import { toast } from "@/lib/toast"
-import type { DashboardMetric } from "@/types/api"
+import type { DashboardMetric, DashboardRankingSubject } from "@/types/api"
 import {
-  type DashboardFilterValues,
+  bucketLabel,
+  bucketSeries,
+  buckets,
+  chartUnit,
+  type DayRange,
   type Period,
-  periodBefore,
-  periodLabel,
   previousSpan,
-  readPeriod,
-  writePeriod,
+  readRange,
+  toPeriod,
+  writeRange,
 } from "./period"
 
 export function useDashboardTasks() {
@@ -26,63 +28,86 @@ export function useDashboardTasks() {
 }
 
 // The URL keeps it for Back.
-export function useDashboardPeriod() {
+export function useDashboardRange() {
   const today = todayInJakarta()
-  const thisYear = yearInJakarta()
   const navigate = useNavigate()
-  const filters = readPeriod(useSearch({ strict: false }))
-  const setFilters = (next: DashboardFilterValues | null) =>
-    void navigate({ to: ".", search: writePeriod(next), replace: true, resetScroll: false })
-  const year = filters?.year ?? thisYear
-  const month = filters?.month ?? null
-  const range = month === null ? yearRange(year) : monthRange(year, month)
-  const period = filters ? range : null
-  const before = filters ? previousSpan(filters, today) : null
-  // Bills still get paid until then.
-  const settled = today >= range.to
-  const { data: summary, isError } = useDashboardSummary(period)
-  const { data: previous } = useDashboardSummary(before, before !== null)
-  return {
-    filters,
-    setFilters,
-    year,
-    month,
-    range,
-    period,
-    before,
-    settled,
-    summary,
-    previous,
-    isError,
-  }
+  const raw = useSearch({ strict: false }) as Record<string, unknown>
+  const range = readRange(raw, today)
+  const setRange = (next: DayRange) =>
+    void navigate({
+      to: ".",
+      search: (old: object) => ({
+        ...old,
+        from: undefined,
+        to: undefined,
+        ...writeRange(next, today),
+      }),
+      replace: true,
+      resetScroll: false,
+    })
+  const period = toPeriod(range, today)
+  return { range, setRange, period, before: previousSpan(period), today }
+}
+
+// A span's figures beside the span before.
+export function useDashboardFigures(period: Period, before: Period) {
+  const now = useDashboardSummary(period)
+  const { data: previous } = useDashboardSummary(before)
+  return { summary: now.data, previous, isError: now.isError }
 }
 
 // Errors stay off the route boundary.
-export function useDashboardSummary(period: Period | null = null, enabled = true) {
+export function useDashboardSummary(period: Period) {
   return useQuery({
-    queryKey: queryKeys.dashboard.summary(period?.from, period?.to),
-    queryFn: () => dashboardApi.summary(period?.from, period?.to),
+    queryKey: queryKeys.dashboard.summary(period.from, period.to),
+    queryFn: () => dashboardApi.summary(period),
+    throwOnError: false,
+  })
+}
+
+export function useDashboardFindings(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.dashboard.findings,
+    queryFn: dashboardApi.findings,
     enabled,
     throwOnError: false,
   })
 }
 
-export function useDashboardTimeseries(
-  metric: DashboardMetric,
-  from?: string,
-  to?: string,
-  interval?: "month" | "day",
+export function useDashboardBills() {
+  return useQuery({
+    queryKey: queryKeys.dashboard.bills,
+    queryFn: dashboardApi.bills,
+    throwOnError: false,
+  })
+}
+
+export function useDashboardRankings(
+  subject: DashboardRankingSubject,
+  sort: string,
+  period: Period,
+  before: Period,
   enabled = true,
 ) {
   return useQuery({
-    queryKey: queryKeys.dashboard.timeseries(metric, from, to, interval),
-    queryFn: () => dashboardApi.timeseries(metric, from, to, interval),
+    queryKey: queryKeys.dashboard.rankings(subject, sort, period.from, period.to),
+    queryFn: () => dashboardApi.rankings(subject, sort, period, before),
     enabled,
     throwOnError: false,
   })
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+function useDashboardTimeseries(
+  metric: DashboardMetric,
+  period: Period,
+  interval: "month" | "day",
+) {
+  return useQuery({
+    queryKey: queryKeys.dashboard.timeseries(metric, period.from, period.to, interval),
+    queryFn: () => dashboardApi.timeseries(metric, period, interval),
+    throwOnError: false,
+  })
+}
 
 // Paid and delivered profit, dashed.
 const DELIVERED_LABEL = "Laba Bersih + PO Dikirim"
@@ -91,54 +116,42 @@ const DELIVERED_LABEL = "Laba Bersih + PO Dikirim"
 export function useDashboardTrend(
   metric: DashboardMetric,
   label: string,
-  year: number,
-  month: number | null,
+  period: Period,
+  before: Period,
 ) {
-  const interval = month === null ? "month" : "day"
-  const range = month === null ? yearRange(year) : monthRange(year, month)
+  const unit = chartUnit(period)
+  const interval = unit === "Bulan" ? "month" : "day"
   const profit = metric === "profit"
-  const p = profit ? { year, month } : periodBefore(year, month)
-  const pRange = p.month === null ? yearRange(p.year) : monthRange(p.year, p.month)
-  const now = useDashboardTimeseries(metric, range.from, range.to, interval)
-  const other = useDashboardTimeseries(
-    profit ? "profit_delivered" : metric,
-    pRange.from,
-    pRange.to,
-    interval,
-  )
-  const labels = month === null ? MONTHS : dayLabels(year, month)
-  // Months to come are not 0.
-  const today = todayInJakarta()
-  const begun =
-    today >= range.to
-      ? labels.length
-      : today < range.from
-        ? 0
-        : Number(month === null ? today.slice(5, 7) : today.slice(8, 10))
-  const build = (data: typeof now.data, y: number, m: number | null, length: number) =>
-    data ? (m === null ? buildSeries(data, y) : buildDailySeries(data, y, m)).slice(0, length) : []
-  const earlier = build(other.data, p.year, p.month, profit ? begun : labels.length)
-  const name = profit ? DELIVERED_LABEL : `${label} ${periodLabel(p.year, p.month)}`
-  // An empty year draws no line.
-  const comparison = earlier.some((v) => v !== 0) ? name : undefined
+  const other = profit ? period : before
+  const now = useDashboardTimeseries(metric, period, interval)
+  const compared = useDashboardTimeseries(profit ? "profit_delivered" : metric, other, interval)
+  const starts = buckets(period, unit)
+  const earlier = compared.data ? bucketSeries(compared.data, buckets(other, unit)) : []
+  // An empty span draws no line.
+  const comparison = earlier.some((v) => v !== 0)
+    ? profit
+      ? DELIVERED_LABEL
+      : "Periode Sebelumnya"
+    : undefined
   return {
-    labels,
+    unit,
+    labels: starts.map((s) => bucketLabel(s, unit)),
     comparison,
     series: {
-      [label]: build(now.data, year, month, begun),
+      [label]: now.data ? bucketSeries(now.data, starts) : [],
       ...(comparison ? { [comparison]: earlier } : {}),
     } as Record<string, number[]>,
-    isError: now.isError || other.isError,
+    isError: now.isError || compared.isError,
   }
 }
 
 // Fixed Indonesian error toast, cancel stays quiet.
 export function useDashboardExport() {
   const [exporting, setExporting] = useState(false)
-  const exportXlsx = async (year: number) => {
+  const exportXlsx = async (period: Period) => {
     setExporting(true)
     try {
-      await dashboardApi.exportXlsx(year)
+      await dashboardApi.exportXlsx(period)
     } catch {
       toast.error("Gagal mengunduh Excel dashboard. Coba lagi.")
     } finally {

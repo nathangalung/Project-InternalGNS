@@ -49,7 +49,7 @@ the quotation change listener. Both stop with the server.
 | `profit` | Actual and estimated profit per PO, the report and its export. |
 | `cashentries` | Kas & Bank entries and their history. |
 | `ledger` | Accounts, payments, receivables, payables and Rekap Pajak. |
-| `dashboard` | Summary, time series and XLSX export, with financial gating. |
+| `dashboard` | Summary, time series, tasks, findings, rankings, open bills and XLSX export, gated by role. |
 | `pdfgen` | lualatex rendering of the LaTeX templates. |
 | `storage` | MinIO client, bucket policy, object proxy. |
 | `shared/*` | `db` (pool, migrations, tx, SQLSTATEs), `httperr` (RFC 7807), `httpx`, `paginate`, `listq`, `assetproxy`, `sheet`, `tz`, `deps`, `live`, `roles`, `rolegate`, `session`, `validate`. |

@@ -37,9 +37,12 @@ type ListFilter struct {
 var sortable = listq.Whitelist{
 	Default: "name",
 	Columns: map[string]listq.Column{
-		"name":  {Expr: "i.name", Dir: listq.Asc},
-		"qty":   {Expr: "b.qty", Dir: listq.Desc},
-		"value": {Expr: "b.value", Dir: listq.Desc},
+		"name":      {Expr: "i.name", Dir: listq.Asc},
+		"unit":      {Expr: "u.code", Dir: listq.Asc},
+		"avgCost":   {Expr: "b.avg_cost", Dir: listq.Desc},
+		"lastMoved": {Expr: "b.last_moved_at", Dir: listq.Desc},
+		"qty":       {Expr: "b.qty", Dir: listq.Desc},
+		"value":     {Expr: "b.value", Dir: listq.Desc},
 	},
 }
 

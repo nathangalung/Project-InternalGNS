@@ -8,6 +8,8 @@ import {
 } from "@/lib/list-search"
 import type { ProductFilterValues } from "./ProductFilter"
 
+export type ProductSortKey = "impaCode" | "name" | "unit" | "status"
+
 // Filters as URL params.
 export type ProductFilterSearch = {
   status?: Exclude<StatusFilterValue, "all">
@@ -17,9 +19,14 @@ export type ProductFilterSearch = {
 // Filters with nothing applied.
 export const PRODUCT_FILTERS: ProductFilterValues = { status: "all", unitCode: "" }
 
-// Search, filters and page.
-export const productListSchema: ListSchema<ProductFilterValues, never, ProductFilterSearch> = {
+// Search, filters, page and sort.
+export const productListSchema: ListSchema<
+  ProductFilterValues,
+  ProductSortKey,
+  ProductFilterSearch
+> = {
   filters: PRODUCT_FILTERS,
+  sortKeys: ["impaCode", "name", "unit", "status"],
   readFilters: (raw) => ({
     status: activeStatus(raw.status),
     unitCode: trimmed(raw.unit) ?? "",

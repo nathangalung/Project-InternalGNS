@@ -1,24 +1,22 @@
-import type { DatePreset } from "@/lib/date-range"
 import {
   amount,
   compact,
   csvOf,
+  isoDay,
   type ListSchema,
   listSearchValidator,
-  readRange,
-  writeRange,
 } from "@/lib/list-search"
 import type { InvoiceBackendStatus } from "@/types/api"
 import type { InvoiceFilterValues } from "./InvoiceFilter"
 import type { InvoiceDisplayStatus } from "./types"
 
+export type InvoiceSortKey = "invoiceNo" | "client" | "invoiceDate" | "dueDate" | "total" | "status"
+
 // Filters as URL params.
 export type InvoiceFilterSearch = {
   status?: string
-  created?: DatePreset
   createdFrom?: string
   createdTo?: string
-  due?: DatePreset
   dueFrom?: string
   dueTo?: string
   min?: string
@@ -42,15 +40,11 @@ const KEY_BY_STATUS = Object.fromEntries(STATUS_KEYS.map((k) => [STATUS_BY_KEY[k
 >
 
 function readFilters(raw: Record<string, unknown>): InvoiceFilterValues {
-  const created = readRange(raw.created, raw.createdFrom, raw.createdTo)
-  const due = readRange(raw.due, raw.dueFrom, raw.dueTo)
   return {
-    createdPreset: created.preset,
-    createdStart: created.start,
-    createdEnd: created.end,
-    duePreset: due.preset,
-    dueStart: due.start,
-    dueEnd: due.end,
+    createdStart: isoDay(raw.createdFrom) ?? "",
+    createdEnd: isoDay(raw.createdTo) ?? "",
+    dueStart: isoDay(raw.dueFrom) ?? "",
+    dueEnd: isoDay(raw.dueTo) ?? "",
     statuses: csvOf(raw.status, STATUS_KEYS).map((k) => STATUS_BY_KEY[k]),
     minTotal: amount(raw.min) ?? "",
     maxTotal: amount(raw.max) ?? "",
@@ -59,16 +53,12 @@ function readFilters(raw: Record<string, unknown>): InvoiceFilterValues {
 }
 
 function writeFilters(f: InvoiceFilterValues): InvoiceFilterSearch {
-  const created = writeRange({ preset: f.createdPreset, start: f.createdStart, end: f.createdEnd })
-  const due = writeRange({ preset: f.duePreset, start: f.dueStart, end: f.dueEnd })
   return compact({
     status: f.statuses.map((s) => KEY_BY_STATUS[s]).join(",") || undefined,
-    created: created.preset,
-    createdFrom: created.from,
-    createdTo: created.to,
-    due: due.preset,
-    dueFrom: due.from,
-    dueTo: due.to,
+    createdFrom: isoDay(f.createdStart),
+    createdTo: isoDay(f.createdEnd),
+    dueFrom: isoDay(f.dueStart),
+    dueTo: isoDay(f.dueEnd),
     min: amount(f.minTotal),
     max: amount(f.maxTotal),
     awaiting: f.awaiting ? 1 : undefined,
@@ -79,8 +69,13 @@ function writeFilters(f: InvoiceFilterValues): InvoiceFilterSearch {
 export const INVOICE_FILTERS = readFilters({})
 
 // Dibatalkan is cancelled.
-export const invoiceListSchema: ListSchema<InvoiceFilterValues, never, InvoiceFilterSearch> = {
+export const invoiceListSchema: ListSchema<
+  InvoiceFilterValues,
+  InvoiceSortKey,
+  InvoiceFilterSearch
+> = {
   filters: INVOICE_FILTERS,
+  sortKeys: ["invoiceNo", "client", "invoiceDate", "dueDate", "total", "status"],
   readFilters,
   writeFilters,
 }

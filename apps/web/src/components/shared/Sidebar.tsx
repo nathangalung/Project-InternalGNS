@@ -19,7 +19,15 @@ const HEADS: readonly Role[] = ["superadmin", "finance"]
 
 // At most 5 items each.
 const navGroups: readonly NavGroup[] = [
-  { label: "Dashboard", icon: "grid", items: [{ label: "Dashboard", page: "dashboard", to: "/" }] },
+  {
+    label: "Dashboard",
+    icon: "grid",
+    items: [
+      { label: "Operations Overview", page: "dashboard-operations", to: "/dashboard/operations" },
+      { label: "Finance Overview", page: "dashboard-finance", to: "/dashboard/finance" },
+      { label: "Top Rankings", page: "dashboard-rankings", to: "/dashboard/rankings" },
+    ],
+  },
   {
     label: "Operations",
     icon: "shopping-cart",

@@ -351,7 +351,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                   {showCost && <th className={`${ui.th} w-[180px]`}>Harga Beli</th>}
                   <th className={`${ui.th} w-[200px]`}>Tanggal Harga Beli</th>
                   <th className={`${ui.th} w-[180px]`}>Link Produk</th>
-                  {canWrite && <th className={`${ui.th} w-[100px]`}>Aksi</th>}
+                  {canWrite && <th className={`${ui.th} w-[100px]`}>Ubah</th>}
                 </tr>
               </thead>
               <tbody>
@@ -379,7 +379,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                         </span>
                       </td>
                       {showCost && (
-                        <td className={`${ui.tdNumber} text-dark-900`}>
+                        <td className={`${ui.tdMoney} text-dark-900`}>
                           {formatRupiah(v.costPrice, "-")}
                           {v.priceExpired && (
                             <span className="block text-[13px] text-accent-800">
@@ -388,14 +388,14 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                           )}
                         </td>
                       )}
-                      <td className={`${ui.td} whitespace-nowrap`}>
+                      <td className={`${ui.tdCenter} whitespace-nowrap`}>
                         {formatDate(v.lastQuotedAt) || "-"}
                       </td>
                       <td className={ui.td}>
                         <StoreLink url={v.productUrl} fallback="-" />
                       </td>
                       {canWrite && (
-                        <td className={ui.td}>
+                        <td className={ui.tdCenter}>
                           <button
                             type="button"
                             className={`rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}

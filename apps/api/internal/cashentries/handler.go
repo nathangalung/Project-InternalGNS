@@ -38,6 +38,8 @@ func parseFilter(r *http.Request) ListFilter {
 		Category:  strings.TrimSpace(q.Get("category")),
 		DateFrom:  httpx.ParseDateParam(q.Get("dateFrom")),
 		DateTo:    httpx.ParseDateParam(q.Get("dateTo")),
+		SortBy:    q.Get("sortBy"),
+		SortDir:   q.Get("sortDir"),
 
 		HidePurchases: deps.CurrentUserRole(r.Context()) == roles.FinanceInput,
 	}

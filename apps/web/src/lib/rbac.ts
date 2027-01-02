@@ -3,6 +3,9 @@ import type { Role } from "@/types/api"
 // Role-gated top-level sections.
 export type Section =
   | "dashboard"
+  | "dashboard-operations"
+  | "dashboard-finance"
+  | "dashboard-rankings"
   | "quotation"
   | "purchase-orders"
   | "invoices"
@@ -31,6 +34,9 @@ const BILL_AND_TAX_SECTIONS: Section[] = ["receivables", "payables", "tax-recap"
 // Mirrors the API mount gates.
 const ROLE_SECTIONS: Record<Role, Section[]> = {
   superadmin: [
+    "dashboard-operations",
+    "dashboard-finance",
+    "dashboard-rankings",
     "quotation",
     "purchase-orders",
     "invoices",
@@ -40,9 +46,24 @@ const ROLE_SECTIONS: Record<Role, Section[]> = {
     ...PURCHASING_SECTIONS,
     "profit-report",
   ],
-  operational: ["quotation", "purchase-orders", ...PURCHASING_SECTIONS, "profit-report"],
-  operational_input: ["quotation", "purchase-orders", ...PURCHASING_SECTIONS],
+  operational: [
+    "dashboard-operations",
+    "dashboard-rankings",
+    "quotation",
+    "purchase-orders",
+    ...PURCHASING_SECTIONS,
+    "profit-report",
+  ],
+  operational_input: [
+    "dashboard-operations",
+    "dashboard-rankings",
+    "quotation",
+    "purchase-orders",
+    ...PURCHASING_SECTIONS,
+  ],
   finance: [
+    "dashboard-finance",
+    "dashboard-rankings",
     "invoices",
     "cash-entries",
     ...BILL_AND_TAX_SECTIONS,
@@ -52,7 +73,13 @@ const ROLE_SECTIONS: Record<Role, Section[]> = {
     "stock",
     "profit-report",
   ],
-  finance_input: ["invoices", "cash-entries", "receivables", "purchase-orders"],
+  finance_input: [
+    "dashboard-finance",
+    "invoices",
+    "cash-entries",
+    "receivables",
+    "purchase-orders",
+  ],
 }
 
 // Unknown roles see common sections.
@@ -154,6 +181,9 @@ export function needsPaymentProof(role: Role | undefined): boolean {
 export function sectionFromPathname(pathname: string): Section {
   const [first = "", second = ""] = pathname.split("/").filter(Boolean)
   switch (first) {
+    case "dashboard":
+      if (second === "finance") return "dashboard-finance"
+      return second === "rankings" ? "dashboard-rankings" : "dashboard-operations"
     case "quotations":
       return "quotation"
     case "purchase-orders":

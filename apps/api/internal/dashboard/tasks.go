@@ -16,13 +16,14 @@ import (
 type Task struct {
 	Key   string `json:"key"`
 	Count int64  `json:"count"`
-	// Rupiah still open, bills only.
+	// Rupiah still open or offered.
 	Amount *string `json:"amount,omitempty"`
 }
 
 var (
 	billRoles        = []string{roles.Superadmin, roles.Finance, roles.FinanceInput}
 	financeHeadRoles = []string{roles.Superadmin, roles.Finance}
+	salesRoles       = []string{roles.Superadmin, roles.Operational}
 	buyerRoles       = []string{roles.Superadmin, roles.Operational, roles.OperationalInput}
 )
 
@@ -35,6 +36,7 @@ var tasks = []struct {
 	{"payables_late", "dashboard.task_payables_late", financeHeadRoles},
 	{"invoices_due_soon", "dashboard.task_invoices_due_soon", billRoles},
 	{"invoices_awaiting_replacement", "dashboard.task_invoices_awaiting_replacement", financeHeadRoles},
+	{"quotations_unanswered", "dashboard.task_quotations_unanswered", salesRoles},
 	{"purchases_late", "dashboard.task_purchases_late", buyerRoles},
 	{"lines_to_order", "dashboard.task_lines_to_order", buyerRoles},
 	{"purchases_without_receipt", "dashboard.task_purchases_without_receipt", buyerRoles},

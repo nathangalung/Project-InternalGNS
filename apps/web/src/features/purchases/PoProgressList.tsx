@@ -4,6 +4,7 @@ import EntityLink from "@/components/shared/EntityLink"
 import LoadError from "@/components/shared/LoadError"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
+import SortHeader from "@/components/shared/SortHeader"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { filterChips } from "@/lib/filter-chips"
@@ -26,11 +27,15 @@ import { PO_PROGRESS_BADGE, PO_PROGRESS_LABEL } from "./purchaseStatus"
 // Monitoring Pembelian, a row per PO.
 export default function PoProgressList() {
   const list = useListScreen(poProgressListSchema, "/purchases")
-  const { debouncedSearch, filters, itemsPerPage, startIndex } = list
+  const { debouncedSearch, filters, itemsPerPage, startIndex, sort } = list
+  const sorting = { sort, onSort: list.setSort }
   const params = useMemo(
     () =>
-      poProgressParams(debouncedSearch, filters.view, { limit: itemsPerPage, offset: startIndex }),
-    [debouncedSearch, filters, itemsPerPage, startIndex],
+      poProgressParams(debouncedSearch, filters.view, sort, {
+        limit: itemsPerPage,
+        offset: startIndex,
+      }),
+    [debouncedSearch, filters, sort, itemsPerPage, startIndex],
   )
   const query = usePoProgress(params)
   const failure = lookupFailure(query)
@@ -85,11 +90,22 @@ export default function PoProgressList() {
         <table className="w-full min-w-[800px] border-collapse">
           <thead>
             <tr className={ui.theadRow}>
-              <th className={ui.th}>No. PO</th>
-              <th className={ui.th}>Klien</th>
-              <th className={`${ui.th} w-[140px]`}>Tanggal PO</th>
-              <th className={`${ui.th} w-[160px]`}>Barang Lengkap</th>
-              <th className={`${ui.th} w-[190px]`}>Status</th>
+              <SortHeader label="No. PO" sortKey="no" {...sorting} />
+              <SortHeader label="Klien" sortKey="client" {...sorting} />
+              <SortHeader
+                label="Tanggal PO"
+                sortKey="date"
+                first="desc"
+                className="w-[140px]"
+                {...sorting}
+              />
+              <SortHeader
+                label="Barang Lengkap"
+                sortKey="done"
+                className="w-[160px]"
+                {...sorting}
+              />
+              <SortHeader label="Status" sortKey="status" className="w-[190px]" {...sorting} />
             </tr>
           </thead>
           <tbody>
@@ -114,8 +130,8 @@ export default function PoProgressList() {
                   </EntityLink>
                 </td>
                 <td className={ui.td}>{r.clientName}</td>
-                <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.poDate)}</td>
-                <td className={ui.tdNumber}>
+                <td className={`${ui.tdCenter} whitespace-nowrap`}>{formatDate(r.poDate)}</td>
+                <td className={ui.tdCenter}>
                   {r.doneCount} dari {r.lineCount}
                   {r.needCount > 0 && (
                     <span className="block text-[13px] text-dark-500">
@@ -123,8 +139,8 @@ export default function PoProgressList() {
                     </span>
                   )}
                 </td>
-                <td className={ui.td}>
-                  <span className="flex flex-col items-start gap-1">
+                <td className={ui.tdCenter}>
+                  <span className="flex flex-col items-center gap-1">
                     <StatusBadge {...PO_PROGRESS_BADGE[r.state]}>{r.stateLabel}</StatusBadge>
                     {r.lateCount > 0 && (
                       <span className="text-[13px] font-semibold text-orange-800">

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -31,6 +32,7 @@ var taskLists = map[string]string{
 	"payables_late":                 "/payables?late=1",
 	"invoices_due_soon":             "/invoices?status=draft,sent&dueFrom=%[1]s&dueTo=%[2]s",
 	"invoices_awaiting_replacement": "/invoices?status=cancelled&awaitingReplacement=true",
+	"quotations_unanswered":         "/quotations?status=sent&dateFrom=%[1]s&dateTo=%[2]s",
 	"purchases_late":                "/purchases?status=late",
 	"lines_to_order":                "/purchases/needs",
 	"purchases_without_receipt":     "/purchases?noReceipt=1",
@@ -72,7 +74,7 @@ func listed(t *testing.T, res *httptest.ResponseRecorder) int64 {
 // Every task counts exactly its list.
 func TestTasks_MatchTheirLists(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
-	day := func(n int) string { return tz.Now().AddDate(0, 0, n).Format(time.DateOnly) }
+
 	get := openPages(t, tx)
 	read := func() map[string]dashboard.Task {
 		var rows []dashboard.Task
@@ -101,6 +103,15 @@ func TestTasks_MatchTheirLists(t *testing.T) {
 			FROM purchase_orders WHERE id = $1`, po, i, day(-40), inv.due, inv.status)
 		require.NoError(t, err)
 		_, err = tx.Exec(ctx, `UPDATE purchase_orders SET status = 'DELIVERED' WHERE id = $1`, po)
+		require.NoError(t, err)
+	}
+	// Made 7 to 90 days ago.
+	for i, q := range []struct {
+		status string
+		age    int
+	}{{"sent", 6}, {"sent", 7}, {"sent", 90}, {"sent", 91}, {"accepted", 30}, {"draft", 30}} {
+		id := insertQuotation(ctx, t, tx, fmt.Sprintf("SQ-JAWAB-%d", i), q.status)
+		_, err := tx.Exec(ctx, `UPDATE quotations SET created_at = $2::date + TIME '23:30' WHERE id = $1`, id, day(-q.age))
 		require.NoError(t, err)
 	}
 	// An open line, a cancelled PO.
@@ -135,20 +146,23 @@ func TestTasks_MatchTheirLists(t *testing.T) {
 	after := read()
 	for key, added := range map[string]int64{
 		"receivables_late": 1, "payables_late": 1, "invoices_due_soon": 2, "invoices_awaiting_replacement": 1,
-		"purchases_late": 1, "lines_to_order": 1, "purchases_without_receipt": 2,
+		"purchases_late": 1, "lines_to_order": 1, "purchases_without_receipt": 2, "quotations_unanswered": 2,
 	} {
 		t.Run(key, func(t *testing.T) {
 			path := taskLists[key]
-			if key == "invoices_due_soon" {
+			switch key {
+			case "invoices_due_soon":
 				path = fmt.Sprintf(path, day(0), day(7))
+			case "quotations_unanswered":
+				path = fmt.Sprintf(path, day(-90), day(-7))
 			}
 			assert.Equal(t, listed(t, get(path)), after[key].Count, "the task and its list agree")
 			assert.Equal(t, added, after[key].Count-before[key].Count)
 		})
 	}
-	for key, want := range map[string]string{"receivables_late": "5000", "payables_late": "7000"} {
+	for key, want := range map[string]string{"receivables_late": "5000", "payables_late": "7000", "quotations_unanswered": "20000"} {
 		diff := mustDecimal(t, *after[key].Amount).Sub(mustDecimal(t, *before[key].Amount))
-		assert.True(t, diff.Equal(mustDecimal(t, want)), "%s owes %s", key, diff)
+		assert.True(t, diff.Equal(mustDecimal(t, want)), "%s adds %s", key, diff)
 	}
 	assert.Nil(t, after["purchases_late"].Amount, "purchasing shows no rupiah")
 }
@@ -158,12 +172,13 @@ func ptr(s string) *string { return &s }
 // Each role sees only its work.
 func TestTasks_ByRole(t *testing.T) {
 	buying := []string{"purchases_late", "lines_to_order", "purchases_without_receipt"}
+	asking := []string{"quotations_unanswered"}
 	money := []string{"receivables_late", "payables_late", "invoices_due_soon", "invoices_awaiting_replacement"}
 	for role, want := range map[string][]string{
-		"superadmin":        append(append([]string{}, money...), buying...),
+		"superadmin":        slices.Concat(money, asking, buying),
 		"finance":           money,
 		"finance_input":     {"receivables_late", "invoices_due_soon"},
-		"operational":       buying,
+		"operational":       slices.Concat(asking, buying),
 		"operational_input": buying,
 		"unknown":           {},
 	} {
@@ -188,3 +203,6 @@ func TestTasks_ReadFailure(t *testing.T) {
 	financeRouter(t, testutil.FakeExec{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/dashboard/tasks", nil))
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }
+
+// day counts from today, WIB.
+func day(n int) string { return tz.Now().AddDate(0, 0, n).Format(time.DateOnly) }

@@ -1,4 +1,3 @@
-import { type DatePreset, presetRange } from "@/lib/date-range"
 import type { StatusFilterValue } from "@/lib/filter-options"
 import { PAGE_SIZE_OPTIONS } from "@/lib/pagination"
 
@@ -50,13 +49,6 @@ const DEFAULT_PER_PAGE = 10
 const MAX_PAGE = 10_000
 const SORT_DIRS: readonly SortDir[] = ["asc", "desc"]
 const ACTIVE_STATUSES: readonly StatusFilterValue[] = ["active", "inactive"]
-const DATE_PRESETS: readonly DatePreset[] = [
-  "all",
-  "today",
-  "last-7-days",
-  "last-30-days",
-  "custom",
-]
 
 // Router may parse `?q=2026` as number.
 export function trimmed(v: unknown): string | undefined {
@@ -113,30 +105,6 @@ export function totalError(min: string, max: string): string | null {
 // Object without undefined keys.
 export function compact<T extends object>(obj: T): T {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T
-}
-
-export type DateRange = { preset: DatePreset; start: string; end: string }
-
-// Kustom needs valid days, else semua.
-export function readRange(preset: unknown, from: unknown, to: unknown): DateRange {
-  const p = knownValue(preset, DATE_PRESETS) ?? "all"
-  if (p === "custom") {
-    const start = isoDay(from) ?? ""
-    const end = isoDay(to) ?? ""
-    if (start || end) return { preset: p, start, end }
-  } else if (p !== "all") {
-    return { preset: p, ...presetRange(p) }
-  }
-  return { preset: "all", ...presetRange("last-30-days") }
-}
-
-// Only kustom keeps its days.
-export function writeRange(range: DateRange): { preset?: DatePreset; from?: string; to?: string } {
-  if (range.preset === "all") return {}
-  if (range.preset !== "custom") return { preset: range.preset }
-  const from = isoDay(range.start)
-  const to = isoDay(range.end)
-  return from || to ? compact({ preset: range.preset, from, to }) : {}
 }
 
 // List state from a search.

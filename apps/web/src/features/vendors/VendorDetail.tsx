@@ -7,6 +7,7 @@ import NavTrail from "@/components/shared/NavTrail"
 import Pagination from "@/components/shared/Pagination"
 import PermanentDelete from "@/components/shared/PermanentDelete"
 import RecordHeader from "@/components/shared/RecordHeader"
+import SortHeader from "@/components/shared/SortHeader"
 import StatusSwitch from "@/components/shared/StatusSwitch"
 import StoreLink from "@/components/shared/StoreLink"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
@@ -90,6 +91,10 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
   const storedLogo = useObjectUrl(logoDownload?.downloadUrl)
   const logoDataUrl = logoPreview || storedLogo
   const itemsList = useListScreen(vendorItemsSchema, "/vendors/$id")
+  const { sort } = itemsList
+  const sorting = { sort, onSort: itemsList.setSort }
+  // A hidden price sorts nothing
+  const itemSort = sort?.key === "costPrice" && !showCost ? null : sort
   const {
     data: vendorItems,
     isLoading: itemsLoading,
@@ -98,6 +103,8 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
   } = useVendorItems(vendor.id, {
     limit: itemsList.itemsPerPage,
     offset: itemsList.startIndex,
+    sortBy: itemSort?.key,
+    sortDir: itemSort?.dir,
   })
   const items = vendorItems?.rows ?? []
   const itemsTotal = vendorItems?.total ?? 0
@@ -424,9 +431,22 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
           <table className="w-full min-w-[640px] border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.th} w-[320px]`}>Nama Produk</th>
-                <th className={`${ui.th} w-[160px]`}>Kode IMPA</th>
-                {showCost && <th className={`${ui.th} w-[180px]`}>Harga Beli</th>}
+                <SortHeader label="Nama Produk" sortKey="name" className="w-[320px]" {...sorting} />
+                <SortHeader
+                  label="Kode IMPA"
+                  sortKey="impaCode"
+                  className="w-[160px]"
+                  {...sorting}
+                />
+                {showCost && (
+                  <SortHeader
+                    label="Harga Beli"
+                    sortKey="costPrice"
+                    first="desc"
+                    className="w-[180px]"
+                    {...sorting}
+                  />
+                )}
                 <th className={`${ui.th} w-[180px]`}>Link Produk</th>
               </tr>
             </thead>
@@ -446,9 +466,9 @@ export default function VendorDetail({ vendor }: VendorDetailProps) {
                         {item.itemName}
                       </EntityLink>
                     </td>
-                    <td className={ui.td}>{impaLabel(item.impaCode)}</td>
+                    <td className={ui.tdCenter}>{impaLabel(item.impaCode)}</td>
                     {showCost && (
-                      <td className={`${ui.tdNumber} text-dark-900`}>
+                      <td className={`${ui.tdMoney} text-dark-900`}>
                         {formatRupiah(item.costPrice, "-")}
                       </td>
                     )}
