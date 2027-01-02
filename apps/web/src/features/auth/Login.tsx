@@ -2,9 +2,9 @@ import LoginForm from "./LoginForm"
 
 const logoImg = "/logo.png"
 
-// Navy fades into the sea.
+// The mask fades without edge.
 const shipPhoto =
-  "absolute inset-x-0 bottom-0 hidden h-2/3 bg-cover bg-bottom md:block md:bg-[linear-gradient(to_bottom,var(--color-primary-900),color-mix(in_srgb,var(--color-primary-900)_35%,transparent)_45%,color-mix(in_srgb,var(--color-primary-900)_10%,transparent)),url(/login-ship.webp)]"
+  "absolute inset-x-0 bottom-0 hidden h-2/3 bg-cover bg-bottom mask-[linear-gradient(to_bottom,transparent,rgb(0_0_0/0.65)_45%,rgb(0_0_0/0.9))] md:block md:bg-[url(/login-ship.webp)]"
 
 type LoginProps = {
   onLogin: (email: string, password: string) => Promise<void>
