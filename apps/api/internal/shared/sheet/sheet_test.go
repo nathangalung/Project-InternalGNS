@@ -177,3 +177,22 @@ func TestWriteCounts(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, []excelize.CellType{excelize.CellTypeSharedString, excelize.CellTypeInlineString}, kind)
 }
+
+// Date and status cells centre.
+func TestWrite_CentredColumns(t *testing.T) {
+	headers := []string{"Tanggal PO", "Jatuh Tempo", "Status Laba", "Klien", "Hari Terlambat", "Total", "Satuan"}
+	raw, err := WriteCounts("Data", headers,
+		[][]string{{"2026-12-01", "", "Aktual", "PT Contoh", "12", "2000000", "PCS", "lebih"}}, []int{4}, 5)
+	require.NoError(t, err)
+	f, err := excelize.OpenReader(bytes.NewReader(raw))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = f.Close() })
+	for cell, want := range map[string]string{"A2": "center", "B2": "center", "C2": "center", "D2": "", "E2": "center", "F2": "", "G2": "center", "H2": ""} {
+		id, err := f.GetCellStyle("Data", cell)
+		require.NoError(t, err)
+		s, err := f.GetStyle(id)
+		require.NoError(t, err)
+		assert.Equal(t, want, s.Alignment.Horizontal, cell)
+		assert.Equal(t, "center", s.Alignment.Vertical, cell)
+	}
+}

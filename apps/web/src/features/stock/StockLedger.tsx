@@ -90,13 +90,15 @@ function StockLedgerContent({ balance: b }: { balance: StockBalance }) {
             {!isLoading &&
               rows.map((m) => (
                 <tr key={m.id} className={ui.tr}>
-                  <td className={`${ui.td} whitespace-nowrap`}>{formatDate(m.movementDate)}</td>
+                  <td className={`${ui.tdCenter} whitespace-nowrap`}>
+                    {formatDate(m.movementDate)}
+                  </td>
                   <td className={ui.td}>{m.kindLabel}</td>
-                  <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
+                  <td className={`${ui.tdCenter} font-semibold text-dark-900`}>
                     {signedQty(m.qty)}
                   </td>
-                  <td className={ui.tdNumber}>{formatRupiah(m.amount.replace("-", ""))}</td>
-                  <td className={ui.tdNumber}>
+                  <td className={ui.tdMoney}>{formatRupiah(m.amount.replace("-", ""))}</td>
+                  <td className={ui.tdCenter}>
                     {formatNumber(m.balanceQty)} {b.unitCode}
                     <span className="block text-[13px] text-dark-500">
                       {formatRupiah(m.balanceValue)}

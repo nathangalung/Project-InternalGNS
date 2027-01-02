@@ -31,7 +31,7 @@ describe("vendor list search", () => {
   })
 
   it("drops malformed values", () => {
-    expect(validateVendorSearch({ status: 1, location: [], min: "x", sort: "name" })).toEqual({})
+    expect(validateVendorSearch({ status: 1, location: [], min: "x", sort: "nama" })).toEqual({})
   })
 })
 

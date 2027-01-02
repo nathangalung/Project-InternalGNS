@@ -129,7 +129,7 @@ func TestRepo_CatalogEntriesByIDs(t *testing.T) {
 	on, err := repo.Create(ctx, items.CreateItemRequest{Name: "FLAG TEST ACTIVE"}, seedUserID)
 	require.NoError(t, err)
 
-	meta, err := repo.CatalogEntriesByIDs(ctx, []int64{on.ID, off.ID, 99999999})
+	meta, err := repo.CatalogEntriesByIDs(ctx, []int64{on.ID, off.ID, 99999999}, "", "")
 	require.NoError(t, err)
 	assert.True(t, meta[on.ID].Active)
 	assert.False(t, meta[off.ID].Active)
@@ -139,11 +139,17 @@ func TestRepo_CatalogEntriesByIDs(t *testing.T) {
 	key := "items/" + strconv.FormatInt(on.ID, 10) + "/foto.webp"
 	_, err = repo.AddImage(ctx, on.ID, key, seedUserID)
 	require.NoError(t, err)
-	meta, err = repo.CatalogEntriesByIDs(ctx, []int64{on.ID})
+	meta, err = repo.CatalogEntriesByIDs(ctx, []int64{on.ID}, "", "")
 	require.NoError(t, err)
 	require.NotNil(t, meta[on.ID].ImageObjectKey)
 	assert.Equal(t, key, *meta[on.ID].ImageObjectKey, "meta must carry the image key")
 	assert.NotContains(t, meta, int64(99999999), "absent row must not be reported")
+	assert.Zero(t, meta[on.ID].Place, "no sort was picked")
+
+	meta, err = repo.CatalogEntriesByIDs(ctx, []int64{on.ID, off.ID}, "name", "desc")
+	require.NoError(t, err)
+	assert.Equal(t, 1, meta[off.ID].Place)
+	assert.Equal(t, 2, meta[on.ID].Place)
 }
 
 // Unset filter surfaces inactive offers.
@@ -176,7 +182,7 @@ func TestRepo_SearchVendorOffers_SurfacesInactiveItem(t *testing.T) {
 	}
 	require.True(t, found, "vendor-offer layer must surface the deactivated item")
 
-	meta, err := repo.CatalogEntriesByIDs(ctx, []int64{it.ID})
+	meta, err := repo.CatalogEntriesByIDs(ctx, []int64{it.ID}, "", "")
 	require.NoError(t, err)
 	assert.False(t, meta[it.ID].Active, "enrichment must report the item as inactive")
 	assert.Equal(t, "DEACTIVATED VENDOR OFFER ITEM", meta[it.ID].Name,
@@ -187,7 +193,7 @@ func TestRepo_CatalogEntriesByIDs_Empty(t *testing.T) {
 	ctx, tx := testutil.BeginTx(t)
 	repo := items.NewRepo(tx, testutil.Store(t))
 
-	meta, err := repo.CatalogEntriesByIDs(ctx, nil)
+	meta, err := repo.CatalogEntriesByIDs(ctx, nil, "", "")
 	require.NoError(t, err)
 	assert.Empty(t, meta)
 }

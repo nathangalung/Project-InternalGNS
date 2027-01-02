@@ -47,6 +47,8 @@ var sortable = listq.Whitelist{
 	Default: "name",
 	Columns: map[string]listq.Column{
 		"name":       {Expr: "name", Dir: listq.Asc},
+		"unit":       {Expr: "(SELECT u.code FROM units u WHERE u.id = default_unit_id)", Dir: listq.Asc},
+		"status":     {Expr: listq.ActiveFirst("is_active"), Dir: listq.Asc},
 		"createdAt":  {Expr: "created_at", Dir: listq.Desc},
 		"created_at": {Expr: "created_at", Dir: listq.Desc},
 		"impaCode":   {Expr: "impa_code", Dir: listq.Asc},
@@ -290,15 +292,21 @@ type CatalogEntry struct {
 	IMPACode       *string
 	DefaultUnitID  *int16
 	ImageObjectKey *string
+	// Place in the picked sort, from 1.
+	Place int
 }
 
 // CatalogEntriesByIDs maps ids to identity.
-func (r *Repo) CatalogEntriesByIDs(ctx context.Context, ids []int64) (map[int64]CatalogEntry, error) {
+func (r *Repo) CatalogEntriesByIDs(ctx context.Context, ids []int64, sortBy, sortDir string) (map[int64]CatalogEntry, error) {
 	out := map[int64]CatalogEntry{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := r.db.Query(ctx, r.store.Get("items.catalog_entries_by_ids"), ids)
+	_, sorted := sortable.Columns[sortBy]
+	c := listq.New()
+	c.Arg(ids)
+	sql, args := c.Select(r.store.Get("items.catalog_entries_by_ids"), listq.OrderBy(sortable, sortBy, sortDir, tiebreak), listq.All())
+	rows, err := r.db.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +316,9 @@ func (r *Repo) CatalogEntriesByIDs(ctx context.Context, ids []int64) (map[int64]
 		var m CatalogEntry
 		if err := rows.Scan(&id, &m.Active, &m.Name, &m.IMPACode, &m.DefaultUnitID, &m.ImageObjectKey); err != nil {
 			return nil, err
+		}
+		if sorted {
+			m.Place = len(out) + 1
 		}
 		out[id] = m
 	}

@@ -136,6 +136,9 @@ describe("crumbTarget", () => {
 describe("listCrumb and pageLabel", () => {
   it.each([
     ["/", "Dashboard"],
+    ["/dashboard/operations", "Dashboard Operasional"],
+    ["/dashboard/finance", "Dashboard Keuangan"],
+    ["/dashboard/rankings", "Peringkat Teratas"],
     ["/quotations", "Daftar Quotation"],
     ["/quotations/12/edit", "Daftar Quotation"],
     ["/purchase-orders", "Daftar Purchase Order"],

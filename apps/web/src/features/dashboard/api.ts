@@ -1,43 +1,66 @@
 import { apiRequest, downloadXlsx } from "@/lib/api-client"
+import { addDays } from "@/lib/date-range"
 import type {
+  DashboardBills,
+  DashboardFindings,
   DashboardMetric,
+  DashboardRankingRow,
+  DashboardRankingSubject,
   DashboardSummary,
   DashboardTask,
   DashboardTimeseriesPoint,
 } from "@/types/api"
+import type { Period } from "./period"
 
 // Work waiting now, by role.
 export function tasks(): Promise<DashboardTask[]> {
   return apiRequest<DashboardTask[]>({ path: "/dashboard/tasks" })
 }
 
-// No bounds means all time.
-export async function summary(from?: string, to?: string): Promise<DashboardSummary> {
-  const params = new URLSearchParams()
-  if (from) params.set("from", from)
-  if (to) params.set("to", to)
-  const qs = params.toString()
-  return apiRequest<DashboardSummary>({ path: `/dashboard/summary${qs ? `?${qs}` : ""}` })
+// Clients and products to follow up.
+export function findings(): Promise<DashboardFindings> {
+  return apiRequest<DashboardFindings>({ path: "/dashboard/findings" })
 }
 
-// Summary XLSX, optionally for a year.
-export function exportXlsx(year?: number): Promise<void> {
-  const qs = year ? `?year=${year}` : ""
-  const name = year ? `dashboard-export-${year}.xlsx` : "dashboard-export.xlsx"
-  return downloadXlsx(`/dashboard/export.xlsx${qs}`, name)
+// Largest open bills, by role.
+export function bills(): Promise<DashboardBills> {
+  return apiRequest<DashboardBills>({ path: "/dashboard/bills" })
 }
 
-export async function timeseries(
-  metric: DashboardMetric,
-  from?: string,
-  to?: string,
-  interval?: "month" | "day",
-): Promise<DashboardTimeseriesPoint[]> {
-  const params = new URLSearchParams({ metric })
-  if (from) params.set("from", from)
-  if (to) params.set("to", to)
-  if (interval) params.set("interval", interval)
-  return apiRequest<DashboardTimeseriesPoint[]>({
-    path: `/dashboard/timeseries?${params.toString()}`,
+export function summary({ from, to }: Period): Promise<DashboardSummary> {
+  return apiRequest<DashboardSummary>({ path: `/dashboard/summary?from=${from}&to=${to}` })
+}
+
+// Top 5 beside the span before.
+export function rankings(
+  subject: DashboardRankingSubject,
+  sort: string,
+  period: Period,
+  before: Period,
+): Promise<DashboardRankingRow[]> {
+  const params = new URLSearchParams({
+    subject,
+    sort,
+    ...period,
+    prevFrom: before.from,
+    prevTo: before.to,
   })
+  return apiRequest<DashboardRankingRow[]>({ path: `/dashboard/rankings?${params}` })
+}
+
+// Summary XLSX of the period.
+export function exportXlsx({ from, to }: Period): Promise<void> {
+  return downloadXlsx(
+    `/dashboard/export.xlsx?from=${from}&to=${to}`,
+    `dashboard-export-${from}_${addDays(to, -1)}.xlsx`,
+  )
+}
+
+export function timeseries(
+  metric: DashboardMetric,
+  { from, to }: Period,
+  interval: "month" | "day",
+): Promise<DashboardTimeseriesPoint[]> {
+  const params = new URLSearchParams({ metric, from, to, interval })
+  return apiRequest<DashboardTimeseriesPoint[]>({ path: `/dashboard/timeseries?${params}` })
 }

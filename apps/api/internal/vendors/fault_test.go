@@ -75,7 +75,7 @@ func TestRepo_WriteErrorPaths(t *testing.T) {
 			return err
 		}},
 		{"update logo", func() error { return r.UpdateLogo(ctx, 1, "vendors/1/a.png", 1) }},
-		{"list items", func() error { _, err := r.ListItems(ctx, 1, 10, 0); return err }},
+		{"list items", func() error { _, err := r.ListItems(ctx, 1, vendors.ItemPage{Limit: 10}); return err }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

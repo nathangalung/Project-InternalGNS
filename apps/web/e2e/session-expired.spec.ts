@@ -84,7 +84,7 @@ test("another user starts at the dashboard and saves nothing", async ({ tab, adm
     await login(tab).getByLabel("Kata Sandi", { exact: true }).fill(other.password)
     await login(tab).getByRole("button", { name: "Masuk", exact: true }).click()
     await expect(tab.getByRole("heading", { name: "Dashboard" })).toBeVisible()
-    await expect(tab).toHaveURL(/\/$/)
+    await expect(tab).toHaveURL(/\/dashboard\/operations$/)
     await expect(tab.getByText(other.name, { exact: true })).toBeVisible()
     await expect(tab.getByRole("link", { name: "Cash & Bank", includeHidden: true })).toHaveCount(0)
     expect(await storedNotes(admin, note)).toBe(0)

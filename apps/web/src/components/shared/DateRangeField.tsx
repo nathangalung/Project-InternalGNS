@@ -1,14 +1,5 @@
 import { useId } from "react"
-import type { DatePreset } from "@/lib/date-range"
 import { ui } from "@/lib/ui"
-
-export const DATE_PRESETS: { key: DatePreset; label: string }[] = [
-  { key: "all", label: "Semua" },
-  { key: "today", label: "Hari Ini" },
-  { key: "last-7-days", label: "7 Hari Terakhir" },
-  { key: "last-30-days", label: "30 Hari Terakhir" },
-  { key: "custom", label: "Kustom" },
-]
 
 type DateInputProps = {
   value: string
@@ -60,6 +51,32 @@ export function DateInput({ value, onChange, label }: DateInputProps) {
           onChange={(e) => onChange(e.target.value)}
         />
       </div>
+    </div>
+  )
+}
+
+// First and last day of a filter.
+export function DateRangeFields({
+  heading,
+  start,
+  end,
+  onChange,
+}: {
+  heading: string
+  start: string
+  end: string
+  onChange: (start: string, end: string) => void
+}) {
+  const headingId = useId()
+  return (
+    <div className={ui.modalSection}>
+      <div id={headingId} className={ui.modalSectionHeading}>
+        {heading}
+      </div>
+      <fieldset aria-labelledby={headingId} className={`m-0 min-w-0 border-0 p-0 ${ui.row2}`}>
+        <DateInput label="Tanggal Mulai" value={start} onChange={(v) => onChange(v, end)} />
+        <DateInput label="Tanggal Selesai" value={end} onChange={(v) => onChange(start, v)} />
+      </fieldset>
     </div>
   )
 }

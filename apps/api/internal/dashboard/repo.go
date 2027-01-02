@@ -15,6 +15,7 @@ import (
 // Metric to query key.
 var metricQuery = map[string]string{
 	"quotation": "dashboard.timeseries_quotation",
+	"sales":     "dashboard.timeseries_sales",
 	"invoice":   "dashboard.timeseries_invoice",
 	"revenue":   "dashboard.timeseries_revenue",
 	"profit":    "dashboard.timeseries_profit",

@@ -135,27 +135,44 @@ financial figures reach only superadmin and the finance head. `GET
 /dashboard/summary?from=&to=` cuts every card to that period (a quotation by
 the day it was made, a PO by its date, an invoice by its date, revenue and PPN
 by the paid invoice's date, cost by the first paid invoice's), and without them
-counts everything. There is a single Dashboard page (`/`),
-built of parts each role may see. It opens with Perlu Dikerjakan, the work
-waiting now, which is all finance input sees: `GET
+counts everything. The dashboard is 3
+pages, and `/` opens the first one the role has: Operations Overview
+(`/dashboard/operations`, superadmin and both operational roles), Finance
+Overview (`/dashboard/finance`, superadmin and both finance roles) and Top
+Rankings (`/dashboard/rankings`, all but finance input). The 2 overviews read
+from what to do now, to what the figures mean, to the figures themselves.
+Perlu Dikerjakan is the work waiting now: `GET
 /dashboard/tasks` (`dashboard/tasks.go`) returns the tasks the role handles,
 most urgent first, each with its count and, for bills, the rupiah still open.
 The money tasks are late receivables, late payables, invoices due within 7 days
 and invoices waiting for a Pengganti (finance input only the first and third),
-and the buying tasks are late notas, PO lines not ordered and notas without a
-file. The web names each task and its list in `openTasks`, and
+and the operations tasks are quotations sent 7 to 90 days ago with no answer,
+late notas, PO lines not ordered and notas without a
+file. The web names each task, its page and its list in `openTasks`, and
 `TestTasks_MatchTheirLists` holds every count to the total of the list it
-opens, so change both together. Below it, Kinerja carries the
-figures of a period (`Performance`): the money part for `canViewFinancial`,
-the quotation and PO part for `canViewSales`. It opens on this year
-(`useDashboardPeriod`, Semua Tahun is all time), Tahun and Bulan apply at
-once and live in the URL (`validateDashboardSearch`), each card names the
-figure of the same days 1 year or 1 month earlier (`previousSpan`,
-`changeText`; the paid figures only once the period is over, since its open
-bills still get paid, and nothing when the earlier figure is 0), and every card
-and status bar opens the rows it counts. The single chart switches its metric
-and draws the year or month before as a dashed line, for Laba Bersih the
-delivered POs instead, and stops at the running month (`useDashboardTrend`).
+opens, so change both together. Temuan dan Saran (`findings.ts`) says what the
+figures mean and what to do, each finding linked to its record, and is left
+out when nothing stands out: a margin down 3 points or more, a client with 40%
+or more of the sales, clients with 2 POs in a year and none for 60 days,
+products in 3 quotations or more and never in a PO (`GET /dashboard/findings`,
+only for `setsPrices`), cash that cannot cover the bills due in 30 days, and a
+late client with 40% or more of the receivables. `GET /dashboard/bills`
+gives the finance page the 5 clients and 5 vendors with the largest open bills
+and the cash of the next 30 days (finance input only the clients). Top Rankings
+(`GET /dashboard/rankings`) ranks the top 5 clients, goods, vendors, and
+services with deliveries by sales value, estimated profit, PO count or
+quotation count; the value and the profit are a 403 for the input role, and a
+vendor is ranked by purchase value, never by profit. The figures, the chart,
+the rankings and the export follow 2 date inputs (`PeriodFields`), applied at
+once and kept in the URL (`validateDashboardSearch`): the last 90 days by
+default, never a fixed year, so January is not empty, and days to come are
+left out (`toPeriod`). Every figure is set beside as many days right before
+(`previousSpan`, whole months against whole months, `changeText`, nothing when
+the earlier figure is 0), but the paid figures name a change only once no
+invoice of the period is unpaid. Every card and status bar opens the rows it
+counts. The single chart (`TrendPanel`) switches its metric, draws days up to
+31 days, weeks up to 200 and months beyond, and the span before as a dashed
+line, for Laba Bersih the delivered POs instead (`useDashboardTrend`).
 PPN is on Rekap Pajak only. A new figure earns its place only when someone acts
 on it. Laba Bersih on the dashboard (`totalProfit`, the profit series)
 is paid product DPP minus product cost, like Laba on the PO and invoice pages:
@@ -164,7 +181,8 @@ the revenue series) stays the whole paid DPP, shipping included, and
 Pengeluaran (`totalExpenses`) the product cost, so Pendapatan minus Pengeluaran
 exceeds Laba Bersih by the shipping DPP. The Pengeluaran chart reads its own
 `expenses` series, and the monthly export sheet carries it as a Pengeluaran
-column. Its Ringkasan sheet starts with a Periode row. The Profit column of the
+column. The export takes `?from=&to=` like the summary, and its Ringkasan sheet
+starts with a Periode row. The Profit column of the
 quotation, PO and invoice product tables is after the product discount too
 (`netUnitProfit`, or the stored line net in steps mode, `lineUnitProfit`), so
 the lines add up to Total Estimasi Profit (`totalLineProfit`). The invoice page
@@ -1465,9 +1483,10 @@ ledger, and turns a PO's planned harga beli into its actual cost
   billed product lines with a qty count. A Jasa or Pengiriman line never
   blocks Aktual and costs nothing once the PO is tracked. Laba is Aktual
   when every billed goods line is covered, else Estimasi.
-  `purchase_orders.purchase_tracked` is FALSE on every PO before 00143 and
-  TRUE after, so Tambah Pembelian lists only new orders and an old PO keeps
-  its plan until someone records its purchases.
+  `purchase_orders.purchase_tracked` is TRUE on every PO made since 00143 and,
+  since 00170, on every older PO that was still open then, so Tambah
+  Pembelian lists them. An older PO already delivered keeps its plan until
+  someone records its purchases.
 - A recommended price older than 6 months is never offered: `fn_price_is_fresh`
   is the only owner of the limit, and the reads send `priceExpired`,
   `costExpiredOn` and `sellingExpiredOn` instead. Entering the same price again
@@ -1574,6 +1593,9 @@ ledger, and turns a PO's planned harga beli into its actual cost
 - `TestContract_ListParams` and `lib/list-params.contract.test.ts` read the
   same table of query names (`app/testdata/list_params.json`), so the API and
   the web never drift apart on a filter, sort or page name.
+- `list_sorts.json` beside it names every sortable column of every list.
+  `TestLists_EveryColumnSorts` runs each column both ways on real rows, and
+  `list-sorts.contract.test.ts` holds the web to the same columns.
 - Routes: `/purchases`, `/stock` (superadmin and both operational roles
   write, finance reads, finance input none) and `/profit` (superadmin,
   operational and finance). The web pages are Tambah Pembelian (the roles
@@ -1612,7 +1634,8 @@ types. There is no OpenAPI spec.
 
 The sidebar names are English, the only exception to Indonesian UI text, and
 page headings stay Indonesian (Sales Records opens Catatan Penjualan). Each
-page has a single menu link per role, so no links overlap, and Dashboard is the
+page has a single menu link per role, so no links overlap, and the Dashboard
+group (Operations Overview, Finance Overview, Top Rankings) is the
 only summary, whose figures open the page with the detail. Its groups follow who
 uses them: Operations holds Quotations, Client POs, Purchases and Stock,
 Records holds Sales Records, Tax Summary and, for finance only, Purchase
@@ -1753,7 +1776,7 @@ tolerant, so a missing, unknown or malformed value reads as its default and
 never reaches the error boundary, and writing leaves defaults out, so a list in
 its default state has a plain URL and the menu, which links the bare path,
 opens it that way. Keys are short English names (`q`, `page`, `per`, `sort`,
-`dir`, `status`, `preset`, `from`, `to`, `min`, …) and statuses go by API key,
+`dir`, `status`, `from`, `to`, `min`, …) and statuses go by API key,
 never by label. Every change replaces the history entry (`replace`, `state:
 true` to keep the trail, `resetScroll: false`), so the back button leaves the
 list instead of stepping through keys; a typed search shows at once in the box
@@ -1762,7 +1785,13 @@ path (`useListScreen(schema, "/quotations")`), every write targets that route,
 and a write made after the list closed, or once history has already moved to
 another page, does nothing, so list params never land on a detail URL. A total
 filter or sort a role cannot see is left out of the query and its chips, so a
-shared URL never draws a 403. Each screen still owns its query call and passes
+shared URL never draws a 403. Every column of a list sorts through
+`components/shared/SortHeader`, statuses in their own order (`listq.Rank`), a
+missing value always last, rupiah and counts largest first (`first="desc"`), and
+a product search sorts by relevance until a column is picked. The exceptions are
+product lines inside a document, the stock ledger and the grouped needs list,
+whose order has a meaning, and only Rekap Pajak sorts in the page
+(`sortTaxRows`), which loads every row. Each screen still owns its query call and passes
 the server total to `usePageWithin`, which moves the reader to the new last
 page when a narrower result ends before the current page. The shell scrolls
 `<main>`, not the window, so the router restores it: `scrollRestoration` with
@@ -1841,7 +1870,7 @@ every chip removes only its own filter.
   `blob:` frame loads while a frame from another origin is refused. A new
   dependency that injects an inline `<style>` or loads from another host
   fails there: fix the cause, never add `unsafe-inline` or `unsafe-eval`.
-- Lighthouse CI (`bun run lighthouse`, the CI `lighthouse` job) audits 10 pages
+- Lighthouse CI (`bun run lighthouse`, the CI `lighthouse` job) audits 12 pages
   3 times each and fails any category below 0.95.
   `lighthouse/login-fixture.cjs` signs in inside Chrome, so every page restores
   its session from the refresh cookie and is scored as itself, not as `/login`.
@@ -2183,8 +2212,14 @@ These rules hold for the UI, messages, PDFs, comments, docs and names.
   titles and table headers capitalise every word but the conjunctions and short
   prepositions (dan, atau, serta, di, ke, dari, untuk, dengan, yang), as "Hapus
   Produk Ini dari Quotation?", and table cells sit vertically centred (`ui.td`,
-  `align-middle`). Every column name is centred across, text cells start at the
-  left and figures end at the right (`ui.tdNumber`). Each thing has a single word: Ubah (not Edit), Unggah,
+  `align-middle`), except in the nota form, whose
+  cells start at the top so a caption never moves an input. Every column name is centred across, text cells and
+  rupiah start at the left (`ui.tdMoney`), and dates, status badges, counts,
+  units, IMPA codes and action buttons are centred (`ui.tdCenter`;
+  `copy-guard.test.ts` holds it). The Excel files centre the same columns by
+  their header (`shared/sheet`) and keep money as Excel sets it. A column whose
+  rows all hold the same action is named after it (Detail, Ubah, Hapus,
+  Sesuaikan), and a column of several actions is Aksi. Each thing has a single word: Ubah (not Edit), Unggah,
   berkas, narahubung for the person, Riwayat, Jumlah and Satuan, Email. Field
   messages join as sentences (`joinFieldMessages`, the same rule as
   `httperr.Unprocessable`).

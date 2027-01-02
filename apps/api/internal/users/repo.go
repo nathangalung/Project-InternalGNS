@@ -14,6 +14,7 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/db/queries"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/db"
 	"github.com/nathangalung/internalgns/apps/api/internal/shared/listq"
+	"github.com/nathangalung/internalgns/apps/api/internal/shared/roles"
 )
 
 var (
@@ -140,7 +141,11 @@ func (r *Repo) Create(ctx context.Context, req CreateUserRequest, actorID int64)
 var sortable = listq.Whitelist{
 	Default: "created_at",
 	Columns: map[string]listq.Column{
-		"name":       {Expr: "name", Dir: listq.Asc},
+		"name":  {Expr: "name", Dir: listq.Asc},
+		"email": {Expr: "email", Dir: listq.Asc},
+		"role": {Expr: listq.Rank("role", roles.Superadmin, roles.Operational, roles.OperationalInput,
+			roles.Finance, roles.FinanceInput), Dir: listq.Asc},
+		"status":     {Expr: listq.ActiveFirst("is_active"), Dir: listq.Asc},
 		"createdAt":  {Expr: "created_at", Dir: listq.Desc},
 		"created_at": {Expr: "created_at", Dir: listq.Desc},
 	},

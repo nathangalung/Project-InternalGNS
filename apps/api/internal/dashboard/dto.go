@@ -9,10 +9,14 @@ type Summary struct {
 	TotalQuotations         int64  `db:"total_quotations"          json:"totalQuotations"`
 	TotalQuotationsRejected int64  `db:"total_quotations_rejected" json:"totalQuotationsRejected"`
 	TotalPo                 int64  `db:"total_po"                  json:"totalPo"`
-	TotalInvoices           int64  `db:"total_invoices"            json:"totalInvoices"`
-	TotalInvoicesPaid       int64  `db:"total_invoices_paid"       json:"totalInvoicesPaid"`
-	InvoicesDueSoon         int64  `db:"invoices_due_soon"         json:"invoicesDueSoon"`
-	InvoicesOverdue         int64  `db:"invoices_overdue"          json:"invoicesOverdue"`
+	// PO value before PPN.
+	TotalSales *string `db:"total_sales" json:"totalSales,omitempty"`
+	// Against the planned harga beli.
+	TotalSalesProfit  *string `db:"total_sales_profit" json:"totalSalesProfit,omitempty"`
+	TotalInvoices     int64   `db:"total_invoices"            json:"totalInvoices"`
+	TotalInvoicesPaid int64   `db:"total_invoices_paid"       json:"totalInvoicesPaid"`
+	InvoicesDueSoon   int64   `db:"invoices_due_soon"         json:"invoicesDueSoon"`
+	InvoicesOverdue   int64   `db:"invoices_overdue"          json:"invoicesOverdue"`
 
 	// Status tiles, in order.
 	QuotationStatuses []StatusCount `db:"-" json:"quotationStatuses"`

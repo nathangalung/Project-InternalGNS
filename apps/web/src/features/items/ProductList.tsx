@@ -5,6 +5,7 @@ import EyeIcon from "@/components/shared/EyeIcon"
 import FilterButton from "@/components/shared/FilterButton"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
+import SortHeader from "@/components/shared/SortHeader"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
@@ -49,7 +50,8 @@ export default function ProductList({ onViewDetail }: ProductListProps) {
   const [showFilter, setShowFilter] = useState(false)
 
   const list = useListScreen(productListSchema, "/products")
-  const { debouncedSearch, filters, itemsPerPage, startIndex } = list
+  const { debouncedSearch, filters, itemsPerPage, startIndex, sort } = list
+  const sorting = { sort, onSort: list.setSort }
   const chips = filterChips(
     { term: debouncedSearch, clear: list.clearSearch },
     filters,
@@ -75,12 +77,14 @@ export default function ProductList({ onViewDetail }: ProductListProps) {
     const out: Parameters<typeof useItems>[0] = {
       limit: itemsPerPage,
       offset: startIndex,
+      sortBy: sort?.key,
+      sortDir: sort?.dir,
     }
     if (filters.status === "active") out.isActive = true
     if (filters.status === "inactive") out.isActive = false
     if (unitId !== undefined) out.unitId = unitId
     return out
-  }, [filters.status, itemsPerPage, startIndex, unitId])
+  }, [filters.status, itemsPerPage, startIndex, unitId, sort])
 
   const filterActive = filters.status === "active"
   const filterInactive = filters.status === "inactive"
@@ -96,6 +100,8 @@ export default function ProductList({ onViewDetail }: ProductListProps) {
     offset: startIndex,
     isActive: filterIsActive,
     unitId,
+    sortBy: sort?.key,
+    sortDir: sort?.dir,
   })
   const tierById = useMemo(() => {
     const m = new Map<number, ItemSearchTier>()
@@ -164,11 +170,21 @@ export default function ProductList({ onViewDetail }: ProductListProps) {
           <table className="w-full border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.th} w-[110px]`}>Kode IMPA</th>
-                <th className={`${ui.th} min-w-[240px]`}>Nama Produk</th>
-                <th className={`${ui.th} w-[140px]`}>Satuan</th>
-                <th className={`${ui.th} w-[160px]`}>Status</th>
-                <th className={`${ui.th} w-[80px]`}>Aksi</th>
+                <SortHeader
+                  label="Kode IMPA"
+                  sortKey="impaCode"
+                  className="w-[110px]"
+                  {...sorting}
+                />
+                <SortHeader
+                  label="Nama Produk"
+                  sortKey="name"
+                  className="min-w-[240px]"
+                  {...sorting}
+                />
+                <SortHeader label="Satuan" sortKey="unit" className="w-[140px]" {...sorting} />
+                <SortHeader label="Status" sortKey="status" className="w-[160px]" {...sorting} />
+                <th className={`${ui.th} w-[80px]`}>Detail</th>
               </tr>
             </thead>
             <tbody>
@@ -185,7 +201,7 @@ export default function ProductList({ onViewDetail }: ProductListProps) {
                   const tierBadge = tier ? TIER_BADGE[tier] : undefined
                   return (
                     <tr key={it.id} className={ui.tr}>
-                      <td className={`${ui.td} tabular-nums`}>{impaLabel(it.impaCode)}</td>
+                      <td className={`${ui.tdCenter} tabular-nums`}>{impaLabel(it.impaCode)}</td>
                       <td className={ui.td}>
                         <div className="flex items-center gap-4">
                           <ProductThumb
@@ -205,13 +221,13 @@ export default function ProductList({ onViewDetail }: ProductListProps) {
                           </span>
                         </div>
                       </td>
-                      <td className={`${ui.td}`}>{unitOf(it.defaultUnitId)}</td>
-                      <td className={ui.td}>
+                      <td className={`${ui.tdCenter}`}>{unitOf(it.defaultUnitId)}</td>
+                      <td className={ui.tdCenter}>
                         <StatusBadge bg={status.bg} color={status.color}>
                           {status.label}
                         </StatusBadge>
                       </td>
-                      <td className={ui.td}>
+                      <td className={ui.tdCenter}>
                         <button
                           type="button"
                           className={ui.iconAction}

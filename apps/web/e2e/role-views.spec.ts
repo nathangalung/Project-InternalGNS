@@ -234,6 +234,6 @@ test.describe("as the finance head", () => {
     await expect(page.getByRole("button", { name: "Ubah", exact: true })).toHaveCount(0)
 
     await page.goto(`/quotations/${q.id}/edit`)
-    await expect(page).toHaveURL(/\/$/)
+    await expect(page).toHaveURL(/\/dashboard\/finance$/)
   })
 })

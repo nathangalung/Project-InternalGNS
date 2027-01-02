@@ -5,10 +5,10 @@ import EyeIcon from "@/components/shared/EyeIcon"
 import FilterButton from "@/components/shared/FilterButton"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
+import SortHeader from "@/components/shared/SortHeader"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
-import { resolveRange } from "@/lib/date-range"
 import { dateRangeText, totalRangeText } from "@/lib/filter-chips"
 import { formatDate } from "@/lib/format"
 import { emptyListText } from "@/lib/list-empty"
@@ -43,6 +43,9 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
 
   const list = useListScreen(poListSchema, "/purchase-orders")
   const { debouncedSearch, filters: activeFilters, itemsPerPage, startIndex } = list
+  // A hidden total sorts by date
+  const sort = list.sort?.key === "total" && !showTotal ? poListSchema.sort : list.sort
+  const sorting = { sort: sort ?? null, onSort: list.setSort }
   const { clearSearch, patchFilters } = list
   // Drop total filters the role cannot see.
   const hasTotalRange =
@@ -53,21 +56,20 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
       q: debouncedSearch || undefined,
       limit: itemsPerPage,
       offset: startIndex,
-      sortBy: "poDate",
-      sortDir: "desc",
+      sortBy: sort?.key,
+      sortDir: sort?.dir,
     }
     if (activeFilters.statuses.length > 0) {
       out.status = activeFilters.statuses.join(",")
     }
-    const range = resolveRange(activeFilters.preset, activeFilters.startDate, activeFilters.endDate)
-    if (range.start) out.dateFrom = range.start
-    if (range.end) out.dateTo = range.end
+    if (activeFilters.startDate) out.dateFrom = activeFilters.startDate
+    if (activeFilters.endDate) out.dateTo = activeFilters.endDate
     if (showTotal) {
       if (activeFilters.minTotal) out.minTotal = activeFilters.minTotal
       if (activeFilters.maxTotal) out.maxTotal = activeFilters.maxTotal
     }
     return out
-  }, [debouncedSearch, activeFilters, itemsPerPage, startIndex, showTotal])
+  }, [debouncedSearch, activeFilters, itemsPerPage, startIndex, sort, showTotal])
 
   const { data: rawList, isLoading } = usePurchaseOrders(queryParams)
 
@@ -117,11 +119,11 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
           patchFilters((p) => ({ ...p, statuses: p.statuses.filter((x) => x !== s) })),
       })
     }
-    if (activeFilters.preset !== "all") {
+    if (activeFilters.startDate || activeFilters.endDate) {
       out.push({
         key: "date",
         label: `Tanggal: ${dateRangeText(activeFilters.startDate, activeFilters.endDate)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, preset: "all" })),
+        onRemove: () => patchFilters((p) => ({ ...p, startDate: "", endDate: "" })),
       })
     }
     if (hasTotalRange) {
@@ -187,12 +189,42 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
           <table className="w-full border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.th} w-[130px]`}>Nomor PO</th>
-                <th className={`${ui.th} w-[140px]`}>Nomor Quotation</th>
-                <th className={`${ui.th} w-[200px]`}>Nama Klien</th>
-                <th className={`${ui.th} w-[160px]`}>Tanggal PO</th>
-                {showTotal && <th className={`${ui.th} w-[150px]`}>Total PO</th>}
-                <th className={`${ui.th} w-[150px]`}>Status</th>
+                <SortHeader
+                  label="Nomor PO"
+                  sortKey="poNumber"
+                  className="w-[130px]"
+                  {...sorting}
+                />
+                <SortHeader
+                  label="Nomor Quotation"
+                  sortKey="quotationNo"
+                  first="desc"
+                  className="w-[140px]"
+                  {...sorting}
+                />
+                <SortHeader
+                  label="Nama Klien"
+                  sortKey="client"
+                  className="w-[200px]"
+                  {...sorting}
+                />
+                <SortHeader
+                  label="Tanggal PO"
+                  sortKey="poDate"
+                  first="desc"
+                  className="w-[160px]"
+                  {...sorting}
+                />
+                {showTotal && (
+                  <SortHeader
+                    label="Total PO"
+                    sortKey="total"
+                    first="desc"
+                    className="w-[150px]"
+                    {...sorting}
+                  />
+                )}
+                <SortHeader label="Status" sortKey="status" className="w-[150px]" {...sorting} />
                 <th className={`${ui.th} w-[110px]`}>Aksi</th>
               </tr>
             </thead>
@@ -235,19 +267,17 @@ export default function PurchaseOrderList({ onViewDetail }: PurchaseOrderListPro
                           {row.client}
                         </EntityLink>
                       </td>
-                      <td className={`${ui.td} whitespace-nowrap`}>{formatDate(row.date)}</td>
+                      <td className={`${ui.tdCenter} whitespace-nowrap`}>{formatDate(row.date)}</td>
                       {showTotal && (
-                        <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
-                          {row.total}
-                        </td>
+                        <td className={`${ui.tdMoney} font-semibold text-dark-900`}>{row.total}</td>
                       )}
-                      <td className={ui.td}>
+                      <td className={ui.tdCenter}>
                         <StatusBadge bg={status.bg} color={status.color}>
                           {PO_LABEL[row.status]}
                         </StatusBadge>
                       </td>
-                      <td className={`${ui.td} px-2`}>
-                        <div className="flex items-center gap-0.5">
+                      <td className={`${ui.tdCenter} px-2`}>
+                        <div className="flex items-center justify-center gap-0.5">
                           <button
                             type="button"
                             title="Lihat detail"

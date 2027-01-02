@@ -8,7 +8,8 @@ import {
   type RawSearch,
 } from "@/lib/list-search"
 
-export type ProfitSort = "date" | "profit" | "margin"
+export type ProfitSort =
+  "no" | "date" | "client" | "sales" | "cost" | "estimated" | "profit" | "margin" | "status"
 
 export type ProfitLabel = "actual" | "estimate"
 
@@ -44,7 +45,7 @@ export const PROFIT_FILTERS = readProfitFilters({})
 export const profitListSchema: ListSchema<ProfitFilterValues, ProfitSort, ProfitFilterSearch> = {
   filters: PROFIT_FILTERS,
   searchable: false,
-  sortKeys: ["date", "profit", "margin"],
+  sortKeys: ["no", "date", "client", "sales", "cost", "estimated", "profit", "margin", "status"],
   sort: { key: "date", dir: "desc" },
   readFilters: readProfitFilters,
   writeFilters: (f) =>

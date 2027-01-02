@@ -1,8 +1,8 @@
 package items
 
 import (
+	"cmp"
 	"slices"
-	"sort"
 )
 
 // tierWeight ranks tiers, higher better.
@@ -137,15 +137,14 @@ func mergeSearchHits(q string, items []SearchResult, offers []VendorOfferHit, re
 		}
 		out = append(out, *h)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		wi, wj := tierWeight(out[i].Tier), tierWeight(out[j].Tier)
-		if wi != wj {
-			return wi > wj
-		}
-		if out[i].Score != out[j].Score {
-			return out[i].Score > out[j].Score
-		}
-		return out[i].ID < out[j].ID
+	// A picked column beats relevance.
+	slices.SortStableFunc(out, func(a, b ItemSearchHit) int {
+		return cmp.Or(
+			cmp.Compare(entries[a.ID].Place, entries[b.ID].Place),
+			cmp.Compare(tierWeight(b.Tier), tierWeight(a.Tier)),
+			cmp.Compare(b.Score, a.Score),
+			cmp.Compare(a.ID, b.ID),
+		)
 	})
 
 	start := min(offset, len(out))

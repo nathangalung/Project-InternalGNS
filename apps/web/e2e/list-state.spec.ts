@@ -175,7 +175,7 @@ test.describe("list state", () => {
     await expect(page).toHaveURL(/page=2/)
 
     await page.goBack()
-    await expect(page).toHaveURL(/\/$/)
+    await expect(page).toHaveURL(/\/dashboard\/operations$/)
   })
 
   test("a row opened right after typing carries no list params", async ({ page, seed }) => {
@@ -361,12 +361,12 @@ test.describe("list filters", () => {
 
   // A shared address may carry reversed bounds.
   for (const [path, title] of [
-    ["/quotations?preset=custom&from=2026-12-31&to=2026-12-01", "Filter Quotation"],
+    ["/quotations?from=2026-12-31&to=2026-12-01", "Filter Quotation"],
     ["/quotations?min=900000&max=1000", "Filter Quotation"],
-    ["/purchase-orders?preset=custom&from=2026-12-31&to=2026-12-01", "Filter Purchase Order"],
+    ["/purchase-orders?from=2026-12-31&to=2026-12-01", "Filter Purchase Order"],
     ["/purchase-orders?min=900000&max=1000", "Filter Purchase Order"],
-    ["/invoices?created=custom&createdFrom=2026-12-31&createdTo=2026-12-01", "Filter Invoice"],
-    ["/invoices?due=custom&dueFrom=2026-12-31&dueTo=2026-12-01", "Filter Invoice"],
+    ["/invoices?createdFrom=2026-12-31&createdTo=2026-12-01", "Filter Invoice"],
+    ["/invoices?dueFrom=2026-12-31&dueTo=2026-12-01", "Filter Invoice"],
     ["/invoices?min=900000&max=1000", "Filter Invoice"],
     ["/cash-entries?from=2026-12-31&to=2026-12-01", "Filter Kas & Bank"],
   ]) {
@@ -413,44 +413,172 @@ const sortable: readonly { path: string; api: string; columns: Record<string, st
     api: "/quotations",
     columns: {
       "Nomor Quotation": "quotationNo",
+      "Nama Klien": "client",
       Tanggal: "createdAt",
+      "Total Harga Beli": "totalCost",
       "Total Quotation": "grandTotal",
+      Status: "status",
+    },
+  },
+  {
+    path: "/purchase-orders",
+    api: "/purchase-orders",
+    columns: {
+      "Tanggal PO": "poDate",
+      "Nomor PO": "poNumber",
+      "Nomor Quotation": "quotationNo",
+      "Nama Klien": "client",
+      "Total PO": "total",
+      Status: "status",
+    },
+  },
+  {
+    path: "/invoices",
+    api: "/invoices",
+    columns: {
+      "Nomor Invoice": "invoiceNo",
+      "Nama Klien": "client",
+      "Tanggal Invoice": "invoiceDate",
+      "Jatuh Tempo": "dueDate",
+      "Total Tagihan": "total",
+      Status: "status",
     },
   },
   {
     path: "/receivables",
     api: "/receivables",
-    columns: { "Jatuh Tempo": "due", "No. Invoice": "no", Sisa: "amount" },
+    columns: {
+      "Jatuh Tempo": "due",
+      "No. Invoice": "no",
+      Klien: "party",
+      Tanggal: "date",
+      Total: "total",
+      Sisa: "amount",
+      Status: "state",
+    },
   },
   {
     path: "/payables",
     api: "/payables",
-    columns: { "Jatuh Tempo": "due", "No. Pembelian": "no", Sisa: "amount" },
+    columns: {
+      "Jatuh Tempo": "due",
+      "No. Pembelian": "no",
+      Vendor: "party",
+      Tanggal: "date",
+      Total: "total",
+      Sisa: "amount",
+      Status: "state",
+    },
+  },
+  {
+    path: "/purchases",
+    api: "/purchases/by-po",
+    columns: {
+      "Tanggal PO": "date",
+      "No. PO": "no",
+      Klien: "client",
+      "Barang Lengkap": "done",
+      Status: "status",
+    },
   },
   {
     path: "/purchases/receipts",
     api: "/purchases",
-    columns: { "No. Pembelian": "no", Tanggal: "date", Total: "total" },
+    columns: {
+      Tanggal: "date",
+      "No. Pembelian": "no",
+      Vendor: "vendor",
+      "Perkiraan Tiba": "expected",
+      "No. Nota": "receipt",
+      Total: "total",
+      Status: "status",
+    },
   },
   {
     path: "/stock",
     api: "/stock",
-    columns: { Produk: "name", Jumlah: "qty", "Nilai Stok": "value" },
+    columns: {
+      Produk: "name",
+      Satuan: "unit",
+      Jumlah: "qty",
+      "Harga Rata-Rata": "avgCost",
+      "Nilai Stok": "value",
+      "Terakhir Berubah": "lastMoved",
+    },
+  },
+  {
+    path: "/cash-entries",
+    api: "/cash-entries",
+    columns: {
+      Tanggal: "date",
+      Jenis: "direction",
+      Rekening: "account",
+      Kategori: "category",
+      Jumlah: "amount",
+    },
   },
   {
     path: "/profit-report",
     api: "/profit/report",
-    columns: { "Tanggal PO": "date", "Laba Terkini": "profit", Margin: "margin" },
+    columns: {
+      "Tanggal PO": "date",
+      "No. PO": "no",
+      Klien: "client",
+      "Nilai Penjualan": "sales",
+      "Biaya Terkini": "cost",
+      "Laba Estimasi": "estimated",
+      "Laba Terkini": "profit",
+      Margin: "margin",
+      "Status Laba": "status",
+    },
   },
   {
     path: "/users",
     api: "/users",
-    columns: { "Nama Pengguna": "name", "Tanggal Pembuatan": "createdAt" },
+    columns: {
+      "Nama Pengguna": "name",
+      Email: "email",
+      Peran: "role",
+      Status: "status",
+      "Tanggal Pembuatan": "createdAt",
+    },
+  },
+  {
+    path: "/clients",
+    api: "/clients",
+    columns: {
+      "Nama Klien": "name",
+      Negara: "country",
+      Status: "status",
+      "Total Pembelian": "totalPurchase",
+      "Jumlah Quotation": "quotationCount",
+    },
   },
   {
     path: "/vendors",
     api: "/vendors",
-    columns: { "Total Pembelian": "totalPurchase", "Jumlah Produk": "productCount" },
+    columns: {
+      "Nama Vendor": "name",
+      Alamat: "location",
+      Status: "status",
+      "Total Pembelian": "totalPurchase",
+      "Jumlah Produk": "productCount",
+    },
+  },
+  {
+    path: "/vendors/1",
+    api: "/vendors/1/items",
+    columns: { "Nama Produk": "name", "Kode IMPA": "impaCode", "Harga Beli": "costPrice" },
+  },
+  {
+    path: "/products",
+    api: "/items",
+    columns: { "Kode IMPA": "impaCode", "Nama Produk": "name", Satuan: "unit", Status: "status" },
+  },
+  {
+    path: "/products?q=test",
+    api: "/items/search",
+    columns: { "Kode IMPA": "impaCode", "Nama Produk": "name", Satuan: "unit", Status: "status" },
   },
 ]
 
@@ -478,3 +606,27 @@ for (const { path, api, columns } of sortable) {
     }
   })
 }
+
+// Every row is loaded, the page sorts.
+test("each column of Rekap Pajak sorts on the page", async ({ page }) => {
+  await page.goto("/tax-recap")
+  for (const [label, key] of Object.entries({
+    Jenis: "kind",
+    Tanggal: "date",
+    "No. Dokumen": "no",
+    "No. Dokumen Pajak": "taxNo",
+    "Klien atau Vendor": "party",
+    "Nilai Sebelum PPN": "base",
+    Pajak: "amount",
+  })) {
+    const head = page.getByRole("columnheader", { name: label, exact: true })
+    await head.getByRole("button").click()
+    await expect(page).toHaveURL(new RegExp(`sort=${key}`))
+    await expect(head).toHaveAttribute("aria-sort", /ascending|descending/)
+  }
+  await page.reload()
+  await expect(page.getByRole("columnheader", { name: "Pajak", exact: true })).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  )
+})

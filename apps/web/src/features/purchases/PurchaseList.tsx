@@ -33,6 +33,7 @@ export default function PurchaseList() {
   const canWrite = canWriteCatalog(useMe().data?.role)
   const list = useListScreen(purchaseListSchema, "/purchases/receipts")
   const { debouncedSearch, filters, sort, itemsPerPage, startIndex } = list
+  const sorting = { sort, onSort: list.setSort }
   const params = useMemo(
     () =>
       purchaseParams(debouncedSearch, filters, sort, { limit: itemsPerPage, offset: startIndex }),
@@ -104,9 +105,14 @@ export default function PurchaseList() {
                   onSort={list.setSort}
                   className="w-[130px]"
                 />
-                <th className={`${ui.th} w-[200px]`}>Vendor</th>
-                <th className={`${ui.th} w-[140px]`}>Perkiraan Tiba</th>
-                <th className={`${ui.th} w-[150px]`}>No. Nota</th>
+                <SortHeader label="Vendor" sortKey="vendor" className="w-[200px]" {...sorting} />
+                <SortHeader
+                  label="Perkiraan Tiba"
+                  sortKey="expected"
+                  className="w-[140px]"
+                  {...sorting}
+                />
+                <SortHeader label="No. Nota" sortKey="receipt" className="w-[150px]" {...sorting} />
                 <SortHeader
                   label="Total"
                   sortKey="total"
@@ -114,7 +120,7 @@ export default function PurchaseList() {
                   onSort={list.setSort}
                   className="w-[160px]"
                 />
-                <th className={`${ui.th} w-[130px]`}>Status</th>
+                <SortHeader label="Status" sortKey="status" className="w-[130px]" {...sorting} />
               </tr>
             </thead>
             <tbody>
@@ -132,13 +138,15 @@ export default function PurchaseList() {
                         {r.purchaseNo}
                       </EntityLink>
                     </td>
-                    <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.purchaseDate)}</td>
+                    <td className={`${ui.tdCenter} whitespace-nowrap`}>
+                      {formatDate(r.purchaseDate)}
+                    </td>
                     <td className={ui.td}>
                       <EntityLink kind="vendor" id={r.vendorId} tone="name">
                         {r.vendorName}
                       </EntityLink>
                     </td>
-                    <td className={`${ui.td} whitespace-nowrap`}>
+                    <td className={`${ui.tdCenter} whitespace-nowrap`}>
                       {r.expectedDate ? formatDate(r.expectedDate) : "-"}
                     </td>
                     <td className={ui.td}>
@@ -149,10 +157,10 @@ export default function PurchaseList() {
                         )}
                       </span>
                     </td>
-                    <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
+                    <td className={`${ui.tdMoney} font-semibold text-dark-900`}>
                       {formatRupiah(r.total)}
                     </td>
-                    <td className={ui.td}>
+                    <td className={ui.tdCenter}>
                       <StatusBadge {...PURCHASE_BADGE[purchaseView(r)]}>
                         {r.statusLabel}
                       </StatusBadge>

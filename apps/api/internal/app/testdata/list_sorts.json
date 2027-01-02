@@ -1,0 +1,18 @@
+{
+  "quotations": ["quotationNo", "client", "createdAt", "totalCost", "grandTotal", "status"],
+  "purchase-orders": ["poNumber", "quotationNo", "client", "poDate", "total", "status"],
+  "invoices": ["invoiceNo", "client", "invoiceDate", "dueDate", "total", "status"],
+  "clients": ["name", "country", "status", "totalPurchase", "quotationCount"],
+  "vendors": ["name", "location", "status", "totalPurchase", "productCount"],
+  "vendors/items": ["name", "impaCode", "costPrice"],
+  "items": ["impaCode", "name", "unit", "status"],
+  "items/search": ["impaCode", "name", "unit", "status"],
+  "users": ["name", "email", "role", "status", "createdAt"],
+  "cash-entries": ["date", "direction", "account", "category", "amount"],
+  "purchases": ["no", "date", "vendor", "expected", "receipt", "total", "status"],
+  "purchases/by-po": ["no", "client", "date", "done", "status"],
+  "stock": ["name", "unit", "qty", "avgCost", "value", "lastMoved"],
+  "profit": ["no", "date", "client", "sales", "cost", "estimated", "profit", "margin", "status"],
+  "receivables": ["no", "party", "date", "due", "total", "amount", "state"],
+  "payables": ["no", "party", "date", "due", "total", "amount", "state"]
+}

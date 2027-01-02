@@ -39,6 +39,7 @@ export default function VendorList({ onViewDetail }: VendorListProps) {
 
   const list = useListScreen(vendorListSchema, "/vendors")
   const { debouncedSearch, filters, itemsPerPage, startIndex, sort } = list
+  const sorting = { sort, onSort: list.setSort }
   const chips = filterChips(
     { term: debouncedSearch, clear: list.clearSearch },
     filters,
@@ -123,9 +124,9 @@ export default function VendorList({ onViewDetail }: VendorListProps) {
           <table className="w-full border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.th} w-[240px]`}>Nama Vendor</th>
-                <th className={`${ui.th} w-[160px]`}>Alamat</th>
-                <th className={`${ui.th} w-[140px]`}>Status</th>
+                <SortHeader label="Nama Vendor" sortKey="name" className="w-[240px]" {...sorting} />
+                <SortHeader label="Alamat" sortKey="location" className="w-[160px]" {...sorting} />
+                <SortHeader label="Status" sortKey="status" className="w-[140px]" {...sorting} />
                 {showTotal && (
                   <SortHeader
                     label="Total Pembelian"
@@ -144,7 +145,7 @@ export default function VendorList({ onViewDetail }: VendorListProps) {
                   first="desc"
                   className="w-[160px]"
                 />
-                <th className={`${ui.th} w-[80px]`}>Aksi</th>
+                <th className={`${ui.th} w-[80px]`}>Detail</th>
               </tr>
             </thead>
             <tbody>
@@ -173,18 +174,18 @@ export default function VendorList({ onViewDetail }: VendorListProps) {
                         </div>
                       </td>
                       <td className={`${ui.td} text-dark-900`}>{v.location ?? "-"}</td>
-                      <td className={ui.td}>
+                      <td className={ui.tdCenter}>
                         <StatusBadge bg={status.bg} color={status.color}>
                           {status.label}
                         </StatusBadge>
                       </td>
                       {showTotal && (
-                        <td className={`${ui.tdNumber} text-dark-900`}>
+                        <td className={`${ui.tdMoney} text-dark-900`}>
                           {formatRupiah(v.totalPurchase, "-")}
                         </td>
                       )}
-                      <td className={`${ui.tdNumber} text-dark-900`}>{v.productCount}</td>
-                      <td className={ui.td}>
+                      <td className={`${ui.tdCenter} text-dark-900`}>{v.productCount}</td>
+                      <td className={ui.tdCenter}>
                         <button
                           type="button"
                           className={ui.iconAction}

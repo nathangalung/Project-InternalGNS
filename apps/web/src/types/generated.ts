@@ -284,6 +284,58 @@ export type CreateVendorInput = {
     isActive?: boolean;
 };
 
+// From dashboard/bills.go
+export type DashboardBillRow = {
+    id: number;
+    name: string;
+    count: number;
+    amount: string;
+    lateAmount: string;
+    daysLate: number;
+    sharePct: number;
+};
+
+// From dashboard/bills.go
+export type DashboardBills = {
+    receivables: DashboardBillRow[];
+    payables?: DashboardBillRow[];
+    outlook?: DashboardCashOutlook;
+};
+
+// From dashboard/bills.go
+export type DashboardCashOutlook = {
+    balance: string;
+    receivable: string;
+    payable: string;
+};
+
+// From dashboard/findings.go
+export type DashboardFindingRecord = {
+    id: number;
+    name: string;
+    count: number;
+    total: number;
+};
+
+// From dashboard/findings.go
+export type DashboardFindings = {
+    clientsStopped: DashboardFindingRecord[];
+    productsNeverOrdered: DashboardFindingRecord[];
+};
+
+// From dashboard/rankings.go
+export type DashboardRankingRow = {
+    id: number;
+    name: string;
+    unit?: string;
+    value?: string;
+    sharePct?: number;
+    profit?: string;
+    poCount: number;
+    quotationCount: number;
+    previous?: string;
+};
+
 // From dashboard/dto.go
 export type DashboardStatusCount = {
     status: string;
@@ -300,6 +352,8 @@ export type DashboardSummary = {
     totalQuotations: number;
     totalQuotationsRejected: number;
     totalPo: number;
+    totalSales?: string;
+    totalSalesProfit?: string;
     totalInvoices: number;
     totalInvoicesPaid: number;
     invoicesDueSoon: number;

@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/xuri/excelize/v2"
 )
@@ -22,6 +24,12 @@ func WriteCounts(sheetName string, headers []string, rows [][]string, counts []i
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// Dates, statuses, units sit centred.
+func centredColumn(header string) bool {
+	return strings.HasPrefix(header, "Tanggal") || strings.HasPrefix(header, "Status") ||
+		slices.Contains([]string{"Jatuh Tempo", "No.", "Qty", "Satuan"}, header)
 }
 
 // write streams the workbook out.
@@ -48,6 +56,7 @@ func write(w io.Writer, sheetName string, headers []string, rows [][]string, cou
 		{Font: &excelize.Font{Bold: true}, Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"}},
 		{Alignment: middle},
 		{CustomNumFmt: &numFmt, Alignment: middle},
+		{Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"}},
 	}
 	ids := make([]int, len(styles))
 	for i, s := range styles {
@@ -55,13 +64,13 @@ func write(w io.Writer, sheetName string, headers []string, rows [][]string, cou
 			return err
 		}
 	}
-	bold, text, amount := ids[0], ids[1], ids[2]
+	bold, text, amount, centred := ids[0], ids[1], ids[2], ids[3]
 	numeric := make(map[int]int, len(money)+len(counts))
 	for _, c := range money {
 		numeric[c] = amount
 	}
 	for _, c := range counts {
-		numeric[c] = text
+		numeric[c] = centred
 	}
 	for c, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(c+1, 1)
@@ -78,7 +87,11 @@ func write(w io.Writer, sheetName string, headers []string, rows [][]string, cou
 				continue
 			}
 			_ = f.SetCellStr(sheetName, cell, val)
-			_ = f.SetCellStyle(sheetName, cell, cell, text)
+			style = text
+			if c < len(headers) && centredColumn(headers[c]) {
+				style = centred
+			}
+			_ = f.SetCellStyle(sheetName, cell, cell, style)
 		}
 	}
 

@@ -49,7 +49,7 @@ describe("purchase list search", () => {
 
   it("drops malformed values", () => {
     expect(
-      validatePurchaseSearch({ status: "lunas", vendor: "abc", from: "1/12/2026", sort: "vendor" }),
+      validatePurchaseSearch({ status: "lunas", vendor: "abc", from: "1/12/2026", sort: "harga" }),
     ).toEqual({})
   })
 })

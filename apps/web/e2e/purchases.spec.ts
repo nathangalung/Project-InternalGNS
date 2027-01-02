@@ -413,6 +413,17 @@ test.describe("as the operational head", () => {
     await pick(page, /^Vendor/, vendor.name)
     await pick(page, "Produk baris 1", item.name)
     await expect(page.getByRole("combobox", { name: "Satuan baris 1" })).toHaveValue("PCS")
+    // The missing price caption shows here.
+    await expect(page.getByText("Harga belum diisi")).toBeVisible()
+    const cells = page
+      .locator("tbody tr")
+      .first()
+      .locator("input:visible, select, button[aria-label^=Hapus]")
+    const middles = await cells.evaluateAll((all) =>
+      all.map((el) => el.getBoundingClientRect()).map((r) => Math.round(r.top + r.height / 2)),
+    )
+    expect(middles).toHaveLength(6)
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1)
     await page.getByLabel("Jumlah baris 1").fill("5")
     await page.getByLabel("Harga satuan baris 1").fill("2.500")
     await expect(page.getByLabel("Untuk baris 1")).toHaveValue("")

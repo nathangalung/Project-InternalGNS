@@ -14,6 +14,7 @@ import { uploadPoFile } from "./support/sales"
 // Invented sale only, the repository is public.
 
 const outDir = new URL("../../../docs/export_examples/", import.meta.url)
+const year = new Date().getFullYear()
 
 type Saved = { file: string; route: string; what: string }
 const saved: Saved[] = []
@@ -288,7 +289,7 @@ async function main() {
   )
   await download(
     token,
-    "/dashboard/export.xlsx",
+    `/dashboard/export.xlsx?from=${year}-01-01&to=${year + 1}-01-01`,
     "dashboard-export.xlsx",
     "Financial dashboard (Ekspor Excel)",
   )

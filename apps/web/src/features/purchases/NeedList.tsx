@@ -290,21 +290,21 @@ function VendorGroup({
                     {n.itemCode ? `${n.itemCode} - ${n.itemName}` : n.itemName}
                     <InternalNote note={n.internalNote} />
                   </td>
-                  <td className={ui.tdTightNumber}>
+                  <td className={ui.tdTightCenter}>
                     <span className="font-semibold text-dark-900">
                       {formatNumber(n.needQty)} {n.unitCode}
                     </span>
                     <span className="block text-[13px] text-dark-500">{needParts(n)}</span>
                   </td>
-                  <td className={ui.tdTightNumber}>
+                  <td className={ui.tdTightMoney}>
                     {toNum(n.unitCost) > 0 ? formatRupiah(n.unitCost) : "Belum ada harga"}
                   </td>
-                  <td className={ui.tdTightNumber}>
+                  <td className={ui.tdTightCenter}>
                     {stock > 0 ? `${formatNumber(stock)} ${n.unitCode}` : "-"}
                     {stock > 0 && (
                       <button
                         type="button"
-                        className={`mt-1 ml-auto block rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
+                        className={`mt-1 mx-auto block rounded-sm text-sm font-semibold text-primary-700 hover:underline ${ui.focusRing}`}
                         aria-label={`Ambil ${n.itemName} dari stok`}
                         onClick={() => onTake(n)}
                       >

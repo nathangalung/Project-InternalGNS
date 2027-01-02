@@ -1,21 +1,16 @@
 import { useId, useState } from "react"
-import { IconCalendar } from "@/components/document/icons"
-import { DATE_PRESETS, DateInput } from "@/components/shared/DateRangeField"
+import { DateRangeFields } from "@/components/shared/DateRangeField"
 import FilterFooter from "@/components/shared/FilterFooter"
 import Modal from "@/components/shared/Modal"
-import { type DatePreset, presetRange, rangeError } from "@/lib/date-range"
+import { rangeError } from "@/lib/date-range"
 import { totalError } from "@/lib/list-search"
-import { chip, presetChip, ui } from "@/lib/ui"
+import { chip, ui } from "@/lib/ui"
 import type { InvoiceDisplayStatus } from "./types"
 import { INVOICE_LABEL } from "./types"
 
-export type { DatePreset }
-
 export type InvoiceFilterValues = {
-  createdPreset: DatePreset
   createdStart: string
   createdEnd: string
-  duePreset: DatePreset
   dueStart: string
   dueEnd: string
   statuses: InvoiceDisplayStatus[]
@@ -31,14 +26,11 @@ type InvoiceFilterProps = {
   initialValues?: InvoiceFilterValues
 }
 
-const seed = presetRange("last-30-days")
 const DEFAULTS: InvoiceFilterValues = {
-  createdPreset: "all",
-  createdStart: seed.start,
-  createdEnd: seed.end,
-  duePreset: "all",
-  dueStart: seed.start,
-  dueEnd: seed.end,
+  createdStart: "",
+  createdEnd: "",
+  dueStart: "",
+  dueEnd: "",
   statuses: [],
   minTotal: "",
   maxTotal: "",
@@ -48,89 +40,12 @@ const DEFAULTS: InvoiceFilterValues = {
 // Dibatalkan is off by default.
 const STATUS_OPTIONS: InvoiceDisplayStatus[] = ["DRAFT", "SENT", "PAID", "OVERDUE", "CANCELLED"]
 
-type DateRangeBlockProps = {
-  heading: string
-  preset: DatePreset
-  startDate: string
-  endDate: string
-  onChange: (next: { preset: DatePreset; startDate: string; endDate: string }) => void
-}
-
-function DateRangeBlock({ heading, preset, startDate, endDate, onChange }: DateRangeBlockProps) {
-  function pick(p: DatePreset) {
-    if (p === "custom") {
-      onChange({ preset: "custom", startDate, endDate })
-      return
-    }
-    const r = presetRange(p)
-    onChange({ preset: p, startDate: r.start, endDate: r.end })
-  }
-
-  return (
-    <div className={ui.modalSection}>
-      <div className={ui.modalSectionHeading}>{heading}</div>
-      <div className={ui.field}>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-2">
-          {DATE_PRESETS.map(({ key, label }) => {
-            const isActive = preset === key
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => pick(key)}
-                aria-pressed={isActive}
-                className={presetChip(isActive)}
-              >
-                {label}
-                {key === "custom" ? (
-                  <span className={isActive ? "text-primary-700" : "text-dark-500"}>
-                    <IconCalendar />
-                  </span>
-                ) : isActive ? (
-                  <svg aria-hidden="true" width="14" height="11" viewBox="0 0 14 11" fill="none">
-                    <path
-                      d="M1 5.5L4.5 9L13 1"
-                      stroke="var(--color-primary-700)"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : null}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      <div className={ui.row2}>
-        <DateInput
-          label="Tanggal Mulai"
-          value={startDate}
-          onChange={(v) => onChange({ preset: "custom", startDate: v, endDate })}
-        />
-        <DateInput
-          label="Tanggal Selesai"
-          value={endDate}
-          onChange={(v) => onChange({ preset: "custom", startDate, endDate: v })}
-        />
-      </div>
-    </div>
-  )
-}
-
 export default function InvoiceFilter({ onClose, onApply, initialValues }: InvoiceFilterProps) {
-  const [createdPreset, setCreatedPreset] = useState<DatePreset>(
-    initialValues?.createdPreset ?? DEFAULTS.createdPreset,
-  )
   const [createdStart, setCreatedStart] = useState<string>(
     initialValues?.createdStart ?? DEFAULTS.createdStart,
   )
   const [createdEnd, setCreatedEnd] = useState<string>(
     initialValues?.createdEnd ?? DEFAULTS.createdEnd,
-  )
-  const [duePreset, setDuePreset] = useState<DatePreset>(
-    initialValues?.duePreset ?? DEFAULTS.duePreset,
   )
   const [dueStart, setDueStart] = useState<string>(initialValues?.dueStart ?? DEFAULTS.dueStart)
   const [dueEnd, setDueEnd] = useState<string>(initialValues?.dueEnd ?? DEFAULTS.dueEnd)
@@ -143,10 +58,8 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
   const [awaiting, setAwaiting] = useState(initialValues?.awaiting ?? DEFAULTS.awaiting)
 
   const dirty =
-    createdPreset !== DEFAULTS.createdPreset ||
     createdStart !== DEFAULTS.createdStart ||
     createdEnd !== DEFAULTS.createdEnd ||
-    duePreset !== DEFAULTS.duePreset ||
     dueStart !== DEFAULTS.dueStart ||
     dueEnd !== DEFAULTS.dueEnd ||
     activeStatuses.length > 0 ||
@@ -158,10 +71,8 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
     setActiveStatuses((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
 
   const handleReset = () => {
-    setCreatedPreset(DEFAULTS.createdPreset)
     setCreatedStart(DEFAULTS.createdStart)
     setCreatedEnd(DEFAULTS.createdEnd)
-    setDuePreset(DEFAULTS.duePreset)
     setDueStart(DEFAULTS.dueStart)
     setDueEnd(DEFAULTS.dueEnd)
     setActiveStatuses([])
@@ -172,10 +83,8 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
 
   const handleApply = () => {
     onApply({
-      createdPreset,
       createdStart,
       createdEnd,
-      duePreset,
       dueStart,
       dueEnd,
       statuses: activeStatuses,
@@ -205,26 +114,23 @@ export default function InvoiceFilter({ onClose, onApply, initialValues }: Invoi
         />
       }
     >
-      <DateRangeBlock
+      <DateRangeFields
         heading="Rentang Tanggal Invoice"
-        preset={createdPreset}
-        startDate={createdStart}
-        endDate={createdEnd}
-        onChange={({ preset, startDate, endDate }) => {
-          setCreatedPreset(preset)
-          setCreatedStart(startDate)
-          setCreatedEnd(endDate)
+        start={createdStart}
+        end={createdEnd}
+        onChange={(start, end) => {
+          setCreatedStart(start)
+          setCreatedEnd(end)
         }}
       />
-      <DateRangeBlock
+
+      <DateRangeFields
         heading="Rentang Tanggal Jatuh Tempo"
-        preset={duePreset}
-        startDate={dueStart}
-        endDate={dueEnd}
-        onChange={({ preset, startDate, endDate }) => {
-          setDuePreset(preset)
-          setDueStart(startDate)
-          setDueEnd(endDate)
+        start={dueStart}
+        end={dueEnd}
+        onChange={(start, end) => {
+          setDueStart(start)
+          setDueEnd(end)
         }}
       />
 

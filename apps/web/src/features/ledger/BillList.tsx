@@ -200,13 +200,13 @@ function BillList({
                   className="w-[170px]"
                   {...sorting}
                 />
-                <th className={ui.thTight}>{inward ? "Klien" : "Vendor"}</th>
-                <th className={ui.thTight}>Tanggal</th>
+                <SortHeader label={inward ? "Klien" : "Vendor"} sortKey="party" {...sorting} />
+                <SortHeader label="Tanggal" sortKey="date" first="desc" {...sorting} />
                 <SortHeader label="Jatuh Tempo" sortKey="due" {...sorting} />
-                <th className={ui.thTight}>Total</th>
+                <SortHeader label="Total" sortKey="total" first="desc" {...sorting} />
                 <SortHeader label="Sisa" sortKey="amount" first="desc" {...sorting} />
-                <th className={ui.thTight}>Status</th>
-                <th className={ui.thTight}>Aksi</th>
+                <SortHeader label="Status" sortKey="state" {...sorting} />
+                <th className={ui.thTight}>{both ? "Aksi" : "Catat Pembayaran"}</th>
               </tr>
             </thead>
             <tbody>
@@ -255,10 +255,10 @@ function BillList({
                       )}
                     </td>
                     <td className={ui.tdTight}>{bill.party}</td>
-                    <td className={`${ui.tdTight} whitespace-nowrap`}>
+                    <td className={`${ui.tdTightCenter} whitespace-nowrap`}>
                       {formatDate(isPayable(r) ? r.purchaseDate : r.invoiceDate)}
                     </td>
-                    <td className={`${ui.tdTight} whitespace-nowrap`}>
+                    <td className={`${ui.tdTightCenter} whitespace-nowrap`}>
                       {formatDate(r.dueDate)}
                       {r.daysLate > 0 && (
                         <span className="block text-[13px] font-semibold text-error">
@@ -266,15 +266,15 @@ function BillList({
                         </span>
                       )}
                     </td>
-                    <td className={ui.tdTightNumber}>{formatRupiah(r.total)}</td>
-                    <td className={`${ui.tdTightNumber} font-semibold text-dark-900`}>
+                    <td className={ui.tdTightMoney}>{formatRupiah(r.total)}</td>
+                    <td className={`${ui.tdTightMoney} font-semibold text-dark-900`}>
                       {formatRupiah(r.due)}
                     </td>
-                    <td className={ui.tdTight}>
+                    <td className={ui.tdTightCenter}>
                       <StatusBadge {...STATE_BADGE[r.state]}>{STATE_LABEL[r.state]}</StatusBadge>
                     </td>
-                    <td className={ui.tdTight}>
-                      <div className="flex flex-col items-start gap-1.5 whitespace-nowrap">
+                    <td className={ui.tdTightCenter}>
+                      <div className="flex flex-col items-center gap-1.5 whitespace-nowrap">
                         {(toNum(r.due) > 0 || (toNum(r.due) < 0 && both)) && (
                           <button
                             type="button"

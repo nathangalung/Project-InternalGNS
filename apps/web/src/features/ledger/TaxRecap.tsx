@@ -1,12 +1,14 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { useState } from "react"
 import EntityLink from "@/components/shared/EntityLink"
+import SortHeader from "@/components/shared/SortHeader"
 import StatCard from "@/components/shared/StatCard"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { TONE } from "@/lib/badge-tone"
 import { rangeError, todayInJakarta } from "@/lib/date-range"
 import { formatDate, formatRupiah, PENDING_FIGURE, toNum } from "@/lib/format"
+import type { ListSort } from "@/lib/list-search"
 import { toast } from "@/lib/toast"
 import { ui } from "@/lib/ui"
 import type { TaxDocumentRow, TaxKind } from "@/types/api"
@@ -14,7 +16,8 @@ import * as ledgerApi from "./api"
 import { TAX_LABEL } from "./bills"
 import Field from "./Field"
 import { useTaxRecap } from "./hooks"
-import { currentMonthRange } from "./list-search"
+import { currentMonthRange, type TaxSearch, type TaxSort } from "./list-search"
+import { sortTaxRows } from "./taxSort"
 
 const BADGE: Record<TaxKind, { bg: string; color: string }> = {
   output: TONE.green,
@@ -48,14 +51,21 @@ export default function TaxRecap() {
   const badRange = rangeError(from, to)
   const params = { dateFrom: from, dateTo: to }
   const { data, isLoading } = useTaxRecap(params)
-  const documents = data?.documents ?? []
+  const sort = search.sort ? { key: search.sort, dir: search.dir ?? "asc" } : null
+  const documents = sortTaxRows(data?.documents ?? [], sort)
   const net = toNum(data?.netVat)
   const fig = (v: string | number | undefined) => (data ? formatRupiah(v) : PENDING_FIGURE)
 
-  function setPeriod(next: { from?: string; to?: string }) {
+  const sorting = {
+    sort,
+    onSort: (s: ListSort<TaxSort>) => show({ sort: s.key, dir: s.dir }),
+    tight: true,
+  } as const
+
+  function show(next: TaxSearch) {
     void navigate({
       to: "/tax-recap",
-      search: { from, to, ...next },
+      search: { ...search, ...next },
       replace: true,
       resetScroll: false,
     })
@@ -96,7 +106,7 @@ export default function TaxRecap() {
             type="date"
             className={`${ui.fieldInput} font-sans sm:w-44`}
             value={from}
-            onChange={(e) => e.target.value && setPeriod({ from: e.target.value })}
+            onChange={(e) => e.target.value && show({ from: e.target.value })}
           />
         </Field>
         <Field id="tax-to" label="Sampai Tanggal">
@@ -105,7 +115,7 @@ export default function TaxRecap() {
             type="date"
             className={`${ui.fieldInput} font-sans sm:w-44`}
             value={to}
-            onChange={(e) => e.target.value && setPeriod({ to: e.target.value })}
+            onChange={(e) => e.target.value && show({ to: e.target.value })}
           />
         </Field>
       </div>
@@ -160,13 +170,13 @@ export default function TaxRecap() {
         <table className="w-full min-w-[980px] border-collapse">
           <thead>
             <tr className={ui.theadRow}>
-              <th className={ui.thTight}>Jenis</th>
-              <th className={ui.thTight}>Tanggal</th>
-              <th className={ui.thTight}>No. Dokumen</th>
-              <th className={ui.thTight}>No. Dokumen Pajak</th>
-              <th className={ui.thTight}>Klien atau Vendor</th>
-              <th className={ui.thTight}>Nilai Sebelum PPN</th>
-              <th className={ui.thTight}>Pajak</th>
+              <SortHeader label="Jenis" sortKey="kind" {...sorting} />
+              <SortHeader label="Tanggal" sortKey="date" first="desc" {...sorting} />
+              <SortHeader label="No. Dokumen" sortKey="no" {...sorting} />
+              <SortHeader label="No. Dokumen Pajak" sortKey="taxNo" {...sorting} />
+              <SortHeader label="Klien atau Vendor" sortKey="party" {...sorting} />
+              <SortHeader label="Nilai Sebelum PPN" sortKey="base" first="desc" {...sorting} />
+              <SortHeader label="Pajak" sortKey="amount" first="desc" {...sorting} />
             </tr>
           </thead>
           <tbody>
@@ -176,10 +186,10 @@ export default function TaxRecap() {
             )}
             {documents.map((d, i) => (
               <tr key={i} className={ui.tr}>
-                <td className={ui.tdTight}>
+                <td className={ui.tdTightCenter}>
                   <StatusBadge {...BADGE[d.kind]}>{TAX_LABEL[d.kind]}</StatusBadge>
                 </td>
-                <td className={`${ui.tdTight} whitespace-nowrap`}>{formatDate(d.date)}</td>
+                <td className={`${ui.tdTightCenter} whitespace-nowrap`}>{formatDate(d.date)}</td>
                 <td className={`${ui.tdTight} whitespace-nowrap font-semibold`}>
                   <DocumentLink d={d} />
                 </td>
@@ -188,8 +198,8 @@ export default function TaxRecap() {
                   {d.party}
                   {d.npwp && <span className="block text-[13px] text-dark-500">{d.npwp}</span>}
                 </td>
-                <td className={ui.tdTightNumber}>{formatRupiah(d.base)}</td>
-                <td className={`${ui.tdTightNumber} font-semibold text-dark-900`}>
+                <td className={ui.tdTightMoney}>{formatRupiah(d.base)}</td>
+                <td className={`${ui.tdTightMoney} font-semibold text-dark-900`}>
                   {formatRupiah(d.amount)}
                 </td>
               </tr>

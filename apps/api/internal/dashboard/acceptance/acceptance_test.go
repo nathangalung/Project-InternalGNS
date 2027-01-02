@@ -426,7 +426,7 @@ func (s *scenarioState) exportAs(role, spec string) error {
 		return err
 	}
 	if err := s.send(testutil.DashboardServerAs(s.t, role), http.MethodGet,
-		"/dashboard/export.xlsx?year="+strconv.Itoa(y), nil); err != nil {
+		fmt.Sprintf("/dashboard/export.xlsx?from=%d-01-01&to=%d-01-01", y, y+1), nil); err != nil {
 		return err
 	}
 	if s.last.StatusCode != http.StatusOK {
@@ -437,7 +437,7 @@ func (s *scenarioState) exportAs(role, spec string) error {
 }
 
 func (s *scenarioState) fileNamedForCurrentYear() error {
-	want := fmt.Sprintf(`filename="dashboard-export-%d.xlsx"`, tz.Now().Year())
+	want := fmt.Sprintf(`filename="dashboard-export-%[1]d-01-01_%[1]d-12-31.xlsx"`, tz.Now().Year())
 	if got := s.last.Header.Get("Content-Disposition"); !strings.Contains(got, want) {
 		return fmt.Errorf("Content-Disposition want %s got %q", want, got)
 	}

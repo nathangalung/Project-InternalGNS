@@ -105,10 +105,11 @@ func TestRouter_MasterDataByRole(t *testing.T) {
 			assert.Equal(t, tt.selling, present(tt.role, fmt.Sprintf("/clients/%d", client), "totalPurchase"))
 
 			probes := map[string]bool{
-				"/vendors?minTotal=1":           tt.cost,
-				"/vendors?sortBy=totalPurchase": tt.cost,
-				"/clients?minTotal=1":           tt.selling,
-				"/clients?sortBy=totalPurchase": tt.selling,
+				"/vendors?minTotal=1":                                     tt.cost,
+				"/vendors?sortBy=totalPurchase":                           tt.cost,
+				fmt.Sprintf("/vendors/%d/items?sortBy=costPrice", vendor): tt.cost,
+				"/clients?minTotal=1":                                     tt.selling,
+				"/clients?sortBy=totalPurchase":                           tt.selling,
 			}
 			for path, ok := range probes {
 				code, _ := call(tt.role, http.MethodGet, path, nil)

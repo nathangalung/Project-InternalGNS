@@ -82,10 +82,13 @@ export const queryKeys = {
   },
   dashboard: {
     all: ["dashboard"] as const,
-    summary: (from?: string, to?: string) =>
-      ["dashboard", "summary", from ?? null, to ?? null] as const,
+    summary: (from: string, to: string) => ["dashboard", "summary", from, to] as const,
     tasks: ["dashboard", "tasks"] as const,
-    timeseries: (metric: string, from?: string, to?: string, interval?: string) =>
-      ["dashboard", "timeseries", metric, from ?? null, to ?? null, interval ?? null] as const,
+    findings: ["dashboard", "findings"] as const,
+    bills: ["dashboard", "bills"] as const,
+    rankings: (subject: string, sort: string, from: string, to: string) =>
+      ["dashboard", "rankings", subject, sort, from, to] as const,
+    timeseries: (metric: string, from: string, to: string, interval: string) =>
+      ["dashboard", "timeseries", metric, from, to, interval] as const,
   },
 } as const

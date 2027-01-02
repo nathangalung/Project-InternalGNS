@@ -39,9 +39,15 @@ func NewRepo(exec db.Executor, store queries.Store) *Repo {
 var sortable = listq.Whitelist{
 	Default: "date",
 	Columns: map[string]listq.Column{
-		"date":   {Expr: "po.po_date", Dir: listq.Desc},
-		"profit": {Expr: "v.profit", Dir: listq.Desc},
-		"margin": {Expr: "COALESCE(v.margin_pct, 0)", Dir: listq.Desc},
+		"date":      {Expr: "po.po_date", Dir: listq.Desc},
+		"no":        {Expr: "po.po_number", Dir: listq.Asc},
+		"client":    {Expr: "cc.name", Dir: listq.Asc},
+		"sales":     {Expr: "v.sales_value", Dir: listq.Desc},
+		"cost":      {Expr: "v.cost", Dir: listq.Desc},
+		"estimated": {Expr: "v.estimated_profit", Dir: listq.Desc},
+		"status":    {Expr: "(NOT v.is_actual)", Dir: listq.Asc},
+		"profit":    {Expr: "v.profit", Dir: listq.Desc},
+		"margin":    {Expr: "COALESCE(v.margin_pct, 0)", Dir: listq.Desc},
 	},
 }
 

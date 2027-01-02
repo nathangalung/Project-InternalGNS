@@ -5,7 +5,8 @@ import { PO_FILTERS, poListSchema, validatePoSearch } from "./list-search"
 describe("purchase order list search", () => {
   it("reads a plain URL as no filter", () => {
     expect(readList(poListSchema, {}).filters).toMatchObject({
-      preset: "all",
+      startDate: "",
+      endDate: "",
       statuses: [],
       minTotal: "",
       maxTotal: "",
@@ -18,7 +19,6 @@ describe("purchase order list search", () => {
     const search = {
       q: "10/2026",
       status: "ON_PROGRESS,DELIVERED",
-      preset: "custom",
       from: "2026-10-01",
       to: "2026-10-31",
       min: "2000000",
@@ -27,7 +27,6 @@ describe("purchase order list search", () => {
     } as const
     const state = readList(poListSchema, search)
     expect(state.filters).toEqual({
-      preset: "custom",
       startDate: "2026-10-01",
       endDate: "2026-10-31",
       statuses: ["ON_PROGRESS", "DELIVERED"],
@@ -37,9 +36,9 @@ describe("purchase order list search", () => {
     expect(writeList(poListSchema, state)).toEqual(search)
   })
 
-  it("drops malformed values and any sort", () => {
+  it("drops malformed values and the default sort", () => {
     expect(
-      validatePoSearch({ status: "SHIPPED", preset: 3, min: "-", sort: "poDate", dir: "asc" }),
+      validatePoSearch({ status: "SHIPPED", preset: 3, min: "-", sort: "poDate", dir: "desc" }),
     ).toEqual({})
   })
 })

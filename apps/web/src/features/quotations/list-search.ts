@@ -1,12 +1,10 @@
-import type { DatePreset } from "@/lib/date-range"
 import {
   amount,
   compact,
   csvOf,
+  isoDay,
   type ListSchema,
   listSearchValidator,
-  readRange,
-  writeRange,
 } from "@/lib/list-search"
 import {
   QUOTATION_STATUSES,
@@ -18,7 +16,6 @@ import type { SortableRowKey } from "./QuotationList/quotationRow"
 
 // Quotation list filters.
 export type QuotationListFilters = {
-  preset: DatePreset
   startDate: string
   endDate: string
   statuses: QuotationStatusLabel[]
@@ -29,21 +26,25 @@ export type QuotationListFilters = {
 // Filters as URL params.
 export type QuotationFilterSearch = {
   status?: string
-  preset?: DatePreset
   from?: string
   to?: string
   min?: string
   max?: string
 }
 
-const SORT_KEYS: readonly SortableRowKey[] = ["displayNo", "date", "total"]
+const SORT_KEYS: readonly SortableRowKey[] = [
+  "displayNo",
+  "client",
+  "date",
+  "totalCost",
+  "total",
+  "status",
+]
 
 function readFilters(raw: Record<string, unknown>): QuotationListFilters {
-  const range = readRange(raw.preset, raw.from, raw.to)
   return {
-    preset: range.preset,
-    startDate: range.start,
-    endDate: range.end,
+    startDate: isoDay(raw.from) ?? "",
+    endDate: isoDay(raw.to) ?? "",
     statuses: csvOf(raw.status, QUOTATION_STATUSES).map(quotationStatusLabel),
     minTotal: amount(raw.min) ?? "",
     maxTotal: amount(raw.max) ?? "",
@@ -53,7 +54,8 @@ function readFilters(raw: Record<string, unknown>): QuotationListFilters {
 function writeFilters(f: QuotationListFilters): QuotationFilterSearch {
   return compact({
     status: f.statuses.map(quotationStatusFromLabel).join(",") || undefined,
-    ...writeRange({ preset: f.preset, start: f.startDate, end: f.endDate }),
+    from: isoDay(f.startDate),
+    to: isoDay(f.endDate),
     min: amount(f.minTotal),
     max: amount(f.maxTotal),
   })

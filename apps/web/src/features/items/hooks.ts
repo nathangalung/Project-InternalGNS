@@ -48,6 +48,8 @@ export function useItemSearch(
       ...queryKeys.items.catalogSearch(q, options.minScore, options.limit, options.isActive),
       options.offset ?? 0,
       options.unitId ?? null,
+      options.sortBy ?? null,
+      options.sortDir ?? null,
     ],
     queryFn: () => itemsApi.searchItems(q, options),
     enabled: q.trim().length > 0,

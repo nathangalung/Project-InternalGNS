@@ -148,8 +148,10 @@ const table = tv({
   variants: {
     align: {
       start: {},
-      // Figures line up by digit.
-      number: { td: "text-right tabular-nums whitespace-nowrap" },
+      // Rupiah starts at the left.
+      money: { td: "tabular-nums whitespace-nowrap" },
+      // Badges, dates, counts and codes.
+      center: { td: "text-center tabular-nums" },
     },
     // Wide tables that must fit
     tight: { true: { th: "px-2 whitespace-normal", td: "px-2" } },
@@ -263,22 +265,19 @@ const pillRecipe = tv({
   defaultVariants: { active: false },
 })
 
-// Filter chip, 2 shapes.
+// Rounded status filter chip.
 export const chipRecipe = tv({
-  base: ["cursor-pointer text-[13px] transition-all duration-150 ease-[ease]", ring],
+  base: [
+    "cursor-pointer rounded-full px-3.5 py-1.5 text-[13px] transition-all duration-150 ease-[ease]",
+    ring,
+  ],
   variants: {
-    shape: {
-      // Rounded status filter
-      pill: "rounded-full px-3.5 py-1.5",
-      // Date preset option
-      preset: "flex items-center justify-between rounded-md px-3.5 py-2.5",
-    },
     active: {
       true: "border border-primary-700 bg-primary-50 font-semibold text-primary-700",
       false: "border border-dark-200 bg-white font-medium text-dark-600",
     },
   },
-  defaultVariants: { shape: "pill", active: false },
+  defaultVariants: { active: false },
 })
 
 const pageClasses = page()
@@ -334,10 +333,12 @@ export const ui = {
   th: tableClasses.th(),
   tr: tableClasses.tr(),
   td: tableClasses.td(),
-  tdNumber: tableClasses.td({ align: "number" }),
+  tdMoney: tableClasses.td({ align: "money" }),
   thTight: tableClasses.th({ tight: true }),
+  tdCenter: tableClasses.td({ align: "center" }),
   tdTight: tableClasses.td({ tight: true }),
-  tdTightNumber: tableClasses.td({ align: "number", tight: true }),
+  tdTightCenter: tableClasses.td({ align: "center", tight: true }),
+  tdTightMoney: tableClasses.td({ align: "money", tight: true }),
   searchInput: searchInput(),
 
   // Modal and form
@@ -403,10 +404,5 @@ export function pageTab(active: boolean): string {
 
 // Rounded status filter chip.
 export function chip(active: boolean): string {
-  return chipRecipe({ shape: "pill", active })
-}
-
-// Date preset option chip.
-export function presetChip(active: boolean): string {
-  return chipRecipe({ shape: "preset", active })
+  return chipRecipe({ active })
 }

@@ -61,7 +61,7 @@ function signedInAs(role: Role | undefined) {
 const poDetail = queryKeys.purchaseOrders.detail(3)
 const poItems = queryKeys.purchaseOrders.items(3)
 const invList = queryKeys.invoices.list()
-const dash = queryKeys.dashboard.summary()
+const dash = queryKeys.dashboard.summary("2026-01-01", "2027-01-01")
 const quotations = queryKeys.quotations.list()
 
 const versionConflict = () =>

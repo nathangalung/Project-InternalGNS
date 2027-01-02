@@ -3,12 +3,12 @@ import { todayInJakarta } from "@/lib/date-range"
 import { formatNumber, formatRupiah } from "@/lib/format"
 import { linkAction, ui } from "@/lib/ui"
 import { useDashboardTasks } from "./hooks"
-import { openTasks } from "./tasks"
+import { openTasks, type TaskArea } from "./tasks"
 
 // Work waiting now, most urgent first.
-export default function TaskList() {
+export default function TaskList({ area }: { area: TaskArea }) {
   const { data, isPending, isError } = useDashboardTasks()
-  const tasks = openTasks(data ?? [], todayInJakarta())
+  const tasks = openTasks(data ?? [], area, todayInJakarta())
   return (
     <section aria-labelledby="tasks-title" className="flex flex-col gap-3">
       <h2 id="tasks-title" className={ui.sectionTitle}>
@@ -42,7 +42,9 @@ export default function TaskList() {
               <div className="min-w-0">
                 <h3 className="m-0 text-sm font-semibold text-dark-900">{t.label}</h3>
                 <p className="m-0 mt-0.5 text-[13px] text-dark-600 [overflow-wrap:anywhere]">
-                  {t.amount ? `Sisa ${formatRupiah(t.amount)}. ` : ""}
+                  {t.amount
+                    ? `${area === "finance" ? "Sisa" : "Nilai"} ${formatRupiah(t.amount)}. `
+                    : ""}
                   {t.hint}
                 </p>
               </div>

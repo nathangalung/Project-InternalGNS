@@ -42,41 +42,6 @@ func TestParseRange_DefaultWindowFollowsWIB(t *testing.T) {
 	}
 }
 
-func TestExportRange(t *testing.T) {
-	cases := []struct {
-		name, year, from, to, file string
-		wantErr                    bool
-	}{
-		{name: "a chosen year", year: "2025", from: "2025-01-01", to: "2026-01-01", file: "dashboard-export-2025"},
-		{name: "default window", year: "", from: "2025-11-01", to: "2026-11-01", file: "dashboard-export-2025-11_2026-10"},
-		{name: "not a number", year: "nope", wantErr: true},
-		{name: "before 2000", year: "1999", wantErr: true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			from, to, file, err := exportRange(wibFirstOfMonth, tc.year)
-			if tc.wantErr {
-				if err == nil {
-					t.Fatal("want an error")
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("exportRange: %v", err)
-			}
-			if got := from.Format(time.DateOnly); got != tc.from {
-				t.Errorf("from = %s, want %s", got, tc.from)
-			}
-			if got := to.Format(time.DateOnly); got != tc.to {
-				t.Errorf("to = %s, want %s", got, tc.to)
-			}
-			if file != tc.file {
-				t.Errorf("file = %s, want %s", file, tc.file)
-			}
-		})
-	}
-}
-
 func TestMonthLabels(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -115,7 +80,7 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := buildDashboardWorkbook(&buf, s, months, series); err != nil {
+	if err := buildDashboardWorkbook(&buf, s, "01/01/2026 sampai 28/02/2026", months, series); err != nil {
 		t.Fatalf("build: %v", err)
 	}
 	f, err := excelize.OpenReader(&buf)
@@ -127,7 +92,7 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 	if k, _ := f.GetCellValue("Ringkasan", "A2"); k != "Periode" {
 		t.Errorf("Ringkasan A2 = %q, want Periode", k)
 	}
-	if v, _ := f.GetCellValue("Ringkasan", "B2"); v != "2026-01 sampai 2026-02" {
+	if v, _ := f.GetCellValue("Ringkasan", "B2"); v != "01/01/2026 sampai 28/02/2026" {
 		t.Errorf("Ringkasan B2 = %q, want the months covered", v)
 	}
 	if v, _ := f.GetCellValue("Ringkasan", "A3"); v != "Total Pendapatan" {
@@ -164,7 +129,7 @@ func TestBuildDashboardWorkbook(t *testing.T) {
 func TestBuildDashboardWorkbook_CellsCentred(t *testing.T) {
 	var buf bytes.Buffer
 	series := map[string]map[string]string{"revenue": {"2026-01": "1000000"}}
-	if err := buildDashboardWorkbook(&buf, Summary{TotalRevenue: "1000000"}, []string{"2026-01", "2026-02"}, series); err != nil {
+	if err := buildDashboardWorkbook(&buf, Summary{TotalRevenue: "1000000"}, "", []string{"2026-01", "2026-02"}, series); err != nil {
 		t.Fatalf("build: %v", err)
 	}
 	f, err := excelize.OpenReader(&buf)
@@ -210,7 +175,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errSink }
 
 // Sink failure fails the build.
 func TestBuildDashboardWorkbook_SinkFailure(t *testing.T) {
-	err := buildDashboardWorkbook(failingWriter{}, Summary{}, []string{"2026-01"}, nil)
+	err := buildDashboardWorkbook(failingWriter{}, Summary{}, "", []string{"2026-01"}, nil)
 	if !errors.Is(err, errSink) {
 		t.Fatalf("err = %v, want wrapped %v", err, errSink)
 	}

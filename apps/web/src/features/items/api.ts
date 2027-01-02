@@ -18,6 +18,7 @@ import type {
   RenameItemInput,
   UpdateItemInput,
 } from "@/types/api"
+import type { ProductSortKey } from "./list-search"
 
 export type { AddVendorToItemInput, UpdateItemInput } from "@/types/api"
 
@@ -25,7 +26,7 @@ export type ItemListParams = {
   q?: string
   isActive?: boolean
   unitId?: number
-  sortBy?: "name" | "createdAt" | "impaCode"
+  sortBy?: ProductSortKey | "createdAt"
   sortDir?: "asc" | "desc"
   limit?: number
   offset?: number
@@ -71,6 +72,9 @@ export type ItemSearchOptions = {
   offset?: number
   isActive?: boolean
   unitId?: number
+  // Relevance when absent
+  sortBy?: ProductSortKey
+  sortDir?: "asc" | "desc"
 }
 
 // Search items, vendor offers and history.
@@ -85,6 +89,8 @@ export async function searchItems(
     offset: options.offset,
     isActive: options.isActive,
     unitId: options.unitId,
+    sortBy: options.sortBy,
+    sortDir: options.sortDir,
   })
   return apiRequest<ItemSearchResponse>({ path: `/items/search?${qs}` })
 }

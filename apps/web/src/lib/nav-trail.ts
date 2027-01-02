@@ -29,6 +29,9 @@ export const MAIN_SCROLL_SELECTOR = `[data-scroll-restoration-id="${MAIN_SCROLL_
 // Page names by section.
 const SECTION_LABEL: Record<Section, string> = {
   dashboard: "Dashboard",
+  "dashboard-operations": "Dashboard Operasional",
+  "dashboard-finance": "Dashboard Keuangan",
+  "dashboard-rankings": "Peringkat Teratas",
   quotation: "Daftar Quotation",
   "purchase-orders": "Daftar Purchase Order",
   invoices: "Catatan Penjualan",

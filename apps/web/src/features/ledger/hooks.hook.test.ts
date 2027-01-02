@@ -60,7 +60,7 @@ const money = [
   ledgerKeys.accounts(),
   queryKeys.cashEntries.categories(),
   queryKeys.invoices.summary(),
-  queryKeys.dashboard.summary(),
+  queryKeys.dashboard.summary("2026-01-01", "2027-01-01"),
   purchaseKeys.detail(1),
 ]
 const bill: Bill = {

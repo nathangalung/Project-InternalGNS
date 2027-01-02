@@ -115,9 +115,11 @@ export default function PaymentsCard({
             <tbody>
               {data.map((p) => (
                 <tr key={p.id} className={ui.tr}>
-                  <td className={`${ui.tdTight} whitespace-nowrap`}>{formatDate(p.entryDate)}</td>
+                  <td className={`${ui.tdTightCenter} whitespace-nowrap`}>
+                    {formatDate(p.entryDate)}
+                  </td>
                   <td className={ui.tdTight}>{p.accountName}</td>
-                  <td className={`${ui.tdTightNumber} font-semibold`}>
+                  <td className={`${ui.tdTightMoney} font-semibold`}>
                     {formatRupiah(p.amount)}
                     {(p.direction === "in") !== inward && (
                       <span className="block text-[13px] font-normal text-dark-500">
@@ -126,7 +128,7 @@ export default function PaymentsCard({
                     )}
                   </td>
                   {side === "receivables" && (
-                    <td className={ui.tdTightNumber}>
+                    <td className={ui.tdTightMoney}>
                       {formatRupiah(p.pphAmount)}
                       {toNum(p.pphAmount) > 0 && (
                         <span className="block text-[13px] text-dark-500">

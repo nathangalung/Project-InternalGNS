@@ -5,7 +5,9 @@
       "startServerReadyPattern": "Local:",
       "url": [
         "http://127.0.0.1:4173/login",
-        "http://127.0.0.1:4173/",
+        "http://127.0.0.1:4173/dashboard/operations",
+        "http://127.0.0.1:4173/dashboard/finance",
+        "http://127.0.0.1:4173/dashboard/rankings",
         "http://127.0.0.1:4173/clients",
         "http://127.0.0.1:4173/products",
         "http://127.0.0.1:4173/vendors",

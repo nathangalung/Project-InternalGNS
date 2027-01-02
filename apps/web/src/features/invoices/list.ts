@@ -1,9 +1,10 @@
-import { resolveRange } from "@/lib/date-range"
 import { formatDate, formatRupiah } from "@/lib/format"
+import type { ListSort } from "@/lib/list-search"
 import type { InvoiceBackendRow, InvoiceBackendStatus } from "@/types/api"
 import type { ListParams } from "./api"
 import { invoiceDisplayStatus } from "./InvoiceDetail/statusActions"
 import type { InvoiceFilterValues } from "./InvoiceFilter"
+import type { InvoiceSortKey } from "./list-search"
 import type { InvoiceDisplayStatus, InvoiceRow } from "./types"
 
 // Filter status to effective status.
@@ -28,25 +29,25 @@ export function invoiceListParams(
   filters: InvoiceFilterValues | null,
   itemsPerPage: number,
   startIndex: number,
+  // Newest made first when null
+  sort: ListSort<InvoiceSortKey> | null = null,
 ): ListParams {
   const out: ListParams = {
     q: search || undefined,
     limit: itemsPerPage,
     offset: startIndex,
-    sortBy: "createdAt",
-    sortDir: "desc",
+    sortBy: sort?.key ?? "createdAt",
+    sortDir: sort?.dir ?? "desc",
     effectiveStatus: LIVE_EFFECTIVE_STATUSES,
   }
   if (!filters) return out
   if (filters.statuses.length > 0) {
     out.effectiveStatus = filters.statuses.map((s) => STATUS_TO_EFFECTIVE[s]).join(",")
   }
-  const created = resolveRange(filters.createdPreset, filters.createdStart, filters.createdEnd)
-  if (created.start) out.dateFrom = created.start
-  if (created.end) out.dateTo = created.end
-  const due = resolveRange(filters.duePreset, filters.dueStart, filters.dueEnd)
-  if (due.start) out.dueFrom = due.start
-  if (due.end) out.dueTo = due.end
+  if (filters.createdStart) out.dateFrom = filters.createdStart
+  if (filters.createdEnd) out.dateTo = filters.createdEnd
+  if (filters.dueStart) out.dueFrom = filters.dueStart
+  if (filters.dueEnd) out.dueTo = filters.dueEnd
   const min = rupiahToDigits(filters.minTotal)
   if (min && min !== "0") out.minTotal = min
   const max = rupiahToDigits(filters.maxTotal)

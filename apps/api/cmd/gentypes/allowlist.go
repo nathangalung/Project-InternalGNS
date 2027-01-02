@@ -218,6 +218,12 @@ var allowlist = []pkg{
 		{Go: "CoretaxRefusalProblem", TS: "CoretaxRefusalProblem"},
 	}},
 	{"internal/dashboard", []entry{
+		{Go: "RankingRow", TS: "DashboardRankingRow"},
+		{Go: "FindingRecord", TS: "DashboardFindingRecord"},
+		{Go: "Findings", TS: "DashboardFindings"},
+		{Go: "BillRow", TS: "DashboardBillRow"},
+		{Go: "CashOutlook", TS: "DashboardCashOutlook"},
+		{Go: "Bills", TS: "DashboardBills"},
 		{Go: "Summary", TS: "DashboardSummary"},
 		{Go: "StatusCount", TS: "DashboardStatusCount"},
 		{Go: "Task", TS: "DashboardTask"},

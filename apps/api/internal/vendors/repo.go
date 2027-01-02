@@ -52,6 +52,8 @@ var sortable = listq.Whitelist{
 	Default: "name",
 	Columns: map[string]listq.Column{
 		"name":           {Expr: "v.name", Dir: listq.Asc},
+		"location":       {Expr: "v.location", Dir: listq.Asc},
+		"status":         {Expr: listq.ActiveFirst("v.is_active"), Dir: listq.Asc},
 		"createdAt":      {Expr: "v.created_at", Dir: listq.Desc},
 		"created_at":     {Expr: "v.created_at", Dir: listq.Desc},
 		"totalPurchase":  {Expr: totalPurchaseExpr, Dir: listq.Desc},
@@ -142,13 +144,27 @@ func (r *Repo) UpdateLogo(ctx context.Context, id int64, objectKey string, userI
 	return nil
 }
 
+// itemSortable whitelists a vendor's products.
+var itemSortable = listq.Whitelist{
+	Default: "name",
+	Columns: map[string]listq.Column{
+		"name":      {Expr: "i.name", Dir: listq.Asc},
+		"impaCode":  {Expr: "i.impa_code", Dir: listq.Asc},
+		"costPrice": {Expr: "vp.cost_price", Dir: listq.Desc},
+	},
+}
+
 // ListItems pages vendor items.
-func (r *Repo) ListItems(ctx context.Context, vendorID int64, limit, offset int) (ItemListResult, error) {
+func (r *Repo) ListItems(ctx context.Context, vendorID int64, p ItemPage) (ItemListResult, error) {
 	var out ItemListResult
 	if err := r.db.QueryRow(ctx, r.store.Get("vendors.list_items_count"), vendorID).Scan(&out.Total); err != nil {
 		return out, fmt.Errorf("count vendor %d items: %w", vendorID, err)
 	}
-	rows, err := r.db.Query(ctx, r.store.Get("vendors.list_items"), vendorID, limit, offset)
+	c := listq.New()
+	c.Arg(vendorID)
+	sql, args := c.Select(r.store.Get("vendors.list_items_base"),
+		listq.OrderBy(itemSortable, p.SortBy, p.SortDir, listq.Column{Expr: "i.id", Dir: listq.Asc}), listq.Page(p.Limit, p.Offset))
+	rows, err := r.db.Query(ctx, sql, args...)
 	if err != nil {
 		return out, fmt.Errorf("list vendor %d items: %w", vendorID, err)
 	}

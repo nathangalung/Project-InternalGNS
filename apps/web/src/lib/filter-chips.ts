@@ -3,7 +3,8 @@ import { formatDate, formatRupiah } from "@/lib/format"
 
 // "1 Des 2026 sampai 31 Des 2026".
 export function dateRangeText(from: string, to: string): string {
-  return `${formatDate(from)} sampai ${formatDate(to)}`
+  if (!to) return `mulai ${formatDate(from)}`
+  return from ? `${formatDate(from)} sampai ${formatDate(to)}` : `sampai ${formatDate(to)}`
 }
 
 // "Rp5.000 sampai tanpa batas".

@@ -27,7 +27,7 @@ export const BILL_FILTERS = readBillFilters({})
 // Oldest due date first.
 export const billListSchema: ListSchema<BillFilterValues, BillSort, BillFilterSearch> = {
   filters: BILL_FILTERS,
-  sortKeys: ["due", "no", "amount"],
+  sortKeys: ["no", "party", "date", "due", "total", "amount", "state"],
   sort: { key: "due", dir: "asc" },
   readFilters: readBillFilters,
   writeFilters: (f) =>
@@ -36,11 +36,29 @@ export const billListSchema: ListSchema<BillFilterValues, BillSort, BillFilterSe
 
 export const validateBillSearch = listSearchValidator(billListSchema)
 
-export type TaxSearch = { from?: string; to?: string }
+export type TaxSort = "kind" | "date" | "no" | "taxNo" | "party" | "base" | "amount"
 
-// Rekap Pajak period, absent is this month.
+export const TAX_SORTS: readonly TaxSort[] = [
+  "kind",
+  "date",
+  "no",
+  "taxNo",
+  "party",
+  "base",
+  "amount",
+]
+
+export type TaxSearch = { from?: string; to?: string; sort?: TaxSort; dir?: "asc" | "desc" }
+
+// Rekap Pajak, absent is this month.
 export function validateTaxSearch(raw: RawSearch): TaxSearch {
-  return compact({ from: isoDay(raw.from), to: isoDay(raw.to) })
+  const sort = knownValue(raw.sort, TAX_SORTS)
+  return compact({
+    from: isoDay(raw.from),
+    to: isoDay(raw.to),
+    sort,
+    dir: sort && (knownValue(raw.dir, ["asc", "desc"] as const) ?? "asc"),
+  })
 }
 
 // First and last day of a month.

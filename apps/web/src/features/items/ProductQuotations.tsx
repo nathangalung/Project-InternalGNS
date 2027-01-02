@@ -37,7 +37,7 @@ export default function ProductQuotations({ itemId }: { itemId: number }) {
       rowKey={(r) => String(r.lineId)}
       renderRow={(r) => (
         <>
-          <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.quotationDate)}</td>
+          <td className={`${ui.tdCenter} whitespace-nowrap`}>{formatDate(r.quotationDate)}</td>
           <td className={`${ui.td} whitespace-nowrap`}>
             <EntityLink kind="quotation" id={r.quotationId}>
               {r.quotationNo}
@@ -58,12 +58,12 @@ export default function ProductQuotations({ itemId }: { itemId: number }) {
               "-"
             )}
           </td>
-          <td className={ui.tdNumber}>{formatNumber(r.qty)}</td>
-          {cost && <td className={ui.tdNumber}>{formatRupiah(r.costPrice, "-")}</td>}
+          <td className={ui.tdCenter}>{formatNumber(r.qty)}</td>
+          {cost && <td className={ui.tdMoney}>{formatRupiah(r.costPrice, "-")}</td>}
           {selling && (
-            <td className={`${ui.tdNumber} text-dark-900`}>{formatRupiah(r.sellingPrice, "-")}</td>
+            <td className={`${ui.tdMoney} text-dark-900`}>{formatRupiah(r.sellingPrice, "-")}</td>
           )}
-          <td className={ui.td}>
+          <td className={ui.tdCenter}>
             <QuotationStatusBadge status={r.status} />
           </td>
         </>

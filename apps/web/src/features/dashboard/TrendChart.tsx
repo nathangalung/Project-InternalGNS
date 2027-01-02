@@ -12,8 +12,8 @@ import { niceTicks } from "@/lib/chart"
 // Drawn at its real width, so text stays 13px.
 const WIDE = 1000
 const H = 300
-// Least room per month label.
-const LABEL_ROOM = 36
+// Least room per label.
+const LABEL_ROOM = 52
 const PAD = { top: 24, right: 32, bottom: 40, left: 70 }
 
 const LINE_COLOR = "var(--color-primary-700)"

@@ -27,30 +27,6 @@ test("the unit picker in the product filter is driven by the keyboard", async ({
   await expect(dialog).toBeVisible()
 })
 
-test("the dashboard year select opens, picks and closes", async ({ page }) => {
-  await page.goto("/")
-  const year = page.getByRole("combobox", { name: "Tahun" })
-  const current = String(new Date().getFullYear())
-  await expect(year).toContainText(current)
-
-  await year.focus()
-  await page.keyboard.press("ArrowDown")
-  await expect(page.getByRole("option", { name: current })).toBeFocused()
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("listbox")).toHaveCount(0)
-  await expect(year).toBeFocused()
-
-  await page.keyboard.press("ArrowDown")
-  await expect(page.getByRole("option", { name: current })).toBeFocused()
-  await page.keyboard.press("End")
-  await expect(page.getByRole("option", { name: "Semua Tahun" })).toBeFocused()
-  await page.keyboard.press("ArrowUp")
-  await expect(page.getByRole("option", { name: "2024" })).toBeFocused()
-  await page.keyboard.press("Enter")
-  await expect(page.getByRole("listbox")).toHaveCount(0)
-  await expect(year).toContainText("2024")
-})
-
 test("the country code picker searches inside its panel", async ({ page }) => {
   await page.goto("/clients")
   await page.getByRole("main").getByRole("button", { name: "Tambah Klien" }).click()

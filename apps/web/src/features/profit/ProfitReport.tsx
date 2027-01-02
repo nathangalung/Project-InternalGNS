@@ -55,7 +55,6 @@ export default function ProfitReport() {
   const sorting = {
     sort: sort ?? { key: "date" as const, dir: "desc" as const },
     onSort: list.setSort,
-    first: "desc" as const,
     tight: true,
   }
 
@@ -108,15 +107,26 @@ export default function ProfitReport() {
           <table className="w-full min-w-[960px] border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.thTight} min-w-[110px]`}>No. PO</th>
-                <SortHeader label="Tanggal PO" sortKey="date" {...sorting} />
-                <th className={`${ui.thTight} min-w-[170px]`}>Klien</th>
-                <th className={ui.thTight}>Nilai Penjualan</th>
-                <th className={ui.thTight}>Biaya Terkini</th>
-                <th className={ui.thTight}>Laba Estimasi</th>
-                <SortHeader label="Laba Terkini" sortKey="profit" {...sorting} />
-                <SortHeader label="Margin" sortKey="margin" className="w-[100px]" {...sorting} />
-                <th className={`${ui.thTight} w-[120px]`}>Status Laba</th>
+                <SortHeader label="No. PO" sortKey="no" className="min-w-[110px]" {...sorting} />
+                <SortHeader label="Tanggal PO" sortKey="date" first="desc" {...sorting} />
+                <SortHeader label="Klien" sortKey="client" className="min-w-[170px]" {...sorting} />
+                <SortHeader label="Nilai Penjualan" sortKey="sales" first="desc" {...sorting} />
+                <SortHeader label="Biaya Terkini" sortKey="cost" first="desc" {...sorting} />
+                <SortHeader label="Laba Estimasi" sortKey="estimated" first="desc" {...sorting} />
+                <SortHeader label="Laba Terkini" sortKey="profit" first="desc" {...sorting} />
+                <SortHeader
+                  label="Margin"
+                  sortKey="margin"
+                  first="desc"
+                  className="w-[100px]"
+                  {...sorting}
+                />
+                <SortHeader
+                  label="Status Laba"
+                  sortKey="status"
+                  className="w-[120px]"
+                  {...sorting}
+                />
               </tr>
             </thead>
             <tbody>
@@ -134,20 +144,22 @@ export default function ProfitReport() {
                       {r.poNumber ?? "Belum ada No. PO"}
                     </EntityLink>
                   </td>
-                  <td className={`${ui.tdTight} whitespace-nowrap`}>{formatDate(r.poDate)}</td>
+                  <td className={`${ui.tdTightCenter} whitespace-nowrap`}>
+                    {formatDate(r.poDate)}
+                  </td>
                   <td className={ui.tdTight}>
                     <EntityLink kind="client" id={r.clientId} tone="name">
                       {r.clientName}
                     </EntityLink>
                   </td>
-                  <td className={ui.tdTightNumber}>{formatRupiah(r.salesValue)}</td>
-                  <td className={ui.tdTightNumber}>{formatRupiah(r.cost)}</td>
-                  <td className={ui.tdTightNumber}>{formatRupiah(r.estimatedProfit)}</td>
-                  <td className={`${ui.tdTightNumber} font-semibold text-dark-900`}>
+                  <td className={ui.tdTightMoney}>{formatRupiah(r.salesValue)}</td>
+                  <td className={ui.tdTightMoney}>{formatRupiah(r.cost)}</td>
+                  <td className={ui.tdTightMoney}>{formatRupiah(r.estimatedProfit)}</td>
+                  <td className={`${ui.tdTightMoney} font-semibold text-dark-900`}>
                     {formatRupiah(r.profit)}
                   </td>
-                  <td className={ui.tdTightNumber}>{marginText(r.marginPct)}</td>
-                  <td className={ui.tdTight}>
+                  <td className={ui.tdTightCenter}>{marginText(r.marginPct)}</td>
+                  <td className={ui.tdTightCenter}>
                     <StatusBadge {...profitBadge(r.isActual)}>
                       {profitLabel(r.isActual)}
                     </StatusBadge>

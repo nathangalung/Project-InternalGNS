@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -21,14 +22,14 @@ import (
 	"github.com/nathangalung/internalgns/apps/api/internal/testutil"
 )
 
-// failOn fails a query, keyed by SQL.
+// failOn fails a query by its start.
 type failOn struct {
 	db.Executor
 	sql string
 }
 
 func (e failOn) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	if sql == e.sql {
+	if strings.HasPrefix(sql, e.sql) {
 		return nil, testutil.ErrFake
 	}
 	return e.Executor.Query(ctx, sql, args...)
@@ -79,7 +80,7 @@ func TestRepo_BrokenStreams(t *testing.T) {
 		name string
 		call func() error
 	}{
-		{"item meta scan", func() error { _, err := broken(1).CatalogEntriesByIDs(ctx, []int64{1}); return err }},
+		{"item meta scan", func() error { _, err := broken(1).CatalogEntriesByIDs(ctx, []int64{1}, "", ""); return err }},
 		{"recent quotations", func() error { _, err := broken(0).RecentQuotations(ctx, 1); return err }},
 		{"stock query", func() error {
 			_, err := items.NewRepo(testutil.FakeExec{}, store).StockByIDs(ctx, []int64{1})

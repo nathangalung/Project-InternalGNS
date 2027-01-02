@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import {
   amount,
   compact,
@@ -9,11 +9,9 @@ import {
   listSearchValidator,
   positiveInt,
   readList,
-  readRange,
   totalError,
   trimmed,
   writeList,
-  writeRange,
 } from "./list-search"
 
 type Filters = { status: "all" | "active" | "inactive"; tags: string[] }
@@ -122,105 +120,6 @@ describe("field parsers", () => {
 
   it("drops undefined keys", () => {
     expect(compact({ a: 1, b: undefined, c: "" })).toEqual({ a: 1, c: "" })
-  })
-})
-
-describe("date range", () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    // At 10:00 WIB on 12 October 2026.
-    vi.setSystemTime(new Date("2026-10-12T03:00:00Z"))
-  })
-  afterEach(() => vi.useRealTimers())
-
-  it.each<[string, unknown, unknown, unknown, ReturnType<typeof readRange>]>([
-    [
-      "absent seeds 30 days",
-      undefined,
-      undefined,
-      undefined,
-      {
-        preset: "all",
-        start: "2026-09-12",
-        end: "2026-10-12",
-      },
-    ],
-    [
-      "a preset takes today's bounds",
-      "last-7-days",
-      "2020-01-01",
-      undefined,
-      {
-        preset: "last-7-days",
-        start: "2026-10-05",
-        end: "2026-10-12",
-      },
-    ],
-    [
-      "custom keeps its days",
-      "custom",
-      "2026-01-01",
-      "2026-01-31",
-      {
-        preset: "custom",
-        start: "2026-01-01",
-        end: "2026-01-31",
-      },
-    ],
-    [
-      "custom with a single day",
-      "custom",
-      "bad",
-      "2026-01-31",
-      {
-        preset: "custom",
-        start: "",
-        end: "2026-01-31",
-      },
-    ],
-    [
-      "custom with no valid day is all",
-      "custom",
-      "x",
-      "y",
-      {
-        preset: "all",
-        start: "2026-09-12",
-        end: "2026-10-12",
-      },
-    ],
-    [
-      "an unknown preset is all",
-      "kemarin",
-      undefined,
-      undefined,
-      {
-        preset: "all",
-        start: "2026-09-12",
-        end: "2026-10-12",
-      },
-    ],
-  ])("%s", (_name, preset, from, to, want) => {
-    expect(readRange(preset, from, to)).toEqual(want)
-  })
-
-  it.each<[ReturnType<typeof readRange>, ReturnType<typeof writeRange>]>([
-    [{ preset: "all", start: "2026-09-12", end: "2026-10-12" }, {}],
-    [
-      { preset: "last-30-days", start: "2026-09-12", end: "2026-10-12" },
-      { preset: "last-30-days" },
-    ],
-    [
-      { preset: "custom", start: "2026-01-01", end: "2026-01-31" },
-      { preset: "custom", from: "2026-01-01", to: "2026-01-31" },
-    ],
-    [
-      { preset: "custom", start: "", end: "2026-01-31" },
-      { preset: "custom", to: "2026-01-31" },
-    ],
-    [{ preset: "custom", start: "", end: "" }, {}],
-  ])("writes %j as %j", (range, want) => {
-    expect(writeRange(range)).toEqual(want)
   })
 })
 

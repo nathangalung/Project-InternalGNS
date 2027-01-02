@@ -18,7 +18,7 @@ import type {
 
 export type BillSide = "receivables" | "payables"
 
-export type BillSort = "due" | "no" | "amount"
+export type BillSort = "no" | "party" | "date" | "due" | "total" | "amount" | "state"
 
 export type BillParams = {
   q?: string

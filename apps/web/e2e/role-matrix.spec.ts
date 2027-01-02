@@ -27,7 +27,21 @@ const profitReaders: readonly Grant[] = ["superadmin", "operational", "finance"]
 const adminOnly: readonly Grant[] = ["superadmin"]
 
 const routes: readonly RouteCase[] = [
-  { path: "/", heading: "Dashboard", allowed: everyone },
+  {
+    path: "/dashboard/operations",
+    heading: "Dashboard Operasional",
+    allowed: ["superadmin", "operational", "operational_input"],
+  },
+  {
+    path: "/dashboard/finance",
+    heading: "Dashboard Keuangan",
+    allowed: ["superadmin", "finance", "finance_input"],
+  },
+  {
+    path: "/dashboard/rankings",
+    heading: "Peringkat Teratas",
+    allowed: ["superadmin", "operational", "operational_input", "finance"],
+  },
   { path: "/quotations", heading: "Daftar Quotation", allowed: quotes },
   { path: "/quotations/add", heading: "Tambah Quotation Baru", allowed: sales },
   { path: `/quotations/${MISSING}`, heading: "Quotation Tidak Ditemukan", allowed: quotes },
@@ -88,6 +102,10 @@ function atPath(path: string): RegExp {
   return new RegExp(`^[^/]+//[^/]+${escaped}(\\?.*)?$`)
 }
 
+// Each role's own dashboard.
+const home = (session: Session) =>
+  session.startsWith("finance") ? "/dashboard/finance" : "/dashboard/operations"
+
 for (const session of sessions) {
   test.describe(`${session} route matrix`, () => {
     test.use({ session })
@@ -111,7 +129,7 @@ for (const session of sessions) {
           await expect(page).toHaveURL(atPath(route.path))
           return
         }
-        await expect(page).toHaveURL(atPath("/"))
+        await expect(page).toHaveURL(atPath(home(session)))
         await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
       })
     }
@@ -119,7 +137,7 @@ for (const session of sessions) {
     if (session !== "anonymous") {
       test("/login returns a signed-in reader to the dashboard", async ({ page }) => {
         await page.goto("/login")
-        await expect(page).toHaveURL(atPath("/"))
+        await expect(page).toHaveURL(atPath(home(session)))
         await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
       })
 

@@ -34,7 +34,7 @@ vi.mock("@/lib/storage-upload", () => ({
 const m = vi.mocked(api)
 const invDetail = queryKeys.invoices.detail(4)
 const invList = queryKeys.invoices.list()
-const dash = queryKeys.dashboard.summary()
+const dash = queryKeys.dashboard.summary("2026-01-01", "2027-01-01")
 const poList = queryKeys.purchaseOrders.list()
 const views = [
   invDetail,

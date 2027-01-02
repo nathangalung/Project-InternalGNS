@@ -1,34 +1,27 @@
 import { addDays } from "@/lib/date-range"
 import type { Period } from "./period"
 
-// Kustom range with an inclusive end.
-function customRange(period: Period) {
-  return { preset: "custom" as const, from: period.from, to: addDays(period.to, -1) }
-}
+const lastDay = (period: Period) => addDays(period.to, -1)
 
 // Quotation or PO list behind a card.
-export function documentSearch(period: Period | null, status?: string) {
-  return { ...(status ? { status } : {}), ...(period ? customRange(period) : {}) }
+export function documentSearch(period: Period, status?: string) {
+  return { ...(status ? { status } : {}), from: period.from, to: lastDay(period) }
 }
 
 // Total PO leaves cancelled out.
 export const ACTIVE_PO = "PENDING,UPLOADED,ON_PROGRESS,DELIVERED"
 
 // Invoice list behind a card.
-export function invoiceSearch(period: Period | null, status?: string) {
-  const range = period ? customRange(period) : null
-  return {
-    ...(status ? { status } : {}),
-    ...(range ? { created: range.preset, createdFrom: range.from, createdTo: range.to } : {}),
-  }
+export function invoiceSearch(period: Period, status?: string) {
+  return { ...(status ? { status } : {}), createdFrom: period.from, createdTo: lastDay(period) }
 }
 
 // Same week the due soon count reads.
 export function dueSoonSearch(today: string) {
-  return {
-    status: "draft,sent",
-    due: "custom" as const,
-    dueFrom: today,
-    dueTo: addDays(today, 7),
-  }
+  return { status: "draft,sent", dueFrom: today, dueTo: addDays(today, 7) }
+}
+
+// Same days the unanswered count reads.
+export function unansweredSearch(today: string) {
+  return { status: "sent", from: addDays(today, -90), to: addDays(today, -7) }
 }

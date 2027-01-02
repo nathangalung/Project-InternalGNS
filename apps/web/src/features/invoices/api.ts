@@ -21,6 +21,7 @@ import type {
   PresignUpload,
   UpdateInvoiceRecipientInput,
 } from "@/types/api"
+import type { InvoiceSortKey } from "./list-search"
 import type { ChangeInvoiceStatusInput, UpdateInvoiceDatesInput } from "./types"
 
 export type PresignAttachmentUpload = PresignUpload
@@ -37,7 +38,7 @@ export type ListParams = {
   maxTotal?: string
   awaitingReplacement?: "true"
   coretaxExported?: "true"
-  sortBy?: "invoiceDate" | "dueDate" | "total" | "createdAt"
+  sortBy?: InvoiceSortKey | "createdAt"
   sortDir?: "asc" | "desc"
   limit?: number
   offset?: number

@@ -7,12 +7,13 @@ import type {
   UpdateUserInput as UserProfileInput,
   UserRow,
 } from "@/types/api"
+import type { UserSortKey } from "./list-search"
 
 export type ListParams = {
   q?: string
   role?: Role
   isActive?: boolean
-  sortBy?: "name" | "createdAt"
+  sortBy?: UserSortKey
   sortDir?: "asc" | "desc"
   limit?: number
   offset?: number

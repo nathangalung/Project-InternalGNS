@@ -48,6 +48,10 @@ func OrderBy(w Whitelist, sortBy, sortDir string, tiebreak Column) Order {
 		dir = Desc
 	}
 	clause := col.Expr + " " + string(dir)
+	// A missing value never leads.
+	if dir == Desc {
+		clause += " NULLS LAST"
+	}
 	if tiebreak.Expr != "" && tiebreak.Expr != col.Expr {
 		clause += ", " + tiebreak.Expr + " " + string(tiebreak.Dir)
 	}
@@ -142,6 +146,14 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 func Contains(s string) string {
 	return "%" + likeEscaper.Replace(s) + "%"
 }
+
+// Rank sorts a key by its step.
+func Rank(col string, steps ...string) string {
+	return "array_position(ARRAY['" + strings.Join(steps, "','") + "']::text[], " + col + "::text)"
+}
+
+// ActiveFirst sorts Aktif before Nonaktif.
+func ActiveFirst(col string) string { return "(NOT " + col + ")" }
 
 // DocNoOrder sorts by year, number, Rev, text.
 // Legacy numbers (7 digits up) keep text order.

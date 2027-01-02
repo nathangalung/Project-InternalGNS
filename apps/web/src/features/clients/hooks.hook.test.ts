@@ -46,7 +46,7 @@ const others = [
   queryKeys.quotations.list(),
   queryKeys.purchaseOrders.list(),
   queryKeys.invoices.list(),
-  queryKeys.dashboard.summary(),
+  queryKeys.dashboard.summary("2026-01-01", "2027-01-01"),
 ]
 const unrelated = queryKeys.units.list()
 

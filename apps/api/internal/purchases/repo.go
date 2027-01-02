@@ -64,8 +64,13 @@ type NeedFilter struct {
 var listOrder = listq.Whitelist{
 	Default: "date",
 	Columns: map[string]listq.Column{
-		"date":  {Expr: "p.purchase_date", Dir: listq.Desc},
-		"no":    {Expr: listq.DocNoOrder("p.purchase_no"), Dir: listq.Desc},
+		"date":     {Expr: "p.purchase_date", Dir: listq.Desc},
+		"no":       {Expr: listq.DocNoOrder("p.purchase_no"), Dir: listq.Desc},
+		"vendor":   {Expr: "v.name", Dir: listq.Asc},
+		"expected": {Expr: "p.expected_date", Dir: listq.Asc},
+		"receipt":  {Expr: "p.receipt_no", Dir: listq.Asc},
+		"status": {Expr: listq.Rank("fn_purchase_effective_status(p.status, p.expected_date)",
+			"late", "ordered", "shipped", "received", "cancelled"), Dir: listq.Asc},
 		"total": {Expr: "(t.goods + p.shipping_cost + p.ppn_amount - t.returned)", Dir: listq.Desc},
 	},
 }
@@ -306,18 +311,25 @@ const maxPoPurchases = 1000
 
 // PoProgressFilter narrows the PO list.
 type PoProgressFilter struct {
-	Q      string
-	States []string
-	Late   bool
-	Limit  int
-	Offset int
+	Q               string
+	States          []string
+	Late            bool
+	SortBy, SortDir string
+	Limit           int
+	Offset          int
 }
 
-// poNewestFirst puts new POs first.
-var poNewestFirst = listq.OrderBy(listq.Whitelist{
-	Default: "po",
-	Columns: map[string]listq.Column{"po": {Expr: "o.po_date DESC, o.po_id", Dir: listq.Desc}},
-}, "", "", listq.Column{})
+// progressOrder lists new POs first.
+var progressOrder = listq.Whitelist{
+	Default: "date",
+	Columns: map[string]listq.Column{
+		"date":   {Expr: "o.po_date", Dir: listq.Desc},
+		"no":     {Expr: "o.po_number", Dir: listq.Asc},
+		"client": {Expr: "o.client_name", Dir: listq.Asc},
+		"done":   {Expr: "o.done_count::numeric / NULLIF(o.line_count, 0)", Dir: listq.Desc},
+		"status": {Expr: listq.Rank("o.state", string(PoProgressNeed), string(PoProgressWaiting), string(PoProgressDone)), Dir: listq.Asc},
+	},
+}
 
 // ListByPO pages Daftar Pembelian per PO.
 func (r *Repo) ListByPO(ctx context.Context, f PoProgressFilter) ([]PoProgress, int64, error) {
@@ -341,7 +353,8 @@ func (r *Repo) ListByPO(ctx context.Context, f PoProgressFilter) ([]PoProgress, 
 	if err := r.db.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count PO orders: %w", err)
 	}
-	listSQL, listArgs := c.Select(r.store.Get("purchases.by_po_list_base"), poNewestFirst, listq.Page(f.Limit, f.Offset))
+	order := listq.OrderBy(progressOrder, f.SortBy, f.SortDir, listq.Column{Expr: "o.po_id", Dir: listq.Desc})
+	listSQL, listArgs := c.Select(r.store.Get("purchases.by_po_list_base"), order, listq.Page(f.Limit, f.Offset))
 	rows, err := r.db.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list PO orders: %w", err)

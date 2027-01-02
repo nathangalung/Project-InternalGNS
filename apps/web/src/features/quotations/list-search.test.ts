@@ -11,7 +11,7 @@ afterEach(() => vi.useRealTimers())
 describe("quotation list search", () => {
   it("reads a plain URL as no filter", () => {
     expect(readList(quotationListSchema, {})).toMatchObject({
-      filters: { preset: "all", statuses: [], minTotal: "", maxTotal: "" },
+      filters: { startDate: "", endDate: "", statuses: [], minTotal: "", maxTotal: "" },
       sort: null,
     })
     expect(writeList(quotationListSchema, readList(quotationListSchema, {}))).toEqual({})
@@ -28,7 +28,6 @@ describe("quotation list search", () => {
     const search = {
       q: "X/2026",
       status: "accepted",
-      preset: "custom",
       from: "2026-01-01",
       to: "2026-03-31",
       min: "1000000",
@@ -39,7 +38,6 @@ describe("quotation list search", () => {
     } as const
     const state = readList(quotationListSchema, search)
     expect(state.filters).toEqual({
-      preset: "custom",
       startDate: "2026-01-01",
       endDate: "2026-03-31",
       statuses: ["Disetujui"],
@@ -49,11 +47,10 @@ describe("quotation list search", () => {
     expect(writeList(quotationListSchema, state)).toEqual(search)
   })
 
-  it("writes a preset without its days", () => {
-    const state = readList(quotationListSchema, { preset: "last-7-days", from: "2026-01-01" })
-    expect(state.filters).toMatchObject({ startDate: "2026-10-05", endDate: "2026-10-12" })
-    expect(validateQuotationSearch({ preset: "last-7-days", from: "2026-01-01" })).toEqual({
-      preset: "last-7-days",
+  it("keeps a single day and ignores an old preset", () => {
+    expect(validateQuotationSearch({ preset: "last-7-days" })).toEqual({})
+    expect(validateQuotationSearch({ preset: "custom", from: "2026-01-01" })).toEqual({
+      from: "2026-01-01",
     })
   })
 
@@ -65,7 +62,7 @@ describe("quotation list search", () => {
         from: "kemarin",
         min: "abc",
         max: 0,
-        sort: "client",
+        sort: "klien",
         page: -1,
         per: "x",
       }),

@@ -7,6 +7,7 @@ import EyeIcon from "@/components/shared/EyeIcon"
 import FilterButton from "@/components/shared/FilterButton"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
+import SortHeader from "@/components/shared/SortHeader"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
@@ -38,7 +39,10 @@ export default function ClientList() {
   const [showFilter, setShowFilter] = useState(false)
 
   const list = useListScreen(clientListSchema, "/clients")
-  const { debouncedSearch, filters, itemsPerPage, startIndex } = list
+  const { debouncedSearch, filters, itemsPerPage, startIndex, sort } = list
+  const sorting = { sort, onSort: list.setSort }
+  // A hidden total sorts nothing
+  const sortKey = sort && (sort.key !== "totalPurchase" || showTotal) ? sort.key : undefined
 
   // Drop total filters the role cannot see.
   const queryParams = useMemo(
@@ -47,10 +51,12 @@ export default function ClientList() {
       isActive: filters.status === "all" ? undefined : filters.status === "active",
       countryCode: filters.countryCode || undefined,
       minTotal: showTotal && filters.minTotal ? filters.minTotal : undefined,
+      sortBy: sortKey,
+      sortDir: sortKey && sort?.dir,
       limit: itemsPerPage,
       offset: startIndex,
     }),
-    [debouncedSearch, filters, itemsPerPage, startIndex, showTotal],
+    [debouncedSearch, filters, sortKey, sort?.dir, itemsPerPage, startIndex, showTotal],
   )
 
   const { data: clientsData, isLoading } = useClients(queryParams)
@@ -132,12 +138,26 @@ export default function ClientList() {
           <table className="w-full border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.th} w-[240px]`}>Nama Klien</th>
-                <th className={`${ui.th} w-[160px]`}>Negara</th>
-                <th className={`${ui.th} w-[140px]`}>Status</th>
-                {showTotal && <th className={`${ui.th} w-[180px]`}>Total Pembelian</th>}
-                <th className={`${ui.th} w-[160px]`}>Jumlah Quotation</th>
-                <th className={`${ui.th} w-[80px]`}>Aksi</th>
+                <SortHeader label="Nama Klien" sortKey="name" className="w-[240px]" {...sorting} />
+                <SortHeader label="Negara" sortKey="country" className="w-[160px]" {...sorting} />
+                <SortHeader label="Status" sortKey="status" className="w-[140px]" {...sorting} />
+                {showTotal && (
+                  <SortHeader
+                    label="Total Pembelian"
+                    sortKey="totalPurchase"
+                    first="desc"
+                    className="w-[180px]"
+                    {...sorting}
+                  />
+                )}
+                <SortHeader
+                  label="Jumlah Quotation"
+                  sortKey="quotationCount"
+                  first="desc"
+                  className="w-[160px]"
+                  {...sorting}
+                />
+                <th className={`${ui.th} w-[80px]`}>Detail</th>
               </tr>
             </thead>
             <tbody>
@@ -163,18 +183,18 @@ export default function ClientList() {
                         </div>
                       </td>
                       <td className={`${ui.td} text-dark-900`}>{countryOf(c.countryCode)}</td>
-                      <td className={ui.td}>
+                      <td className={ui.tdCenter}>
                         <StatusBadge bg={status.bg} color={status.color}>
                           {status.label}
                         </StatusBadge>
                       </td>
                       {showTotal && (
-                        <td className={`${ui.tdNumber} text-dark-900`}>
+                        <td className={`${ui.tdMoney} text-dark-900`}>
                           {formatRupiah(c.totalPurchase, "-")}
                         </td>
                       )}
-                      <td className={`${ui.tdNumber} text-dark-900`}>{c.quotationCount}</td>
-                      <td className={ui.td}>
+                      <td className={`${ui.tdCenter} text-dark-900`}>{c.quotationCount}</td>
+                      <td className={ui.tdCenter}>
                         <Link
                           to="/clients/$id"
                           params={{ id: String(c.id) }}

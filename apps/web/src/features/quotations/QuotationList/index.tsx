@@ -8,31 +8,22 @@ import {
   exportQuotationsXlsx,
   useQuotations,
 } from "@/features/quotations/hooks"
-import { resolveRange } from "@/lib/date-range"
 import { dateRangeText, totalRangeText } from "@/lib/filter-chips"
 import { emptyListText } from "@/lib/list-empty"
 import { exportsQuotation, seesCost, seesSelling, writesQuotation } from "@/lib/rbac"
 import { ui } from "@/lib/ui"
 import { useListScreen, usePageWithin } from "@/lib/useListScreen"
-import type { QuotationSortKey } from "@/types/api"
 import { QUOTATION_FILTERS, quotationListSchema } from "../list-search"
 import QuotationFilter from "../QuotationFilter"
 import { quotationStatusFromLabel } from "../status"
 import PageHeader from "./PageHeader"
 import QuotationTable from "./QuotationTable"
-import type { QuotationRow, SortableRowKey } from "./quotationRow"
+import { QUOTATION_SORT_API, type QuotationRow } from "./quotationRow"
 import SearchBar from "./SearchBar"
 import SummaryCards from "./SummaryCards"
 
 type QuotationListProps = {
   onViewDetail?: (id: string) => void
-}
-
-// Column to API sort key.
-const sortKeyToApi: Record<SortableRowKey, QuotationSortKey> = {
-  displayNo: "quotationNo",
-  date: "createdAt",
-  total: "grandTotal",
 }
 
 // Quotation list orchestrator.
@@ -48,11 +39,6 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
   const hasTotalRange =
     showTotal && (activeFilters.minTotal !== "" || activeFilters.maxTotal !== "")
 
-  function requestSort(key: SortableRowKey) {
-    const direction = sort?.key === key && sort.dir === "asc" ? "desc" : "asc"
-    list.setSort({ key, dir: direction })
-  }
-
   const queryParams = useMemo(() => {
     const out: Parameters<typeof useQuotations>[0] = {
       q: debouncedSearch || undefined,
@@ -60,15 +46,14 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
       offset: startIndex,
     }
     if (sort && (sort.key !== "total" || showTotal)) {
-      out.sortBy = sortKeyToApi[sort.key]
+      out.sortBy = QUOTATION_SORT_API[sort.key]
       out.sortDir = sort.dir
     }
     if (activeFilters.statuses.length > 0) {
       out.statuses = activeFilters.statuses.map(quotationStatusFromLabel)
     }
-    const range = resolveRange(activeFilters.preset, activeFilters.startDate, activeFilters.endDate)
-    if (range.start) out.dateFrom = range.start
-    if (range.end) out.dateTo = range.end
+    if (activeFilters.startDate) out.dateFrom = activeFilters.startDate
+    if (activeFilters.endDate) out.dateTo = activeFilters.endDate
     if (showTotal) {
       if (activeFilters.minTotal) out.minTotal = activeFilters.minTotal
       if (activeFilters.maxTotal) out.maxTotal = activeFilters.maxTotal
@@ -97,11 +82,11 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
           patchFilters((p) => ({ ...p, statuses: p.statuses.filter((x) => x !== s) })),
       })
     }
-    if (activeFilters.preset !== "all") {
+    if (activeFilters.startDate || activeFilters.endDate) {
       out.push({
         key: "date",
         label: `Tanggal: ${dateRangeText(activeFilters.startDate, activeFilters.endDate)}`,
-        onRemove: () => patchFilters((p) => ({ ...p, preset: "all" })),
+        onRemove: () => patchFilters((p) => ({ ...p, startDate: "", endDate: "" })),
       })
     }
     if (hasTotalRange) {
@@ -147,9 +132,8 @@ export default function QuotationList({ onViewDetail }: QuotationListProps) {
           <QuotationTable
             rows={currentData}
             isLoading={isLoading}
-            sortKey={sort?.key ?? null}
-            sortDir={sort?.dir ?? null}
-            onSort={requestSort}
+            sort={sort}
+            onSort={list.setSort}
             onViewDetail={onViewDetail}
             onDownload={exportsQuotation(role) ? handleDownload : undefined}
             showCost={seesCost(role)}

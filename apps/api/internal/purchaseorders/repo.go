@@ -40,13 +40,16 @@ const poTotalExpr = "COALESCE(t.po_grand_total, 0)"
 var sortable = listq.Whitelist{
 	Default: "po_date",
 	Columns: map[string]listq.Column{
-		"poDate":     {Expr: "po.po_date", Dir: listq.Desc},
-		"po_date":    {Expr: "po.po_date", Dir: listq.Desc},
-		"createdAt":  {Expr: "po.created_at", Dir: listq.Desc},
-		"created_at": {Expr: "po.created_at", Dir: listq.Desc},
-		"total":      {Expr: poTotalExpr, Dir: listq.Desc},
-		"poNumber":   {Expr: "po.po_number", Dir: listq.Desc},
-		"po_number":  {Expr: "po.po_number", Dir: listq.Desc},
+		"poDate":      {Expr: "po.po_date", Dir: listq.Desc},
+		"po_date":     {Expr: "po.po_date", Dir: listq.Desc},
+		"createdAt":   {Expr: "po.created_at", Dir: listq.Desc},
+		"created_at":  {Expr: "po.created_at", Dir: listq.Desc},
+		"total":       {Expr: poTotalExpr, Dir: listq.Desc},
+		"quotationNo": {Expr: listq.DocNoOrder("q.quotation_no"), Dir: listq.Desc},
+		"client":      {Expr: "cc.name", Dir: listq.Asc},
+		"status":      {Expr: listq.Rank("po.status", "PENDING", "UPLOADED", "ON_PROGRESS", "DELIVERED", "CANCELLED"), Dir: listq.Asc},
+		"poNumber":    {Expr: "po.po_number", Dir: listq.Desc},
+		"po_number":   {Expr: "po.po_number", Dir: listq.Desc},
 	},
 }
 

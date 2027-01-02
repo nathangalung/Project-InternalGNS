@@ -6,7 +6,9 @@ const master = ["Products & Services", "Vendors", "Clients"]
 const operations = ["Quotations", "Client POs", "Purchases", "Stock"]
 const menu: Record<Role, readonly string[]> = {
   superadmin: [
-    "Dashboard",
+    "Operations Overview",
+    "Finance Overview",
+    "Top Rankings",
     ...operations,
     "Sales Records",
     "Tax Summary",
@@ -16,10 +18,11 @@ const menu: Record<Role, readonly string[]> = {
     ...master,
     "User Management",
   ],
-  operational: ["Dashboard", ...operations, "Profit Report", ...master],
-  operational_input: ["Dashboard", ...operations, ...master],
+  operational: ["Operations Overview", "Top Rankings", ...operations, "Profit Report", ...master],
+  operational_input: ["Operations Overview", "Top Rankings", ...operations, ...master],
   finance: [
-    "Dashboard",
+    "Finance Overview",
+    "Top Rankings",
     "Quotations",
     "Client POs",
     "Stock",
@@ -32,7 +35,7 @@ const menu: Record<Role, readonly string[]> = {
     ...master,
   ],
   finance_input: [
-    "Dashboard",
+    "Finance Overview",
     "Client POs",
     "Sales Records",
     "Cash & Bank",
@@ -50,9 +53,9 @@ test.describe("login", () => {
     await page.getByLabel("Email").fill(admin.email)
     await page.getByLabel("Kata Sandi", { exact: true }).fill(admin.password)
     await page.getByRole("button", { name: "Masuk" }).click()
-    await expect(page).toHaveURL(/\/$/)
+    await expect(page).toHaveURL(/\/dashboard\/operations$/)
     await expect(
-      page.getByRole("navigation").getByRole("link", { name: "Dashboard", exact: true }),
+      page.getByRole("navigation").getByRole("link", { name: "Operations Overview", exact: true }),
     ).toBeVisible()
   })
 })

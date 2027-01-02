@@ -6,6 +6,7 @@ import type {
   CashHistoryEntry,
   CashSummary,
 } from "@/types/api"
+import type { CashSort } from "./list-search"
 
 export type CashEntryParams = {
   q?: string
@@ -14,6 +15,8 @@ export type CashEntryParams = {
   accountId?: number
   dateFrom?: string
   dateTo?: string
+  sortBy?: CashSort
+  sortDir?: "asc" | "desc"
   limit?: number
   offset?: number
 }
@@ -27,6 +30,8 @@ function query(params: CashEntryParams): string {
     accountId: params.accountId,
     dateFrom: params.dateFrom,
     dateTo: params.dateTo,
+    sortBy: params.sortBy,
+    sortDir: params.sortDir,
     limit: params.limit,
     offset: params.offset,
   })

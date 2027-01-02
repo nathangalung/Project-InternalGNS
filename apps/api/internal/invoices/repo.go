@@ -47,10 +47,13 @@ var sortable = listq.Whitelist{
 		"dueDate":      {Expr: "inv.due_date", Dir: listq.Desc},
 		"due_date":     {Expr: "inv.due_date", Dir: listq.Desc},
 		"total":        {Expr: "inv.total", Dir: listq.Desc},
-		"createdAt":    {Expr: "inv.created_at", Dir: listq.Desc},
-		"created_at":   {Expr: "inv.created_at", Dir: listq.Desc},
-		"invoiceNo":    {Expr: listq.DocNoOrder("inv.invoice_no"), Dir: listq.Desc},
-		"invoice_no":   {Expr: listq.DocNoOrder("inv.invoice_no"), Dir: listq.Desc},
+		"client":       {Expr: "inv.buyer_name", Dir: listq.Asc},
+		"status": {Expr: listq.Rank("fn_invoice_effective_status(inv.status, inv.due_date)",
+			"draft", "sent", "overdue", "paid", "cancelled"), Dir: listq.Asc},
+		"createdAt":  {Expr: "inv.created_at", Dir: listq.Desc},
+		"created_at": {Expr: "inv.created_at", Dir: listq.Desc},
+		"invoiceNo":  {Expr: listq.DocNoOrder("inv.invoice_no"), Dir: listq.Desc},
+		"invoice_no": {Expr: listq.DocNoOrder("inv.invoice_no"), Dir: listq.Desc},
 	},
 }
 

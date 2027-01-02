@@ -6,6 +6,7 @@ import FilterButton from "@/components/shared/FilterButton"
 import Modal from "@/components/shared/Modal"
 import Pagination from "@/components/shared/Pagination"
 import SearchInput from "@/components/shared/SearchInput"
+import SortHeader from "@/components/shared/SortHeader"
 import StatusBadge from "@/components/shared/StatusBadge"
 import { TableEmptyRow, TableLoadingRow } from "@/components/shared/TableStates"
 import { useMe } from "@/features/auth/hooks"
@@ -99,14 +100,15 @@ export default function CashEntryList() {
   const { data: accounts } = useAccounts()
 
   const list = useListScreen(cashListSchema, "/cash-entries")
-  const { debouncedSearch, filters, itemsPerPage, startIndex } = list
+  const { debouncedSearch, filters, itemsPerPage, startIndex, sort } = list
+  const sorting = { sort, onSort: list.setSort }
   const filterParams = useMemo(
-    () => cashParams(debouncedSearch, filters),
+    () => cashParams(debouncedSearch, filters, null),
     [debouncedSearch, filters],
   )
   const pageParams = useMemo(
-    () => cashParams(debouncedSearch, filters, { limit: itemsPerPage, offset: startIndex }),
-    [debouncedSearch, filters, itemsPerPage, startIndex],
+    () => cashParams(debouncedSearch, filters, sort, { limit: itemsPerPage, offset: startIndex }),
+    [debouncedSearch, filters, sort, itemsPerPage, startIndex],
   )
   const { data, isLoading } = useCashEntries(pageParams)
   const { data: summary } = useCashSummary(filterParams)
@@ -215,13 +217,30 @@ export default function CashEntryList() {
           <table className="w-full min-w-[900px] border-collapse">
             <thead>
               <tr className={ui.theadRow}>
-                <th className={`${ui.th} w-[130px]`}>Tanggal</th>
-                <th className={`${ui.th} w-[110px]`}>Jenis</th>
-                <th className={`${ui.th} w-[150px]`}>Rekening</th>
-                <th className={`${ui.th} w-[180px]`}>Kategori</th>
+                <SortHeader
+                  label="Tanggal"
+                  sortKey="date"
+                  first="desc"
+                  className="w-[130px]"
+                  {...sorting}
+                />
+                <SortHeader label="Jenis" sortKey="direction" className="w-[110px]" {...sorting} />
+                <SortHeader label="Rekening" sortKey="account" className="w-[150px]" {...sorting} />
+                <SortHeader
+                  label="Kategori"
+                  sortKey="category"
+                  className="w-[180px]"
+                  {...sorting}
+                />
                 <th className={`${ui.th} w-[340px]`}>Keterangan</th>
-                <th className={`${ui.th} w-[160px]`}>Jumlah</th>
-                <th className={`${ui.th} w-[140px]`}>Aksi</th>
+                <SortHeader
+                  label="Jumlah"
+                  sortKey="amount"
+                  first="desc"
+                  className="w-[160px]"
+                  {...sorting}
+                />
+                <th className={`${ui.th} w-[140px]`}>{isHead ? "Aksi" : "Ubah"}</th>
               </tr>
             </thead>
             <tbody>
@@ -234,8 +253,10 @@ export default function CashEntryList() {
               {!isLoading &&
                 rows.map((r) => (
                   <tr key={r.id} className={ui.tr}>
-                    <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.entryDate)}</td>
-                    <td className={ui.td}>
+                    <td className={`${ui.tdCenter} whitespace-nowrap`}>
+                      {formatDate(r.entryDate)}
+                    </td>
+                    <td className={ui.tdCenter}>
                       <StatusBadge bg={BADGE[r.direction].bg} color={BADGE[r.direction].color}>
                         {DIRECTION_LABEL[r.direction]}
                       </StatusBadge>
@@ -248,7 +269,7 @@ export default function CashEntryList() {
                         Oleh {r.createdByName} {r.hasProof && <ProofLink entryId={r.id} />}
                       </span>
                     </td>
-                    <td className={`${ui.tdNumber} font-semibold text-dark-900`}>
+                    <td className={`${ui.tdMoney} font-semibold text-dark-900`}>
                       {formatRupiah(r.amount)}
                       {toNum(r.pphAmount) > 0 && (
                         <span className="block text-[13px] font-normal text-dark-500">
@@ -256,8 +277,8 @@ export default function CashEntryList() {
                         </span>
                       )}
                     </td>
-                    <td className={ui.td}>
-                      <div className="flex items-center gap-3">
+                    <td className={ui.tdCenter}>
+                      <div className="flex items-center justify-center gap-3">
                         {/* A payment is deleted, never edited */}
                         {!isPayment(r) && (
                           <button

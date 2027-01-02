@@ -85,13 +85,17 @@ func billConditions(f BillFilter, alias, number string, texts ...string) *listq.
 }
 
 // billOrder whitelists the sorts, oldest due first.
-func billOrder(f BillFilter, alias, number, id string) listq.Order {
+func billOrder(f BillFilter, alias, number, party, date, id string) listq.Order {
 	return listq.OrderBy(listq.Whitelist{
 		Default: "due",
 		Columns: map[string]listq.Column{
 			"due":    {Expr: alias + ".due_date", Dir: listq.Asc},
 			"no":     {Expr: listq.DocNoOrder(alias + "." + number), Dir: listq.Desc},
 			"amount": {Expr: alias + ".due", Dir: listq.Desc},
+			"total":  {Expr: alias + ".total", Dir: listq.Desc},
+			"party":  {Expr: alias + "." + party, Dir: listq.Asc},
+			"date":   {Expr: alias + "." + date, Dir: listq.Desc},
+			"state":  {Expr: listq.Rank(alias+".state", "unpaid", "partial", "over", "paid"), Dir: listq.Asc},
 		},
 	}, f.SortBy, f.SortDir, listq.Column{Expr: alias + "." + id, Dir: listq.Asc})
 }
@@ -120,14 +124,14 @@ func (r *Repo) Receivables(ctx context.Context, f BillFilter) ([]Receivable, int
 	}
 	return page[Receivable](ctx, r, r.store.Get("ledger.receivables_count_base"),
 		r.store.Get("ledger.receivables_base"), billConditions(f, "r", "r.invoice_no", texts...),
-		billOrder(f, "r", "invoice_no", "invoice_id"), f)
+		billOrder(f, "r", "invoice_no", "client_name", "invoice_date", "invoice_id"), f)
 }
 
 // Payables pages notas by payment.
 func (r *Repo) Payables(ctx context.Context, f BillFilter) ([]Payable, int64, error) {
 	rows, total, err := page[Payable](ctx, r, r.store.Get("ledger.payables_count_base"), r.store.Get("ledger.payables_base"),
 		billConditions(f, "p", "p.purchase_no", "p.receipt_no", "p.vendor_name"),
-		billOrder(f, "p", "purchase_no", "purchase_id"), f)
+		billOrder(f, "p", "purchase_no", "vendor_name", "purchase_date", "purchase_id"), f)
 	for i := range rows {
 		rows[i].StatusLabel = purchases.StatusLabel(purchases.Status(rows[i].Status))
 	}

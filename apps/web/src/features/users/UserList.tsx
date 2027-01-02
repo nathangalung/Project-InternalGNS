@@ -42,6 +42,7 @@ export default function UserList() {
   const { debouncedSearch, filters, itemsPerPage, startIndex } = list
   // Schema default sort, never null
   const sort = list.sort ?? { key: "createdAt", dir: "desc" }
+  const sorting = { sort, onSort: list.setSort }
   const chips = filterChips(
     { term: debouncedSearch, clear: list.clearSearch },
     filters,
@@ -127,9 +128,9 @@ export default function UserList() {
                   onSort={list.setSort}
                   className="w-[200px]"
                 />
-                <th className={`${ui.th} w-[220px]`}>Email</th>
-                <th className={`${ui.th} w-[140px]`}>Peran</th>
-                <th className={`${ui.th} w-[140px]`}>Status</th>
+                <SortHeader label="Email" sortKey="email" className="w-[220px]" {...sorting} />
+                <SortHeader label="Peran" sortKey="role" className="w-[140px]" {...sorting} />
+                <SortHeader label="Status" sortKey="status" className="w-[140px]" {...sorting} />
                 <SortHeader
                   label="Tanggal Pembuatan"
                   sortKey="createdAt"
@@ -137,7 +138,7 @@ export default function UserList() {
                   onSort={list.setSort}
                   className="w-[160px]"
                 />
-                <th className={`${ui.th} w-[80px]`}>Aksi</th>
+                <th className={`${ui.th} w-[80px]`}>Detail</th>
               </tr>
             </thead>
             <tbody>
@@ -161,20 +162,20 @@ export default function UserList() {
                         </span>
                       </td>
                       <td className={ui.td}>{u.email}</td>
-                      <td className={ui.td}>
+                      <td className={ui.tdCenter}>
                         <StatusBadge bg={role.bg} color={role.color}>
                           {ROLE_LABEL[u.role]}
                         </StatusBadge>
                       </td>
-                      <td className={ui.td}>
+                      <td className={ui.tdCenter}>
                         <StatusBadge bg={status.bg} color={status.color}>
                           {status.label}
                         </StatusBadge>
                       </td>
-                      <td className={`${ui.td} whitespace-nowrap`}>
+                      <td className={`${ui.tdCenter} whitespace-nowrap`}>
                         {formatDateShort(u.createdAt)}
                       </td>
-                      <td className={ui.td}>
+                      <td className={ui.tdCenter}>
                         <Link
                           to="/users/$id"
                           params={{ id: String(u.id) }}

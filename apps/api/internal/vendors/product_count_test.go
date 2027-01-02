@@ -42,7 +42,7 @@ func TestRepo_ProductCount_MatchesItemList(t *testing.T) {
 	few := vendorLinking(t, ctx, tx, tag+" A", 1, 3)
 	many := vendorLinking(t, ctx, tx, tag+" B", 2, 0)
 
-	items, err := repo.ListItems(ctx, few, 50, 0)
+	items, err := repo.ListItems(ctx, few, vendors.ItemPage{Limit: 50})
 	require.NoError(t, err)
 	require.Equal(t, int64(1), items.Total)
 

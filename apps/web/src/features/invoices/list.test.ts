@@ -32,10 +32,8 @@ function invoice(over: Partial<InvoiceBackendRow> = {}): InvoiceBackendRow {
 }
 
 const noFilter: InvoiceFilterValues = {
-  createdPreset: "all",
   createdStart: "",
   createdEnd: "",
-  duePreset: "all",
   dueStart: "",
   dueEnd: "",
   statuses: [],
@@ -70,10 +68,8 @@ describe("invoiceListParams", () => {
       "",
       {
         ...noFilter,
-        createdPreset: "custom",
         createdStart: "2026-09-01",
         createdEnd: "2026-09-30",
-        duePreset: "custom",
         dueStart: "2026-10-01",
         dueEnd: "2026-10-31",
         minTotal: "Rp 1.000",

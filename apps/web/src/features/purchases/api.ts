@@ -11,7 +11,7 @@ import type {
   PurchaseRow,
   PurchaseStatusInput,
 } from "@/types/api"
-import type { PurchaseSort } from "./list-search"
+import type { PoProgressSort, PurchaseSort } from "./list-search"
 
 // Query keys, prefixes invalidate everything.
 export const purchaseKeys = {
@@ -45,6 +45,8 @@ export type PoProgressParams = {
   // Comma list of states
   state?: string
   late?: 1
+  sortBy?: PoProgressSort
+  sortDir?: "asc" | "desc"
   limit?: number
   offset?: number
 }

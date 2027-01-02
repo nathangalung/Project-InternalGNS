@@ -56,8 +56,8 @@ export default function ProfitCard({ poId }: { poId: number }) {
                 <th scope="row" className={`${ui.td} text-left font-medium`}>
                   {label}
                 </th>
-                <td className={ui.tdNumber}>{planned}</td>
-                {latest && <td className={`${ui.tdNumber} font-semibold text-dark-900`}>{now}</td>}
+                <td className={ui.tdMoney}>{planned}</td>
+                {latest && <td className={`${ui.tdMoney} font-semibold text-dark-900`}>{now}</td>}
               </tr>
             ))}
           </tbody>

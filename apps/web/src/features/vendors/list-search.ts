@@ -9,7 +9,9 @@ import {
 } from "@/lib/list-search"
 import type { VendorFilterValues } from "./VendorFilter"
 
-export type VendorSortKey = "totalPurchase" | "productCount"
+export type VendorSortKey = "name" | "location" | "status" | "totalPurchase" | "productCount"
+
+export type VendorItemSort = "name" | "impaCode" | "costPrice"
 
 // Filters as URL params.
 export type VendorFilterSearch = {
@@ -24,7 +26,7 @@ export const VENDOR_FILTERS: VendorFilterValues = { status: "all", countryName: 
 // Search, filters, page and sort.
 export const vendorListSchema: ListSchema<VendorFilterValues, VendorSortKey, VendorFilterSearch> = {
   filters: VENDOR_FILTERS,
-  sortKeys: ["totalPurchase", "productCount"],
+  sortKeys: ["name", "location", "status", "totalPurchase", "productCount"],
   readFilters: (raw) => ({
     status: activeStatus(raw.status),
     countryName: trimmed(raw.location) ?? "",
@@ -40,9 +42,10 @@ export const vendorListSchema: ListSchema<VendorFilterValues, VendorSortKey, Ven
 
 export const validateVendorSearch = listSearchValidator(vendorListSchema)
 
-// Product table, page and size only.
-export const vendorItemsSchema: ListSchema<Record<string, never>> = {
+// Product table, page and sort.
+export const vendorItemsSchema: ListSchema<Record<string, never>, VendorItemSort> = {
   filters: {},
+  sortKeys: ["name", "impaCode", "costPrice"],
   searchable: false,
   readFilters: () => ({}),
   writeFilters: () => ({}),

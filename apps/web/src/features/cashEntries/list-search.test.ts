@@ -44,7 +44,7 @@ describe("cash entry list search", () => {
 
 describe("cashParams", () => {
   it("sends only what narrows", () => {
-    expect(cashParams("", CASH_FILTERS)).toEqual({
+    expect(cashParams("", CASH_FILTERS, null)).toEqual({
       q: undefined,
       direction: undefined,
       category: undefined,
@@ -64,6 +64,7 @@ describe("cashParams", () => {
           dateFrom: "2026-09-01",
           dateTo: "2026-09-30",
         },
+        { key: "amount", dir: "desc" },
         { limit: 10, offset: 20 },
       ),
     ).toEqual({
@@ -73,6 +74,8 @@ describe("cashParams", () => {
       accountId: 2,
       dateFrom: "2026-09-01",
       dateTo: "2026-09-30",
+      sortBy: "amount",
+      sortDir: "desc",
       limit: 10,
       offset: 20,
     })

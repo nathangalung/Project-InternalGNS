@@ -53,6 +53,8 @@ var sortable = listq.Whitelist{
 	Default: "name",
 	Columns: map[string]listq.Column{
 		"name":            {Expr: "cc.name", Dir: listq.Asc},
+		"country":         {Expr: "(SELECT n.name FROM countries n WHERE n.code = cc.country_code)", Dir: listq.Asc},
+		"status":          {Expr: listq.ActiveFirst("cc.is_active"), Dir: listq.Asc},
 		"createdAt":       {Expr: "cc.created_at", Dir: listq.Desc},
 		"created_at":      {Expr: "cc.created_at", Dir: listq.Desc},
 		"totalPurchase":   {Expr: totalPurchaseExpr, Dir: listq.Desc},

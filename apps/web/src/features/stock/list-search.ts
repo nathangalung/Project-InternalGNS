@@ -7,7 +7,7 @@ import {
 } from "@/lib/list-search"
 import type { StockParams } from "./api"
 
-export type StockSort = "name" | "qty" | "value"
+export type StockSort = "name" | "unit" | "qty" | "avgCost" | "value" | "lastMoved"
 
 export type StockFilterValues = { showEmpty: boolean }
 
@@ -23,7 +23,7 @@ export const STOCK_FILTERS = readStockFilters({})
 // Server default sorts by name.
 export const stockListSchema: ListSchema<StockFilterValues, StockSort, StockFilterSearch> = {
   filters: STOCK_FILTERS,
-  sortKeys: ["name", "qty", "value"],
+  sortKeys: ["name", "unit", "qty", "avgCost", "value", "lastMoved"],
   readFilters: readStockFilters,
   writeFilters: (f) => compact({ empty: f.showEmpty ? 1 : undefined }),
 }

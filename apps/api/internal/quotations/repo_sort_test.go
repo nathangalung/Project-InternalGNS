@@ -20,7 +20,7 @@ func TestSortableWhitelist(t *testing.T) {
 		want    string
 	}{
 		{"quotationNo asc", "quotationNo", "asc", byNo + " ASC, q.id DESC"},
-		{"quotationNo desc", "quotationNo", "desc", byNo + " DESC, q.id DESC"},
+		{"quotationNo desc", "quotationNo", "desc", byNo + " DESC NULLS LAST, q.id DESC"},
 		{"version asc", "version", "asc", "q.version ASC, q.id DESC"},
 		{"createdAt asc", "createdAt", "asc", "q.created_at ASC, q.id DESC"},
 		{"grandTotal asc", "grandTotal", "asc", "q.grand_total ASC, q.id DESC"},
@@ -28,7 +28,7 @@ func TestSortableWhitelist(t *testing.T) {
 		{"legacy created_at", "created_at", "asc", "q.created_at ASC, q.id DESC"},
 		{"legacy grand_total", "grand_total", "asc", "q.grand_total ASC, q.id DESC"},
 		{"legacy total", "total", "asc", "q.grand_total ASC, q.id DESC"},
-		{"empty key defaults", "", "", "q.created_at DESC, q.id DESC"},
+		{"empty key defaults", "", "", "q.created_at DESC NULLS LAST, q.id DESC"},
 		{"unknown key defaults", "; DROP TABLE--", "asc", "q.created_at ASC, q.id DESC"},
 	}
 	for _, tt := range tests {
