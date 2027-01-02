@@ -156,3 +156,16 @@ func taxErrors(in *PurchaseTaxInput) map[string]string {
 	}
 	return f.Result()
 }
+
+func returnNoteErrors(in *ReturnNoteInput) map[string]string {
+	in.PpnAmount, in.NoteNo, in.NoteDate = blankAs0(in.PpnAmount), trimmed(in.NoteNo), trimmed(in.NoteDate)
+	f := validate.Fields{}
+	if !moneyText.MatchString(in.PpnAmount) {
+		f.Add("ppnAmount", "PPN harus angka 0 atau lebih dengan paling banyak 2 desimal.")
+	}
+	limit(f, "noteNo", "Nomor nota retur", in.NoteNo, maxDocumentNoChars)
+	if in.NoteDate != nil {
+		day(f, "noteDate", *in.NoteDate)
+	}
+	return f.Result()
+}

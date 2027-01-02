@@ -15,7 +15,7 @@ import SaveFooter from "./SaveFooter"
 
 const FIELDS = ["ppnAmount", "taxInvoiceNo", "taxInvoiceDate"] as const
 
-const STALE_TAX_INVOICE =
+export const STALE_TAX_INVOICE =
   "Data nota ini baru saja berubah. Tutup lalu buka lagi untuk melihat yang terbaru."
 
 // The vendor's PPN and faktur.

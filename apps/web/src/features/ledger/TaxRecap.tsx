@@ -19,6 +19,7 @@ import { currentMonthRange } from "./list-search"
 const BADGE: Record<TaxKind, { bg: string; color: string }> = {
   output: TONE.green,
   input: TONE.blue,
+  input_return: TONE.red,
   withheld: TONE.amber,
 }
 
@@ -74,7 +75,7 @@ export default function TaxRecap() {
         <div>
           <h1 className={ui.pageTitle}>Rekap Pajak</h1>
           <p className="m-0 mt-1 text-sm text-dark-600">
-            Mengikuti tanggal invoice, tanggal faktur vendor dan tanggal pembayaran klien.
+            Mengikuti tanggal invoice, faktur vendor, nota retur dan pembayaran klien.
           </p>
         </div>
         <div className={ui.pageActions}>
@@ -124,25 +125,36 @@ export default function TaxRecap() {
         <StatCard label={TAX_LABEL.withheld} value={fig(data?.withheld)} tone="gold" />
       </div>
 
-      {data && (data.missingTaxInvoices > 0 || data.missingWithholdingSlips > 0) && (
-        <div role="note" className="rounded-md bg-accent-100 p-4 text-sm text-accent-800">
-          {data.missingTaxInvoices > 0 && (
-            <p className="m-0">
-              Ada {data.missingTaxInvoices} pembelian dengan PPN yang belum ada faktur pajaknya,
-              jadi belum dihitung sebagai PPN masukan. Isi fakturnya di{" "}
-              <Link to="/payables" search={{ state: "all" }} className={ui.entityLink}>
-                Hutang
-              </Link>
-              .
-            </p>
-          )}
-          {data.missingWithholdingSlips > 0 && (
-            <p className="m-0">
-              Ada {data.missingWithholdingSlips} potongan PPh yang belum punya nomor bukti potong.
-            </p>
-          )}
-        </div>
-      )}
+      {data &&
+        data.missingTaxInvoices + data.missingReturnNotes + data.missingWithholdingSlips > 0 && (
+          <div role="note" className="rounded-md bg-accent-100 p-4 text-sm text-accent-800">
+            {data.missingTaxInvoices > 0 && (
+              <p className="m-0">
+                Ada {data.missingTaxInvoices} pembelian dengan PPN yang belum ada faktur pajaknya,
+                jadi belum dihitung sebagai PPN masukan. Isi fakturnya di{" "}
+                <Link to="/payables" search={{ state: "all" }} className={ui.entityLink}>
+                  Hutang
+                </Link>
+                .
+              </p>
+            )}
+            {data.missingReturnNotes > 0 && (
+              <p className="m-0">
+                Ada {data.missingReturnNotes} retur ke vendor yang belum ada nota returnya, jadi
+                belum mengurangi PPN masukan. Isi nota returnya di{" "}
+                <Link to="/payables" search={{ state: "all" }} className={ui.entityLink}>
+                  Hutang
+                </Link>
+                .
+              </p>
+            )}
+            {data.missingWithholdingSlips > 0 && (
+              <p className="m-0">
+                Ada {data.missingWithholdingSlips} potongan PPh yang belum punya nomor bukti potong.
+              </p>
+            )}
+          </div>
+        )}
 
       <div className={ui.tableWrap}>
         <table className="w-full min-w-[980px] border-collapse">
@@ -151,7 +163,7 @@ export default function TaxRecap() {
               <th className={ui.thTight}>Jenis</th>
               <th className={ui.thTight}>Tanggal</th>
               <th className={ui.thTight}>No. Dokumen</th>
-              <th className={ui.thTight}>No. Faktur atau Bukti Potong</th>
+              <th className={ui.thTight}>No. Dokumen Pajak</th>
               <th className={ui.thTight}>Klien atau Vendor</th>
               <th className={ui.thTight}>Nilai Sebelum PPN</th>
               <th className={ui.thTight}>Pajak</th>

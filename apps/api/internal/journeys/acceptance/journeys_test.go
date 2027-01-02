@@ -286,7 +286,7 @@ func (w *world) taxed(kind, amount, alias, from, to string) error {
 	}
 	total := new(big.Rat)
 	for _, d := range recap.Documents {
-		if ref, _ := d[column].(float64); int64(ref) == id && d["kind"] == kind {
+		if ref, _ := d[column].(float64); int64(ref) == id && strings.HasPrefix(d["kind"].(string), kind) {
 			part, _ := new(big.Rat).SetString(d["amount"].(string))
 			total.Add(total, part)
 		}
@@ -350,6 +350,7 @@ func steps(sc *godog.ScenarioContext, w func() *world) {
 		{`(\d+) is paid for purchase ` + name, func(a, b string) error { return w().payPurchase(a, b) }},
 		{`the vendor returns (\d+) for purchase ` + name, func(a, b string) error { return w().refundPurchase(a, b) }},
 		{`tax invoice ` + name + ` of (\d+) is set on purchase ` + name, func(a, b, c string) error { return w().taxInvoice(a, b, c) }},
+		{`return note ` + name + ` of (\d+) is set on purchase ` + name + ` for ` + name, func(a, b, c, d string) error { return w().returnNote(a, b, c, d) }},
 		{`the tax invoice of purchase ` + name + ` is cleared`, func(a string) error { return w().clearTaxInvoice(a) }},
 
 		{`opening stock is (\d+) ` + name + ` at (\d+)`, func(a, b, c string) error { return w().opening(a, b, c) }},

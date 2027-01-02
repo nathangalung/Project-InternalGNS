@@ -128,6 +128,8 @@ var RequiredKeys = []string{
 	"ledger.payments",
 	"ledger.purchase_exists",
 	"ledger.purchase_pay",
+	"ledger.purchase_returns",
+	"ledger.purchase_set_return_note",
 	"ledger.purchase_set_tax",
 	"ledger.receivables_aging",
 	"ledger.receivables_base",

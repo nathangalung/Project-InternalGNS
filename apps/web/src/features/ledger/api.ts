@@ -8,8 +8,10 @@ import type {
   PayableRow,
   PaymentRow,
   PurchasePaymentInput,
+  PurchaseReturnRow,
   PurchaseTaxInput,
   ReceivableRow,
+  ReturnNoteInput,
   TaxRecap,
   WithholdingSlipInput,
 } from "@/types/api"
@@ -37,6 +39,7 @@ export const ledgerKeys = {
   list: (side: BillSide, params: BillParams) => ["ledger", side, "list", params] as const,
   aging: (side: BillSide) => ["ledger", side, "aging"] as const,
   payments: (side: BillSide, id: number) => ["ledger", side, "payments", id] as const,
+  returns: (id: number) => ["ledger", "payables", "returns", id] as const,
   tax: (params: TaxParams) => ["ledger", "tax", params] as const,
 }
 
@@ -140,6 +143,24 @@ export async function setPurchaseTax(
 ): Promise<void> {
   await apiRequest({
     path: `/payables/${id}/tax`,
+    method: "PUT",
+    body: input,
+    headers: ifMatch(rowVersion),
+  })
+}
+
+export async function purchaseReturns(id: number): Promise<PurchaseReturnRow[]> {
+  return apiRequest<PurchaseReturnRow[]>({ path: `/payables/${id}/returns` })
+}
+
+export async function setReturnNote(
+  id: number,
+  poId: number,
+  input: ReturnNoteInput,
+  rowVersion: number,
+): Promise<void> {
+  await apiRequest({
+    path: `/payables/${id}/returns/${poId}/note`,
     method: "PUT",
     body: input,
     headers: ifMatch(rowVersion),

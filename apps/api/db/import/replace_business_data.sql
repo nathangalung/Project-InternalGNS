@@ -159,7 +159,7 @@ END $$;
 CREATE TEMP TABLE carry_cash ON COMMIT DROP AS TABLE cash_entries;
 
 TRUNCATE TABLE
-  cash_entries, stock_movements, purchase_returns, purchase_status_history, purchase_lines, purchases,
+  cash_entries, stock_movements, purchase_return_notes, purchase_returns, purchase_status_history, purchase_lines, purchases,
   invoice_status_history, invoice_items, invoices,
   po_status_history, purchase_order_items, purchase_orders,
   quotation_edit_locks, quotation_status_history, quotation_item_requests,

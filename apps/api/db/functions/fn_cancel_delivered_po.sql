@@ -1,4 +1,4 @@
--- Canonical current body of fn_cancel_delivered_po (deployed by migration 00168).
+-- Canonical current body of fn_cancel_delivered_po (deployed by migration 00169).
 CREATE OR REPLACE FUNCTION public.fn_cancel_delivered_po(p_po_id bigint, p_if_match integer, p_reason text, p_doc_key text, p_refund_note text, p_returns jsonb, p_user_id bigint)
  RETURNS void
  LANGUAGE plpgsql
@@ -94,8 +94,8 @@ BEGIN
         RAISE EXCEPTION 'Uang kembali melebihi nilai notanya.'
           USING ERRCODE = 'P0014', COLUMN = format('returns[%s].refundAmount', l.idx);
       END IF;
-      INSERT INTO purchase_returns (purchase_line_id, qty, refund_amount, created_by)
-      VALUES (l.id, l.po_qty, l.refund, p_user_id);
+      INSERT INTO purchase_returns (purchase_line_id, po_id, qty, refund_amount, created_by)
+      VALUES (l.id, p_po_id, l.po_qty, l.refund, p_user_id);
       INSERT INTO purchase_status_history (purchase_id, from_status, to_status, note, changed_by)
       VALUES (l.purchase_id, 'received', 'received',
               format('Diretur ke vendor: %s %s %s, uang kembali %s', fn_qty_text(l.po_qty), l.unit_code, l.item_name,

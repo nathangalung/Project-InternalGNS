@@ -253,7 +253,7 @@ function ReturnLine({
         <Field
           id={`${id}-refund`}
           label="Uang Kembali dari Vendor"
-          hint="Terisi harga beli dan ongkirnya. Ubah sesuai uang yang dikembalikan vendor, atau 0 kalau tidak ada."
+          hint="Terisi harga beli, ongkir dan PPN-nya. Ubah sesuai uang yang dikembalikan vendor, atau 0 kalau tidak ada."
           error={error}
         >
           <div className={ui.prefixWrap}>

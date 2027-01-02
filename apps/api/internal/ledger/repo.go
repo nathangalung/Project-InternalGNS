@@ -187,6 +187,21 @@ func (r *Repo) SetPurchaseTax(ctx context.Context, id int64, ifMatch int32, in P
 	return mapErr(err)
 }
 
+// PurchaseReturns lists what went back.
+func (r *Repo) PurchaseReturns(ctx context.Context, id int64) ([]PurchaseReturn, error) {
+	if err := r.exists(ctx, "ledger.purchase_exists", id); err != nil {
+		return nil, err
+	}
+	return db.All[PurchaseReturn](ctx, r.db, r.store.Get("ledger.purchase_returns"), id)
+}
+
+// SetReturnNote stores a return's nota retur.
+func (r *Repo) SetReturnNote(ctx context.Context, id, poID int64, ifMatch int32, in ReturnNoteInput, userID int64) error {
+	_, err := r.db.Exec(ctx, r.store.Get("ledger.purchase_set_return_note"), id, ifMatch, poID, in.PpnAmount,
+		in.NoteNo, in.NoteDate, userID)
+	return mapErr(err)
+}
+
 // TaxRecap totals a period and lists it.
 func (r *Repo) TaxRecap(ctx context.Context, p Period) (TaxRecap, error) {
 	from, to := p.From.Format(time.DateOnly), p.To.Format(time.DateOnly)

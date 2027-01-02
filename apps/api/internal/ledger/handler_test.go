@@ -254,6 +254,9 @@ func TestHandler_FieldErrors(t *testing.T) {
 		{"tax invoice", http.MethodPut, "/payables/1/tax",
 			ledger.PurchaseTaxInput{PpnAmount: "x", TaxInvoiceNo: &long, TaxInvoiceDate: p("x")},
 			[]string{"ppnAmount", "taxInvoiceNo", "taxInvoiceDate"}},
+		{"return note", http.MethodPut, "/payables/1/returns/1/note",
+			ledger.ReturnNoteInput{PpnAmount: "x", NoteNo: &long, NoteDate: p("x")},
+			[]string{"ppnAmount", "noteNo", "noteDate"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, prob := call(t, srv, c.method, c.path, c.body, v, nil)
@@ -274,6 +277,7 @@ func TestHandler_MalformedRequests(t *testing.T) {
 	for _, r := range [][2]string{
 		{http.MethodPut, "/bank-accounts/%s"}, {http.MethodPost, "/receivables/%s/payments"},
 		{http.MethodPost, "/payables/%s/payments"}, {http.MethodPut, "/payables/%s/tax"},
+		{http.MethodPut, "/payables/%s/returns/1/note"}, {http.MethodPut, "/payables/1/returns/%s/note"},
 		{http.MethodPut, "/receivables/1/payments/%s/withholding-slip"}, {http.MethodPut, "/receivables/%s/payments/1/withholding-slip"},
 	} {
 		assert.Equal(t, 400, first(call(t, srv, r[0], fmt.Sprintf(r[1], "x"), nil, nil, nil)), r[1])
@@ -305,6 +309,8 @@ func TestHandler_DatabaseDown(t *testing.T) {
 		{http.MethodGet, "/payables/1/payments", nil},
 		{http.MethodPost, "/payables/1/payments", ledger.PurchasePaymentInput{EntryDate: day(0), Direction: "out", Amount: "1"}},
 		{http.MethodPut, "/payables/1/tax", ledger.PurchaseTaxInput{}},
+		{http.MethodGet, "/payables/1/returns", nil},
+		{http.MethodPut, "/payables/1/returns/1/note", ledger.ReturnNoteInput{}},
 		{http.MethodGet, "/tax-recap", nil},
 		{http.MethodGet, "/tax-recap/export.xlsx", nil},
 	} {

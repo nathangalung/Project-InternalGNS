@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query"
-import type { ReactNode } from "react"
+import { act, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import CashEntryModal from "@/features/cashEntries/CashEntryModal"
 import { ApiError } from "@/lib/api-client"
@@ -13,6 +13,7 @@ import * as ledgerApi from "./api"
 import type { Bill } from "./bills"
 import { OpeningInvoiceModal } from "./OpeningInvoiceModal"
 import PaymentModal from "./PaymentModal"
+import ReturnNoteModal from "./ReturnNoteModal"
 import TaxModal from "./TaxModal"
 
 vi.mock("./api", async (importOriginal) => ({
@@ -22,6 +23,8 @@ vi.mock("./api", async (importOriginal) => ({
   payInvoice: vi.fn(),
   payPurchase: vi.fn(),
   setPurchaseTax: vi.fn(),
+  purchaseReturns: vi.fn(),
+  setReturnNote: vi.fn(),
 }))
 
 const nothing = () => {}
@@ -135,6 +138,75 @@ describe("a refused save", () => {
     const banner = document.querySelector('[role="alert"]')?.textContent
     expect(banner).toContain("Tutup lalu buka lagi")
     expect(banner).not.toContain("pembayaran")
+  })
+
+  describe("a return note", () => {
+    const sent = { poId: 5, poNumber: "A", returnedOn: "2026-12-20", refundAmount: "222000" }
+    const taxed = { ...purchase, taxInvoiceNo: "010", taxInvoiceDate: "2026-12-01" }
+    const modal = <ReturnNoteModal row={taxed} onClose={nothing} />
+
+    it("starts at the first return that has no note, and follows the pick", async () => {
+      vi.mocked(ledgerApi.purchaseReturns).mockResolvedValue([
+        {
+          ...sent,
+          suggestedPpn: "22000",
+          noteNo: "NR-1",
+          noteDate: "2026-12-21",
+          ppnAmount: "20000",
+        },
+        { ...sent, poId: 6, poNumber: undefined, suggestedPpn: "11000" },
+      ])
+      await open(modal)
+      expect(labelled("PPN").value).toBe("11.000")
+      const select = labelled("Retur") as unknown as HTMLSelectElement
+      expect([...select.options].map((o) => o.text)).toEqual([
+        "PO A, 20 Des 2026",
+        "PO tanpa nomor, 20 Des 2026",
+      ])
+      await act(async () => {
+        select.value = "5"
+        select.dispatchEvent(new Event("change", { bubbles: true }))
+      })
+      expect([labelled("No. Nota Retur").value, labelled("PPN").value]).toEqual(["NR-1", "20.000"])
+    })
+
+    it("refuses on the field, then saves the version it opened with", async () => {
+      vi.mocked(ledgerApi.purchaseReturns).mockResolvedValue([{ ...sent, suggestedPpn: "22000" }])
+      vi.mocked(ledgerApi.setReturnNote).mockRejectedValueOnce(
+        new ApiError(422, problem(422, { fields: { ppnAmount: "Terlalu besar." } }), "x"),
+      )
+      vi.mocked(ledgerApi.setReturnNote).mockRejectedValueOnce(
+        new ApiError(409, problem(409, { code: "version_conflict" }), "x"),
+      )
+      await open(modal)
+      await type(labelled("No. Nota Retur"), "NR-2")
+      await click(button("Simpan"))
+      expect(document.activeElement).toBe(labelled("No. Nota Retur"))
+      await type(labelled("Tanggal Nota Retur"), "2026-12-20")
+      await click(button("Simpan"))
+      expect(document.activeElement).toBe(labelled("PPN"))
+      await rerender(page(<ReturnNoteModal row={{ ...taxed, rowVersion: 2 }} onClose={nothing} />))
+      await click(button("Simpan"))
+      expect(vi.mocked(ledgerApi.setReturnNote).mock.calls[1]).toEqual([
+        2,
+        5,
+        { ppnAmount: "22000", noteNo: "NR-2", noteDate: "2026-12-20" },
+        1,
+      ])
+      expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+        "Tutup lalu buka lagi",
+      )
+    })
+
+    it("says when nothing was returned or nothing could be read", async () => {
+      vi.mocked(ledgerApi.purchaseReturns).mockResolvedValue([])
+      await open(modal)
+      expect(document.body.textContent).toContain("Tidak ada retur di pembelian ini.")
+      await unmount()
+      vi.mocked(ledgerApi.purchaseReturns).mockRejectedValue(new Error("putus"))
+      await open(modal)
+      expect(document.body.textContent).toContain("Gagal memuat retur.")
+    })
   })
 
   it("never saves an old account over a colleague's change", async () => {

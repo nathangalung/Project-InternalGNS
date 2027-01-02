@@ -5,6 +5,7 @@ import {
   deactivateClient,
   deliveredInvoice,
   setInvoiceStatus,
+  wibDay,
 } from "./support/invoices"
 import { expect, receiptFile, test } from "./support/purchasing"
 import { deactivate, type SalesSeed } from "./support/sales"
@@ -275,6 +276,69 @@ test("a delivered PO is cancelled, goods go back and the client is refunded", as
   await expect(confirm).toBeHidden()
   await remove("Pembayaran Invoice", "Ini pembayaran")
   await expect(page.getByText("Tidak ada hasil untuk")).toBeVisible()
+})
+
+test("goods sent back lower the PPN Masukan only once their nota retur is filed", async ({
+  page,
+  seed,
+  buy,
+}) => {
+  const { vendor, item, q, po } = await order(seed)
+  const [line] = await buy.poLines(po.id)
+  const purchase = await buy.purchase({
+    vendor,
+    lines: [{ item, qty: 10, price: 9_000, poItemId: line.id }],
+  })
+  await seed.deliver(po)
+  const payables = `/payables?state=all&q=${encodeURIComponent(purchase.purchaseNo)}`
+  const bill = page.getByRole("row").filter({ hasText: purchase.purchaseNo })
+  await page.goto(payables)
+  await expect(bill.getByRole("button", { name: /^Nota retur/ })).toHaveCount(0)
+  await bill.getByRole("button", { name: /^Faktur pajak/ }).click()
+  const faktur = page.getByRole("dialog", { name: "Faktur Pajak Vendor" })
+  await faktur.getByLabel(/^PPN/).fill("9.900")
+  await faktur.getByLabel(/^No. Faktur Pajak/).fill(`F-${purchase.id}`)
+  await faktur.getByLabel(/^Tanggal Faktur/).fill(wibDay())
+  await faktur.getByRole("button", { name: "Simpan" }).click()
+  await expect(faktur).toBeHidden()
+
+  await page.goto(`/purchase-orders/${q.id}`)
+  await page.getByRole("button", { name: "Batalkan PO", exact: true }).click()
+  const modal = page.getByRole("dialog", { name: /^Batalkan PO/ })
+  await modal.getByLabel(/^Alasan/).fill("Klien batal pesan")
+  await modal.getByLabel(/^Berita Acara/).setInputFiles(receiptFile)
+  await modal.getByLabel("Retur ke Vendor").check()
+  await expect(modal.getByLabel("Uang Kembali dari Vendor")).toHaveValue("99.900")
+  await modal.getByRole("button", { name: "Batalkan PO" }).click()
+  await expect(modal).toBeHidden()
+
+  const recap = page.getByRole("row").filter({ hasText: purchase.purchaseNo })
+  const waiting = page.getByText(/retur ke vendor yang belum ada nota returnya/)
+  await page.goto("/tax-recap")
+  await expect(waiting).toBeVisible()
+  await expect(recap).toHaveCount(1)
+
+  await page.goto(payables)
+  await bill.getByRole("button", { name: /^Nota retur/ }).click()
+  const note = page.getByRole("dialog", { name: "Nota Retur" })
+  await expect(note.getByLabel(/^PPN/)).toHaveValue("9.900")
+  await note.getByLabel("No. Nota Retur").fill(`NR-${purchase.id}`)
+  await note.getByRole("button", { name: "Simpan" }).click()
+  await expect(note.getByLabel("No. Nota Retur")).toBeFocused()
+  await note.getByLabel("Tanggal Nota Retur").fill(wibDay())
+  await note.getByLabel(/^PPN/).fill("9.901")
+  await note.getByRole("button", { name: "Simpan" }).click()
+  await expect(note.getByLabel(/^PPN/)).toHaveAttribute("aria-invalid", "true")
+  await note.getByLabel(/^PPN/).fill("9.900")
+  await note.getByRole("button", { name: "Simpan" }).click()
+  await expect(note).toBeHidden()
+
+  await page.goto("/tax-recap")
+  const back = recap.filter({ hasText: `NR-${purchase.id}` })
+  await expect(back).toContainText("Retur PPN Masukan")
+  await expect(back).toContainText("-Rp90.000")
+  await expect(back).toContainText("-Rp9.900")
+  await expect(recap).toHaveCount(2)
 })
 
 test("finance input meets a payment the head recorded, then a PO the owner called off", async ({

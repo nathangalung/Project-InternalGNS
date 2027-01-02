@@ -58,6 +58,8 @@ m AS (DELETE FROM stock_movements
           OR po_id IN (SELECT id FROM po) OR po_item_id IN (SELECT id FROM poi)
           OR purchase_line_id IN (SELECT id FROM purchase_lines WHERE purchase_id IN (SELECT id FROM p))
       RETURNING 1),
+rn AS (DELETE FROM purchase_return_notes
+        WHERE created_by = ANY($4) OR purchase_id IN (SELECT id FROM p) RETURNING 1),
 pr AS (DELETE FROM purchase_returns
         WHERE created_by = ANY($4)
            OR purchase_line_id IN (SELECT id FROM purchase_lines WHERE purchase_id IN (SELECT id FROM p)) RETURNING 1),

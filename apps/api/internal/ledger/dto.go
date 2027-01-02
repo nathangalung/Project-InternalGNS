@@ -75,7 +75,9 @@ type Payable struct {
 	DaysLate   int32     `db:"days_late"   json:"daysLate"`
 	State      BillState `db:"state"       json:"state"`
 	HasReceipt bool      `db:"has_receipt" json:"hasReceipt"`
-	RowVersion int32     `db:"row_version" json:"rowVersion"`
+	// Goods went back to the vendor
+	HasReturns bool  `db:"has_returns" json:"hasReturns"`
+	RowVersion int32 `db:"row_version" json:"rowVersion"`
 }
 
 // Aging splits what is owed by lateness.
@@ -160,13 +162,34 @@ type PurchaseTaxInput struct {
 	TaxInvoiceDate *string `json:"taxInvoiceDate,omitempty"`
 }
 
+// PurchaseReturn is a cancelled PO's return.
+type PurchaseReturn struct {
+	PoID         int64   `db:"po_id"         json:"poId"`
+	PoNumber     *string `db:"po_number"     json:"poNumber,omitempty"`
+	ReturnedOn   string  `db:"returned_on"   json:"returnedOn"`
+	RefundAmount string  `db:"refund_amount" json:"refundAmount"`
+	// The returned goods' share
+	SuggestedPpn string  `db:"suggested_ppn" json:"suggestedPpn"`
+	NoteNo       *string `db:"note_no"       json:"noteNo,omitempty"`
+	NoteDate     *string `db:"note_date"     json:"noteDate,omitempty"`
+	PpnAmount    *string `db:"ppn_amount"    json:"ppnAmount,omitempty"`
+}
+
+// ReturnNoteInput is the nota retur.
+type ReturnNoteInput struct {
+	PpnAmount string  `json:"ppnAmount"`
+	NoteNo    *string `json:"noteNo,omitempty"`
+	NoteDate  *string `json:"noteDate,omitempty"`
+}
+
 // TaxKind is a side of tax.
 type TaxKind string
 
 const (
-	TaxKindOutput   TaxKind = "output"
-	TaxKindInput    TaxKind = "input"
-	TaxKindWithheld TaxKind = "withheld"
+	TaxKindOutput      TaxKind = "output"
+	TaxKindInput       TaxKind = "input"
+	TaxKindInputReturn TaxKind = "input_return"
+	TaxKindWithheld    TaxKind = "withheld"
 )
 
 // TaxDocument is a row of the recap.
@@ -188,14 +211,17 @@ type TaxDocument struct {
 // TaxRecap is a period's tax.
 type TaxRecap struct {
 	OutputVat string `db:"output_vat" json:"outputVat"`
-	InputVat  string `db:"input_vat"  json:"inputVat"`
+	// Less the returns noted
+	InputVat string `db:"input_vat"  json:"inputVat"`
 	// Above 0 is owed
 	NetVat   string `db:"net_vat"  json:"netVat"`
 	Withheld string `db:"withheld" json:"withheld"`
 	// PPh without bukti potong
 	MissingWithholdingSlips int64 `db:"missing_withholding_slips" json:"missingWithholdingSlips"`
 	// PPN notas without faktur
-	MissingTaxInvoices int64         `db:"missing_tax_invoices" json:"missingTaxInvoices"`
+	MissingTaxInvoices int64 `db:"missing_tax_invoices" json:"missingTaxInvoices"`
+	// Returns without nota retur
+	MissingReturnNotes int64         `db:"missing_return_notes" json:"missingReturnNotes"`
 	Documents          []TaxDocument `db:"-"              json:"documents"`
 }
 

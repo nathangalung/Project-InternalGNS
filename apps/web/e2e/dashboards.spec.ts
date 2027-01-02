@@ -60,6 +60,24 @@ const task = (page: Page, label: string) =>
   page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: label }) })
 
 test.describe("superadmin", () => {
+  test("last year stays one pick away, with its own bills", async ({ page, admin, client }) => {
+    const last = Number(wibDay().slice(0, 4)) - 1
+    const invoice = await deliveredInvoice(admin, client)
+    await setInvoiceDates(admin, invoice.id, `${last}-06-15`, `${last}-07-15`)
+    await setInvoiceStatus(admin, invoice.id, "sent")
+    await setInvoiceStatus(admin, invoice.id, "paid")
+    await page.goto("/")
+    await expect(page.getByRole("heading", { name: `Kinerja ${last + 1}` })).toBeVisible()
+    await pick(page, "Tahun", String(last))
+    await expect(page).toHaveURL(`/?year=${last}`)
+    await page.reload()
+    await expect(page.getByRole("heading", { name: `Kinerja ${last}` })).toBeVisible()
+    await card(page, "Pendapatan").click()
+    await expect(page).toHaveURL(new RegExp(`createdFrom=${last}-01-01.*createdTo=${last}-12-31`))
+    await page.getByPlaceholder("Cari nomor invoice atau klien...").fill(invoice.invoiceNo)
+    await expect(page.getByRole("row").filter({ hasText: invoice.invoiceNo })).toBeVisible()
+  })
+
   test("each task opens the invoices it counts", async ({ page, admin, client }) => {
     const late = await deliveredInvoice(admin, client)
     await setInvoiceDates(admin, late.id, wibDay(-40), wibDay(-10))

@@ -113,3 +113,20 @@ Feature: A delivered order that is called off, and a total that is a few rupiah 
     Then PO "B" is CANCELLED
     And stock holds 10 "Cat" worth 540000
     And stock holds 0 "Servis" worth 0
+
+  Scenario: Returned goods give back the PPN that was credited
+    Given an arrived purchase "N" from "Jaya" with shipping 50000:
+      | item | qty | unit price | order |
+      | Tali | 10  | 60000      | A     |
+      | Cat  | 2   | 25000      | stock |
+    When tax invoice "0400" of 77000 is set on purchase "N"
+    And delivered PO "A" is cancelled and "Tali" goes back to the vendor for 666000
+    Then the tax recap counts input PPN 77000 for "N"
+    And purchase "N" owes 111000
+    When return note "NR-1" of 77001 is set on purchase "N" for "A"
+    Then it is refused because "paling banyak Rp77.000"
+    When return note "NR-1" of 66000 is set on purchase "N" for "A"
+    Then the tax recap counts input PPN 11000 for "N"
+    When the tax invoice of purchase "N" is cleared
+    Then it is refused because "sudah punya nota retur"
+    And the tax recap counts input PPN 11000 for "N"

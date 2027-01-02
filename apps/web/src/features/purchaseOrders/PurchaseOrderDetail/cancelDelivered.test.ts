@@ -13,6 +13,7 @@ describe("goods of a cancelled delivered PO", () => {
     vendorName: "Toko",
     qty: "3.00",
     cost: "3001.50",
+    ppn: "330",
   }
   const line = (kind: string, sources: object[]) =>
     ({ itemName: "Baut", unitCode: "PCS", kind, sources }) as PoLineCoverage
@@ -34,7 +35,7 @@ describe("goods of a cancelled delivered PO", () => {
         purchaseNo: "PB-1",
         vendorName: "Toko",
         back: false,
-        refund: "3001.50",
+        refund: "3331.50",
       },
     ])
   })

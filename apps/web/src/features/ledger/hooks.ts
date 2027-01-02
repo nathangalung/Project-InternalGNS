@@ -11,7 +11,12 @@ import { purchaseKeys } from "@/features/purchases/api"
 import { queryKeys } from "@/lib/query-keys"
 import { uploadWithFreshKey } from "@/lib/storage-upload"
 import { validateAsset } from "@/lib/upload-validation"
-import type { BankAccountInput, OpeningInvoiceInput, PurchaseTaxInput } from "@/types/api"
+import type {
+  BankAccountInput,
+  OpeningInvoiceInput,
+  PurchaseTaxInput,
+  ReturnNoteInput,
+} from "@/types/api"
 import * as ledgerApi from "./api"
 import { ledgerKeys } from "./api"
 import type { Bill } from "./bills"
@@ -114,6 +119,24 @@ export function useDeleteOpeningInvoice() {
 export function useSetPurchaseTax() {
   return useMoneyWrite((args: { id: number; input: PurchaseTaxInput; rowVersion: number }) =>
     ledgerApi.setPurchaseTax(args.id, args.input, args.rowVersion),
+  )
+}
+
+// The dialog shows its own failure.
+export function usePurchaseReturns(id: number) {
+  return useQuery({
+    queryKey: ledgerKeys.returns(id),
+    queryFn: () => ledgerApi.purchaseReturns(id),
+    throwOnError: false,
+    // Reopening always reads again
+    gcTime: 0,
+  })
+}
+
+export function useSetReturnNote() {
+  return useMoneyWrite(
+    (args: { id: number; poId: number; input: ReturnNoteInput; rowVersion: number }) =>
+      ledgerApi.setReturnNote(args.id, args.poId, args.input, args.rowVersion),
   )
 }
 

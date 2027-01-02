@@ -737,6 +737,7 @@ export type PayableRow = {
     daysLate: number;
     state: BillState;
     hasReceipt: boolean;
+    hasReturns: boolean;
     rowVersion: number;
 };
 
@@ -805,6 +806,7 @@ export type PoCostSource = {
     vendorName?: string;
     qty: string;
     cost: string;
+    ppn?: string;
     date: string;
 };
 
@@ -1231,6 +1233,18 @@ export type PurchasePaymentInput = {
     note?: string;
 };
 
+// From ledger/dto.go
+export type PurchaseReturnRow = {
+    poId: number;
+    poNumber?: string;
+    returnedOn: string;
+    refundAmount: string;
+    suggestedPpn: string;
+    noteNo?: string;
+    noteDate?: string;
+    ppnAmount?: string;
+};
+
 // From purchases/dto.go
 export type PurchaseRow = {
     id: number;
@@ -1639,6 +1653,13 @@ export type RenameItemInput = {
     name: string;
 };
 
+// From ledger/dto.go
+export type ReturnNoteInput = {
+    ppnAmount: string;
+    noteNo?: string;
+    noteDate?: string;
+};
+
 // From users/dto.go
 export type Role = "finance" | "finance_input" | "operational" | "operational_input" | "superadmin";
 
@@ -1723,7 +1744,7 @@ export type TaxDocumentRow = {
 };
 
 // From ledger/dto.go
-export type TaxKind = "input" | "output" | "withheld";
+export type TaxKind = "input" | "input_return" | "output" | "withheld";
 
 // From ledger/dto.go
 export type TaxRecap = {
@@ -1733,6 +1754,7 @@ export type TaxRecap = {
     withheld: string;
     missingWithholdingSlips: number;
     missingTaxInvoices: number;
+    missingReturnNotes: number;
     documents: TaxDocumentRow[];
 };
 
