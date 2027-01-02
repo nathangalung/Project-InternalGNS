@@ -103,3 +103,30 @@ describe("ProductTable unchecked lines", () => {
     expect(rows).toEqual([false, true])
   })
 })
+
+describe("ProductTable pages above and below", () => {
+  const many = Array.from({ length: 6 }, (_, i) => row({ lineId: i + 1, name: `Baut ${i + 1}` }))
+  const top = () => document.querySelector("nav")
+  const currents = () =>
+    [...document.querySelectorAll('[aria-current="page"]')].map((b) => b.textContent)
+
+  it("turns the page from the top, both pagers agreeing", async () => {
+    await mount(<ProductTable products={many} topPager />)
+    expect(currents()).toEqual(["1", "1"])
+    const next = top()?.querySelector<HTMLButtonElement>('[aria-label="Halaman berikutnya"]')
+    if (!next) throw new Error("no top pager")
+    await click(next)
+    expect(currents()).toEqual(["2", "2"])
+    expect(document.querySelectorAll("tbody tr")).toHaveLength(1)
+    expect(document.body.textContent).toContain("Baut 6")
+  })
+
+  it("has no top pager for 5 products or unasked", async () => {
+    await mount(<ProductTable products={many.slice(0, 5)} topPager />)
+    expect(top()).toBeNull()
+    await unmount()
+    await mount(<ProductTable products={many} />)
+    expect(top()).toBeNull()
+    expect(currents()).toEqual(["1"])
+  })
+})

@@ -1,5 +1,6 @@
 import { useState } from "react"
 import EntityLink from "@/components/shared/EntityLink"
+import PageButtons from "@/components/shared/PageButtons"
 import Pagination from "@/components/shared/Pagination"
 import StatusBadge from "@/components/shared/StatusBadge"
 import StoreLink from "@/components/shared/StoreLink"
@@ -23,6 +24,8 @@ type ProductTableProps = {
   showVendor?: boolean
   // Absent for roles seeing no prices.
   showPrices?: boolean
+  // Page buttons above the table too.
+  topPager?: boolean
   // Absent for read-only roles.
   onEditStoreLink?: (row: ProductRow) => void
   products: ProductRow[]
@@ -77,6 +80,7 @@ export default function ProductTable({
   showRequest = true,
   showVendor = false,
   showPrices = true,
+  topPager = false,
   onEditStoreLink,
 }: ProductTableProps) {
   const [rawPage, setPage] = useState(1)
@@ -89,10 +93,18 @@ export default function ProductTable({
   const page = clampPage(rawPage, totalPages)
   const start = (page - 1) * pageSize
   const slice = products.slice(start, start + pageSize)
+  const paged = total > PAGE_SIZE_OPTIONS[0]
 
   return (
     <section>
-      <h2 className={`${ui.sectionTitle} mb-3`}>Detail Produk</h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className={ui.sectionTitle}>Detail Produk</h2>
+        {topPager && paged && (
+          <nav aria-label="Halaman produk di atas tabel">
+            <PageButtons currentPage={page} totalPages={totalPages} onPage={setPage} />
+          </nav>
+        )}
+      </div>
       <div className="overflow-hidden rounded-lg border border-dark-200 bg-white">
         <div className="overflow-x-auto">
           <table className="w-full min-w-full table-auto border-collapse max-lg:min-w-[760px]">
@@ -174,7 +186,7 @@ export default function ProductTable({
             </tbody>
           </table>
         </div>
-        {total > PAGE_SIZE_OPTIONS[0] && (
+        {paged && (
           <Pagination
             totalItems={total}
             startIndex={start}

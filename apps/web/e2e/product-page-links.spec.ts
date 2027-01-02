@@ -28,7 +28,9 @@ async function expectProductLinks(
   { item, freeText }: Seeded,
   freeTextShown: boolean,
 ): Promise<void> {
-  const table = page.getByRole("heading", { name: "Detail Produk" }).locator("xpath=..")
+  const table = page
+    .getByRole("heading", { name: "Detail Produk" })
+    .locator("xpath=ancestor::section[1]")
   if (freeTextShown) {
     // Free-text line names both columns.
     await expect(table.getByRole("cell", { name: freeText })).toHaveCount(2)

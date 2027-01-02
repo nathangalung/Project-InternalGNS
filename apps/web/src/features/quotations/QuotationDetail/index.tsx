@@ -139,6 +139,7 @@ export default function QuotationDetail({
       <ProductTable
         products={q.products}
         showVendor
+        topPager
         showPrices={q.seesSelling}
         onEditStoreLink={canWriteCatalog(me?.role) ? setLinkRow : undefined}
       />
